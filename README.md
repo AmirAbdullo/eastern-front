@@ -1,0 +1,40 @@
+# Eastern Front
+
+A turn-based strategy game about the war in Europe, 1941 to 1945, for one player against the computer. It runs in the browser, on computers and phones, and works offline after the first visit.
+
+**Play it: https://amirabdullo.github.io/eastern-front/**
+
+- Three campaigns: Eastern Front 1941, Western Front 1944, and a Grand Campaign with both fronts.
+- March armies between regions, train units in cities, and keep supply lines open.
+- Fight battles yourself on a hex map, or let the game settle them.
+- The campaign is saved in your browser. You can also save it to a file and load it on another device.
+
+## Run it on your computer
+
+You need [Node.js](https://nodejs.org) 22.12 or newer.
+
+```
+git clone https://github.com/AmirAbdullo/eastern-front.git
+cd eastern-front
+npm ci
+npm run dev
+```
+
+Then open the address it shows.
+
+| Command | What it does |
+|---|---|
+| `npm test` | Runs the tests |
+| `npm run build` | Checks, tests and builds the site into `deploy/` |
+| `npm run preview` | Shows the built site |
+| `npm run simulate -- campaign 60` | Lets the computer play 60 campaigns against itself and prints who wins |
+
+## Publishing
+
+Every push to `main` is tested, built and published by [GitHub Actions](.github/workflows/publish.yml). More in [docs/deploy.md](docs/deploy.md).
+
+## How it is made
+
+Plain TypeScript, Vite and Canvas, with no game engine and no server. Pictures and sounds are made in code. [docs/plan.md](docs/plan.md) has the structure, [docs/decisions.md](docs/decisions.md) the reasons.
+
+Font: Sofia Sans Condensed, under the SIL Open Font License.

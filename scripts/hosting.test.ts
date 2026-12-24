@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import settings from '../data/settings.json';
 import firebase from '../firebase.json';
 import page from '../index.html?raw';
-import { headersFor } from './hosting';
+import { headersFor, pagePolicy } from './hosting';
 
 describe('the hosting setup', () => {
   it('lets the browser keep hashed files, and check for a new version every time', () => {
@@ -25,6 +25,12 @@ describe('the hosting setup', () => {
     const policy = headersFor('/').get('Content-Security-Policy')!;
     expect(policy).not.toContain('unsafe');
     expect(page).not.toMatch(/\sstyle=|<style|\son\w+=|<script(?![^>]*\ssrc=)/);
+  });
+
+  it('keeps the same policy in the page, for hosts that send no headers', () => {
+    const inPage = pagePolicy().split('; ');
+    const sent = headersFor('/').get('Content-Security-Policy')!.split('; ');
+    expect(sent.filter((rule) => !inPage.includes(rule))).toEqual(["frame-ancestors 'none'"]);
   });
 
   it('has settings that make sense together', () => {

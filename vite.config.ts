@@ -2,15 +2,17 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 import settings from './data/settings.json' with { type: 'json' };
 import texts from './data/textEnglish.json' with { type: 'json' };
-import { hostingHeaders, siteInfo } from './scripts/hosting.ts';
+import { hostingHeaders, policyInPage, siteInfo } from './scripts/hosting.ts';
 
 export default defineConfig({
+  // Relative, so the same build works at any address, such as a folder on GitHub Pages.
   base: './',
   // Small fonts would otherwise go into the CSS as data: links, which the security policy blocks.
   build: { outDir: 'deploy', assetsInlineLimit: 0 },
   plugins: [
     siteInfo(settings.siteUrl),
     hostingHeaders(),
+    policyInPage(),
     VitePWA({
       // The player decides when to update; src/pwa.ts registers the worker and asks.
       registerType: 'prompt',
@@ -22,7 +24,8 @@ export default defineConfig({
         globIgnores: ['**/*-cyrillic-*', '**/*-greek-*', '**/*-vietnamese-*'],
       },
       manifest: {
-        id: './',
+        // Counted from the start of the domain, which GitHub Pages shares between all projects of an account.
+        id: '/eastern-front/',
         name: texts['app.title'],
         short_name: texts['app.title'],
         description: texts['app.description'],

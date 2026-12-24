@@ -28,6 +28,28 @@ export function hostingHeaders(): Plugin {
   };
 }
 
+/** The security policy for the page itself. Browsers ignore `frame-ancestors` there, so it is left out. */
+export function pagePolicy(): string {
+  return headersFor('/').get('Content-Security-Policy')!
+    .split('; ')
+    .filter((rule) => !rule.startsWith('frame-ancestors'))
+    .join('; ');
+}
+
+/** Puts the security policy into the built page, because GitHub Pages cannot send headers. */
+export function policyInPage(): Plugin {
+  return {
+    name: 'policy-in-page',
+    // The development server needs inline styles, which the policy forbids.
+    apply: 'build',
+    transformIndexHtml: () => [{
+      tag: 'meta',
+      attrs: { 'http-equiv': 'Content-Security-Policy', content: pagePolicy() },
+      injectTo: 'head-prepend',
+    }],
+  };
+}
+
 /**
  * Puts the title, the description and the tags for link previews into the page, so they are there
  * before any script runs, and writes the files search engines ask for. The parts that need a full
