@@ -5,27 +5,41 @@ import type { BattleAction, BattleEvent, BattleState, Ruleset } from '../types';
  */
 
 export interface RegionDef {
-  /** The side it belongs to at the start. That side can train units here, others cannot. */
+  /** The side its people are on. That side can train units here, others cannot. */
   readonly home: string;
+  /** The side that holds it at the start, when that is not its home side: an occupied country. */
+  readonly holder?: string;
+  /** The country whose units are raised here. Without one, units go by the name of their side. */
+  readonly nation?: string;
   /** Terrain id from the ruleset: the ground a clash here is fought on. */
   readonly terrain: string;
   /** Production points a turn. A region with output has a city, which is also a source of supply. */
   readonly output?: number;
   readonly neighbors: readonly string[];
+  /** Those of its neighbors that are across the water. */
+  readonly sea?: readonly string[];
 }
 
 export interface CampaignScenario {
   readonly id: string;
   /** Sides in the order they take their turns. */
   readonly sides: readonly string[];
+  /** Sides that fight together. They win together, but each keeps to its own regions. */
+  readonly partners?: readonly string[];
   /** First day, as year-month-day, and how far each turn moves the calendar. Only for show. */
   readonly startDate: string;
   readonly daysPerTurn: number;
-  /** A side wins as soon as it takes this region. */
-  readonly goals: Readonly<Record<string, string>>;
+  /** Sides with the ships to land on an enemy coast. Without this, everybody can. */
+  readonly landings?: readonly string[];
+  /** A side wins as soon as it holds all of these, or its partners hold what it does not. */
+  readonly goals: Readonly<Record<string, readonly string[]>>;
+  /** If nobody has won when this turn is over, this side has. It can do without goals. */
+  readonly deadline?: { readonly turn: number; readonly winner: string };
   readonly regions: Readonly<Record<string, RegionDef>>;
-  /** Units at the start: how many of each type stand in a region, for the side it belongs to. */
+  /** Units at the start: how many of each type stand in a region, for the side that holds it. */
   readonly armies: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  /** Whose units they are, where it is not the region's own country that defends it. */
+  readonly troops?: Readonly<Record<string, string>>;
   /** A side that is caught off guard: its first units are not at full strength and slow to react. */
   readonly surprised?: {
     readonly side: string;
@@ -45,6 +59,8 @@ export interface CampaignRules {
   /** March points to enter a region that is already ours, and one that is not. */
   readonly enterOwn: number;
   readonly enterEnemy: number;
+  /** The same for any region across the water. */
+  readonly enterSea: number;
   /** Most units one region can hold. */
   readonly stackLimit: number;
   /** Most units a city can train at a time. */
@@ -108,7 +124,9 @@ export interface World {
 export interface CampaignUnit {
   readonly id: string;
   readonly side: string;
+  readonly nation: string;
   readonly type: string;
+  /** 1, 2, 3... among its country's units of the same type. */
   readonly number: number;
   readonly region: string;
   readonly hp: number;
@@ -122,7 +140,7 @@ export interface TrainingOrder {
 }
 
 export interface CampaignState {
-  readonly schema: 1;
+  readonly schema: 2;
   readonly scenarioId: string;
   readonly seed: number;
   readonly turn: number;
@@ -135,11 +153,11 @@ export interface CampaignState {
   readonly points: Readonly<Record<string, number>>;
   /** Units in training. They arrive at the start of their side's next turn. */
   readonly training: readonly TrainingOrder[];
-  /** How many units of each type a side has had, for their numbers. Keys are "side type". */
+  /** How many units of each type a country has had, for their numbers. Keys are "nation type". */
   readonly raised: Readonly<Record<string, number>>;
   /** The battle being played right now. Until it is settled, nothing else can happen. */
   readonly battle: CampaignBattle | null;
-  /** The side that took its goal. No action is legal after that. */
+  /** The side that took the last goal, or that held out. No action is legal after that. */
   readonly winner: string | null;
 }
 

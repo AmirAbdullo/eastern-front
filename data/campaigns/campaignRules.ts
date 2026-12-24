@@ -7,6 +7,7 @@ export const campaignRules: CampaignRules = {
   movement: { infantry: 2, tank: 3, artillery: 2 },
   enterOwn: 1,
   enterEnemy: 2,
+  enterSea: 2,
   stackLimit: 8,
   trainLimit: 2,
   capturedOutput: 0.5,

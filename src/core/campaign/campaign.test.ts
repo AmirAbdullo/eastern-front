@@ -3,8 +3,12 @@ import type { Ruleset } from '../types';
 import { applyCampaignAction } from './actions';
 import { clash, forecastClash } from './clash';
 import { attackTargets, marchReach } from './march';
-import type { CampaignAction, CampaignRules, CampaignScenario, CampaignState, World } from './types';
-import { armyIn, createCampaign, income, suppliedRegions, trainingProblem } from './world';
+import type {
+  CampaignAction, CampaignRules, CampaignScenario, CampaignState, RegionDef, World,
+} from './types';
+import {
+  armyIn, createCampaign, income, sharesVictory, suppliedRegions, trainingProblem,
+} from './world';
 
 const battle: Ruleset = {
   terrain: {
@@ -21,7 +25,7 @@ const battle: Ruleset = {
 const rules: CampaignRules = {
   battle,
   movement: { foot: 2, fast: 4, gun: 2 },
-  enterOwn: 1, enterEnemy: 2, stackLimit: 4, trainLimit: 2, capturedOutput: 0.5,
+  enterOwn: 1, enterEnemy: 2, enterSea: 2, stackLimit: 4, trainLimit: 2, capturedOutput: 0.5,
   restHp: 2, hungerHp: 3,
   clash: { giveWay: 0.5, inCover: 1, confusion: 0, openGround: 'open' },
   battlefield: {
@@ -46,7 +50,7 @@ function world(armies: CampaignScenario['armies'], change: Partial<CampaignRules
       sides: ['red', 'blue'],
       startDate: '1941-01-01',
       daysPerTurn: 7,
-      goals: { red: 'blueCity', blue: 'redCity' },
+      goals: { red: ['blueCity'], blue: ['redCity'] },
       regions: {
         redCity: region('red', 'redField', 5),
         redField: region('red', 'redCity middle redWood'),
@@ -308,5 +312,144 @@ describe('winning', () => {
     expect(state.winner).toBe('red');
     expect(events.at(-1)).toEqual({ type: 'won', side: 'red' });
     expect(() => play(w, state, end)).toThrow(/over/);
+  });
+
+  it('takes every goal, not just one', () => {
+    const w = withScenario(world({ blueField: { foot: 1 } }), { goals: { red: ['blueCity', 'middle'], blue: ['redCity'] } });
+    const start = createCampaign(w);
+    const near = { ...start, units: start.units.map((unit) => ({ ...unit, side: 'red' })), owners: { ...start.owners, blueField: 'red' } };
+    const first = play(w, near, { type: 'march', unitIds: ids(near, 'blueField'), to: 'blueCity' });
+    expect(first.winner).toBeNull();
+    const last = play(w, { ...near, owners: { ...near.owners, middle: 'red' } }, { type: 'march', unitIds: ids(near, 'blueField'), to: 'blueCity' });
+    expect(last.winner).toBe('red');
+  });
+
+  it('goes to whoever the deadline favors, once its last turn is over', () => {
+    const w = withScenario(world({}), { deadline: { turn: 2, winner: 'blue' }, goals: { red: ['blueCity'], blue: [] } });
+    const last = play(w, createCampaign(w), end, end, end);
+    expect(last).toMatchObject({ turn: 2, winner: null });
+    const { state, events } = applyCampaignAction(last, w, end);
+    expect(state).toMatchObject({ turn: 2, winner: 'blue' });
+    expect(events).toEqual([{ type: 'won', side: 'blue' }]);
+  });
+
+  it('needs a goal for every side that no deadline favors', () => {
+    const w = withScenario(world({}), { goals: { red: ['blueCity'], blue: [] } });
+    expect(() => createCampaign(w)).toThrow(/blue has no goal/);
+  });
+});
+
+function withScenario(w: World, change: Partial<CampaignScenario>): World {
+  return { ...w, scenario: { ...w.scenario, ...change } };
+}
+
+function withRegion(w: World, id: string, change: Partial<RegionDef>): World {
+  const { regions } = w.scenario;
+  return withScenario(w, { regions: { ...regions, [id]: { ...regions[id]!, ...change } } });
+}
+
+describe('partners', () => {
+  /** Green has the wood behind blue's lines, and fights blue together with red. */
+  const w = withScenario(withRegion(world({ redField: { foot: 1 }, blueWood: { foot: 1 } }), 'blueWood', { home: 'green' }), {
+    sides: ['red', 'blue', 'green'],
+    partners: ['red', 'green'],
+    goals: { red: ['blueCity', 'middle'], blue: ['redCity'], green: ['blueCity'] },
+  });
+  const start = createCampaign(w);
+
+  it('stay out of each other\'s regions and do not attack each other', () => {
+    const inMiddle = { ...start, owners: { ...start.owners, middle: 'red' }, units: start.units.map((unit) => (unit.side === 'red' ? { ...unit, region: 'middle' } : unit)) };
+    expect(marchReach(inMiddle, w, armyIn(inMiddle, 'middle')).has('blueWood')).toBe(false);
+    expect(marchReach({ ...inMiddle, units: armyIn(inMiddle, 'middle') }, w, armyIn(inMiddle, 'middle')).has('blueWood')).toBe(false);
+    expect(attackTargets(inMiddle, w, armyIn(inMiddle, 'middle'))).toEqual([]);
+  });
+
+  it('take their turns one after the other', () => {
+    const sides = [end, end, end].reduce<CampaignState[]>((all, action) => [...all, play(w, all.at(-1)!, action)], [start]);
+    expect(sides.map(({ activeSide, turn }) => `${activeSide} ${turn}`)).toEqual(['red 1', 'blue 1', 'green 1', 'red 2']);
+  });
+
+  it('win together, also with goals the other one holds', () => {
+    const near: CampaignState = {
+      ...start,
+      owners: { ...start.owners, blueCity: 'green' },
+    };
+    const state = play(w, near, { type: 'march', unitIds: ids(near, 'redField'), to: 'middle' });
+    expect(state.winner).toBe('red');
+    expect(['red', 'green', 'blue'].map((side) => sharesVictory(state, w, side))).toEqual([true, true, false]);
+  });
+});
+
+describe('the sea', () => {
+  /** The way from the red field to the middle is a sea lane. */
+  const lane = (change: Partial<CampaignScenario> = {}, armies: CampaignScenario['armies'] = { redField: { foot: 1 } }) => {
+    const w = withRegion(withRegion(world(armies), 'redField', { sea: ['middle'] }), 'middle', { sea: ['redField'] });
+    return withScenario(w, change);
+  };
+
+  it('takes a march to cross, also between own regions', () => {
+    const w = lane();
+    const state = createCampaign(w);
+    const own = { ...state, owners: { ...state.owners, middle: 'red' } };
+    expect(marchReach(own, w, armyIn(own, 'redField')).get('middle')?.cost).toBe(2);
+  });
+
+  it('can only be crossed against an enemy by those with ships for it', () => {
+    const armed = { redField: { foot: 1 }, middle: { foot: 1 } };
+    for (const [landings, able] of [[['red'], true], [['blue'], false]] as const) {
+      const empty = lane({ landings });
+      const start = createCampaign(empty);
+      expect(marchReach(start, empty, armyIn(start, 'redField')).has('middle')).toBe(able);
+      const held = lane({ landings }, armed);
+      const state = createCampaign(held);
+      expect(attackTargets(state, held, armyIn(state, 'redField'))).toEqual(able ? ['middle'] : []);
+      const own = { ...start, owners: { ...start.owners, middle: 'red' } };
+      expect(marchReach(own, empty, armyIn(own, 'redField')).has('middle')).toBe(true);
+    }
+  });
+
+  it('is no way out for a beaten army', () => {
+    const w = lane({}, { redField: { foot: 1 }, middle: { fast: 4 } });
+    const start = createCampaign(w);
+    const state: CampaignState = {
+      ...start, activeSide: 'blue', owners: { ...start.owners, redCity: 'blue', redWood: 'blue', blueField: 'red' },
+    };
+    const { events } = applyCampaignAction(state, w, { type: 'attack', unitIds: ids(state, 'middle'), region: 'redField' });
+    const clashed = events[0] as unknown as { trapped: number; defender: { destroyed: number }; retreatedTo: string[] };
+    expect(clashed.trapped + clashed.defender.destroyed).toBe(1);
+    expect(clashed.retreatedTo).toEqual([]);
+  });
+
+  it('has to be a way between neighbors', () => {
+    expect(() => createCampaign(withRegion(world({}), 'redField', { sea: ['blueCity'] }))).toThrow(/sea lane/);
+  });
+});
+
+describe('occupied countries', () => {
+  const w = withScenario(
+    withRegion(withRegion(world({ middle: { foot: 1 }, redCity: { foot: 1 }, redField: { foot: 4 } }), 'middle', { holder: 'blue', home: 'red', nation: 'redland' }), 'redCity', { nation: 'redland' }),
+    { troops: { redField: 'greenland' } },
+  );
+  const start = createCampaign(w);
+
+  it('start in the hands of the other side, which gets half of their output', () => {
+    expect(start.owners.middle).toBe('blue');
+    expect(armyIn(start, 'middle')).toMatchObject([{ id: 'blue-foot-1', side: 'blue', nation: 'blue' }]);
+    expect(income(start, w, 'blue')).toBe(7 + 1);
+    expect(trainingProblem({ ...start, points: { red: 9, blue: 9 } }, w, 'blue', 'middle', 'foot')).toBe('notHome');
+  });
+
+  it('are home again once they are free: full output, new units and supply', () => {
+    const free: CampaignState = { ...start, units: [], points: { red: 9, blue: 0 }, owners: { ...start.owners, middle: 'red', redField: 'blue' } };
+    expect(income(free, w, 'red')).toBe(5 + 3);
+    expect(suppliedRegions(free.owners, w, 'red')).toEqual(new Set(['redCity', 'middle', 'redWood']));
+    const next = play(w, free, { type: 'train', region: 'middle', unitType: 'foot' }, end, end);
+    expect(armyIn(next, 'middle')).toMatchObject([{ side: 'red', nation: 'redland' }]);
+  });
+
+  it('number their units by country, whoever\'s side it is on', () => {
+    expect(ids(start, 'redField')).toEqual([1, 2, 3, 4].map((n) => `greenland-foot-${n}`));
+    expect(ids(start, 'redCity')).toEqual(['redland-foot-1']);
+    expect(start.raised).toEqual({ 'blue foot': 1, 'redland foot': 1, 'greenland foot': 4 });
   });
 });

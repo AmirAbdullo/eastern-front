@@ -1,6 +1,7 @@
 // Plays games between two computer players and prints who wins:
 //   npm run simulate -- 200            battles
-//   npm run simulate -- campaign 60    whole campaigns
+//   npm run simulate -- campaign 60    whole campaigns, that many of each
+//   npm run simulate -- overlord 60    one of them: barbarossa, overlord or grandCampaign
 //   npm run simulate -- link 200       attacks, auto-resolved against played as a battle
 // The games are split over a few processes, leaving half of the processor free.
 import { fork } from 'node:child_process';
@@ -10,25 +11,33 @@ import { runnerImport } from 'vite';
 
 if (process.send) {
   const { module } = await runnerImport(process.argv[2]);
-  process.send(module.simulate(Number(process.argv[3]), Number(process.argv[4])), () => process.exit());
+  process.send(module.simulate(Number(process.argv[3]), Number(process.argv[4]), process.argv[5]), () => process.exit());
 } else {
-  const scripts = { campaign: './scripts/campaigns.ts', link: './scripts/link.ts' };
-  const kind = process.argv[2] in scripts ? process.argv[2] : 'battle';
-  const script = scripts[kind] ?? './scripts/simulate.ts';
-  const games = Number(process.argv[kind === 'battle' ? 2 : 3] ?? (kind === 'campaign' ? 60 : 100));
+  const ids = ['barbarossa', 'overlord', 'grandCampaign'];
+  const [kind, count] = /^\d+$/.test(process.argv[2] ?? '0') ? ['battle', process.argv[2]] : process.argv.slice(2);
+  if (kind === 'link') printLink(await run('./scripts/link.ts', count ?? 100));
+  else if (kind === 'battle') printGames(await run('./scripts/simulate.ts', count ?? 100), kind);
+  else if (kind !== 'campaign' && !ids.includes(kind)) throw new Error(`Nothing to simulate called "${kind}"`);
+  else {
+    for (const id of kind === 'campaign' ? ids : [kind]) {
+      printGames(await run('./scripts/campaigns.ts', count ?? 60, id), `${id} campaign`);
+    }
+  }
+}
+
+async function run(script, count, ...more) {
+  const games = Number(count);
   const workers = Math.min(games, Math.max(1, Math.floor(availableParallelism() / 2)));
   const parts = Array.from({ length: workers }, (_, i) => {
     const range = [i, i + 1].map((n) => String(Math.floor((n * games) / workers)));
     return new Promise((resolve, reject) => {
-      const child = fork(fileURLToPath(import.meta.url), [script, ...range]);
+      const child = fork(fileURLToPath(import.meta.url), [script, ...range, ...more]);
       child.on('message', resolve);
       child.on('error', reject);
       child.on('exit', (code) => reject(new Error(`A worker stopped early (code ${code})`)));
     });
   });
-  const outcomes = (await Promise.all(parts)).flat();
-  if (kind === 'link') printLink(outcomes);
-  else printGames(outcomes, kind);
+  return (await Promise.all(parts)).flat();
 }
 
 function printGames(outcomes, kind) {

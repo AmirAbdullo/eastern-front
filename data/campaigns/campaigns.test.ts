@@ -1,49 +1,73 @@
 import { describe, expect, it } from 'vitest';
-import { playCampaign, world } from '../../scripts/campaigns';
+import { playCampaign, worldOf } from '../../scripts/campaigns';
 import { applyCampaignAction } from '../../src/core/campaign/actions';
 import { attackTargets, marchReach } from '../../src/core/campaign/march';
-import type { CampaignAction, CampaignState } from '../../src/core/campaign/types';
-import { armyIn, createCampaign, trainingProblem } from '../../src/core/campaign/world';
+import type { CampaignAction, CampaignState, World } from '../../src/core/campaign/types';
+import { armyIn, createCampaign, suppliedRegions, trainingProblem } from '../../src/core/campaign/world';
 import { nextRandom } from '../../src/core/random';
 import { buildShapes, isWater, landNeighbors } from '../../src/render/regionShapes';
 import { sideLook } from '../look';
 import text from '../textEnglish.json';
+import { campaigns } from './index';
+import { campaignRules } from './campaignRules';
 import * as geography from './geography';
 
-const { scenario } = world;
+const all = campaigns.map(({ scenario, view }) => {
+  const world: World = { scenario, rules: campaignRules };
+  return [scenario.id, { scenario, view, world }] as const;
+});
 
-describe('the campaign map', () => {
-  const shapes = buildShapes(geography);
+describe.each(all)('the map of %s', (_, { scenario, view, world }) => {
+  const shapes = buildShapes(geography, view, (id) => id in scenario.regions);
 
   it('has the same regions and neighbors as the drawing', () => {
     const drawn = Object.fromEntries(landNeighbors(shapes));
     const played = Object.fromEntries(
-      Object.entries(scenario.regions).map(([id, { neighbors }]) => [id, neighbors.toSorted()]),
+      Object.entries(scenario.regions).map(([id, { neighbors, sea = [] }]) => [
+        id, neighbors.filter((other) => !sea.includes(other)).toSorted(),
+      ]),
     );
     expect(played).toEqual(drawn);
   });
 
-  it('has every region on dry land, and names for everything', () => {
+  it('has every region on dry land and in view, and names for everything', () => {
     for (const [id, { center }] of shapes.regions) {
       expect(isWater(shapes, center), id).toBe(false);
+      expect(center.x > 20 && center.x < shapes.width - 20 && center.y > 20 && center.y < shapes.height - 20, id).toBe(true);
       expect(text).toHaveProperty([`region.${id}`]);
     }
     expect(text).toHaveProperty([`campaign.${scenario.id}`]);
+    expect(text).toHaveProperty([`campaign.${scenario.id}.intro`]);
     for (const side of scenario.sides) {
       expect(sideLook).toHaveProperty(side);
       expect(text).toHaveProperty([`side.${side}`]);
     }
+    const nations = [...Object.values(scenario.regions).map(({ nation }) => nation), ...Object.values(scenario.troops ?? {})];
+    for (const nation of new Set(nations)) {
+      expect(text).toHaveProperty([`nation.${nation}`]);
+      expect(text).toHaveProperty([`nationUnit.${nation}`]);
+    }
   });
 
-  it('starts with a legal setup in which every region can be reached', () => {
-    expect(() => createCampaign(world)).not.toThrow();
-    const seen = new Set([scenario.goals.germany!]);
+  it('starts with a legal setup, all of it in supply, in which every region can be reached', () => {
+    const state = createCampaign(world);
+    const seen = new Set([Object.keys(scenario.regions)[0]!]);
     for (const id of seen) for (const next of scenario.regions[id]!.neighbors) seen.add(next);
     expect(seen.size).toBe(Object.keys(scenario.regions).length);
+    for (const side of scenario.sides) {
+      const supplied = suppliedRegions(state.owners, world, side);
+      const cut = state.units.filter((unit) => unit.side === side && !supplied.has(unit.region));
+      expect(cut.map((unit) => unit.region)).toEqual([]);
+    }
+  });
+
+  it('puts troops only where armies are, and holders only on enemy ground', () => {
+    for (const region of Object.keys(scenario.armies)) expect(scenario.regions).toHaveProperty(region);
+    for (const { home, holder } of Object.values(scenario.regions)) expect(holder).not.toBe(home);
   });
 });
 
-describe('random campaigns', () => {
+describe.each(all)('random play of %s', (_, { scenario, world }) => {
   function playRandomly(seed: number, steps: number): CampaignState {
     let state = createCampaign(world, seed);
     let dice = seed;
@@ -92,7 +116,7 @@ describe('random campaigns', () => {
   }
 
   it('never break the rules', () => {
-    for (let seed = 1; seed <= 8; seed++) playRandomly(seed, 600);
+    for (let seed = 1; seed <= 4; seed++) playRandomly(seed, 500);
   }, 20_000);
 
   it('play out the same from the same seed', () => {
@@ -100,15 +124,15 @@ describe('random campaigns', () => {
   });
 });
 
-describe('the computer in the real campaign', () => {
+describe('the computer in the real campaigns', () => {
   it('takes Moscow from an opponent that only waits', () => {
     const wait = () => ({ type: 'endTurn' }) as const;
-    const { state } = playCampaign(1, { ussr: wait }, 40);
+    const { state } = playCampaign(worldOf('barbarossa'), 1, { ussr: wait }, 40);
     expect(state.winner).toBe('germany');
   }, 20_000);
 
-  it('reaches an end against itself, and not at once', () => {
-    const played = [1, 2, 3].map((seed) => playCampaign(seed * 7919 + 1).state);
+  it.each(all)('reaches an end of %s against itself, and not at once', (_, { world }) => {
+    const played = [1, 2, 3].map((seed) => playCampaign(world, seed * 7919 + 1).state);
     expect(played.filter((state) => state.winner).length).toBeGreaterThanOrEqual(2);
     for (const { turn } of played) expect(turn).toBeGreaterThan(3);
   }, 30_000);

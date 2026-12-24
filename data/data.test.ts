@@ -20,7 +20,7 @@ describe('game data', () => {
     for (const side of scenario.sides) {
       expect(sideLook).toHaveProperty(side);
       expect(text).toHaveProperty([`side.${side}`]);
-      expect(text).toHaveProperty([`sideUnit.${side}`]);
+      expect(text).toHaveProperty([`nationUnit.${side}`]);
     }
   });
 

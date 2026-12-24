@@ -1,15 +1,14 @@
-import * as geography from '../../data/campaigns/geography';
 import { BadSaveError, readSave, type SavedCampaign } from '../core/campaign/save';
 import { createCampaign } from '../core/campaign/world';
-import { dateOf, regionName } from '../render/campaignPanel';
-import { part, sideButton } from '../render/parts';
+import { dateOf, taskText } from '../render/campaignPanel';
+import { element, part, sideButton } from '../render/parts';
 import { ask } from '../render/question';
-import { buildShapes } from '../render/regionShapes';
 import { drawWorld } from '../render/worldView';
 import { t } from '../text';
 import { matchOpen } from './battle';
 import { currentCampaign, loadCampaign, newCampaign } from './campaign';
-import { download, saveUnreadable, savesWork, stored, world } from './saves';
+import { download, saveUnreadable, savesWork, stored } from './saves';
+import { shapesOf, worldOf, worlds } from './worlds';
 
 const screen = document.querySelector<HTMLElement>('#title')!;
 const canvas = part<HTMLCanvasElement>(screen, 'backdrop');
@@ -18,46 +17,78 @@ const saveFile = part<HTMLButtonElement>(screen, 'save-file');
 const picker = part<HTMLInputElement>(screen, 'file-picker');
 const note = part(screen, 'note');
 const question = part<HTMLDialogElement>(screen, 'question');
-const { scenario } = world;
 
 /** The campaign to go on with: the open one, or the one this browser has kept. */
 let unfinished: SavedCampaign | null = null;
+/** The campaign the player is looking at. */
+let picked = worlds[0]!;
 
 /* ---------- What the screen shows ---------- */
 
 export function showTitle(): void {
   unfinished = currentCampaign() ?? stored();
+  if (unfinished) pick(unfinished.campaign.scenarioId);
   go.hidden = unfinished === null;
   // The hex map is taken while a battle of the campaign is open.
   part(screen, 'to-practice').hidden = matchOpen();
   saveFile.hidden = unfinished === null;
   if (unfinished) {
-    go.textContent = t('title.continue', {
-      side: t(`side.${unfinished.player}`), date: dateOf(unfinished.campaign, world),
-    });
+    go.textContent = t('title.continue', aboutUnfinished(unfinished));
   }
   note.textContent = !savesWork() ? t('title.noStorage') : saveUnreadable() ? t('title.unreadable') : '';
   draw();
 }
 
-const intro = [
-  t('title.intro'),
-  ...scenario.sides.map((side) =>
-    t('campaign.goalPair', { side: t(`side.${side}`), goal: regionName(scenario.goals[side]!) })),
-  t('campaign.choice', { first: t(`side.${scenario.sides[0]}`) }),
-];
-if (scenario.surprised) {
-  intro.push(t('campaign.surprised', { side: t(`side.${scenario.surprised.side}`) }));
+function aboutUnfinished({ player, campaign }: SavedCampaign) {
+  const { scenarioId, turn } = campaign;
+  return {
+    campaign: t(`campaign.${scenarioId}`), side: t(`side.${player}`), date: dateOf(turn, worldOf(scenarioId)),
+  };
 }
-part(screen, 'intro').textContent = intro.join(' ');
-part(screen, 'sides').replaceChildren(...scenario.sides.map((side) => sideButton(side, (id) => void start(id))));
+
+/* ---------- Picking a campaign ---------- */
+
+const choices = worlds.map(({ scenario: { id } }) => {
+  const label = element('label', 'campaign-choice');
+  const input = document.createElement('input');
+  input.type = 'radio';
+  input.name = 'campaign';
+  input.value = id;
+  input.dataset.action = 'pick-campaign';
+  input.addEventListener('change', () => {
+    pick(id);
+    draw();
+  });
+  label.append(input, element('span', '', t(`campaign.${id}`)));
+  return { id, label, input };
+});
+part(screen, 'campaigns').append(...choices.map(({ label }) => label));
+pick(picked.scenario.id);
+
+function pick(id: string): void {
+  picked = worldOf(id);
+  for (const choice of choices) choice.input.checked = choice.id === id;
+  const { sides, partners, surprised, daysPerTurn } = picked.scenario;
+  part(screen, 'intro').textContent = t(`campaign.${id}.intro`);
+  part(screen, 'tasks').replaceChildren(
+    ...sides.map((side) => element('li', '', taskText('campaign.goalOf', picked, side))),
+  );
+  const lines: string[] = [];
+  if (partners) {
+    const names = new Intl.ListFormat('en-GB').format(partners.map((side) => t(`side.${side}`)));
+    lines.push(t('campaign.partners', { sides: names }));
+  }
+  if (surprised) lines.push(t('campaign.surprised', { side: t(`side.${surprised.side}`) }));
+  lines.push(t('campaign.choice', { first: t(`side.${sides[0]}`), days: daysPerTurn }));
+  part(screen, 'rules').textContent = lines.join(' ');
+  part(screen, 'sides').replaceChildren(...sides.map((side) => sideButton(side, (chosen) => void start(chosen))));
+}
 
 /* ---------- The map in the background: the campaign as it stands ---------- */
 
-const shapes = buildShapes(geography);
-const opening = createCampaign(world);
-
 function draw(): void {
+  const { id } = picked.scenario;
+  const shapes = shapesOf(id);
   const { clientWidth: width, clientHeight: height } = canvas;
   if (width === 0 || height === 0) return;
   canvas.width = Math.round(width * devicePixelRatio);
@@ -67,8 +98,8 @@ function draw(): void {
   drawWorld(
     canvas.getContext('2d')!,
     {
-      state: unfinished?.campaign ?? opening,
-      world,
+      state: unfinished?.campaign.scenarioId === id ? unfinished.campaign : createCampaign(picked),
+      world: picked,
       shapes,
       camera: { scale, x: (width - shapes.width * scale) / 2, y: (height - shapes.height * scale) / 2 },
       view: { width, height },
@@ -89,9 +120,7 @@ async function mayReplace(): Promise<boolean> {
   if (!unfinished) return true;
   const answer = await ask(question, {
     title: t('replace.title'),
-    lines: [t('replace.text', {
-      side: t(`side.${unfinished.player}`), date: dateOf(unfinished.campaign, world),
-    })],
+    lines: [t('replace.text', aboutUnfinished(unfinished))],
     answers: [
       { id: 'keep', text: t('replace.keep') },
       { id: 'replace', text: t('replace.replace') },
@@ -102,7 +131,8 @@ async function mayReplace(): Promise<boolean> {
 }
 
 async function start(side: string): Promise<void> {
-  if (await mayReplace()) newCampaign(side);
+  const { id } = picked.scenario;
+  if (await mayReplace()) newCampaign(id, side);
 }
 
 go.addEventListener('click', () => {
@@ -112,6 +142,7 @@ go.addEventListener('click', () => {
 
 saveFile.addEventListener('click', () => {
   if (!unfinished) return;
+  const { scenario } = worldOf(unfinished.campaign.scenarioId);
   const date = new Date(`${scenario.startDate}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + (unfinished.campaign.turn - 1) * scenario.daysPerTurn);
   download(unfinished, `eastern-front-${date.toISOString().slice(0, 10)}.json`);
@@ -128,7 +159,7 @@ async function openFile(): Promise<void> {
   if (!file) return;
   let save: SavedCampaign;
   try {
-    save = readSave(await file.text(), world);
+    save = readSave(await file.text(), worlds);
   } catch (error) {
     if (!(error instanceof BadSaveError || error instanceof DOMException)) throw error;
     note.textContent = t('title.badFile', { file: file.name });

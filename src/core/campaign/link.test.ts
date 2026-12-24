@@ -32,7 +32,7 @@ describe('the battlefield', () => {
     const army = (side: string, count: number, shift: number) => {
       const raised = {};
       return Array.from({ length: count }, (_, i) =>
-        newUnit(world, raised, side, types[(i + shift) % types.length]!, 'berlin'));
+        newUnit(world, raised, side, side, types[(i + shift) % types.length]!, 'berlin'));
     };
     let seed = 1;
     for (const region of Object.keys(barbarossa.regions)) {

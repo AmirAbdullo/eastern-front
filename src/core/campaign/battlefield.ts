@@ -106,8 +106,8 @@ export function buildBattlefield(
         if (!best) throw new Error(`No place for ${unit.id} on the battlefield of ${region}`);
         taken.add(hexKey(best.hex));
         const { col, row: at } = toOffset(best.hex);
-        const { id, side, type, number, hp } = unit;
-        return { id, side, type, number, hp, at: [col, at] };
+        const { id, side, nation, type, number, hp } = unit;
+        return { id, side, nation, type, number, hp, at: [col, at] };
       }),
     );
   };

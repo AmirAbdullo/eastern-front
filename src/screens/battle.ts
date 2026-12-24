@@ -13,7 +13,8 @@ import type { ActionResult, BattleAction, BattleEvent, BattleState, Unit } from 
 import { HEX_SIZE, HEX_WIDTH, mapBounds } from '../render/camera';
 import { listenToMap } from '../render/input';
 import { drawMap, type FloatingText } from '../render/mapView';
-import { createPanel, fullName, unitName } from '../render/panel';
+import { createPanel } from '../render/panel';
+import { fullName, unitName } from '../render/parts';
 import { reducedMotion } from '../render/motion';
 import { createViewport } from '../render/viewport';
 import { t } from '../text';

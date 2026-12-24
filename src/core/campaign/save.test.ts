@@ -7,6 +7,9 @@ import type { CampaignAction, CampaignState, World } from './types';
 import { armyIn, createCampaign } from './world';
 
 const world: World = { scenario: barbarossa, rules: campaignRules };
+/** The map is the same, but this one is not in the save. */
+const other: World = { ...world, scenario: { ...barbarossa, id: 'other', regions: {} } };
+const worlds = [other, world];
 const start = createCampaign(world, 5);
 const act = (state: CampaignState, ...actions: CampaignAction[]) =>
   actions.reduce((now, action) => applyCampaignAction(now, world, action).state, state);
@@ -22,18 +25,18 @@ describe('saves', () => {
   it('bring back exactly the same campaign, also in the middle of a battle', () => {
     for (const campaign of [start, fighting, act(start, { type: 'attack', ...attack }, { type: 'endTurn' })]) {
       const saved = { player: 'ussr', campaign };
-      expect(readSave(writeSave(saved), world)).toEqual(saved);
+      expect(readSave(writeSave(saved), worlds)).toEqual(saved);
     }
   });
 
   it('go on just as the campaign would have', () => {
-    const { campaign } = readSave(writeSave({ player: 'germany', campaign: start }), world);
+    const { campaign } = readSave(writeSave({ player: 'germany', campaign: start }), worlds);
     expect(act(campaign, { type: 'attack', ...attack })).toEqual(act(start, { type: 'attack', ...attack }));
   });
 
   it('are refused when they are something else', () => {
-    for (const text of ['', 'hello', 'null', '3', '[]', '{}', '{"game":"eastern-front","schema":1}']) {
-      expect(() => readSave(text, world), text).toThrow(BadSaveError);
+    for (const text of ['', 'hello', 'null', '3', '[]', '{}', '{"game":"eastern-front","schema":2}']) {
+      expect(() => readSave(text, worlds), text).toThrow(BadSaveError);
     }
   });
 
@@ -49,9 +52,13 @@ describe('saves', () => {
   }
 
   it.each<[string, unknown]>([
-    ['schema', 2],
+    ['schema', 1],
+    ['schema', 3],
+    ['campaign.schema', 1],
+    ['campaign.units.0.nation', 'atlantis'],
     ['player', 'france'],
     ['campaign.scenarioId', 'other'],
+    ['campaign.scenarioId', 'nowhere'],
     ['campaign.activeSide', 'nobody'],
     ['campaign.turn', 0],
     ['campaign.seed', 'x'],
@@ -79,7 +86,7 @@ describe('saves', () => {
     ['campaign.battle.state.victory', { side: 'ussr', by: 'magic' }],
     ['campaign.battle', undefined],
   ])('are refused when %s is %j', (path, value) => {
-    expect(() => readSave(broken(fighting, path, value), world)).toThrow(BadSaveError);
+    expect(() => readSave(broken(fighting, path, value), worlds)).toThrow(BadSaveError);
   });
 });
 

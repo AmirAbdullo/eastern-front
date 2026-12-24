@@ -35,4 +35,5 @@ export const unitLook: Readonly<Record<string, UnitLook>> = {
 export const sideLook: Readonly<Record<string, SideLook>> = {
   germany: { color: '#2f5f8f', ink: '#ffffff' },
   ussr: { color: '#b3312c', ink: '#ffffff' },
+  allies: { color: '#4d6b2c', ink: '#ffffff' },
 };

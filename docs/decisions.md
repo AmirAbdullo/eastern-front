@@ -56,15 +56,26 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 
 ## Campaign map
 
-- 54 regions. `data/campaigns/geography.ts` has real coordinates of the region centers and coasts. The drawing gives every spot of land to its closest center, so a region is moved or added by editing one line there.
-- **Neighbors are written out in `barbarossa.ts`**, because the rules may not depend on the drawing. A test compares them with the drawn borders and prints the difference.
+- `data/campaigns/geography.ts` has real coordinates of the region centers and coasts for all of Europe. The drawing gives every spot of land to its closest center, so a region is moved or added by editing one line there.
+- **Neighbors are written out in `europe.ts`**, because the rules may not depend on the drawing. A test compares them with the drawn borders and prints the difference.
 - **An army is every unit in one region.** There are no army objects to merge or split: the player picks which units go. At most 8 units fit in a region.
 - **March points:** infantry and guns 2, tanks 3. An own region costs 1, an enemy one 2, and so does an attack. With 4 points, lone tanks ran through to Moscow in a few turns.
 - **Clash:** rounds of shooting until one side has lost 35% of its HP. Guns fire first and are only hit when nobody stands in front of them. Attackers stand in the open; 40% of hits find the defenders in the region's terrain. This is auto-resolve.
 - **Beaten defenders fall back** to own regions with room, supplied ones first. Units without one are lost, so encircling pays off.
-- **Supply** needs a chain of own regions to a city the side *started* with. A captured city does not count, or every pocket with a city in it could hold out forever. Units without supply lose 3 HP a turn; supplied units that did nothing win back 2.
+- **Supply** needs a chain of own regions to a home city. A captured city does not count, or every pocket with a city in it could hold out forever. Units without supply lose 3 HP a turn; supplied units that did nothing win back 2.
 - **Production:** a home city trains up to 2 units at a time, ready next turn. Captured cities give half their points, rounded down, and train nothing.
-- Winning is immediate: Moscow for Germany, Berlin for the USSR.
+- Winning is immediate, on taking the last goal.
+
+## Three campaigns
+
+- **`data/campaigns/europe.ts` is the one table of all regions,** each with its country, ground, output and neighbors. A campaign file says which countries take part, on which side, who occupies what, the armies, the goals and the dates. `data/campaigns/index.ts` lists the campaigns with the part of the map each one shows. The picker, tests and simulations follow that list.
+- **A region has a country, and a country has a side.** An occupied region is held by the enemy but its home side stays the same. So France under German rule gives Germany half its points and no units, and once freed it is an Allied home again: full output, new French units, and supply.
+- **Units are named and numbered by country,** for example British Infantry 3. The rules only look at the side.
+- **Two sides or three.** In the Grand Campaign the USSR and the Allies are `partners`: they win together and count each other's goals as held, but stay out of each other's regions. That spares rules for shared stacks and shared supply.
+- **Sea lanes are links between regions, not ships.** Crossing costs 2 march points, and beaten armies cannot retreat over water. `landings` lists the sides that can go ashore on an enemy coast: only the Allies. Without it, Germany took London in the first month of 1944.
+- **A campaign can have a deadline** with a side that wins if it passes. In 1944 Germany has no other way to win. In the Grand Campaign Germany needs Moscow and Alexandria (the Suez Canal), or time.
+- A turn is 30 days in the campaigns from 1941 and 14 days in 1944. Before, a turn was a week and the war was over by the autumn of 1941.
+- The western map is coarse. Britain has 7 regions, France 13 with Corsica. Ireland, Spain, Switzerland, Turkey, Norway and Sweden stay out of it.
 
 ## From campaign to battle and back
 
@@ -92,6 +103,7 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 ## June 1941 and balance
 
 - **The shape we want:** Germany surges first, and the Soviet cities, which make more points, turn the tide if they hold.
+- **The AI goes for the goal its front is closest to,** so in the Grand Campaign Germany fights for Moscow and Alexandria at the same time.
 - **`surprised` in the scenario** gives one side a bad start: its units begin with 9 of 10 HP and 1 march point in their first turn, so they can shift but not attack. It is data, so another scenario can surprise the other side or nobody.
 - **Starting HP is the strongest lever.** With 8 HP Germany won three in four, with 10 one in three. Change that first when the balance is off.
 - Both capitals start with 6 units, so there is room to train there on turn 1.

@@ -10,7 +10,7 @@ import type {
   TrainingOrder, World,
 } from './types';
 import {
-  armyIn, income, marchPoints, newUnit, regionDef, roomIn, suppliedRegions, trainingProblem,
+  armyIn, hasWon, income, marchPoints, newUnit, regionDef, roomIn, suppliedRegions, trainingProblem,
 } from './world';
 
 /** The only way a campaign changes: takes a state and an action, returns the next state. */
@@ -96,7 +96,7 @@ function capture(
   if (taken.length === 0) return { state, events: before };
   const owners = { ...state.owners, ...Object.fromEntries(taken.map((id) => [id, side])) };
   const training = state.training.filter((order) => !taken.includes(order.region));
-  const winner = taken.includes(world.scenario.goals[side]!) ? side : null;
+  const winner = hasWon(owners, world, side) ? side : null;
   return {
     state: { ...state, owners, training, winner },
     events: [
@@ -228,7 +228,7 @@ function losses(
 
 /**
  * Beaten units fall back to neighboring regions of their own: supplied ones first, then those with
- * the most friends. Whoever finds no room is lost, so an encircled army is destroyed.
+ * the most friends. Nobody gets away over the water. Whoever finds no room is lost, so an encircled army is destroyed.
  */
 function retreatFrom(
   state: CampaignState,
@@ -239,8 +239,9 @@ function retreatFrom(
   const side = units[0]?.side;
   if (!side) return { state, to: [], trapped: 0 };
   const supplied = suppliedRegions({ ...state.owners, [region]: state.activeSide }, world, side);
-  const places = regionDef(world, region)
-    .neighbors.filter((id) => state.owners[id] === side)
+  const { neighbors, sea } = regionDef(world, region);
+  const places = neighbors
+    .filter((id) => state.owners[id] === side && !sea?.includes(id))
     .map((id) => ({ id, room: roomIn(state, world, id), supplied: supplied.has(id) }))
     .toSorted((a, b) => Number(b.supplied) - Number(a.supplied) || a.room - b.room);
 
@@ -289,6 +290,10 @@ function endTurn(state: CampaignState, world: World): CampaignResult {
   const { rules } = world;
   const events: CampaignEvent[] = [];
   const turn = state.turn + (next === 0 ? 1 : 0);
+  const { deadline } = world.scenario;
+  if (deadline && turn > deadline.turn) {
+    return { state: { ...state, winner: deadline.winner }, events: [{ type: 'won', side: deadline.winner }] };
+  }
 
   const supplied = suppliedRegions(state.owners, world, side);
   const hungry = new Map<string, { hp: number; destroyed: number }>();
@@ -317,7 +322,8 @@ function endTurn(state: CampaignState, world: World): CampaignResult {
       training.push(order);
       continue;
     }
-    units.push(newUnit(world, raised, side, order.unitType, order.region));
+    const { nation = side } = regionDef(world, order.region);
+    units.push(newUnit(world, raised, side, nation, order.unitType, order.region));
     events.push({ type: 'arrived', side, region: order.region, unitType: order.unitType });
   }
 

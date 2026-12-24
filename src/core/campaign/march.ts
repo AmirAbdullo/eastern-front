@@ -1,5 +1,5 @@
 import type { CampaignState, CampaignUnit, World } from './types';
-import { armyIn } from './world';
+import { areEnemies, armyIn, canInvade } from './world';
 
 export interface MarchTarget {
   readonly region: string;
@@ -13,12 +13,14 @@ export interface MarchTarget {
 /**
  * Everywhere these units of one army can march together, start included. They go as far as the
  * slowest one. Armies march through their own regions and through empty enemy ones, which they take.
+ * The regions of a partner are closed to them.
  */
 export function marchReach(
   state: CampaignState,
-  { scenario, rules }: World,
+  world: World,
   units: readonly CampaignUnit[],
 ): Map<string, MarchTarget> {
+  const { scenario, rules } = world;
   const reach = new Map<string, MarchTarget>();
   const first = units[0];
   if (!first) return reach;
@@ -26,23 +28,28 @@ export function marchReach(
   const count = new Map<string, number>();
   for (const { region } of state.units) count.set(region, (count.get(region) ?? 0) + 1);
 
-  const open: MarchTarget[] = [
+  const queue: MarchTarget[] = [
     { region: first.region, cost: 0, path: [first.region], canStop: true },
   ];
-  while (open.length > 0) {
+  while (queue.length > 0) {
     // The cheapest first. Regions are few, so a sorted queue is not worth it.
     let best = 0;
-    for (let i = 1; i < open.length; i++) if (open[i]!.cost < open[best]!.cost) best = i;
-    const [here] = open.splice(best, 1) as [MarchTarget];
+    for (let i = 1; i < queue.length; i++) if (queue[i]!.cost < queue[best]!.cost) best = i;
+    const [here] = queue.splice(best, 1) as [MarchTarget];
     if (reach.has(here.region)) continue;
     reach.set(here.region, here);
-    for (const next of scenario.regions[here.region]!.neighbors) {
-      const own = state.owners[next] === first.side;
+    const { neighbors, sea } = scenario.regions[here.region]!;
+    for (const next of neighbors) {
+      const owner = state.owners[next]!;
+      const own = owner === first.side;
       const standing = count.get(next) ?? 0;
-      if (reach.has(next) || (!own && standing > 0)) continue;
-      const cost = here.cost + (own ? rules.enterOwn : rules.enterEnemy);
+      if (reach.has(next)) continue;
+      const open = areEnemies(world, first.side, owner) && canInvade(world, first.side, here.region, next);
+      if (!own && (standing > 0 || !open)) continue;
+      const land = own ? rules.enterOwn : rules.enterEnemy;
+      const cost = here.cost + (sea?.includes(next) ? rules.enterSea : land);
       if (cost > allowance) continue;
-      open.push({
+      queue.push({
         region: next,
         cost,
         path: [...here.path, next],
@@ -56,14 +63,18 @@ export function marchReach(
 /** Neighboring regions with an enemy army that these units can attack now. */
 export function attackTargets(
   state: CampaignState,
-  { scenario, rules }: World,
+  world: World,
   units: readonly CampaignUnit[],
 ): string[] {
+  const { scenario, rules } = world;
   const first = units[0];
   if (!first || state.winner) return [];
   if (units.some((unit) => unit.movesLeft < rules.enterEnemy)) return [];
   return scenario.regions[first.region]!.neighbors.filter(
-    (id) => state.owners[id] !== first.side && armyIn(state, id).length > 0,
+    (id) =>
+      areEnemies(world, first.side, state.owners[id]!) &&
+      canInvade(world, first.side, first.region, id) &&
+      armyIn(state, id).length > 0,
   );
 }
 

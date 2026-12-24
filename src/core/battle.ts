@@ -44,9 +44,9 @@ export function createBattle(scenario: BattleScenario, rules: Ruleset, seed = 1)
     const group = `${side}-${type}`;
     const number = placement.number ?? (counts.get(group) ?? 0) + 1;
     counts.set(group, number);
-    const { id = `${group}-${number}`, hp = def.hp } = placement;
+    const { id = `${group}-${number}`, hp = def.hp, nation } = placement;
     if (hp <= 0 || hp > def.hp) fail(`${hp} HP is not possible: ${where}`);
-    return { id, side, type, number, hex, hp, movesLeft: def.movement, attacked: false };
+    return { id, side, ...(nation !== undefined && { nation }), type, number, hex, hp, movesLeft: def.movement, attacked: false };
   });
   if (new Set(units.map(({ id }) => id)).size < units.length) fail('two units have the same id');
 

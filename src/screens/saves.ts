@@ -1,9 +1,5 @@
-import { barbarossa } from '../../data/campaigns/barbarossa';
-import { campaignRules } from '../../data/campaigns/campaignRules';
 import { BadSaveError, readSave, writeSave, type SavedCampaign } from '../core/campaign/save';
-import type { World } from '../core/campaign/types';
-
-export const world: World = { scenario: barbarossa, rules: campaignRules };
+import { worlds } from './worlds';
 
 const KEY = 'eastern-front.campaign';
 
@@ -42,7 +38,7 @@ export function store(save: SavedCampaign | null): void {
 export function stored(): SavedCampaign | null {
   try {
     const text = localStorage.getItem(KEY);
-    return text === null ? null : readSave(text, world);
+    return text === null ? null : readSave(text, worlds);
   } catch (error) {
     unreadable = error instanceof BadSaveError;
     return null;

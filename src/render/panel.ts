@@ -7,7 +7,7 @@ import { hexKey, sameHex, type Hex } from '../core/hex';
 import type { Reach } from '../core/movement';
 import type { BattleState, Ruleset, Unit } from '../core/types';
 import { t } from '../text';
-import { element, part, showReport, sideButton, symbolIcon } from './parts';
+import { element, fullName, part, showReport, sideButton, symbolIcon, unitName } from './parts';
 
 export interface PanelView {
   readonly state: BattleState;
@@ -44,15 +44,6 @@ export interface PanelActions {
   newBattle(player: string): void;
   /** Back to the campaign after its battle is over. */
   leaveMatch(): void;
-}
-
-export function unitName(unit: Unit): string {
-  return t('unit.label', { type: t(`unit.${unit.type}`), number: unit.number });
-}
-
-/** The name with its side, for texts that can be about either one. */
-export function fullName(unit: Unit): string {
-  return t('unit.full', { side: t(`sideUnit.${unit.side}`), unit: unitName(unit) });
 }
 
 function span([low, high]: readonly [number, number]): string {

@@ -2,8 +2,8 @@ import settings from '../data/settings.json';
 
 /** What gets counted besides screens. Never names, files or anything the player types. */
 type GameEvent =
-  | ['campaign_start', { side: string }]
-  | ['campaign_end', { side: string; won: boolean; turn: number }]
+  | ['campaign_start', { campaign: string; side: string }]
+  | ['campaign_end', { campaign: string; side: string; won: boolean; turn: number }]
   | ['attack_choice', { choice: string }]
   | ['practice_start', { side: string }]
   | ['app_install', Record<string, never>];

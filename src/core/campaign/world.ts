@@ -3,27 +3,39 @@ import type { CampaignState, CampaignUnit, RegionDef, World } from './types';
 /** Checks the scenario and sets up the first turn. Throws when the data makes no sense. */
 export function createCampaign(world: World, seed = 1): CampaignState {
   const { scenario, rules } = world;
-  const { regions, sides, goals, armies, surprised } = scenario;
+  const { regions, sides, goals, armies, surprised, partners = [], deadline, troops = {} } = scenario;
   const problem = (text: string) => new Error(`Campaign "${scenario.id}": ${text}`);
 
   for (const [id, region] of Object.entries(regions)) {
-    if (!sides.includes(region.home)) throw problem(`${id} belongs to unknown side "${region.home}"`);
+    for (const side of [region.home, region.holder ?? region.home]) {
+      if (!sides.includes(side)) throw problem(`${id} belongs to unknown side "${side}"`);
+    }
+    if (!(region.sea ?? []).every((other) => region.neighbors.includes(other))) {
+      throw problem(`${id} has a sea lane to a region that is not its neighbor`);
+    }
     if (!rules.battle.terrain[region.terrain]) throw problem(`${id} has unknown terrain "${region.terrain}"`);
     for (const other of region.neighbors) {
       if (!regions[other]?.neighbors.includes(id)) throw problem(`${id} and ${other} disagree on being neighbors`);
     }
   }
   for (const side of sides) {
-    if (!regions[goals[side] ?? '']) throw problem(`${side} has no goal on the map`);
+    const wanted = goals[side] ?? [];
+    const canWin = wanted.length > 0 || deadline?.winner === side;
+    if (!canWin || !wanted.every((id) => regions[id])) throw problem(`${side} has no goal on the map`);
+  }
+  if (![...partners, ...(deadline ? [deadline.winner] : [])].every((side) => sides.includes(side))) {
+    throw problem('it names a side that is not in it');
   }
 
   const raised: Record<string, number> = {};
   const units = Object.entries(armies).flatMap(([region, counts]) => {
-    const side = regions[region]?.home;
-    if (!side) throw problem(`an army stands in unknown region "${region}"`);
+    const def = regions[region];
+    if (!def) throw problem(`an army stands in unknown region "${region}"`);
+    const side = def.holder ?? def.home;
+    const nation = troops[region] ?? (def.holder ? undefined : def.nation) ?? side;
     const army = Object.entries(counts).flatMap(([type, count]) =>
       Array.from({ length: count }, () => {
-        const unit = newUnit(world, raised, side, type, region);
+        const unit = newUnit(world, raised, side, nation, type, region);
         return {
           ...unit,
           hp: surprised?.side === side ? Math.min(surprised.hp, unit.hp) : unit.hp,
@@ -35,10 +47,10 @@ export function createCampaign(world: World, seed = 1): CampaignState {
     return army;
   });
 
-  const owners = Object.fromEntries(Object.entries(regions).map(([id, { home }]) => [id, home]));
+  const owners = Object.fromEntries(Object.entries(regions).map(([id, { home, holder }]) => [id, holder ?? home]));
   const points = Object.fromEntries(sides.map((side) => [side, 0]));
   const state: CampaignState = {
-    schema: 1,
+    schema: 2,
     scenarioId: scenario.id,
     seed,
     turn: 1,
@@ -60,16 +72,17 @@ export function newUnit(
   { rules }: World,
   raised: Record<string, number>,
   side: string,
+  nation: string,
   type: string,
   region: string,
 ): CampaignUnit {
   const def = rules.battle.unitTypes[type];
   const movesLeft = rules.movement[type];
   if (!def || movesLeft === undefined) throw new Error(`Unknown unit type "${type}"`);
-  const key = `${side} ${type}`;
+  const key = `${nation} ${type}`;
   const number = (raised[key] ?? 0) + 1;
   raised[key] = number;
-  return { id: `${side}-${type}-${number}`, side, type, number, region, hp: def.hp, movesLeft };
+  return { id: `${nation}-${type}-${number}`, side, nation, type, number, region, hp: def.hp, movesLeft };
 }
 
 /** March points a unit gets at the start of a turn. */
@@ -81,6 +94,26 @@ export function marchPoints(
   const full = rules.movement[type]!;
   const slow = surprised?.side === side && turn <= surprised.turns;
   return slow ? Math.min(full, surprised.movement) : full;
+}
+
+export function areEnemies({ scenario: { partners = [] } }: World, a: string, b: string): boolean {
+  return a !== b && !(partners.includes(a) && partners.includes(b));
+}
+
+/** Whether a side has won the campaign, by itself or through a partner. */
+export function sharesVictory(state: CampaignState, world: World, side: string): boolean {
+  return state.winner !== null && !areEnemies(world, side, state.winner);
+}
+
+/** Whether a side can go from one region to its neighbor when an enemy holds that. */
+export function canInvade({ scenario: { regions, landings } }: World, side: string, from: string, to: string): boolean {
+  return !landings || landings.includes(side) || !regions[from]!.sea?.includes(to);
+}
+
+/** Whether a side holds all its goals, with the help of its partners. */
+export function hasWon(owners: CampaignState['owners'], world: World, side: string): boolean {
+  const goals = world.scenario.goals[side]!;
+  return goals.length > 0 && goals.every((id) => !areEnemies(world, side, owners[id]!));
 }
 
 export function regionDef(world: World, id: string): RegionDef {
@@ -106,7 +139,7 @@ export function income(state: CampaignState, world: World, side: string): number
     .reduce((sum, id) => sum + outputFor(state, world, id), 0);
 }
 
-/** Regions a side can supply: its own, joined through its own regions to a city it started with. */
+/** Regions a side can supply: its own, joined through its own regions to a home city. */
 export function suppliedRegions(
   owners: CampaignState['owners'],
   { scenario }: World,

@@ -3,9 +3,9 @@ import { tacticalWeights } from '../data/tacticalAi';
 import { planNextStep } from '../src/ai/tactical';
 import { applyCampaignAction } from '../src/core/campaign/actions';
 import { forecastClash } from '../src/core/campaign/clash';
-import type { CampaignAction, CampaignState } from '../src/core/campaign/types';
+import type { CampaignAction, CampaignState, World } from '../src/core/campaign/types';
 import { armyIn, createCampaign, regionDef } from '../src/core/campaign/world';
-import { computer, world } from './campaigns';
+import { computer, worlds } from './campaigns';
 
 type Attack = Extract<CampaignAction, { type: 'attack' }>;
 
@@ -24,7 +24,7 @@ export interface Comparison {
 }
 
 /** Fights an attack as a battle, the AI on both sides, up to the moment it can be settled. */
-export function playAttack(state: CampaignState, { unitIds, region }: Attack): CampaignState {
+export function playAttack(state: CampaignState, world: World, { unitIds, region }: Attack): CampaignState {
   let now = applyCampaignAction(state, world, { type: 'fight', unitIds, region }).state;
   while (!now.battle!.state.victory) {
     for (const action of planNextStep(now.battle!.state, ruleset, tacticalWeights)) {
@@ -36,7 +36,7 @@ export function playAttack(state: CampaignState, { unitIds, region }: Attack): C
 
 const TARGETS = [0.1, 0.3, 0.5, 0.7, 0.9];
 
-function partNear(target: number, state: CampaignState, { unitIds, region }: Attack): string[] {
+function partNear(target: number, state: CampaignState, world: World, { unitIds, region }: Attack): string[] {
   const { terrain } = regionDef(world, region);
   const miss = unitIds.map((_, i) => {
     const units = state.units.filter((unit) => unitIds.slice(0, i + 1).includes(unit.id));
@@ -45,13 +45,13 @@ function partNear(target: number, state: CampaignState, { unitIds, region }: Att
   return unitIds.slice(0, miss.indexOf(Math.min(...miss)) + 1);
 }
 
-export function compare(state: CampaignState, attack: Attack): Comparison {
+export function compare(state: CampaignState, world: World, attack: Attack): Comparison {
   const start = performance.now();
   const attackers = state.units.filter((unit) => attack.unitIds.includes(unit.id));
   const defenders = armyIn(state, attack.region);
   const { terrain } = regionDef(world, attack.region);
   const odds = forecastClash(world.rules, attackers, defenders, terrain);
-  const played = playAttack(state, attack).battle!.state;
+  const played = playAttack(state, world, attack).battle!.state;
   const lost = (units: typeof attackers) => {
     const left = new Map(played.units.map((unit) => [unit.id, unit.hp]));
     return units.reduce((sum, unit) => sum + unit.hp - (left.get(unit.id) ?? 0), 0);
@@ -74,14 +74,15 @@ export function compare(state: CampaignState, attack: Attack): Comparison {
  */
 export function simulate(first: number, last: number): Comparison[] {
   const found: Comparison[] = [];
-  for (let seed = first * 7919 + 1; found.length < last - first; seed += 104_729) {
+  for (let seed = first * 7919 + 1, game = first; found.length < last - first; seed += 104_729, game++) {
+    const world = worlds[game % worlds.length]!;
     let state = createCampaign(world, seed);
     let attacks = 0;
     while (!state.winner && state.turn < 20 && found.length < last - first) {
-      const action = computer(state);
+      const action = computer(state, world);
       if (action.type === 'attack' && ++attacks % 7 === 0) {
         const target = TARGETS[found.length % TARGETS.length]!;
-        found.push(compare(state, { ...action, unitIds: partNear(target, state, action) }));
+        found.push(compare(state, world, { ...action, unitIds: partNear(target, state, world, action) }));
       }
       state = applyCampaignAction(state, world, action).state;
     }

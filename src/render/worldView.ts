@@ -34,6 +34,8 @@ export interface WorldScene {
 }
 
 const LAND_OUTSIDE = '#9b9f88';
+const SEA_LANE = 'rgba(255, 255, 255, 0.75)';
+const COAST = 'rgba(28, 58, 78, 0.55)';
 const LABEL = '#23281b';
 const LABEL_HALO = 'rgba(236, 235, 205, 0.85)';
 /** Labels keep about this many screen pixels at every zoom. */
@@ -63,7 +65,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
     ctx.lineWidth = 3;
     ctx.stroke();
   });
-  drawWater(ctx, shapes);
+  drawWater(ctx, scene);
   ctx.restore();
 
   if (scene.path.length > 1) drawMarch(ctx, scene.path.map((id) => shapes.regions.get(id)!.center));
@@ -119,9 +121,10 @@ function drawRegion(
     if (look.pattern === 'ridges') drawRidges(ctx, spot.noise, { x: 0, y: 0 }, look.ink);
     ctx.restore();
   }
+  // The trees and hills have left their own path behind, so this goes over everything in the clip.
   ctx.globalAlpha = 0.24;
   ctx.fillStyle = color;
-  ctx.fill();
+  ctx.fillRect(shape.center.x - 5000, shape.center.y - 5000, 10_000, 10_000);
   ctx.globalAlpha = 1;
   ctx.restore();
 
@@ -213,19 +216,43 @@ function drawReach(
   strokePencil(ctx, 4.5);
 }
 
-function drawWater(ctx: CanvasRenderingContext2D, { waters, islands }: WorldShapes): void {
-  for (const [shapes, fill] of [[waters, terrainLook.river!.ink], [islands, LAND_OUTSIDE]] as const) {
+/** The seas go over the land, except where an island sticks out. */
+function drawWater(ctx: CanvasRenderingContext2D, { shapes, world }: WorldScene): void {
+  const { width, height, waters, islands, regions } = shapes;
+  const path = (outlines: readonly (readonly Point[])[]) => {
     ctx.beginPath();
-    for (const shape of shapes) {
+    for (const shape of outlines) {
       trace(ctx, shape);
       ctx.closePath();
     }
-    ctx.fillStyle = fill;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(28, 58, 78, 0.55)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+  };
+  ctx.save();
+  path(islands);
+  ctx.rect(0, 0, width, height);
+  ctx.clip('evenodd');
+  path(waters);
+  // The coast line first: the water covers its wet half, and the seams between two seas.
+  ctx.strokeStyle = COAST;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = terrainLook.river!.ink;
+  ctx.fill();
+
+  // Sea lanes are only drawn on the water, from one region's middle to the other's.
+  ctx.clip();
+  ctx.beginPath();
+  for (const [id, { sea = [] }] of Object.entries(world.scenario.regions)) {
+    for (const to of sea) if (id < to) trace(ctx, [regions.get(id)!.center, regions.get(to)!.center]);
   }
+  ctx.setLineDash([3, 11]);
+  ctx.strokeStyle = SEA_LANE;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.restore();
+  path(islands);
+  ctx.strokeStyle = COAST;
+  ctx.lineWidth = 2;
+  ctx.stroke();
 }
 
 function drawMarch(ctx: CanvasRenderingContext2D, points: readonly Point[]): void {
@@ -264,7 +291,7 @@ function drawPlace(ctx: CanvasRenderingContext2D, scene: WorldScene, id: string,
   }
 
   const size = Math.min(Math.max(LABEL_PIXELS / camera.scale, 12), 19);
-  const isGoal = Object.values(world.scenario.goals).includes(id);
+  const isGoal = Object.values(world.scenario.goals).flat().includes(id);
   const name = `${isGoal ? '★ ' : ''}${t(`region.${id}`)}`;
   ctx.font = `${output > 0 ? 750 : 550} ${isGoal ? size * 1.15 : size}px ${FONT}`;
   ctx.textAlign = 'center';

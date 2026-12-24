@@ -13,7 +13,16 @@ One at a time. Each ends playable with `npm run dev`; stop and summarize before 
 - [x] **5. Layer link**: collisions trigger fight or auto-resolve, battle maps come from region terrain and the real armies, results flow back.
 - [x] **6. Campaign**: June 1941 setup, victory conditions, balance pass, title screen, save/load, short how-to-play.
 
-Not before all six work: other countries, diplomacy, navies, air power, multiplayer, tech trees, polish beyond basic art.
+Then the expansion, one commit per item:
+
+- [x] **1. Western Front**: France, UK, Italy and the Mediterranean, and a choice of three campaigns.
+- [ ] **2. Air power**: one air unit type per side, anti-air defense in cities.
+- [ ] **3. Diplomacy lite**: minor nations with fixed alignments, lend-lease for the USSR from 1942.
+- [ ] **4. Sound**: synthesized, with a mute toggle.
+- [ ] **5. Art pass**: unit icons, terrain, colors.
+- [ ] **6. Balance and QA**: no side above about 65% in any campaign.
+
+Out of scope: multiplayer, tech trees, navies as units.
 
 After the sprints, also done: menu, About page, statistics (off), offline install and hosting setup. Going online is described in [deploy.md](deploy.md).
 

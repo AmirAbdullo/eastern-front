@@ -13,7 +13,7 @@ function row(mine: number, armies: CampaignScenario['armies'], points = 0): { w:
     rules: campaignRules,
     scenario: {
       id: 'row', sides: ['me', 'foe'], startDate: '1941-01-01', daysPerTurn: 7,
-      goals: { me: 'enemyHome', foe: 'home' },
+      goals: { me: ['enemyHome'], foe: ['home'] },
       regions: Object.fromEntries(
         NAMES.map((name, i) => [name, {
           home: i < mine ? 'me' : 'foe',
@@ -76,6 +76,32 @@ describe('strategic AI', () => {
   it('keeps a guard at home even when the enemy is far away', () => {
     const { w, state } = row(4, { home: { infantry: 2, tank: 2 }, c: { infantry: 1 }, d: { infantry: 5, tank: 3 } });
     expect(armyIn(playTurn(w, state).state, 'home').map((unit) => unit.type)).toEqual(['infantry', 'infantry']);
+  });
+
+  it('still attacks when the enemy has no goal of its own and only holds out', () => {
+    const { w, state } = row(3, { b: { infantry: 4, tank: 2 }, c: { infantry: 2 } });
+    const { scenario } = w;
+    const holding: World = {
+      ...w, scenario: { ...scenario, goals: { ...scenario.goals, foe: [] }, deadline: { turn: 9, winner: 'foe' } },
+    };
+    expect(playTurn(holding, state).actions.some((action) => action.type === 'attack')).toBe(true);
+    // And that enemy defends itself, although there is nothing it wants to take.
+    const foesTurn = { ...state, activeSide: 'foe', points: { me: 0, foe: 6 } };
+    expect(playTurn(holding, foesTurn).actions.some((action) => action.type === 'train')).toBe(true);
+  });
+
+  it('leaves partners alone and fights the common enemy', () => {
+    const { w, state } = row(3, { b: { infantry: 5 }, c: { infantry: 1 } });
+    const { scenario } = w;
+    const three: World = {
+      ...w, scenario: { ...scenario, sides: ['me', 'foe', 'pal'], partners: ['me', 'pal'], goals: { me: ['enemyHome'], foe: ['home'], pal: ['enemyHome'] } },
+    };
+    const shared: CampaignState = {
+      ...state, sides: three.scenario.sides, points: { me: 0, foe: 0, pal: 0 },
+      owners: { ...state.owners, c: 'pal' }, units: state.units.map((unit) => (unit.region === 'c' ? { ...unit, side: 'pal' } : unit)),
+    };
+    const { actions } = playTurn(three, shared);
+    expect(actions.some((action) => action.type === 'attack' || (action.type === 'march' && action.to === 'c'))).toBe(false);
   });
 
   it('gives the same order for the same state, and leaves the state alone', () => {

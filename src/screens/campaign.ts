@@ -1,13 +1,13 @@
-import * as geography from '../../data/campaigns/geography';
+import { campaignRules } from '../../data/campaigns/campaignRules';
 import { strategicWeights } from '../../data/strategicAi';
 import { planCampaignStep } from '../ai/strategic';
 import { applyCampaignAction } from '../core/campaign/actions';
 import { attackTargets, canOrder, marchReach, type MarchTarget } from '../core/campaign/march';
 import type {
-  CampaignAction, CampaignEvent, CampaignState, CampaignUnit, ClashLosses,
+  CampaignAction, CampaignEvent, CampaignState, CampaignUnit, ClashLosses, World,
 } from '../core/campaign/types';
 import { forecastClash } from '../core/campaign/clash';
-import { armyIn, createCampaign, regionDef, suppliedRegions } from '../core/campaign/world';
+import { areEnemies, armyIn, createCampaign, regionDef, sharesVictory, suppliedRegions } from '../core/campaign/world';
 import type { Point } from '../core/hex';
 import {
   countUnits, createCampaignPanel, dateOf, regionName, totalHp, winPercent,
@@ -16,7 +16,7 @@ import { listenToMap } from '../render/input';
 import { ask } from '../render/question';
 import type { FloatingText } from '../render/mapView';
 import { reducedMotion } from '../render/motion';
-import { buildShapes, isInside, isWater } from '../render/regionShapes';
+import { isInside, isWater } from '../render/regionShapes';
 import { createViewport } from '../render/viewport';
 import { drawWorld } from '../render/worldView';
 import { t } from '../text';
@@ -24,7 +24,8 @@ import type { SavedCampaign } from '../core/campaign/save';
 import { dropMatch, openMatch } from './battle';
 import { count } from '../analytics';
 import { createPace } from './pace';
-import { store, world } from './saves';
+import { store } from './saves';
+import { shapesOf, worldOf, worlds } from './worlds';
 
 const SLIDE_MS_PER_REGION = 220;
 const FLOAT_MS = 1500;
@@ -37,13 +38,14 @@ const RIM = 70;
 
 const screen = document.querySelector<HTMLElement>('#campaign')!;
 const canvas = screen.querySelector<HTMLCanvasElement>('.map')!;
-const shapes = buildShapes(geography);
 const pace = createPace();
 const dialog = screen.querySelector<HTMLDialogElement>('.question')!;
 const toBattle = screen.querySelector<HTMLElement>('[data-action=open-battle]')!;
 
 /* ---------- State: the campaign itself, and what the player is looking at ---------- */
 
+let world: World = worlds[0]!;
+let shapes = shapesOf(world.scenario.id);
 let campaign: CampaignState = newState();
 /** The side the person plays; the computer plays the others. Null until they choose. */
 let player: string | null = null;
@@ -54,7 +56,7 @@ let chosenIds: ReadonlySet<string> = new Set();
 let reach: ReadonlyMap<string, MarchTarget> | null = null;
 let focus: string | null = null;
 /** Where the arrow keys are. */
-let cursor: string = world.scenario.goals[world.scenario.sides[0]!]!;
+let cursor: string = campaign.units[0]!.region;
 /** The player leaves the enemy's other attacks of this turn to auto-resolve. */
 let autoThisTurn = false;
 /** Fires when another campaign takes over: whatever still waits for an answer or a battle is off. */
@@ -68,7 +70,7 @@ function newState(): CampaignState {
   return createCampaign(world, seed);
 }
 
-const panel = createCampaignPanel(screen, world, {
+const panel = createCampaignPanel(screen, campaignRules, {
   selectRegion(id) {
     if (isPlayersTurn()) select(id);
     else {
@@ -93,7 +95,7 @@ const panel = createCampaignPanel(screen, world, {
   },
   endTurn,
   skip: pace.skip,
-  newCampaign,
+  newCampaign: (side) => newCampaign(world.scenario.id, side),
 });
 
 /* ---------- Drawing ---------- */
@@ -166,6 +168,7 @@ function floatsAt(now: number): FloatingText[] {
 
 function refresh(): void {
   panel.update({
+    world,
     state: campaign,
     player,
     selected,
@@ -277,7 +280,8 @@ function apply(action: CampaignAction): readonly CampaignEvent[] {
   campaign = result.state;
   store(currentCampaign());
   if (campaign.winner && player !== null) {
-    count('campaign_end', { side: player, won: campaign.winner === player, turn: campaign.turn });
+    const won = sharesVictory(campaign, world, player);
+    count('campaign_end', { campaign: world.scenario.id, side: player, won, turn: campaign.turn });
   }
   return result.events;
 }
@@ -485,14 +489,15 @@ function startTurn(): void {
   focus = null;
   refresh();
   const started = t('campaign.turnStarted', {
-    turn: campaign.turn, date: dateOf(campaign, world), side: t(`side.${campaign.activeSide}`),
+    turn: campaign.turn, date: dateOf(campaign.turn, world), side: t(`side.${campaign.activeSide}`),
   });
   panel.announce([started, ...report].join(' '));
 }
 
-export function newCampaign(side: string): void {
+export function newCampaign(id: string, side: string): void {
+  world = worldOf(id);
   open({ player: side, campaign: newState() });
-  count('campaign_start', { side });
+  count('campaign_start', { campaign: id, side });
   location.hash = 'campaign';
   if (isPlayersTurn()) startTurn();
   else void playComputer();
@@ -525,12 +530,15 @@ function open(save: SavedCampaign): void {
   pace.cancel();
   dropMatch();
   ({ campaign, player } = save);
+  world = worldOf(campaign.scenarioId);
+  shapes = shapesOf(campaign.scenarioId);
   store(save);
   autoThisTurn = false;
   report = [];
   floats = [];
   slide = null;
   focus = null;
+  cursor = campaign.units.find((unit) => unit.side === player)?.region ?? Object.keys(campaign.owners)[0]!;
   select(null);
   viewport.reset();
 }
@@ -591,7 +599,7 @@ function middleOfInterest(): Point {
   const front = campaign.units.filter(
     (unit) =>
       unit.side === side &&
-      regionDef(world, unit.region).neighbors.some((id) => campaign.owners[id] !== side),
+      regionDef(world, unit.region).neighbors.some((id) => areEnemies(world, side, campaign.owners[id]!)),
   );
   const points = front.map((unit) => centerOf(unit.region));
   if (points.length === 0) return { x: shapes.width / 2, y: shapes.height / 2 };

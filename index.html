@@ -28,9 +28,13 @@
     <div class="screen" id="title" hidden>
       <main class="title-box" tabindex="-1">
         <p class="game-name" aria-hidden="true" data-text="app.title"></p>
-        <h2 data-text="campaign.barbarossa"></h2>
-        <p class="intro"></p>
         <button type="button" class="continue main-button" data-action="continue" hidden></button>
+        <fieldset class="campaigns">
+          <legend data-text="title.campaigns"></legend>
+        </fieldset>
+        <p class="intro"></p>
+        <ul class="tasks"></ul>
+        <p class="rules"></p>
         <div class="sides"></div>
         <div class="more">
           <button type="button" class="open-help" data-action="open-help" data-text="help.title"></button>
@@ -144,6 +148,7 @@
         <li data-text="help.march"></li>
         <li data-text="help.train"></li>
         <li data-text="help.supply"></li>
+        <li data-text="help.sea"></li>
         <li data-text="help.retreat"></li>
       </ul>
       <h3 data-text="help.battle"></h3>

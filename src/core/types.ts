@@ -79,6 +79,8 @@ export interface UnitPlacement {
   readonly at: readonly [col: number, row: number];
   /** For a unit that exists already. Without them it gets the next number and full HP. */
   readonly id?: string;
+  /** The country it comes from. Only its name depends on it. */
+  readonly nation?: string;
   readonly number?: number;
   readonly hp?: number;
 }
@@ -95,6 +97,7 @@ export interface BattleMap extends GridSize {
 export interface Unit {
   readonly id: string;
   readonly side: string;
+  readonly nation?: string;
   readonly type: string;
   /** 1, 2, 3... among this side's units of the same type. */
   readonly number: number;

@@ -1,0 +1,72 @@
+import type { CampaignScenario } from '../../src/core/campaign/types';
+import { takePart } from './europe';
+
+/** The landing in France and the road to Berlin, from 6 June 1944. */
+export const overlord: CampaignScenario = {
+  id: 'overlord',
+  sides: ['allies', 'germany'],
+  startDate: '1944-06-06',
+  daysPerTurn: 14,
+  goals: { allies: ['berlin'], germany: [] },
+  landings: ['allies'],
+  // Until 8 May 1945
+  deadline: { turn: 24, winner: 'germany' },
+  ...takePart({
+    nations: {
+      uk: 'allies', usa: 'allies', france: 'allies', belgium: 'allies', netherlands: 'allies',
+      denmark: 'allies', czechoslovakia: 'allies', yugoslavia: 'allies',
+      germany: 'germany', italy: 'germany',
+    },
+    only: {
+      uk: ['scotland', 'york', 'manchester', 'birmingham', 'plymouth', 'southampton', 'london'],
+      germany: [
+        'berlin', 'leipzig', 'hamburg', 'hannover', 'cologne', 'frankfurt', 'stuttgart', 'munich',
+        'innsbruck', 'vienna',
+      ],
+      italy: ['milan', 'venice', 'florence', 'rome', 'naples', 'bari', 'calabria', 'sicily', 'sardinia'],
+      yugoslavia: ['zagreb'],
+    },
+    heldBy: {
+      calais: 'germany', caen: 'germany', brest: 'germany', paris: 'germany', reims: 'germany',
+      metz: 'germany', nantes: 'germany', bourges: 'germany', dijon: 'germany', bordeaux: 'germany',
+      toulouse: 'germany', lyon: 'germany', marseille: 'germany', brussels: 'germany',
+      amsterdam: 'germany', denmark: 'germany', prague: 'germany', zagreb: 'germany',
+      plymouth: 'usa', manchester: 'usa',
+      rome: 'usa', naples: 'usa', sardinia: 'usa', bari: 'uk', calabria: 'uk', sicily: 'uk',
+    },
+  }),
+  armies: {
+    // The invasion force, then what follows it, then the armies in Italy and on Corsica
+    southampton: { infantry: 5, tank: 2, artillery: 1 },
+    plymouth: { infantry: 5, tank: 2, artillery: 1 },
+    london: { infantry: 4, tank: 2, artillery: 1 },
+    manchester: { infantry: 3, tank: 2 },
+    birmingham: { infantry: 3, tank: 1, artillery: 1 },
+    rome: { infantry: 4, tank: 1, artillery: 1 },
+    naples: { infantry: 3, tank: 1 },
+    corsica: { infantry: 4, tank: 1 },
+    // The Atlantic Wall and its reserves
+    caen: { infantry: 3, tank: 1 },
+    calais: { infantry: 5, tank: 1, artillery: 1 },
+    brest: { infantry: 3 },
+    paris: { infantry: 2, tank: 2 },
+    reims: { infantry: 1, tank: 1 },
+    nantes: { infantry: 1 },
+    bordeaux: { infantry: 2 },
+    toulouse: { tank: 1 },
+    marseille: { infantry: 2 },
+    lyon: { infantry: 1 },
+    brussels: { infantry: 2, tank: 1 },
+    amsterdam: { infantry: 2 },
+    denmark: { infantry: 1 },
+    // Italy, then the homeland
+    florence: { infantry: 4, tank: 1, artillery: 1 },
+    venice: { infantry: 1 },
+    milan: { infantry: 2 },
+    metz: { infantry: 1 },
+    cologne: { infantry: 2, artillery: 1 },
+    munich: { infantry: 1 },
+    vienna: { infantry: 1 },
+    berlin: { infantry: 4, artillery: 2 },
+  },
+};

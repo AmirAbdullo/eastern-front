@@ -1,0 +1,69 @@
+import type { CampaignScenario } from '../../src/core/campaign/types';
+import { barbarossa } from './barbarossa';
+import { takePart } from './europe';
+
+/** The whole war in Europe from 22 June 1941: Germany between the Western Allies and the USSR. */
+export const grandCampaign: CampaignScenario = {
+  id: 'grandCampaign',
+  sides: ['germany', 'ussr', 'allies'],
+  partners: ['ussr', 'allies'],
+  startDate: '1941-06-22',
+  daysPerTurn: 30,
+  // Alexandria stands for the Suez Canal.
+  goals: { germany: ['moscow', 'alexandria'], ussr: ['berlin'], allies: ['berlin'] },
+  landings: ['allies'],
+  // Until the end of April 1945
+  deadline: { turn: 47, winner: 'germany' },
+  surprised: barbarossa.surprised!,
+  ...takePart({
+    nations: {
+      germany: 'germany', italy: 'germany', hungary: 'germany', romania: 'germany', bulgaria: 'germany',
+      finland: 'germany', vichy: 'germany',
+      ussr: 'ussr', poland: 'ussr', czechoslovakia: 'ussr',
+      uk: 'allies', france: 'allies', belgium: 'allies', netherlands: 'allies', denmark: 'allies',
+      yugoslavia: 'allies', greece: 'allies',
+    },
+    heldBy: {
+      posen: 'germany', warsaw: 'germany', cracow: 'germany', prague: 'germany',
+      calais: 'germany', caen: 'germany', brest: 'germany', paris: 'germany', reims: 'germany',
+      metz: 'germany', nantes: 'germany', bourges: 'germany', dijon: 'germany', bordeaux: 'germany',
+      brussels: 'germany', amsterdam: 'germany', denmark: 'germany',
+      belgrade: 'germany', zagreb: 'germany', sarajevo: 'italy', skopje: 'bulgaria',
+      salonika: 'germany', athens: 'italy', crete: 'germany',
+      // The part of France that Germany left to the government in Vichy
+      toulouse: 'vichy', lyon: 'vichy', marseille: 'vichy', corsica: 'vichy', algiers: 'vichy', tunis: 'vichy',
+    },
+  }),
+  armies: {
+    ...barbarossa.armies,
+    // Germany's west and its allies around the Mediterranean
+    calais: { infantry: 3, artillery: 1 },
+    caen: { infantry: 2 },
+    brest: { infantry: 2 },
+    paris: { infantry: 2, tank: 1 },
+    bordeaux: { infantry: 1 },
+    brussels: { infantry: 1 },
+    amsterdam: { infantry: 1 },
+    denmark: { infantry: 1 },
+    cologne: { infantry: 1 },
+    marseille: { infantry: 1 },
+    algiers: { infantry: 1 },
+    tunis: { infantry: 1 },
+    rome: { infantry: 2 },
+    sicily: { infantry: 2 },
+    tripoli: { infantry: 2, tank: 1 },
+    benghazi: { infantry: 2, tank: 1, artillery: 1 },
+    athens: { infantry: 1 },
+    crete: { infantry: 1 },
+    skopje: { infantry: 1 },
+    // Britain and its army in Egypt
+    london: { infantry: 4, artillery: 1 },
+    southampton: { infantry: 3, tank: 1 },
+    plymouth: { infantry: 2 },
+    birmingham: { infantry: 1, tank: 1 },
+    york: { infantry: 1 },
+    scotland: { infantry: 1 },
+    tobruk: { infantry: 3, tank: 1 },
+    alexandria: { infantry: 3, tank: 1, artillery: 1 },
+  },
+};

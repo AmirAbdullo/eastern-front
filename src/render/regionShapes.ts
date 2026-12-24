@@ -2,13 +2,15 @@ import type { Point } from '../core/hex';
 
 export type LonLat = readonly [lon: number, lat: number];
 
+export interface Edges {
+  readonly west: number;
+  readonly east: number;
+  readonly south: number;
+  readonly north: number;
+}
+
 export interface Geography {
-  readonly mapEdges: {
-    readonly west: number;
-    readonly east: number;
-    readonly south: number;
-    readonly north: number;
-  };
+  readonly mapEdges: Edges;
   readonly regionCenters: Readonly<Record<string, LonLat>>;
   readonly outsideCenters: readonly LonLat[];
   readonly waters: readonly (readonly LonLat[])[];
@@ -30,6 +32,7 @@ export interface RegionShape {
 }
 
 export interface WorldShapes {
+  /** Size of the part that shows. Land outside it has coordinates below 0 or beyond this. */
   readonly width: number;
   readonly height: number;
   readonly regions: ReadonlyMap<string, RegionShape>;
@@ -40,29 +43,36 @@ export interface WorldShapes {
 
 /** Map units per degree of latitude. */
 const SCALE = 60;
+/** How much narrower a degree of longitude is, for the middle of Europe. The same on every map. */
+const SQUEEZE = Math.cos((50 * Math.PI) / 180);
 
 interface Corner extends Point {
   /** Index of the center behind the side that starts here; -1 for the map's edge. */
   readonly side: number;
 }
 
-/** Turns coordinates into region outlines: every spot belongs to the closest region center. */
-export function buildShapes(geo: Geography): WorldShapes {
-  const { west, east, south, north } = geo.mapEdges;
-  const squeeze = Math.cos((((south + north) / 2) * Math.PI) / 180);
+/**
+ * Turns coordinates into region outlines: every spot belongs to the closest region center.
+ * `view` is the part of the map that shows, and `played` says which regions take part. The rest
+ * is land outside the war, so a region has the same borders in every campaign.
+ */
+export function buildShapes(
+  geo: Geography,
+  view: Edges = geo.mapEdges,
+  played: (id: string) => boolean = () => true,
+): WorldShapes {
   const project = ([lon, lat]: LonLat): Point => ({
-    x: (lon - west) * squeeze * SCALE,
-    y: (north - lat) * SCALE,
+    x: (lon - view.west) * SQUEEZE * SCALE,
+    y: (view.north - lat) * SCALE,
   });
-  const width = (east - west) * squeeze * SCALE;
-  const height = (north - south) * SCALE;
+  const { x: width, y: height } = project([view.east, view.south]);
 
-  const ids = Object.keys(geo.regionCenters);
-  const centers = [...Object.values(geo.regionCenters), ...geo.outsideCenters].map(project);
-  const frame: Corner[] = [
-    { x: 0, y: 0, side: -1 }, { x: width, y: 0, side: -1 },
-    { x: width, y: height, side: -1 }, { x: 0, y: height, side: -1 },
-  ];
+  const entries = Object.entries(geo.regionCenters);
+  const ids = entries.map(([id]) => (played(id) ? id : null));
+  const centers = [...entries.map(([, center]) => center), ...geo.outsideCenters].map(project);
+  const { west, east, south, north } = geo.mapEdges;
+  const frame = ([[west, north], [east, north], [east, south], [west, south]] as const)
+    .map((corner): Corner => ({ ...project(corner), side: -1 }));
   const cells = centers.map((center, i) =>
     centers.reduce((cell, other, j) => (i === j ? cell : cutCloserTo(cell, center, other, j)), frame),
   );

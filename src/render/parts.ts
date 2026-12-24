@@ -1,6 +1,24 @@
 import { sideLook, unitLook } from '../../data/look';
 import { t } from '../text';
 
+/** What to call a unit: "Infantry 3", with its country in front when it is not its side's own. */
+export function unitName({ side, nation = side, type, number }: Named): string {
+  const name = t('unit.label', { type: t(`unit.${type}`), number });
+  return nation === side ? name : t('unit.full', { side: t(`nationUnit.${nation}`), unit: name });
+}
+
+/** The name with its country or side, for texts that can be about either army. */
+export function fullName({ side, nation = side, type, number }: Named): string {
+  return t('unit.full', { side: t(`nationUnit.${nation}`), unit: unitName({ side, type, number }) });
+}
+
+interface Named {
+  readonly side: string;
+  readonly nation?: string;
+  readonly type: string;
+  readonly number: number;
+}
+
 /** Finds a part of a screen by its class, and complains early when index.html lacks it. */
 export function part<T extends HTMLElement>(screen: HTMLElement, name: string): T {
   const found = screen.querySelector<T>(`.${name}`);

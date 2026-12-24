@@ -9,7 +9,7 @@ export interface SavedCampaign {
 }
 
 const GAME = 'eastern-front';
-const SCHEMA = 1;
+const SCHEMA = 2;
 
 export class BadSaveError extends Error {
   override name = 'BadSaveError';
@@ -22,8 +22,9 @@ export function writeSave({ player, campaign }: SavedCampaign): string {
 /**
  * Reads a save and checks all of it, because a file can come from anywhere and an old one may not
  * fit the map any more. Throws a BadSaveError instead of letting a broken state into the game.
+ * `worlds` are the campaigns there are; the save says which one it belongs to.
  */
-export function readSave(text: string, world: World): SavedCampaign {
+export function readSave(text: string, worlds: readonly World[]): SavedCampaign {
   let save: Loose;
   try {
     save = JSON.parse(text) as Loose;
@@ -33,6 +34,8 @@ export function readSave(text: string, world: World): SavedCampaign {
   try {
     need(save.game === GAME && save.schema === SCHEMA, 'game or version');
     const campaign = save.campaign as CampaignState;
+    const world = worlds.find(({ scenario }) => scenario.id === campaign.scenarioId);
+    need(world !== undefined, 'scenario');
     checkCampaign(campaign, world);
     need(campaign.sides.includes(save.player as string), 'player');
     return { player: save.player as string, campaign };
@@ -63,7 +66,7 @@ function checkCampaign(state: CampaignState, world: World): void {
   const isSide = (side: unknown): boolean => scenario.sides.includes(side as string);
   const list = (value: unknown): value is readonly unknown[] => Array.isArray(value);
 
-  need(state.schema === 1 && state.scenarioId === scenario.id, 'scenario');
+  need(state.schema === 2, 'campaign version');
   need(whole(state.seed, 0) && whole(state.turn, 1), 'turn');
   need(list(state.sides) && state.sides.join() === scenario.sides.join(), 'sides');
   need(isSide(state.activeSide), 'active side');
@@ -76,9 +79,13 @@ function checkCampaign(state: CampaignState, world: World): void {
   need(Object.values(state.raised).every((count) => whole(count, 0)), 'numbers');
 
   need(list(state.units) && list(state.training), 'units');
+  const nations = new Set([
+    ...scenario.sides, ...Object.values(scenario.regions).map((region) => region.nation),
+    ...Object.values(scenario.troops ?? {}),
+  ]);
   const standing = new Map<string, number>();
-  for (const { id, side, type, number, region, hp, movesLeft } of state.units) {
-    need(typeof id === 'string' && isSide(side) && has(unitTypes, type) && whole(number, 1), 'unit');
+  for (const { id, side, nation, type, number, region, hp, movesLeft } of state.units) {
+    need(typeof id === 'string' && isSide(side) && nations.has(nation) && has(unitTypes, type) && whole(number, 1), 'unit');
     need(has(scenario.regions, region) && state.owners[region] === side, 'unit region');
     need(whole(hp, 1, unitTypes[type]!.hp) && whole(movesLeft, 0, rules.movement[type]), 'unit strength');
     standing.set(region, (standing.get(region) ?? 0) + 1);
@@ -87,7 +94,7 @@ function checkCampaign(state: CampaignState, world: World): void {
   need(Math.max(0, ...standing.values()) <= rules.stackLimit, 'army size');
   // The next unit gets the number after this one, so a low count would make a second unit of the same name.
   need(
-    state.units.every(({ side, type, number }) => (state.raised[`${side} ${type}`] ?? 0) >= number),
+    state.units.every(({ nation, type, number }) => (state.raised[`${nation} ${type}`] ?? 0) >= number),
     'numbers',
   );
   for (const { side, region, unitType } of state.training) {
@@ -123,6 +130,7 @@ function checkBattle({ region, attackerIds, state }: CampaignBattle, campaign: C
   for (const unit of state.units) {
     const real = known.get(unit.id);
     need(real !== undefined && real.side === unit.side && real.type === unit.type, 'battle unit');
+    need(real.nation === unit.nation, 'battle unit');
     need(real.number === unit.number && whole(unit.hp, 1, real.hp), 'battle unit');
     need(whole(unit.movesLeft, 0, rules.unitTypes[unit.type]!.movement), 'battle unit');
     need(typeof unit.attacked === 'boolean' && onMap(unit.hex), 'battle unit');

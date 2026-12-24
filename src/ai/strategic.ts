@@ -3,7 +3,7 @@ import { attackTargets, marchReach, type MarchTarget } from '../core/campaign/ma
 import type {
   CampaignAction, CampaignRules, CampaignState, CampaignUnit, World,
 } from '../core/campaign/types';
-import { outputFor, suppliedRegions, trainingProblem } from '../core/campaign/world';
+import { areEnemies, canInvade, outputFor, suppliedRegions, trainingProblem } from '../core/campaign/world';
 
 /** What the AI cares about on the campaign map. The numbers live in data/strategicAi.ts. */
 export interface StrategicWeights {
@@ -12,9 +12,9 @@ export interface StrategicWeights {
   /** Worth of any region, and of each production point its city makes. */
   readonly land: number;
   readonly output: number;
-  /** Worth of the region that wins the campaign, ours or theirs. */
+  /** Worth of a region that decides the campaign, ours or theirs. */
   readonly goal: number;
-  /** Each step closer to the goal. */
+  /** Each step closer to a goal. */
   readonly advance: number;
   /** Enemy units destroyed or damaged, and our own, per point of unit cost. */
   readonly kill: number;
@@ -27,12 +27,19 @@ export interface StrategicWeights {
   readonly farThreat: number;
   /** Most units that never leave our capital, however far away the enemy is. */
   readonly guard: number;
-  /** Pull of the front regions closest to the goal on units in the rear. */
+  /** Pull of the front regions closest to a goal on units in the rear. */
   readonly mass: number;
   /** Part of a front region's pull that is left for each region farther away. */
   readonly nearness: number;
   /** Gains below this are not worth an order. */
   readonly worthIt: number;
+}
+
+/** A region we still have to take, seen from everywhere else. */
+interface Goal {
+  readonly steps: ReadonlyMap<string, number>;
+  /** Steps from the closest front region of ours. */
+  readonly nearest: number;
 }
 
 /** What the AI works out once per step. */
@@ -42,8 +49,8 @@ interface Survey {
   readonly weights: StrategicWeights;
   readonly side: string;
   readonly armies: ReadonlyMap<string, readonly CampaignUnit[]>;
-  /** Steps from each region to the one we want, and to the one we must not lose. */
-  readonly toGoal: ReadonlyMap<string, number>;
+  readonly goals: readonly Goal[];
+  /** Steps from each region to the closest one we must not lose. */
   readonly toHome: ReadonlyMap<string, number>;
   /** Our regions next to an enemy one. */
   readonly front: readonly string[];
@@ -80,44 +87,58 @@ function lookAround(state: CampaignState, world: World, weights: StrategicWeight
     if (army) army.push(unit);
     else armies.set(unit.region, [unit]);
   }
-  const threatened = state.sides.filter((id) => id !== side).map((id) => goals[id]!);
+  const isEnemy = new Map(state.sides.map((id) => [id, areEnemies(world, side, id)]));
   const front = Object.keys(regions).filter(
     (id) =>
       state.owners[id] === side &&
-      regions[id]!.neighbors.some((other) => state.owners[other] !== side),
+      regions[id]!.neighbors.some((other) => isEnemy.get(state.owners[other]!)),
   );
   const strength = (own: boolean) =>
-    armyPower(world, state.units.filter((unit) => (unit.side === side) === own));
+    armyPower(world, state.units.filter((unit) => isEnemy.get(unit.side) !== own));
   const caution = Math.min(strength(false) / Math.max(strength(true), 1), 1);
 
   const threats = new Map<string, number>();
   for (const [at, army] of armies) {
-    if (army[0]!.side === side) continue;
+    if (!isEnemy.get(army[0]!.side)) continue;
     const power = armyPower(world, army);
-    for (const [id, steps] of stepsFrom(world, [at], undefined, 2)) {
+    const { side: enemy } = army[0]!;
+    const comes = (to: string, from: string) =>
+      state.owners[to] === enemy || canInvade(world, enemy, from, to);
+    for (const [id, steps] of stepsFrom(world, [at], comes, 2)) {
       if (steps === 0) continue;
       threats.set(id, (threats.get(id) ?? 0) + power * (steps === 1 ? 1 : weights.farThreat));
     }
   }
   return {
     state, world, weights, side, armies, front, caution, threats, reaches: new Map(),
-    toGoal: stepsFrom(world, [goals[side]!]),
-    toHome: stepsFrom(world, threatened),
+    goals: goals[side]!.filter((id) => isEnemy.get(state.owners[id]!)).map((id) => {
+      const steps = stepsFrom(world, [id]);
+      return { steps, nearest: Math.min(...front.map((from) => steps.get(from)!)) };
+    }),
+    toHome: stepsFrom(world, vitalFor(state, world, side)),
   };
 }
 
-/** Steps to every region from the closest start, going only through regions that pass `within`. */
+/** What we must not lose: the enemy's goals among our home regions, or all of them if none is there. */
+function vitalFor(state: CampaignState, world: World, side: string): string[] {
+  const { goals, regions } = world.scenario;
+  const wanted = state.sides.flatMap((other) => (areEnemies(world, side, other) ? goals[other]! : []));
+  const ours = wanted.filter((id) => regions[id]!.home === side);
+  return ours.length > 0 ? ours : wanted;
+}
+
+/** Steps to every region from the closest start, taking only the steps that pass `within`. */
 function stepsFrom(
   { scenario }: World,
   starts: readonly string[],
-  within?: (id: string) => boolean,
+  within?: (to: string, from: string) => boolean,
   farthest = Infinity,
 ): Map<string, number> {
   const steps = new Map(starts.map((id) => [id, 0]));
   for (const [id, distance] of steps) {
     if (distance === farthest) continue;
     for (const next of scenario.regions[id]!.neighbors) {
-      if (!steps.has(next) && (!within || within(next))) steps.set(next, distance + 1);
+      if (!steps.has(next) && (!within || within(next, id))) steps.set(next, distance + 1);
     }
   }
   return steps;
@@ -172,7 +193,10 @@ function oddsOf(
 
 function worth({ state, world, weights, side }: Survey, id: string): number {
   const { goals } = world.scenario;
-  const vital = state.sides.some((other) => goals[other] === id && (other === side) === (state.owners[id] !== side));
+  const ours = state.owners[id] === side;
+  const vital = state.sides.some(
+    (other) => goals[other]!.includes(id) && (ours ? areEnemies(world, side, other) : other === side),
+  );
   return weights.land + weights.output * outputFor(state, world, id) + (vital ? weights.goal : 0);
 }
 
@@ -187,7 +211,8 @@ function risk(survey: Survey, id: string, held: number, without?: string): numbe
   if (threat <= 0) return 0;
   // Two to one against us is nearly a lost region, equal strength is a fair chance to hold.
   const lost = threat ** 2 / (threat ** 2 + (1.3 * held) ** 2);
-  const closeness = weights.goal / 2 ** toHome.get(id)!;
+  // Nothing to lose at home when the enemy only has to hold out.
+  const closeness = weights.goal / 2 ** (toHome.get(id) ?? Infinity);
   return weights.danger * caution * lost * (worth(survey, id) + closeness + held * 0.5);
 }
 
@@ -268,8 +293,9 @@ function groupsOf(survey: Survey, army: readonly CampaignUnit[]): CampaignUnit[]
   });
 }
 
-function progress({ toGoal, weights }: Survey, from: string, to: string): number {
-  return weights.advance * (toGoal.get(from)! - toGoal.get(to)!);
+function progress({ goals, weights }: Survey, from: string, to: string): number {
+  if (goals.length === 0) return 0;
+  return weights.advance * Math.max(...goals.map(({ steps }) => steps.get(from)! - steps.get(to)!));
 }
 
 /** Enemy units that lose their supply when we take these regions. */
@@ -278,7 +304,7 @@ function cutOff({ state, world, weights, side, ...rest }: Survey, taken: readonl
   const owners = { ...state.owners, ...Object.fromEntries(taken.map((id) => [id, side])) };
   let total = 0;
   for (const enemy of state.sides) {
-    if (enemy === side) continue;
+    if (!areEnemies(world, side, enemy)) continue;
     const before = suppliedRegions(state.owners, world, enemy);
     const after = suppliedRegions(owners, world, enemy);
     const units = state.units.filter(
@@ -341,13 +367,12 @@ function advanceGain(
 
 /** Sends one unit to the front region that needs it most, counting what it leaves behind. */
 function redeploy(survey: Survey): CampaignAction | null {
-  const { state, world, weights, side, armies, front, threats, toGoal } = survey;
+  const { state, world, weights, side, armies, front, threats } = survey;
   const own = (id: string) => state.owners[id] === side;
   // A capital can need troops before the enemy stands right next to it.
-  const capitals = state.sides.flatMap((other) => (other === side ? [] : [world.scenario.goals[other]!]));
+  const capitals = vitalFor(state, world, side);
   const needy = new Set([...front, ...capitals.filter((id) => own(id) && threats.has(id))]);
   const fields = [...needy].map((id) => ({ id, steps: stepsFrom(world, [id], own) }));
-  const nearest = Math.min(...front.map((id) => toGoal.get(id)!));
 
   let best: { action: CampaignAction; gain: number } | null = null;
   for (const [from, army] of armies) {
@@ -361,14 +386,14 @@ function redeploy(survey: Survey): CampaignAction | null {
       const mine = power(survey, [unit]);
       const missed =
         risk(survey, from, held - mine) - risk(survey, from, held) +
-        (front.includes(from) ? pull(survey, from, held - mine, mine, nearest) : 0);
+        (front.includes(from) ? pull(survey, from, held - mine, mine) : 0);
       const reach = reachOf(survey, [unit]);
       for (const { id, steps } of fields) {
         const distance = steps.get(from);
         if (id === from || distance === undefined) continue;
         const there = power(survey, armies.get(id) ?? []);
         const needed =
-          risk(survey, id, there) - risk(survey, id, there + mine) + pull(survey, id, there, mine, nearest);
+          risk(survey, id, there) - risk(survey, id, there + mine) + pull(survey, id, there, mine);
         const gain = needed * weights.nearness ** (distance - 1) - missed;
         if (gain <= (best?.gain ?? weights.worthIt)) continue;
         const [stop] = reach
@@ -381,7 +406,8 @@ function redeploy(survey: Survey): CampaignAction | null {
   return best?.action ?? null;
 }
 
-/** How much a front region close to the goal asks for more units, less so the more it has. */
-function pull({ weights, toGoal, caution }: Survey, id: string, held: number, added: number, nearest: number): number {
-  return (weights.mass * added) / (1 + toGoal.get(id)! - nearest) / (1 + (caution * held) / 12);
+/** How much a front region close to a goal asks for more units, less so the more it has. */
+function pull({ weights, goals, caution }: Survey, id: string, held: number, added: number): number {
+  const behind = Math.min(...goals.map(({ steps, nearest }) => steps.get(id)! - nearest));
+  return (weights.mass * added) / (1 + Math.max(behind, 0)) / (1 + (caution * held) / 12);
 }
