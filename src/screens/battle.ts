@@ -12,23 +12,21 @@ import { pathTo, reachableHexes, type Reach } from '../core/movement';
 import type { ActionResult, BattleAction, BattleEvent, BattleState, Unit, Wing } from '../core/types';
 import { HEX_SIZE, HEX_WIDTH, mapBounds } from '../render/camera';
 import { listenToMap } from '../render/input';
-import { drawMap, type FloatingText } from '../render/mapView';
+import { drawMap } from '../render/mapView';
+import { whenBaked } from '../render/models/sprites';
 import { createPanel } from '../render/panel';
 import { fullName, unitName } from '../render/parts';
 import { reducedMotion } from '../render/motion';
+import { createStage } from '../render/stage';
 import { createViewport } from '../render/viewport';
 import { play } from '../sound';
 import { t } from '../text';
 import { count } from '../analytics';
 import { createPace } from './pace';
 
-const SLIDE_MS_PER_HEX = 110;
-const FLOAT_MS = 1300;
-/** How long after a hit the hit back shows. */
-const COUNTER_DELAY_MS = 350;
 /** How long the player gets to take in what the computer did. */
 const AFTER_MOVE_MS = 150;
-const AFTER_ATTACK_MS = 1000;
+const AFTER_ATTACK_MS = 450;
 const ZOOM_STEP = 1.3;
 
 const screen = document.querySelector<HTMLElement>('#battle')!;
@@ -63,8 +61,11 @@ let cursor: Hex = battle.units[0]!.hex;
 /** The last finger tap or mouse click decides how attacks are confirmed. */
 let touch = false;
 let report: string[] = [];
-let floats: { text: string; at: Point; startedAt: number }[] = [];
-let slide: { unitId: string; path: Point[]; startedAt: number } | null = null;
+/** Shows moves and fire. What it plays may be a moment behind the battle. */
+const stage = createStage(ruleset);
+stage.reset(battle);
+/** How long the last action takes to show, in milliseconds. */
+let showing = 0;
 
 const canvas = screen.querySelector<HTMLCanvasElement>('.map')!;
 const toCampaign = screen.querySelector<HTMLElement>('[data-action=open-campaign]')!;
@@ -90,12 +91,13 @@ const panel = createPanel(screen, ruleset, {
 
 let frame = 0;
 const viewport = createViewport(canvas, () => mapBounds(battle.map), armyCenter, redraw);
+whenBaked(redraw);
 
 function redraw(): void {
   frame ||= requestAnimationFrame((now) => {
     frame = 0;
     if (!viewport.open) return;
-    const at = slidePosition(now);
+    const seen = stage.frame(battle, now);
     const target = focus && reach?.get(hexKey(focus));
     drawMap(
       viewport.ctx,
@@ -107,43 +109,15 @@ function redraw(): void {
         reach,
         path: reach && target?.canStop ? pathTo(reach, target.hex) : [],
         focus,
-        sliding: slide && at ? { unitId: slide.unitId, at } : null,
+        stage: seen,
         targets: targets().map((unit) => unit.hex),
         spent: spentUnits(),
-        floats: floatsAt(now),
+        still: reducedMotion(),
       },
       viewport.pixelRatio,
     );
-    if (slide || floats.length > 0) redraw();
+    if (seen.busy) redraw();
   });
-}
-
-function slidePosition(now: number): Point | null {
-  if (!slide) return null;
-  const progress = Math.max(now - slide.startedAt, 0) / SLIDE_MS_PER_HEX;
-  const step = Math.floor(progress);
-  const from = slide.path[step];
-  const to = slide.path[step + 1];
-  if (!from || !to) {
-    slide = null;
-    return null;
-  }
-  const part = progress - step;
-  return { x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part };
-}
-
-/** Damage numbers rise and fade. With reduced motion they only show for a while. */
-function floatsAt(now: number): FloatingText[] {
-  floats = floats.filter((float) => now - float.startedAt < FLOAT_MS);
-  return floats
-    .filter((float) => now >= float.startedAt)
-    .map(({ text, at, startedAt }) => {
-      const age = (now - startedAt) / FLOAT_MS;
-      // Above the unit, so its new HP stays readable.
-      const y = at.y - 34;
-      if (reducedMotion()) return { text, at: { x: at.x, y }, alpha: 1 };
-      return { text, at: { x: at.x, y: y - 22 * age }, alpha: Math.min(1, 3 * (1 - age)) };
-    });
 }
 
 function refresh(): void {
@@ -264,10 +238,9 @@ function perform(action: BattleAction): string {
   const before = battle;
   const result = match ? match.play(action) : applyAction(battle, ruleset, action);
   battle = result.state;
-  if (!pace.skipping) {
-    animate(result.events);
-    playSounds(action, result.events);
-  }
+  const how = pace.skipping ? 'skip' : reducedMotion() ? 'still' : 'play';
+  showing = stage.show(before, battle, result.events, performance.now(), how);
+  if (!pace.skipping) playSounds(action, result.events);
   if (battle.victory && player !== null) play(battle.victory.side === player ? 'won' : 'lost');
   return tell(before, result.events);
 }
@@ -291,26 +264,6 @@ function order(action: Exclude<BattleAction, { type: 'endTurn' }>): void {
 function playSounds(action: BattleAction, events: readonly BattleEvent[]): void {
   if (events.some(({ type }) => type === 'hit')) play(action.type === 'strike' ? 'strike' : 'shot');
   else if (events.some(({ type }) => type === 'moved')) play('move');
-}
-
-function animate(events: readonly BattleEvent[]): void {
-  const now = performance.now();
-  const point = (hex: Hex) => hexToPoint(hex, HEX_SIZE);
-  slide = null;
-  for (const event of events) {
-    if (event.type === 'hit') {
-      const startedAt = now + (event.counter ? COUNTER_DELAY_MS : 0);
-      floats.push({ text: `−${event.damage}`, at: point(event.hex), startedAt });
-    } else if (event.type === 'trapped') {
-      floats.push({
-        text: `−${event.damage}`, at: point(event.hex), startedAt: now + COUNTER_DELAY_MS / 2,
-      });
-    } else if (event.type === 'moved' && !reducedMotion()) {
-      slide = { unitId: event.unitId, path: event.path.map(point), startedAt: now };
-    } else if (event.type === 'retreated' && !reducedMotion()) {
-      slide = { unitId: event.unitId, path: [event.from, event.to].map(point), startedAt: now };
-    }
-  }
 }
 
 /** Puts the events into words. Names come from the state before, since a unit may be gone now. */
@@ -379,8 +332,7 @@ function newBattle(side: string): void {
 
 /** Forgets what was picked, looked at and animated in the battle before. */
 function clearView(): void {
-  floats = [];
-  slide = null;
+  stage.reset(battle);
   focus = null;
   cursor = battle.units[0]!.hex;
   select(null);
@@ -455,9 +407,8 @@ async function playComputer(): Promise<void> {
         if (actor && !pace.skipping) bringIntoView(actor.hex);
       }
       refresh();
-      const moving = slide ? (slide.path.length - 1) * SLIDE_MS_PER_HEX : 0;
       const fought = action.type === 'attack' || action.type === 'strike';
-      if (!(await wait(fought ? AFTER_ATTACK_MS : moving + AFTER_MOVE_MS))) return;
+      if (!(await wait(showing + (fought ? AFTER_ATTACK_MS : AFTER_MOVE_MS)))) return;
     }
   }
   pace.finish();

@@ -7,8 +7,10 @@ import type { Reach } from '../core/movement';
 import type { BattleState } from '../core/types';
 import { ruleset } from '../../data/ruleset';
 import { HEX_SIZE, mapBounds, type Camera, type Size } from './camera';
-import { PIECE, FONT, drawPiece } from './pieces';
+import { PIECE, FONT, drawModel, drawPiece, muzzlesOf } from './pieces';
+import { drawBlast, drawDust, drawFlash, drawShell, drawSmoke } from './effects';
 import { createLayer } from './layer';
+import type { Effect, StageFrame } from './stage';
 import { drawPattern, noise } from './terrain';
 
 /** Everything one frame needs. Drawing never changes any of it. */
@@ -21,20 +23,14 @@ export interface MapScene {
   readonly path: readonly Hex[];
   /** The hex under the mouse or the keyboard cursor. */
   readonly focus: Hex | null;
-  /** A unit drawn away from its hex while it slides to it. */
-  readonly sliding: { readonly unitId: string; readonly at: Point } | null;
+  /** The units, wrecks, fire and smoke of this moment. */
+  readonly stage: StageFrame;
   /** Hexes with an enemy the selected unit can attack. */
   readonly targets: readonly Hex[];
   /** Units of the active side with nothing left to do this turn. */
   readonly spent: ReadonlySet<string>;
-  readonly floats: readonly FloatingText[];
-}
-
-/** A short text over a hex, such as the HP a unit just lost. */
-export interface FloatingText {
-  readonly text: string;
-  readonly at: Point;
-  readonly alpha: number;
+  /** Numbers and smoke stay where they are, for players who want less motion. */
+  readonly still: boolean;
 }
 
 export const COLOR = {
@@ -46,6 +42,8 @@ export const COLOR = {
   focus: '#ffffff',
   freeFlag: '#4a4d45',
 } as const;
+/** Pieces fill their hexes. */
+const BIG = 1.2;
 const ground = createLayer();
 
 export function drawMap(ctx: CanvasRenderingContext2D, scene: MapScene, pixelRatio: number): void {
@@ -72,22 +70,40 @@ export function drawMap(ctx: CanvasRenderingContext2D, scene: MapScene, pixelRat
     ctx.stroke();
   }
 
-  const top = scene.sliding?.unitId ?? scene.selectedId;
-  const ordered = state.units.toSorted((a, b) => Number(a.id === top) - Number(b.id === top));
-  for (const unit of ordered) {
-    const at = scene.sliding?.unitId === unit.id ? scene.sliding.at : hexToPoint(unit.hex, HEX_SIZE);
-    drawPiece(ctx, at, {
+  const pixels = camera.scale * pixelRatio;
+  const { actors, wrecks, effects } = scene.stage;
+  for (const { at, type, nation, heading } of wrecks) {
+    // Up in its hex, so that it can be seen behind whoever comes there next
+    drawScorch(ctx, { x: at.x, y: at.y - 5 });
+    drawModel(ctx, { x: at.x, y: at.y - 5 }, type, nation, 'wreck', heading, pixels, BIG * 0.95);
+  }
+  const draw = (kinds: readonly Effect['kind'][]) => effects.filter(({ kind }) => kinds.includes(kind)).forEach((effect) => drawEffect(ctx, effect, pixels, scene.still));
+  draw(['dust']);
+  // Whoever is further down stands in front.
+  for (const { unit, at, heading, pose, shift, hp } of actors.toSorted((a, b) => a.at.y - b.at.y)) {
+    const health = hp / ruleset.unitTypes[unit.type as keyof typeof ruleset.unitTypes].hp;
+    ctx.save();
+    ctx.translate(at.x, at.y);
+    ctx.scale(BIG, BIG);
+    drawPiece(ctx, { x: 0, y: -2 }, {
       side: unit.side,
       nation: unit.nation,
       model: unit.type,
-      text: String(unit.hp),
-      health: unit.hp / ruleset.unitTypes[unit.type as keyof typeof ruleset.unitTypes].hp,
+      pose,
+      heading,
+      shift,
+      text: String(hp),
+      health,
       selected: unit.id === scene.selectedId,
       spent: scene.spent.has(unit.id),
-    }, camera.scale * pixelRatio);
+    }, pixels * BIG);
+    // Machines that are nearly done for smoke.
+    if (health <= 0.4 && unit.type !== 'infantry') drawSmoke(ctx, { x: -4, y: -4 }, 9, 0.55, unit.number);
+    ctx.restore();
   }
   for (const hex of scene.targets) drawTarget(ctx, hexToPoint(hex, HEX_SIZE));
-  for (const float of scene.floats) drawFloat(ctx, float);
+  draw(['smoke', 'flash', 'shell', 'blast', 'plane']);
+  draw(['text']);
 }
 
 function traceHex(ctx: CanvasRenderingContext2D, center: Point, size: number): void {
@@ -243,7 +259,7 @@ function drawFlag(ctx: CanvasRenderingContext2D, center: Point, owner: string | 
 
 /** Corner brackets around an enemy that can be attacked. */
 export function drawTarget(ctx: CanvasRenderingContext2D, center: Point): void {
-  const outer = PIECE / 2 + 4;
+  const outer = PIECE / 2 + 7;
   const length = 10;
   ctx.beginPath();
   for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
@@ -256,7 +272,54 @@ export function drawTarget(ctx: CanvasRenderingContext2D, center: Point): void {
   strokePencil(ctx, 3.5);
 }
 
-export function drawFloat(ctx: CanvasRenderingContext2D, { text, at, alpha }: FloatingText): void {
+/** Burnt ground under a wreck */
+function drawScorch(ctx: CanvasRenderingContext2D, { x, y }: Point): void {
+  for (const [size, alpha] of [[1, 0.2], [0.72, 0.26]] as const) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, 21 * size, 12 * size, 0, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(38, 32, 24, ${alpha})`;
+    ctx.fill();
+  }
+}
+
+function drawEffect(ctx: CanvasRenderingContext2D, effect: Effect, pixels: number, still: boolean): void {
+  const { at, part, seed } = effect;
+  switch (effect.kind) {
+    case 'flash': {
+      const muzzles = muzzlesOf(effect.unit.type, effect.unit.nation ?? effect.unit.side, effect.heading);
+      const { x, y } = muzzles[seed % muzzles.length]!;
+      drawFlash(ctx, { x: at.x + x * BIG, y: at.y + (y - 2) * BIG }, effect.heading, effect.unit.type === 'infantry' ? 5 : 11, 1 - part);
+      return;
+    }
+    case 'shell': return drawShell(ctx, { x: at.x, y: at.y - 5 }, effect.to, part, effect.arc);
+    case 'blast': return drawBlast(ctx, at, effect.size, part, seed);
+    case 'smoke': return drawSmoke(ctx, at, effect.size, part, seed);
+    case 'dust': return drawDust(ctx, at, effect.size, part);
+    case 'plane': {
+      const spot = { x: at.x + (effect.to.x - at.x) * part, y: at.y + (effect.to.y - at.y) * part + 10 };
+      // It comes out of the haze and goes back into it.
+      ctx.globalAlpha = Math.min(1, 6 * part, 6 * (1 - part));
+      drawModel(ctx, spot, 'air', effect.nation, Math.floor(part * 40) % 3, effect.heading, pixels, 1.25);
+      ctx.globalAlpha = 1;
+      if (part > 0.42 && part < 0.56) {
+        const fall = (part - 0.42) / 0.14;
+        const goal = { x: (at.x + effect.to.x) / 2, y: (at.y + effect.to.y) / 2 };
+        ctx.fillStyle = '#2c2f28';
+        ctx.beginPath();
+        ctx.ellipse(goal.x + (spot.x - goal.x) * (1 - fall), goal.y - 26 * (1 - fall * fall), 2, 3.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+    case 'text': {
+      // Above the unit, so its new HP stays readable
+      const y = at.y - 34 - (still ? 0 : 22 * part);
+      drawFloat(ctx, effect.text, { x: at.x, y }, still ? 1 : Math.min(1, 3 * (1 - part)));
+    }
+  }
+}
+
+function drawFloat(ctx: CanvasRenderingContext2D, text: string, at: Point, alpha: number): void {
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.font = `800 30px ${FONT}`;
