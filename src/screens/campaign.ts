@@ -20,6 +20,7 @@ import { COUNTER } from '../render/counters';
 import { listenToMap } from '../render/input';
 import { reducedMotion } from '../render/motion';
 import { badgeSpot } from '../render/plans';
+import { createFocusBoard } from '../render/focusBoard';
 import { createProductionBoard } from '../render/productionBoard';
 import { isInside, isWater } from '../render/regionShapes';
 import { standsOf, type Stand } from '../render/stands';
@@ -168,6 +169,11 @@ const panel = createCampaignPanel(screen, campaignRules, {
     production.update(world, campaign, player);
     production.open();
   },
+  openFocuses() {
+    if (player === null) return;
+    focuses.update(world, campaign, player);
+    focuses.open();
+  },
   halt: haltChosen,
   fight() {
     const { region } = screen.querySelector<HTMLElement>('.fight')!.dataset;
@@ -185,6 +191,11 @@ const production = createProductionBoard(document.querySelector<HTMLDialogElemen
     order({ type: 'lines', factories: { [line]: factories } });
   },
   setStaff: (what, on) => order({ type: 'staff', [what]: on }),
+});
+
+const focuses = createFocusBoard(document.querySelector<HTMLDialogElement>('#focuses')!, {
+  pick: (focus) => order({ type: 'focus', focus }),
+  setStaff: (on) => order({ type: 'staff', focuses: on }),
 });
 
 /* ---------- Time ---------- */
@@ -287,7 +298,10 @@ function refresh(): void {
     speed: clock.speed,
     speeds: clock.speeds,
   });
-  if (player !== null) production.update(world, campaign, player);
+  if (player !== null) {
+    production.update(world, campaign, player);
+    focuses.update(world, campaign, player);
+  }
   toBattle.hidden = campaign.hexBattle === null;
   redraw();
 }
@@ -636,6 +650,18 @@ function describeEvent(event: CampaignEvent): News[] {
       // What the others train shows on the map. In the report it would only be noise.
       if (!isOurs(event.side)) return [];
       return line('arrived', event.region, { type: t(`unit.${event.unitType}`) });
+    case 'focusDone':
+      return isOurs(event.side) ? line('focusDone', null, { focus: t(`focus.${event.focus}`) }) : [];
+    case 'war':
+      return line('war', null, { side: side(event.side), enemy: side(event.on) });
+    case 'joined':
+      return line('joined', null, { side: side(event.side), faction: t(`faction.${event.faction}`) });
+    case 'guaranteed':
+      return line('guaranteed', null, { side: side(event.side), other: side(event.other) });
+    case 'annexed':
+      return line('annexed', null, { side: side(event.side), other: side(event.other) });
+    case 'handedOver':
+      return line('handedOver', event.region, { side: side(event.side) });
     case 'hexBattle':
     case 'won':
       return [];
@@ -836,6 +862,7 @@ canvas.addEventListener('keydown', (event) => {
   else if (event.key.toLowerCase() === 'n') selectNext();
   else if (event.key.toLowerCase() === 'a') selectNextGroup();
   else if (event.key.toLowerCase() === 'm') sendTo(cursor);
+  else if (event.key.toLowerCase() === 'f') screen.querySelector<HTMLElement>('.focus-button')!.click();
   else if (event.key.toLowerCase() === 'p') screen.querySelector<HTMLElement>('.purse')!.click();
   else if (event.key.toLowerCase() === 'h') haltChosen();
   else return;

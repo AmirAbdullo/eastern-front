@@ -1,4 +1,5 @@
 import type { CampaignScenario } from '../../src/core/campaign/types';
+import { doneBy } from '../focuses';
 import { barbarossa } from './barbarossa';
 import { takePart } from './europe';
 
@@ -15,6 +16,10 @@ export const grandCampaign: CampaignScenario = {
   deadline: { date: '1945-05-08', winner: 'germany' },
   surprised: { ...barbarossa.surprised!, until: '1941-10-01' },
   aid: barbarossa.aid!,
+  focuses: {
+    ...barbarossa.focuses,
+    allies: { tree: 'uk', done: doneBy('uk', 'eng.standards', 'eng.desert', 'eng.combined', 'eng.guns', 'eng.steel') },
+  },
   // Swedish ore; the Urals and Baku; America and the Empire
   imports: {
     germany: { steel: 5 },

@@ -1,6 +1,7 @@
 import { forecast } from '../core/campaign/combat';
 import { advance } from '../core/campaign/advance';
 import { applyOrder } from '../core/campaign/orders';
+import { nextFocus } from '../core/campaign/focus';
 import { frontRegions, planZone } from '../core/campaign/groups';
 import {
   BUILDING, factoriesFor, factoriesOf, hasFor, missingOf, needsOf, resourcesOf, splitFactories, take, wearOf,
@@ -108,7 +109,7 @@ export function planGroup(state: CampaignState, world: World, group: ArmyGroup, 
 /** Everything a side wants to do now. It sees what a player sees and keeps no memory. */
 export function planOrders(state: CampaignState, world: World, side: string, weights: StrategicWeights): Order[] {
   const survey = lookAround(state, world, side, weights);
-  const orders = [...manageLines(survey), ...recruit(survey)];
+  const orders = [...takeFocus(survey), ...manageLines(survey), ...recruit(survey)];
   if (survey.front.length === 0) return orders;
   const busy = new Set<string>();
   orders.push(...breakOff(survey, busy), ...strike(survey, busy), ...deploy(survey, busy));
@@ -117,14 +118,14 @@ export function planOrders(state: CampaignState, world: World, side: string, wei
 
 /** What the staff of a person's side does, as far as it has been told to. */
 function staffOrders(state: CampaignState, world: World, side: string, weights: StrategicWeights): Order[] {
-  const { lines, training } = state.industry[side]!.staff;
-  if (!lines && !training) return [];
+  const { lines, training, focuses } = state.industry[side]!.staff;
+  if (!lines && !training && !focuses) return [];
   const survey = lookAround(state, world, side, weights);
-  return [...(lines ? manageLines(survey) : []), ...(training ? recruit(survey) : [])];
+  return [...(focuses ? takeFocus(survey) : []), ...(lines ? manageLines(survey) : []), ...(training ? recruit(survey) : [])];
 }
 
 function lookAround(state: CampaignState, world: World, side: string, weights: StrategicWeights): Survey {
-  const { goals: allGoals, regions } = world.scenario;
+  const { goals: allGoals } = world.scenario;
   const armies = new Map<string, CampaignUnit[]>();
   for (const unit of state.units) {
     const army = armies.get(unit.region);
@@ -136,7 +137,7 @@ function lookAround(state: CampaignState, world: World, side: string, weights: S
   const wanted = (ofSide: string) => allGoals[ofSide] ?? [];
   const goals = wanted(side).filter((id) => isEnemy.get(state.owners[id]!));
   const feared = world.scenario.sides.filter((id) => isEnemy.get(id)).flatMap(wanted);
-  const vital = [...new Set(feared)].filter((id) => areFriends(state, side, state.owners[id]!) && regions[id]!.home === side);
+  const vital = [...new Set(feared)].filter((id) => areFriends(state, side, state.owners[id]!) && state.homes[id] === side);
   return { state, world, weights, side, armies, front, goals, vital, mine: (unit) => unit.side === side, zone: null };
 }
 
@@ -152,6 +153,12 @@ const ground = (survey: Survey, id: string): CampaignUnit[] =>
   (survey.armies.get(id) ?? []).filter((unit) => !isWing(survey.world, unit));
 
 /* ---------- Production ---------- */
+
+function takeFocus({ state, world, side }: Survey): Order[] {
+  if (state.focus[side]!.current !== null) return [];
+  const focus = nextFocus(state, world, side);
+  return focus === null ? [] : [{ type: 'focus', focus }];
+}
 
 /**
  * Shares the factories out: first to replace what wears out and is lost, the rest to what new units need.
@@ -349,8 +356,7 @@ function planAttack(survey: Survey, region: string, busy: ReadonlySet<string>): 
 /** What taking a region is worth to us. */
 function worth(survey: Survey, id: string, from: string): number {
   const { state, world, weights, side, goals } = survey;
-  const { home } = world.scenario.regions[id]!;
-  const liberated = areFriends(state, home, side) ? 2 : 1;
+  const liberated = areFriends(state, state.homes[id]!, side) ? 2 : 1;
   let value = weights.land + weights.industry * industryIn(state, world, id) * liberated;
   if (goals.includes(id)) value += weights.goal;
   const closest = Math.max(0, ...goals.map((goal) => {

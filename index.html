@@ -90,6 +90,7 @@
           <span class="pips" role="img"></span>
           <button type="button" class="faster" data-action="faster" data-label="clock.faster">+</button>
         </div>
+        <button type="button" class="focus-button" data-action="open-focuses"></button>
         <button type="button" class="purse" data-action="open-production"></button>
       </header>
       <main>
@@ -186,6 +187,21 @@
       <ul class="lines"></ul>
       <p class="note" data-text="production.note"></p>
     </dialog>
+    <dialog class="help board" id="focuses" aria-labelledby="focuses-title">
+      <header>
+        <h2 id="focuses-title" tabindex="-1" autofocus data-text="focus.title"></h2>
+        <button type="button" class="close" data-action="close-focuses" data-text="help.close"></button>
+      </header>
+      <p class="summary" role="status"></p>
+      <div class="staff">
+        <button type="button" role="switch" class="staff-focuses" data-action="staff-focuses"><span data-text="focus.staff"></span> <span class="state"></span></button>
+      </div>
+      <div class="tree-frame"><div class="tree"></div></div>
+      <footer>
+        <div class="about-focus" aria-live="polite"></div>
+        <button type="button" class="start-focus main-button" data-action="start-focus"></button>
+      </footer>
+    </dialog>
     <dialog class="help" id="help" aria-labelledby="help-title">
       <h2 id="help-title" tabindex="-1" autofocus data-text="help.title"></h2>
       <h3 data-text="help.campaign"></h3>
@@ -196,6 +212,7 @@
         <li data-text="help.armies"></li>
         <li data-text="help.plans"></li>
         <li data-text="help.clash"></li>
+        <li data-text="help.focuses"></li>
         <li data-text="help.production"></li>
         <li data-text="help.train"></li>
         <li data-text="help.minor"></li>

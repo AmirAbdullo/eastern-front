@@ -1,5 +1,6 @@
 import { nextRandom } from '../random';
 import { hitOn, isSurprised, lineUp } from './combat';
+import { boost, focusADay } from './focus';
 import { groupForNew, shiftFronts } from './groups';
 import { needsOf, trimLines, workADay } from './industry';
 import { canEnter, daysTo } from './route';
@@ -33,7 +34,8 @@ export function advance(state: CampaignState, world: World): CampaignResult {
   if (newDay) startDay(draft, world, events);
   draft.units = draft.units.filter((unit) => unit.hp > 0);
   if (!draft.winner) checkEnd(draft, world, events);
-  return { state: draft, events };
+  if (!newDay || draft.winner) return { state: draft, events };
+  return { state: focusADay(draft, world, events), events };
 }
 
 type Armies = Map<string, MovingUnit[]>;
@@ -275,7 +277,7 @@ function capture(
   region: string,
   events: CampaignEvent[],
 ): void {
-  const { home } = regionDef(world, region);
+  const home = draft.homes[region]!;
   // A country that is on our side gets its land back.
   const side = areFriends(draft, home, unit.side) ? home : unit.side;
   const loser = draft.owners[region]!;
@@ -309,11 +311,11 @@ function recover(draft: Draft, world: World, busy: ReadonlySet<MovingUnit>): voi
       continue;
     }
     const still = unit.path.length === 0;
-    const rest = part * (areFriends(draft, regionDef(world, unit.region).home, unit.side) ? 1 : rules.farFromHome);
-    if (unit.org < FULL_ORG) unit.org = Math.min(unit.org + (still ? rules.restOrg : rules.marchOrg) * rest, FULL_ORG);
+    const rest = part * (areFriends(draft, draft.homes[unit.region]!, unit.side) ? 1 : rules.farFromHome);
+    if (unit.org < FULL_ORG) unit.org = Math.min(unit.org + (still ? rules.restOrg : rules.marchOrg) * rest * boost(draft, world, unit.side, 'organization', unit.type), FULL_ORG);
     if (!still) continue;
     if (unit.dug < rules.combat.digDays) unit.dug = Math.min(unit.dug + part, rules.combat.digDays);
-    const gain = Math.min(rules.restHp * rest, full - unit.hp);
+    const gain = Math.min(rules.restHp * rest * boost(draft, world, unit.side, 'repair', unit.type), full - unit.hp);
     if (gain <= 0) continue;
     let pool = pools.get(unit.side);
     if (!pool) pools.set(unit.side, (pool = { ...draft.industry[unit.side]!.pool }));

@@ -1,0 +1,24 @@
+import type { FocusTree } from '../../src/core/campaign/types';
+import {
+  atWar, boost, equipment, factories, fallen, guarantee, industry, join, military, political, resources, units,
+} from './effects';
+
+export const france: FocusTree = {
+  'fra.reforms': political([1, 0], 70, [boost('organization', 5), boost('building', 10)]),
+  'fra.factories': industry([3, 0], 70, [factories(3)]),
+  'fra.fortifications': military([5, 0], 70, [boost('defense', 8, 'infantry')]),
+  'fra.littleEntente': political([0, 1], 35, [guarantee('czechoslovakia'), guarantee('romania'), guarantee('yugoslavia')], { needs: ['fra.reforms'], ai: 'never' }),
+  'fra.britain': political([1, 1], 35, [join('allies')], { needs: ['fra.reforms'], ai: '1939-02-01' }),
+  'fra.poland': political([1, 2], 21, [guarantee('poland')], { needs: ['fra.britain'], ai: '1939-04-01' }),
+  'fra.colonies': political([2, 1], 35, [units('infantry', 3, 'algiers')], { needs: ['fra.reforms'] }),
+  'fra.lorraine': industry([4, 1], 70, [resources({ steel: 4 })], { needs: ['fra.factories'] }),
+  'fra.nationalize': industry([3, 1], 70, [boost('production', 10)], { needs: ['fra.factories'] }),
+  'fra.tanks': military([5, 1], 70, [boost('attack', 10, 'tank'), equipment({ tanks: 25 })], { needs: ['fra.fortifications'] }),
+  'fra.planes': military([6, 1], 70, [equipment({ planes: 40 })], { needs: ['fra.fortifications'] }),
+  'fra.ardennes': military([5, 2], 70, [units('infantry', 3, 'reims'), units('artillery', 1, 'reims')], { needs: ['fra.tanks'] }),
+  'fra.south': industry([4, 2], 70, [factories(3, 'toulouse')], { needs: ['fra.lorraine'] }),
+  'fra.command': military([6, 2], 70, [boost('organization', 15)], { needs: ['fra.planes'] }),
+  'fra.standards': industry([3, 2], 70, [boost('learning', 40)], { needs: ['fra.nationalize'] }),
+  'fra.fightOn': political([2, 2], 21, [units('infantry', 4, 'algiers'), units('tank', 1, 'algiers')], { needs: ['fra.colonies'], when: [atWar(), fallen('france')] }),
+  'fra.liberation': political([2, 3], 70, [boost('attack', 10), boost('training', 20)], { needs: ['fra.fightOn'], when: [atWar()] }),
+};

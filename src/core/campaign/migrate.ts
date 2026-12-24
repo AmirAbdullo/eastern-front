@@ -16,28 +16,41 @@ const READY_DAYS = 15;
  */
 export function migrate(schema: unknown, campaign: Unchecked, worlds: readonly World[]): Unchecked | null {
   switch (schema) {
-    case 5:
+    case 6:
       return campaign;
+    case 5:
+      return withFocuses(campaign, worlds);
     case 4:
-      return withFactories(campaign, worlds);
+      return withFocuses(withFactories(campaign, worlds), worlds);
     case 3:
-      return withFactories(withArmies(campaign), worlds);
+      return migrate(4, withArmies(campaign), worlds);
     case 2: {
       const inTime = fromTurns(campaign, worlds);
-      return inTime && withFactories(withArmies(inTime), worlds);
+      return inTime && migrate(3, inTime, worlds);
     }
     default:
       return null;
   }
 }
 
+/** Focus trees start where they do in a new campaign, and every region belongs where the scenario says. */
+function withFocuses(old: Unchecked | null, worlds: readonly World[]): Unchecked | null {
+  const world = old && worlds.find(({ scenario }) => scenario.id === old.scenarioId);
+  if (!world) return null;
+  const { homes, focus, guarantees } = createCampaign(world);
+  const industry = Object.fromEntries(Object.entries(old.industry as Record<string, Unchecked>).map(
+    ([side, own]) => [side, { ...own, staff: { ...own.staff, focuses: false } }],
+  ));
+  return { ...old, schema: 6, homes, focus, guarantees, industry };
+}
+
 /** Points a city made could be spent on anything. They become equipment for infantry. */
 function withFactories({ points, ...old }: Unchecked, worlds: readonly World[]): Unchecked | null {
   const world = worlds.find(({ scenario }) => scenario.id === old.scenarioId);
   if (!world) return null;
-  const { factories } = createCampaign(world);
+  const { factories, homes } = createCampaign(world);
   const industry = Object.fromEntries(world.scenario.sides.map((side) => {
-    const start = startIndustry({ ...old, factories }, world, side);
+    const start = startIndustry({ ...old, factories, homes }, world, side);
     const pool: Record<string, number> = { ...start.pool };
     const [kind] = Object.keys(pool);
     if (kind && points[side] > 0) pool[kind]! += Math.round(points[side] / world.rules.industry.equipment[kind]!.cost);

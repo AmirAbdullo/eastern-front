@@ -41,6 +41,7 @@ export const testRules: CampaignRules = {
     startShares: { arms: 1, engines: 1 },
     startMonths: 1,
   },
+  focuses: {},
   farFromHome: 0.5,
   restHp: 0.5,
   restOrg: 10,

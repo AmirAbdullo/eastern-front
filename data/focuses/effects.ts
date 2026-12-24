@@ -1,0 +1,32 @@
+import type { Amounts, FocusCondition, FocusDef, FocusEffect, Stat } from '../../src/core/campaign/types';
+
+/* Short words for what focuses do, so that a tree reads like a table. */
+
+export const factories = (count: number, region?: string): FocusEffect => ({ type: 'factories', count, ...(region && { region }) });
+export const boost = (stat: Stat, percent: number, ...units: string[]): FocusEffect =>
+  ({ type: 'boost', stat, by: percent / 100, ...(units.length > 0 && { units }) });
+export const resources = (amounts: Amounts): FocusEffect => ({ type: 'resources', amounts });
+export const equipment = (amounts: Amounts): FocusEffect => ({ type: 'equipment', amounts });
+export const units = (unitType: string, count: number, region?: string): FocusEffect =>
+  ({ type: 'units', unitType, count, ...(region && { region }) });
+export const send = (to: readonly string[], amounts: Amounts): FocusEffect => ({ type: 'send', to, equipment: amounts });
+export const war = (on: string): FocusEffect => ({ type: 'war', on });
+export const annex = (side: string): FocusEffect => ({ type: 'annex', side });
+export const take = (from: readonly string[], ...regions: string[]): FocusEffect => ({ type: 'take', from, regions });
+export const invite = (side: string, faction: string, onPaper = false): FocusEffect => ({ type: 'invite', side, faction, onPaper });
+export const join = (faction: string, onPaper = false): FocusEffect => ({ type: 'join', faction, onPaper });
+export const enterWars = (side: string): FocusEffect => ({ type: 'enterWars', with: side });
+export const guarantee = (side: string): FocusEffect => ({ type: 'guarantee', side });
+
+export const atWar = (on?: string): FocusCondition => ({ type: 'atWar', ...(on && { on }) });
+export const atPeace = (on?: string): FocusCondition => ({ type: 'atPeace', ...(on && { on }) });
+export const fallen = (side: string): FocusCondition => ({ type: 'fallen', side });
+export const from = (date: string): FocusCondition => ({ type: 'date', from: date });
+
+type Rest = Partial<Pick<FocusDef, 'needs' | 'excludes' | 'when' | 'ai'>>;
+type Maker = (at: readonly [number, number], days: number, effects: readonly FocusEffect[], rest?: Rest) => FocusDef;
+
+const maker = (branch: FocusDef['branch']): Maker => (at, days, effects, rest = {}) => ({ branch, at, days, effects, ...rest });
+export const political = maker('political');
+export const industry = maker('industry');
+export const military = maker('military');

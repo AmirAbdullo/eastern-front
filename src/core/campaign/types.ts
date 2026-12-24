@@ -52,6 +52,14 @@ export interface CampaignScenario {
   readonly imports?: Readonly<Record<string, Amounts>>;
   /** Equipment in store at the start. Without it, a side has what its lines make in a while. */
   readonly stock?: Readonly<Record<string, Amounts>>;
+  /** The focus tree of each side that has one, and what of it is done at the start. */
+  readonly focuses?: Readonly<Record<string, { readonly tree: string; readonly done?: readonly string[] }>>;
+  /** The region each country is run from. */
+  readonly capitals?: Readonly<Record<string, string>>;
+  /** Countries that go along when a friend attacks somebody. */
+  readonly followers?: readonly string[];
+  /** Who has promised to help whom. */
+  readonly guarantees?: readonly (readonly [string, string])[];
   readonly regions: Readonly<Record<string, RegionDef>>;
   /** Units at the start: how many of each type stand in a region, for the side that holds it. */
   readonly armies: Readonly<Record<string, Readonly<Record<string, number>>>>;
@@ -93,7 +101,61 @@ export interface CampaignRules {
   readonly hungerOrg: number;
   readonly combat: RegionCombatRules;
   readonly battlefield: BattlefieldRules;
+  /** The focus trees, by name. */
+  readonly focuses: Readonly<Record<string, FocusTree>>;
 }
+
+/** Focuses by id, in the order in which the computer takes them. */
+export type FocusTree = Readonly<Record<string, FocusDef>>;
+
+export interface FocusDef {
+  readonly branch: 'political' | 'industry' | 'military';
+  /** Column and row in the picture of the tree. */
+  readonly at: readonly [column: number, row: number];
+  readonly days: number;
+  /** All of these have to be done first. */
+  readonly needs?: readonly string[];
+  /** Doing one of these rules it out, and the other way around. */
+  readonly excludes?: readonly string[];
+  readonly when?: readonly FocusCondition[];
+  /** The computer waits for this day, or never takes it. */
+  readonly ai?: string;
+  readonly effects: readonly FocusEffect[];
+}
+
+export type FocusCondition =
+  | { readonly type: 'date'; readonly from: string }
+  /** At war with a side, or with anybody. */
+  | { readonly type: 'atWar'; readonly on?: string }
+  | { readonly type: 'atPeace'; readonly on?: string }
+  /** The side has lost its capital, or is not there. */
+  | { readonly type: 'fallen'; readonly side: string }
+  /** We or our friends hold a region. */
+  | { readonly type: 'holds'; readonly region: string };
+
+/** Numbers of a side that focuses can change. */
+export type Stat =
+  | 'production' | 'building' | 'learning' | 'wear'
+  | 'attack' | 'defense' | 'landing' | 'speed' | 'organization' | 'repair' | 'training';
+
+export type FocusEffect =
+  /** Changes a number for good, by a share of it: 0.1 is a tenth more. */
+  | { readonly type: 'boost'; readonly stat: Stat; readonly by: number; readonly units?: readonly string[] }
+  | { readonly type: 'factories'; readonly count: number; readonly region?: string }
+  | { readonly type: 'resources'; readonly amounts: Amounts }
+  | { readonly type: 'equipment'; readonly amounts: Amounts }
+  | { readonly type: 'units'; readonly unitType: string; readonly count: number; readonly region?: string }
+  /** Equipment every month for others, while they are at war. */
+  | { readonly type: 'send'; readonly to: readonly string[]; readonly equipment: Amounts }
+  | { readonly type: 'war'; readonly on: string }
+  /** Takes over a country, or some regions, without a fight. */
+  | { readonly type: 'annex'; readonly side: string }
+  | { readonly type: 'take'; readonly regions: readonly string[]; readonly from: readonly string[] }
+  /** On paper means without joining the wars of the others. */
+  | { readonly type: 'invite'; readonly side: string; readonly faction: string; readonly onPaper?: boolean }
+  | { readonly type: 'join'; readonly faction: string; readonly onPaper?: boolean }
+  | { readonly type: 'enterWars'; readonly with: string }
+  | { readonly type: 'guarantee'; readonly side: string };
 
 export interface IndustryRules {
   readonly resources: readonly string[];
@@ -263,19 +325,32 @@ export interface Industry {
   /** Months of work that have gone into the next factory. */
   readonly built: number;
   /** What the staff looks after for a person who plays this side. */
-  readonly staff: { readonly lines: boolean; readonly training: boolean };
+  readonly staff: { readonly lines: boolean; readonly training: boolean; readonly focuses: boolean };
+}
+
+/** A side's way through its focus tree. */
+export interface FocusState {
+  readonly done: readonly string[];
+  readonly current: string | null;
+  /** Days of work on the current one. */
+  readonly days: number;
 }
 
 export interface CampaignState {
-  readonly schema: 5;
+  readonly schema: 6;
   readonly scenarioId: string;
   readonly seed: number;
   /** How many ticks have passed. */
   readonly tick: number;
   /** Who holds each region. */
   readonly owners: Readonly<Record<string, string>>;
+  /** The side each region belongs to by right: it can train there, and gets it back from its friends. */
+  readonly homes: Readonly<Record<string, string>>;
   /** The faction of each side that has one. */
   readonly factions: Readonly<Record<string, string>>;
+  /** Promises to help, as "helper|helped". */
+  readonly guarantees: readonly string[];
+  readonly focus: Readonly<Record<string, FocusState>>;
   /** Pairs of sides at war, as "a|b" with the two in alphabetical order. */
   readonly wars: readonly string[];
   readonly units: readonly CampaignUnit[];
@@ -313,7 +388,9 @@ export type Order =
   | { readonly type: 'train'; readonly region: string; readonly unitType: string }
   /** Put so many factories on each of these production lines. */
   | { readonly type: 'lines'; readonly factories: Amounts }
-  | { readonly type: 'staff'; readonly lines?: boolean; readonly training?: boolean }
+  | { readonly type: 'staff'; readonly lines?: boolean; readonly training?: boolean; readonly focuses?: boolean }
+  /** Start on a focus, or stop. Work on one that is left is lost. */
+  | { readonly type: 'focus'; readonly focus: string | null }
   /** Set up armies along the whole front, in place of those there are. */
   | { readonly type: 'organize' }
   /** Put units into an army, into a new one, or into none. */
@@ -354,6 +431,12 @@ export type CampaignEvent =
   | { readonly type: 'planDone'; readonly side: string; readonly group: string; readonly region: string }
   /** A side starts to get aid, or gets more than before. */
   | { readonly type: 'aid'; readonly side: string }
+  | { readonly type: 'focusDone'; readonly side: string; readonly focus: string }
+  | { readonly type: 'war'; readonly side: string; readonly on: string }
+  | { readonly type: 'joined'; readonly side: string; readonly faction: string }
+  | { readonly type: 'guaranteed'; readonly side: string; readonly other: string }
+  | { readonly type: 'annexed'; readonly side: string; readonly other: string }
+  | { readonly type: 'handedOver'; readonly side: string; readonly region: string }
   | { readonly type: 'built'; readonly side: string; readonly region: string }
   | { readonly type: 'won'; readonly side: string };
 

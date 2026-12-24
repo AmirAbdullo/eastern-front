@@ -1,3 +1,4 @@
+import { boost } from './focus';
 import type { CampaignState, CampaignUnit, World } from './types';
 import { dayOf, isWing, neighborsOf, onGround, regionDef, suppliedRegions } from './world';
 
@@ -43,11 +44,11 @@ export function hitOn(
   const aim = battle.unitTypes[target.type]!;
   const { terrain, sea } = regionDef(world, region);
   const ground = battle.terrain[attacking ? terrain : combat.openGround]!;
-  let attack = def.attack * (0.4 + (0.6 * shooter.hp) / def.hp);
-  let defense = Math.max(aim.defense, 1) * (1 + (ground.cover[aim.moveClass] ?? 0));
+  let attack = def.attack * (0.4 + (0.6 * shooter.hp) / def.hp) * boost(state, world, shooter.side, 'attack', shooter.type);
+  let defense = Math.max(aim.defense, 1) * boost(state, world, target.side, 'defense', target.type) * (1 + (ground.cover[aim.moveClass] ?? 0));
   if (attacking) {
     attack *= 1 + (def.air ? 0 : (ground.assault[def.moveClass] ?? 0));
-    if (!def.air && sea?.includes(shooter.region)) attack *= combat.landing;
+    if (!def.air && sea?.includes(shooter.region)) attack *= Math.min(combat.landing * boost(state, world, shooter.side, 'landing'), 1);
     defense *= 1 + (combat.digIn * target.dug) / combat.digDays;
     if (isSurprised(state, world, target.side)) defense *= combat.surprised;
   }

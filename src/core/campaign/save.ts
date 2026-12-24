@@ -1,5 +1,6 @@
 import { hexKey, inGrid, type Hex } from '../hex';
 import type { Unit, Wing } from '../types';
+import { treeOf } from './focus';
 import { factoriesOf, lineIds } from './industry';
 import { migrate } from './migrate';
 import { FULL_ORG, type ArmyGroup, type CampaignState, type HexBattle, type World } from './types';
@@ -13,7 +14,7 @@ export interface SavedCampaign {
 }
 
 const GAME = 'eastern-front';
-const SCHEMA = 5;
+const SCHEMA = 6;
 
 export class BadSaveError extends Error {
   override name = 'BadSaveError';
@@ -84,6 +85,13 @@ function checkCampaign(state: CampaignState, world: World): void {
   need(Object.keys(state.owners).length === regions.length, 'regions');
   need(regions.every((id) => has(state.owners, id) && isSide(state.owners[id])), 'owners');
   need(Object.entries(state.factions).every(([side, name]) => isSide(side) && typeof name === 'string'), 'factions');
+  need(regions.every((id) => isSide(state.homes[id])), 'homes');
+  need(list(state.guarantees) && state.guarantees.every((pair) => pair.split('|').length === 2 && pair.split('|').every(isSide)), 'guarantees');
+  need(scenario.sides.every((side) => {
+    const { done, current, days } = state.focus[side]!;
+    const tree = treeOf(world, side);
+    return list(done) && done.every((id) => has(tree, id)) && (current === null || has(tree, current)) && whole(days, 0, 9999);
+  }), 'focuses');
   need(list(state.wars) && state.wars.every((pair) => {
     const [a, b, ...rest] = pair.split('|');
     return isSide(a) && isSide(b) && a! < b! && rest.length === 0;
@@ -95,7 +103,8 @@ function checkCampaign(state: CampaignState, world: World): void {
     return Object.keys(rules.industry.equipment).every((kind) => between(pool[kind], 0, 1e9)) &&
       Object.keys(lines).length === ids.length && ids.every((id) => whole(lines[id]!.factories, 0) && between(lines[id]!.efficiency, 0, 1)) &&
       ids.reduce((sum, id) => sum + lines[id]!.factories, 0) <= factoriesOf(state, world, side) &&
-      between(built, 0, 1e6) && typeof staff.lines === 'boolean' && typeof staff.training === 'boolean';
+      between(built, 0, 1e6) && typeof staff.lines === 'boolean' && typeof staff.training === 'boolean' &&
+      typeof staff.focuses === 'boolean';
   }), 'industry');
   need(Object.values(state.raised).every((count) => whole(count, 0)), 'numbers');
 

@@ -216,8 +216,7 @@ describe('friends', () => {
 
   it('give liberated land back', () => {
     const { w, s } = begin({ redField: { fast: 1 } }, {}, allies);
-    const regions = { ...w.scenario.regions, middle: { ...w.scenario.regions.middle!, home: 'green' } };
-    const { state } = pass({ ...w, scenario: { ...w.scenario, regions } }, go(w, s, 'redField', 'middle'), 5);
+    const { state } = pass(w, go(w, { ...s, homes: { ...s.homes, middle: 'green' } }, 'redField', 'middle'), 5);
     expect(state.owners.middle).toBe('green');
   });
 });

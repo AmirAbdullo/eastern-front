@@ -1,4 +1,6 @@
 import { IllegalActionError } from '../actions';
+import { boost, helpFor, openedUp } from './focus';
+import { addTo } from './politics';
 import type {
   Amounts, CampaignEvent, CampaignState, CampaignUnit, Industry, ProductionLine, World,
 } from './types';
@@ -17,12 +19,12 @@ export function lineIds({ rules }: World): string[] {
   return [...Object.keys(rules.industry.equipment), BUILDING];
 }
 
-type Holdings = Pick<CampaignState, 'owners' | 'factions' | 'wars' | 'factories'>;
+type Holdings = Pick<CampaignState, 'owners' | 'homes' | 'factories'>;
 
 /** The factories in a region that work for whoever holds it. Some of those in captured regions stand still. */
-export function factoriesFor(state: Pick<CampaignState, 'owners' | 'factories'>, { scenario, rules }: World, id: string): number {
+export function factoriesFor(state: Holdings, { rules }: World, id: string): number {
   const count = state.factories[id] ?? 0;
-  return state.owners[id] === scenario.regions[id]!.home ? count : count * rules.capturedOutput;
+  return state.owners[id] === state.homes[id] ? count : count * rules.capturedOutput;
 }
 
 const totals = new WeakMap<object, WeakMap<object, ReadonlyMap<string, number>>>();
@@ -61,14 +63,16 @@ function resourceFlow(state: CampaignState, world: World): ReadonlyMap<string, R
   const { scenario, rules } = world;
   const { resources, equipment } = rules.industry;
   const table = new Map(scenario.sides.map((side) => [
-    side, Object.fromEntries(resources.map((id) => [id, { own: scenario.imports?.[side]?.[id] ?? 0, need: 0, got: 0 }])),
+    side, Object.fromEntries(resources.map((id) => [
+      id, { own: (scenario.imports?.[side]?.[id] ?? 0) + (openedUp(state, world, side)[id] ?? 0), need: 0, got: 0 },
+    ])),
   ]));
   for (const id in scenario.regions) {
-    const { resources: here, home } = scenario.regions[id]!;
+    const { resources: here } = scenario.regions[id]!;
     if (!here) continue;
     const owner = state.owners[id]!;
     const row = table.get(owner)!;
-    for (const kind in here) row[kind]!.own += here[kind]! * (owner === home ? 1 : rules.capturedOutput);
+    for (const kind in here) row[kind]!.own += here[kind]! * (owner === state.homes[id] ? 1 : rules.capturedOutput);
   }
   for (const [side, row] of table) {
     for (const [line, { factories }] of Object.entries(state.industry[side]!.lines)) {
@@ -117,7 +121,8 @@ export function supplyOf(state: CampaignState, world: World, side: string, line:
 export function outputOf(state: CampaignState, world: World, side: string, line: string): number {
   const { factories, efficiency } = state.industry[side]!.lines[line]!;
   const work = factories * efficiency * supplyOf(state, world, side, line).share;
-  return line === BUILDING ? work : work / world.rules.industry.equipment[line]!.cost;
+  if (line === BUILDING) return work * boost(state, world, side, 'building');
+  return (work * boost(state, world, side, 'production')) / world.rules.industry.equipment[line]!.cost;
 }
 
 /* ---------- What units need ---------- */
@@ -127,12 +132,13 @@ export function needsOf({ rules }: World, unitType: string): Amounts {
 }
 
 /** Equipment that wears out in a month. */
-export function wearOf(state: Pick<CampaignState, 'units'>, world: World, side: string): Amounts {
+export function wearOf(state: Pick<CampaignState, 'units' | 'focus'>, world: World, side: string): Amounts {
   const sum: Record<string, number> = {};
+  const share = world.rules.industry.wear * boost(state, world, side, 'wear');
   for (const unit of state.units) {
     if (unit.side !== side) continue;
     const needs = needsOf(world, unit.type);
-    for (const kind in needs) sum[kind] = (sum[kind] ?? 0) + needs[kind]! * world.rules.industry.wear;
+    for (const kind in needs) sum[kind] = (sum[kind] ?? 0) + needs[kind]! * share;
   }
   return sum;
 }
@@ -171,7 +177,7 @@ export function startIndustry(state: Holdings, world: World, side: string): Indu
   const stock = world.scenario.stock?.[side];
   const pool = Object.fromEntries(Object.entries(equipment).map(([id, { cost }]) =>
     [id, stock?.[id] ?? Math.round(((split[id] ?? 0) * startMonths) / cost)]));
-  return { pool, lines, built: 0, staff: { lines: true, training: true } };
+  return { pool, lines, built: 0, staff: { lines: true, training: true, focuses: false } };
 }
 
 /** Whole factories in about these shares. The biggest remainders get what is left over. */
@@ -242,13 +248,14 @@ export function workADay(
       if (id === BUILDING) built += made;
       else pool[id] = pool[id]! + made;
     }
-    const aid = aidFor(world, side, today);
+    const aid = addTo(aidFor(world, side, today), helpFor(state, world, side));
     for (const kind in aid) pool[kind] = (pool[kind] ?? 0) + aid[kind]! / DAYS;
     const earlier = aidFor(world, side, yesterday);
-    if (Object.keys(aid).some((kind) => aid[kind]! > (earlier[kind] ?? 0))) events.push({ type: 'aid', side });
+    const planned = aidFor(world, side, today);
+    if (Object.keys(planned).some((kind) => planned[kind]! > (earlier[kind] ?? 0))) events.push({ type: 'aid', side });
 
     // What is worn out is replaced. Where nothing is left to replace it with, units melt away.
-    const wear = wearOf({ units }, world, side);
+    const wear = wearOf({ units, focus: draft.focus }, world, side);
     const lack: Record<string, number> = {};
     for (const kind in wear) {
       const used = wear[kind]! / DAYS;
@@ -273,16 +280,16 @@ export function workADay(
         events.push({ type: 'built', side, region: site });
       } else built = rules.industry.buildCost;
     }
-    industry[side] = { ...before, pool, built, lines: learn(before.lines, world) };
+    industry[side] = { ...before, pool, built, lines: learn(before.lines, world, boost(state, world, side, 'learning')) };
   }
   draft.factories = factories;
   draft.industry = industry;
 }
 
 /** Lines get better at what they do for as long as they do it. */
-function learn(lines: Industry['lines'], world: World): Industry['lines'] {
+function learn(lines: Industry['lines'], world: World, pace: number): Industry['lines'] {
   const { startEfficiency, learnDays } = world.rules.industry;
-  const step = (1 - startEfficiency) / learnDays;
+  const step = (pace * (1 - startEfficiency)) / learnDays;
   let changed = false;
   const next = Object.fromEntries(Object.entries(lines).map(([id, line]) => {
     if (line.factories === 0 || line.efficiency >= 1) return [id, line];
@@ -313,8 +320,8 @@ export function buildSite(state: CampaignState, world: World, side: string): str
   let best: string | null = null;
   let most = -Infinity;
   for (const id in state.factories) {
-    const { home, factories = 0 } = regions[id]!;
-    if (state.owners[id] !== side || home !== side || factories === 0) continue;
+    const { factories = 0 } = regions[id]!;
+    if (state.owners[id] !== side || state.homes[id] !== side || factories === 0) continue;
     const room = factories * 2 + 2 - state.factories[id]!;
     if (room <= 0) continue;
     const danger = neighborsOf(world, id).some((near) => areEnemies(state, side, state.owners[near]!));

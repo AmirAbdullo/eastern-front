@@ -135,7 +135,7 @@ describe('building', () => {
 describe('the staff', () => {
   it('can be told what to look after', () => {
     const { w, s } = begin({});
-    expect(s.industry.red!.staff).toEqual({ lines: true, training: true });
-    expect(give(w, s, 'red', { type: 'staff', training: false }).industry.red!.staff).toEqual({ lines: true, training: false });
+    expect(s.industry.red!.staff).toEqual({ lines: true, training: true, focuses: false });
+    expect(give(w, s, 'red', { type: 'staff', training: false }).industry.red!.staff).toEqual({ lines: true, training: false, focuses: false });
   });
 });

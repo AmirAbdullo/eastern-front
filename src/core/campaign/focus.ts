@@ -1,0 +1,254 @@
+import { IllegalActionError } from '../actions';
+import {
+  addTo, annex, declareWar, enterWars, isAtWar, isThere, joinFaction, mainRegion, takeRegions,
+} from './politics';
+import type {
+  Amounts, CampaignEvent, CampaignState, FocusCondition, FocusDef, FocusEffect, FocusTree, Stat, World,
+} from './types';
+import { areEnemies, areFriends, dayOf, newUnit, ticksPerDay } from './world';
+
+/*
+ * National focuses. A side works on one at a time. When it is done, its effects happen: some once, like new
+ * factories or a declaration of war, and some for good, like better tanks. The trees are data.
+ */
+
+export function treeOf({ scenario, rules }: World, side: string): FocusTree {
+  return rules.focuses[scenario.focuses?.[side]?.tree ?? ''] ?? {};
+}
+
+type Doing = Pick<CampaignState, 'focus'>;
+
+/* ---------- What is done stays ---------- */
+
+const totals = new WeakMap<readonly string[], Map<string, number>>();
+
+/** What a side's focuses do to one of its numbers: 1.1 is a tenth more. Some only count for some unit types. */
+export function boost(state: Doing, world: World, side: string, stat: Stat, unitType = ''): number {
+  const done = state.focus[side]?.done;
+  if (!done || done.length === 0) return 1;
+  let known = totals.get(done);
+  if (!known) totals.set(done, (known = new Map()));
+  const key = `${stat} ${unitType}`;
+  let sum = known.get(key);
+  if (sum === undefined) {
+    sum = 1;
+    const tree = treeOf(world, side);
+    for (const id of done) {
+      for (const effect of tree[id]?.effects ?? []) {
+        if (effect.type === 'boost' && effect.stat === stat && (!effect.units || effect.units.includes(unitType))) sum += effect.by;
+      }
+    }
+    known.set(key, (sum = Math.max(sum, 0.1)));
+  }
+  return sum;
+}
+
+/** Resources that a side's focuses have opened up, all together. */
+export function openedUp(state: Doing, world: World, side: string): Amounts {
+  const tree = treeOf(world, side);
+  let sum: Amounts = {};
+  for (const id of state.focus[side]?.done ?? []) {
+    for (const effect of tree[id]?.effects ?? []) if (effect.type === 'resources') sum = addTo(sum, effect.amounts);
+  }
+  return sum;
+}
+
+/** Equipment that others send to a side every month because of their focuses. */
+export function helpFor(state: CampaignState, world: World, side: string): Amounts {
+  let sum: Amounts = {};
+  for (const from of world.scenario.sides) {
+    const tree = treeOf(world, from);
+    for (const id of state.focus[from]?.done ?? []) {
+      for (const effect of tree[id]?.effects ?? []) {
+        if (effect.type !== 'send' || !effect.to.includes(side)) continue;
+        if (isAtWar(state, side) && !areEnemies(state, from, side)) sum = addTo(sum, effect.equipment);
+      }
+    }
+  }
+  return sum;
+}
+
+/* ---------- What can be picked ---------- */
+
+export function isMet(state: CampaignState, world: World, side: string, condition: FocusCondition): boolean {
+  switch (condition.type) {
+    case 'date':
+      return dayOf(world, state.tick) >= condition.from;
+    case 'atWar':
+      return isAtWar(state, side, condition.on);
+    case 'atPeace':
+      return !isAtWar(state, side, condition.on);
+    case 'fallen': {
+      const capital = world.scenario.capitals?.[condition.side];
+      return capital === undefined || state.owners[capital] !== condition.side;
+    }
+    case 'holds':
+      return areFriends(state, side, state.owners[condition.region] ?? '');
+  }
+}
+
+/** Whether an effect would change anything. In a campaign without Austria, nobody can annex it. */
+function matters(state: CampaignState, world: World, side: string, effect: FocusEffect): boolean {
+  switch (effect.type) {
+    case 'war':
+      return isThere(state, world, effect.on) && !areEnemies(state, side, effect.on) && !areFriends(state, side, effect.on);
+    case 'annex':
+      return isThere(state, world, effect.side) && !areEnemies(state, side, effect.side);
+    case 'take':
+      return effect.regions.some((id) => effect.from.includes(state.owners[id] ?? ''));
+    case 'invite':
+      return isThere(state, world, effect.side) && !state.factions[effect.side] && !areEnemies(state, side, effect.side);
+    case 'guarantee':
+      return isThere(state, world, effect.side) && !areEnemies(state, side, effect.side);
+    case 'join':
+      return state.factions[side] !== effect.faction && Object.values(state.factions).includes(effect.faction);
+    case 'enterWars':
+      return isThere(state, world, effect.with);
+    case 'send':
+      return effect.to.some((other) => isThere(state, world, other));
+    default:
+      return true;
+  }
+}
+
+export type FocusStatus =
+  | 'done' | 'current' | 'open'
+  /** Something else has to be done first. */
+  | 'locked'
+  /** The world is not ready for it. */
+  | 'waiting'
+  /** It excludes one that is done. */
+  | 'excluded'
+  /** It would change nothing, so what comes after it does not need it. */
+  | 'pointless';
+
+export function focusStatus(state: CampaignState, world: World, side: string, id: string): FocusStatus {
+  const tree = treeOf(world, side);
+  const def = tree[id];
+  const own = state.focus[side];
+  if (!def || !own) return 'locked';
+  if (own.done.includes(id)) return 'done';
+  if (own.current === id) return 'current';
+  if (own.done.some((other) => def.excludes?.includes(other) || tree[other]?.excludes?.includes(id))) return 'excluded';
+  if (!def.effects.some((effect) => matters(state, world, side, effect))) return 'pointless';
+  const ready = (other: string) => ['done', 'pointless'].includes(focusStatus(state, world, side, other));
+  if (!(def.needs ?? []).every(ready)) return 'locked';
+  return (def.when ?? []).every((condition) => isMet(state, world, side, condition)) ? 'open' : 'waiting';
+}
+
+export function pickFocus(state: CampaignState, world: World, side: string, id: string | null): CampaignState {
+  const own = state.focus[side]!;
+  if (id === own.current) return state;
+  if (id !== null && focusStatus(state, world, side, id) !== 'open') throw new IllegalActionError('That focus cannot be picked now');
+  return { ...state, focus: { ...state.focus, [side]: { ...own, current: id, days: 0 } } };
+}
+
+/** The computer takes them in the order of the tree, and leaves history's big steps for their day. */
+export function nextFocus(state: CampaignState, world: World, side: string): string | null {
+  const tree = treeOf(world, side);
+  const today = dayOf(world, state.tick);
+  let spare: string | null = null;
+  for (const id in tree) {
+    const { ai } = tree[id]!;
+    if (ai === 'never' || (ai !== undefined && ai > today)) continue;
+    if (focusStatus(state, world, side, id) !== 'open') continue;
+    // What has a date is not to be missed.
+    if (ai !== undefined) return id;
+    spare ??= id;
+  }
+  // Nothing long when one of those dates is near.
+  const soon = Object.entries(tree).some(([id, { ai }]) =>
+    ai !== undefined && ai !== 'never' && ai > today && daysBetween(today, ai) < 20 && !state.focus[side]!.done.includes(id));
+  return soon ? null : spare;
+}
+
+function daysBetween(a: string, b: string): number {
+  return (Date.parse(b) - Date.parse(a)) / 86_400_000;
+}
+
+/* ---------- Every day ---------- */
+
+/** A day of work on every side's focus. Those that get done take effect at once. */
+export function focusADay(state: CampaignState, world: World, events: CampaignEvent[]): CampaignState {
+  for (const side of world.scenario.sides) {
+    const own = state.focus[side]!;
+    if (own.current === null) continue;
+    const def = treeOf(world, side)[own.current];
+    if (!def || !isThere(state, world, side)) {
+      state = { ...state, focus: { ...state.focus, [side]: { ...own, current: null, days: 0 } } };
+      continue;
+    }
+    if (own.days + 1 < def.days) {
+      state = { ...state, focus: { ...state.focus, [side]: { ...own, days: own.days + 1 } } };
+      continue;
+    }
+    const focus = own.current;
+    state = { ...state, focus: { ...state.focus, [side]: { done: [...own.done, focus], current: null, days: 0 } } };
+    events.push({ type: 'focusDone', side, focus });
+    state = carryOut(state, world, side, def, events);
+  }
+  return state;
+}
+
+export function carryOut(state: CampaignState, world: World, side: string, def: FocusDef, events: CampaignEvent[]): CampaignState {
+  for (const effect of def.effects) {
+    if (matters(state, world, side, effect)) state = apply(state, world, side, effect, events);
+  }
+  return state;
+}
+
+function apply(state: CampaignState, world: World, side: string, effect: FocusEffect, events: CampaignEvent[]): CampaignState {
+  switch (effect.type) {
+    case 'factories': {
+      const { region: wanted, count } = effect;
+      const at = wanted !== undefined && state.owners[wanted] === side ? wanted : mainRegion(state, world, side);
+      return at === null ? state : { ...state, factories: addTo(state.factories, { [at]: count }) };
+    }
+    case 'equipment': {
+      const own = state.industry[side]!;
+      return { ...state, industry: { ...state.industry, [side]: { ...own, pool: addTo(own.pool, effect.amounts) } } };
+    }
+    case 'units': {
+      const { region: wanted, unitType, count } = effect;
+      const at = wanted !== undefined && state.owners[wanted] === side ? wanted : mainRegion(state, world, side);
+      if (at === null) return state;
+      const raised = { ...state.raised };
+      const nation = world.scenario.regions[at]!.nation ?? side;
+      const units = Array.from({ length: count }, () => newUnit(world, raised, side, nation, unitType, at));
+      return { ...state, raised, units: [...state.units, ...units] };
+    }
+    case 'war':
+      return declareWar(state, world, side, effect.on, events);
+    case 'annex':
+      return annex(state, world, side, effect.side, events);
+    case 'take':
+      return takeRegions(state, world, side, effect.regions.filter((id) => effect.from.includes(state.owners[id] ?? '')), events);
+    case 'invite': {
+      const faction = state.factions[side] ?? effect.faction;
+      if (!state.factions[side]) state = joinFaction(state, world, side, faction, events);
+      return joinFaction(state, world, effect.side, faction, events, effect.onPaper);
+    }
+    case 'join':
+      return joinFaction(state, world, side, effect.faction, events, effect.onPaper);
+    case 'enterWars':
+      return enterWars(state, world, side, effect.with, events);
+    case 'guarantee': {
+      const promise = `${side}|${effect.side}`;
+      if (state.guarantees.includes(promise)) return state;
+      events.push({ type: 'guaranteed', side, other: effect.side });
+      return { ...state, guarantees: [...state.guarantees, promise] };
+    }
+    // These count for as long as the focus is done.
+    case 'boost':
+    case 'resources':
+    case 'send':
+      return state;
+  }
+}
+
+/** Days until a side's current focus is done. */
+export function daysLeft(state: CampaignState, world: World, side: string): number {
+  const { current, days } = state.focus[side]!;
+  const def = current === null ? undefined : treeOf(world, side)[current];
+  return def ? def.days - days - (state.tick % ticksPerDay(world)) / ticksPerDay(world) : 0;
+}

@@ -1,4 +1,5 @@
 import type { CampaignScenario } from '../../src/core/campaign/types';
+import { doneBy } from '../focuses';
 import { takePart } from './europe';
 
 /** The German attack on the Soviet Union, 22 June 1941. Unit numbers are for play, not a record. */
@@ -10,6 +11,10 @@ export const barbarossa: CampaignScenario = {
   goals: { germany: ['moscow'], ussr: ['berlin'] },
   // Germany surges first, and the Soviet cities, which make more, turn the tide if they hold.
   surprised: { side: 'ussr', hp: 9, org: 60, until: '1941-09-01' },
+  focuses: {
+    germany: { tree: 'germany', done: doneBy('germany', 'ger.standards', 'ger.guns', 'ger.heavy', 'ger.forts', 'ger.fullEconomy') },
+    ussr: { tree: 'ussr', done: doneBy('ussr', 'sov.oil', 'sov.homeFront', 'sov.eastward', 'sov.tankCity', 'sov.standards', 'sov.airfields', 'sov.winter', 'sov.deep', 'sov.guards') },
+  },
   // Lend-lease: a trickle at first, more once the routes are open
   aid: [
     { side: 'ussr', from: '1942-01-01', equipment: { guns: 3, tanks: 2, planes: 2 } },

@@ -1,0 +1,33 @@
+import type { FocusTree } from '../../src/core/campaign/types';
+import {
+  annex, atWar, boost, equipment, factories, fallen, industry, invite, military, political, resources, units, war,
+} from './effects';
+
+export const germany: FocusTree = {
+  'ger.rhineland': political([1, 0], 35, [units('infantry', 2, 'cologne')]),
+  'ger.fourYears': industry([4, 0], 70, [factories(4)]),
+  'ger.officers': military([6, 0], 70, [boost('organization', 10)]),
+  'ger.italy': political([2, 1], 70, [invite('italy', 'axis', true)], { needs: ['ger.rhineland'], ai: '1936-10-01' }),
+  'ger.austria': political([0, 1], 70, [annex('austria')], { needs: ['ger.rhineland'], ai: '1938-01-02' }),
+  'ger.sudeten': political([0, 2], 70, [annex('czechoslovakia')], { needs: ['ger.austria'], ai: '1939-01-04' }),
+  'ger.moscow': political([1, 3], 35, [resources({ steel: 2, oil: 3 })], { needs: ['ger.sudeten'], ai: '1939-07-01' }),
+  'ger.danzig': political([0, 3], 28, [war('poland')], { needs: ['ger.sudeten'], ai: '1939-08-04' }),
+  'ger.north': political([1, 4], 35, [war('denmark'), war('norway')], { needs: ['ger.danzig'], ai: '1940-03-05' }),
+  'ger.west': political([0, 4], 28, [war('netherlands'), war('belgium'), war('france')], { needs: ['ger.danzig'], ai: '1940-04-12' }),
+  'ger.partners': political([2, 4], 35, [invite('hungary', 'axis', true), invite('romania', 'axis', true), invite('bulgaria', 'axis', true)], {
+    needs: ['ger.danzig'], ai: '1940-10-15',
+  }),
+  'ger.balkans': political([2, 5], 28, [war('yugoslavia'), war('greece')], { needs: ['ger.partners'], ai: '1941-03-09' }),
+  'ger.east': political([0, 5], 35, [war('ussr')], { needs: ['ger.danzig'], when: [fallen('france')], ai: '1941-05-18' }),
+  'ger.synthetics': industry([4, 1], 70, [resources({ oil: 4, rubber: 3 })], { needs: ['ger.fourYears'] }),
+  'ger.armored': military([6, 1], 70, [boost('attack', 10, 'tank'), equipment({ tanks: 30 })], { needs: ['ger.officers'] }),
+  'ger.roads': industry([5, 1], 70, [boost('building', 20)], { needs: ['ger.fourYears'] }),
+  'ger.airfields': military([7, 1], 70, [boost('attack', 10, 'air'), equipment({ planes: 30 })], { needs: ['ger.officers'] }),
+  'ger.arms': industry([4, 2], 70, [boost('production', 10)], { needs: ['ger.synthetics'] }),
+  'ger.combined': military([6, 2], 70, [boost('attack', 5), boost('speed', 10)], { needs: ['ger.armored'] }),
+  'ger.standards': industry([5, 2], 70, [boost('learning', 40), factories(3)], { needs: ['ger.roads'] }),
+  'ger.guns': military([7, 2], 70, [boost('attack', 15, 'artillery'), equipment({ artillery: 25 })], { needs: ['ger.airfields'] }),
+  'ger.heavy': military([6, 3], 70, [boost('attack', 10, 'tank'), boost('defense', 10, 'tank')], { needs: ['ger.combined'] }),
+  'ger.forts': military([7, 3], 70, [boost('defense', 8, 'infantry')], { needs: ['ger.guns'] }),
+  'ger.fullEconomy': industry([4, 3], 70, [boost('production', 15), boost('wear', -15)], { needs: ['ger.arms'], when: [atWar()], ai: '1942-03-01' }),
+};

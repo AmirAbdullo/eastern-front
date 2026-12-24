@@ -1,4 +1,5 @@
 import type { CampaignState, World } from './types';
+import { boost } from './focus';
 import { areEnemies, areFriends, canInvade, neighborsOf, regionDef } from './world';
 
 /** A region the enemy holds counts as this many times as far, so that armies prefer their own roads. */
@@ -77,10 +78,10 @@ export function stepsTo(world: World, goals: readonly string[]): ReadonlyMap<str
 }
 
 /** The time from the middle of a region to the next one, in days, at a speed in kilometers a day. */
-export function daysTo(state: Holdings, world: World, side: string, type: string, from: string, to: string): number {
+export function daysTo(state: Holdings & Pick<CampaignState, 'focus'>, world: World, side: string, type: string, from: string, to: string): number {
   const { neighbors, sea } = regionDef(world, from);
   const { rules } = world;
-  let speed = rules.speed[type]!;
+  let speed = rules.speed[type]! * boost(state, world, side, 'speed', type);
   if (sea?.includes(to) && !rules.battle.unitTypes[type]!.air) speed = rules.seaSpeed;
   if (!areFriends(state, side, state.owners[to]!)) speed *= rules.enemyGround;
   return neighbors[to]! / speed;

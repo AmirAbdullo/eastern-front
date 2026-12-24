@@ -7,6 +7,7 @@ A real-time strategy game about the war in Europe, 1941 to 1945, for one player 
 - Three campaigns: Eastern Front 1941, Western Front 1944, and a Grand Campaign with both fronts.
 - Time runs in steps of six hours, at five speeds. Pause whenever you like and give orders meanwhile.
 - Lead armies: each holds its part of the front, and advances to a line or along an arrow that you draw on the map.
+- Pick national focuses that build industry, improve your troops or change who stands with whom.
 - Share your factories out between guns, artillery, tanks, planes and new factories, as far as steel, oil and rubber allow, or leave it to your staff.
 - Send units yourself where it matters, and keep supply lines open.
 - Battles go on by themselves over days. You can stop the clock and fight any of your own on a hex map.

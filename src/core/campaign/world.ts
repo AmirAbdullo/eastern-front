@@ -30,9 +30,14 @@ export function createCampaign(world: World, seed = 1): CampaignState {
   if (!Object.values(goals).flat().every((id) => regions[id])) throw problem('a goal is not on the map');
   const named = [
     ...Object.keys(goals), ...Object.keys(factions), ...wars.flat(), ...aid.map(({ side }) => side),
-    ...(deadline ? [deadline.winner] : []), ...(surprised ? [surprised.side] : []),
+    ...Object.keys(scenario.focuses ?? {}), ...Object.keys(scenario.capitals ?? {}), ...(scenario.followers ?? []),
+    ...(scenario.guarantees ?? []).flat(), ...(deadline ? [deadline.winner] : []), ...(surprised ? [surprised.side] : []),
   ];
   if (!named.every((side) => sides.includes(side))) throw problem('it names a side that is not in it');
+
+  for (const { tree, done = [] } of Object.values(scenario.focuses ?? {})) {
+    if (!done.every((id) => rules.focuses[tree]?.[id])) throw problem(`"${tree}" lacks a focus that is done`);
+  }
 
   const raised: Record<string, number> = {};
   const units = Object.entries(armies).flatMap(([region, counts]) => {
@@ -54,11 +59,14 @@ export function createCampaign(world: World, seed = 1): CampaignState {
   const base = {
     owners: Object.fromEntries(Object.entries(regions).map(([id, { home, holder }]) => [id, holder ?? home])),
     factories: Object.fromEntries(Object.entries(regions).flatMap(([id, def]) => (def.factories ? [[id, def.factories]] : []))),
+    homes: Object.fromEntries(Object.entries(regions).map(([id, { home }]) => [id, home])),
     factions,
+    guarantees: (scenario.guarantees ?? []).map(([a, b]) => `${a}|${b}`),
     wars: wars.map(([a, b]) => pairOf(a, b)),
+    focus: Object.fromEntries(sides.map((side) => [side, { done: [...(scenario.focuses?.[side]?.done ?? [])], current: null, days: 0 }])),
   };
   return {
-    schema: 5,
+    schema: 6,
     scenarioId: scenario.id,
     seed,
     tick: 0,
@@ -193,7 +201,7 @@ export function trainingProblem(
   unitType: string,
 ): 'notHome' | 'type' | 'busy' | 'equipment' | null {
   const def = regionDef(world, region);
-  if (state.owners[region] !== side || def.home !== side || !def.factories) return 'notHome';
+  if (state.owners[region] !== side || state.homes[region] !== side || !def.factories) return 'notHome';
   if (def.trains && !def.trains.includes(unitType)) return 'type';
   const busy = state.training.filter((order) => order.region === region).length;
   if (busy >= world.rules.trainLimit) return 'busy';
@@ -210,7 +218,7 @@ const knownSupply = new WeakMap<object, WeakMap<object, Map<string, ReadonlySet<
  * Remembered until a region changes hands, since it is asked for all the time.
  */
 export function suppliedRegions(
-  { owners, factions, wars }: Pick<CampaignState, 'owners' | 'factions' | 'wars'>,
+  { owners, homes, factions, wars }: Pick<CampaignState, 'owners' | 'homes' | 'factions' | 'wars'>,
   world: World,
   side: string,
 ): ReadonlySet<string> {
@@ -225,8 +233,8 @@ export function suppliedRegions(
   const friends = { factions, wars };
   const { regions } = world.scenario;
   const queue = Object.keys(owners).filter((id) => {
-    const { home, factories = 0 } = regions[id]!;
-    return factories > 0 && areFriends(friends, owners[id]!, side) && areFriends(friends, home, side);
+    const { factories = 0 } = regions[id]!;
+    return factories > 0 && areFriends(friends, owners[id]!, side) && areFriends(friends, homes[id]!, side);
   });
   const found = new Set(queue);
   for (const id of queue) {

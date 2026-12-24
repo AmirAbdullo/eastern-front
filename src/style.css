@@ -919,7 +919,155 @@ tr + tr {
   text-align: center;
 }
 
+#focuses {
+  width: min(80rem, calc(100% - 1rem));
+}
+
+.tree-frame {
+  margin: 0.6rem 0;
+  overflow-x: auto;
+}
+
+.tree {
+  position: relative;
+  margin: 0 auto;
+}
+
+.tree svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 3;
+}
+
+.focus-card {
+  position: absolute;
+  display: grid;
+  align-content: center;
+  gap: 0.1rem;
+  width: 133px;
+  height: 76px;
+  padding: 0.2rem 0.4rem;
+  border-top: 0.3rem solid var(--branch);
+  background: var(--panel-raised);
+  line-height: 1.1;
+}
+
+.focus-card.political {
+  --branch: #c98fe0;
+}
+
+.focus-card.industry {
+  --branch: #e0a35c;
+}
+
+.focus-card.military {
+  --branch: #8fb7e0;
+}
+
+.focus-name {
+  font-weight: 700;
+}
+
+.focus-state {
+  color: var(--text-soft);
+  font-size: 1rem;
+}
+
+.focus-card[data-status="open"] .focus-state,
+.focus-card[data-status="current"] .focus-state {
+  color: var(--pencil);
+}
+
+.focus-card[data-status="done"] {
+  background: #3f5b3d;
+}
+
+.focus-card[data-status="done"] .focus-state {
+  color: var(--text);
+}
+
+.focus-card:is([data-status="locked"], [data-status="waiting"], [data-status="excluded"], [data-status="pointless"]) {
+  background: var(--panel);
+  outline: 1px solid var(--line);
+}
+
+.focus-card[data-status="current"] {
+  background: #4d4a22;
+}
+
+.focus-card[aria-pressed="true"] {
+  outline: 3px solid var(--pencil);
+}
+
+#focuses footer {
+  position: sticky;
+  bottom: -1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 7rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.about-focus {
+  flex: 1;
+}
+
+#focuses .about-focus h3 {
+  margin: 0;
+}
+
+.about-focus .conditions {
+  color: var(--text-soft);
+}
+
+#focuses .start-focus {
+  position: static;
+  flex: none;
+  width: auto;
+  min-width: 11rem;
+  margin: 0;
+  padding: 0 1rem;
+  box-shadow: none;
+}
+
+#focuses .start-focus[aria-disabled="true"] {
+  background: var(--panel-raised);
+  color: var(--text-soft);
+  cursor: default;
+}
+
+.focus-button {
+  position: relative;
+  overflow: hidden;
+  min-width: 10rem;
+  max-width: 17rem;
+  padding: 0 0.9rem;
+  background: linear-gradient(to right, #57511f var(--share, 0%), var(--panel-raised) var(--share, 0%));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focus-button:hover {
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+
+.focus-button.free {
+  box-shadow: inset 0 0 0 2px var(--pencil);
+  color: var(--pencil);
+}
+
 @media (max-width: 600px) {
+  #focuses footer {
+    display: grid;
+    gap: 0.5rem;
+  }
+
   .line {
     grid-template-columns: minmax(0, 1fr) auto auto;
   }
@@ -1272,6 +1420,18 @@ tr + tr {
     .topbar .purse {
       order: 3;
       margin-left: auto;
+    }
+
+    #campaign .report {
+      top: 10.4rem;
+    }
+
+    .focus-button {
+      order: 4;
+      flex: 1 1 100%;
+      min-height: 2.75rem;
+      max-width: none;
+      margin-left: -3.6rem;
     }
 
     /* The board has the rest. */

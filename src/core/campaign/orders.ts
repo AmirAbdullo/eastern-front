@@ -5,6 +5,7 @@ import { fallBackFrom } from './advance';
 import { buildBattlefield } from './battlefield';
 import { attackersOf, wingsNear } from './combat';
 import { groupOf, isFront, makePlan, newGroup, organize } from './groups';
+import { boost, pickFocus } from './focus';
 import { needsOf, setLines, take } from './industry';
 import { findRoute } from './route';
 import type { ArmyGroup, CampaignEvent, CampaignResult, CampaignState, CampaignUnit, Industry, Order, World } from './types';
@@ -27,9 +28,11 @@ export function applyOrder(state: CampaignState, world: World, side: string, ord
       return { state: withIndustry(state, side, setLines(state, world, side, order.factories)), events: [] };
     case 'staff': {
       const industry = state.industry[side]!;
-      const { lines = industry.staff.lines, training = industry.staff.training } = order;
-      return { state: withIndustry(state, side, { ...industry, staff: { lines, training } }), events: [] };
+      const { lines = industry.staff.lines, training = industry.staff.training, focuses = industry.staff.focuses } = order;
+      return { state: withIndustry(state, side, { ...industry, staff: { lines, training, focuses } }), events: [] };
     }
+    case 'focus':
+      return { state: pickFocus(state, world, side, order.focus), events: [] };
     case 'organize':
       return { state: organize(state, world, side), events: [] };
     case 'assign':
@@ -181,7 +184,8 @@ function train(state: CampaignState, world: World, side: string, region: string,
   const problem = trainingProblem(state, world, side, region, unitType);
   if (problem) throw new IllegalActionError(`${region} cannot train ${unitType}: ${problem}`);
   const industry = state.industry[side]!;
-  const ready = state.tick + world.rules.trainDays[unitType]! * ticksPerDay(world);
+  const days = world.rules.trainDays[unitType]! / boost(state, world, side, 'training');
+  const ready = state.tick + Math.max(Math.round(days * ticksPerDay(world)), 1);
   return {
     state: {
       ...state,

@@ -123,6 +123,17 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - **New units join the closest army that takes any,** and rather a small one.
 - **Points are gone.** Old saves turn theirs into guns.
 
+## National focuses
+
+- **Trees are data:** one file per nation in `data/focuses/`, a line per focus. `effects.ts` has a short word for each effect, and a test checks names, places, order and ids. To add a tree, write its file and add it to `index.ts`.
+- **A focus takes 2 to 10 weeks and then takes effect** (`src/core/campaign/focus.ts`). Factories, equipment and units come once. Boosts, resources and help for others count as long as the focus is done, so nothing extra has to be saved.
+- **The order in the file is the computer's order.** `ai` is the first day on which it takes a focus, for history's big steps, or `never` for the roads not taken. A person may take them earlier.
+- **A focus that would change nothing is passed over:** without Austria on the map, what comes after it opens anyway. So one tree serves every start date.
+- **Diplomacy happens through focuses** (`politics.ts`): war, annexing a country, claiming regions, joining a faction, promising help. A country that is told to hand over land does so. It does not get to refuse, which is a simplification.
+- **The one attacked gets help** from its faction and from everybody who promised it. The attacker's faction stays out of it, except for small countries that follow it.
+- **`homes` in the state** says which side a region belongs to by right, since that can now change.
+- Boosts count on the campaign map, not in battles played by hand.
+
 ## From campaign to battle and back
 
 - **The player can take over any battle of theirs:** `fight` sets up the hex battle, `battle` passes on the moves in it, and `settle` carries the result over. The clock decides all others.

@@ -1,5 +1,6 @@
 import { sideLook } from '../../data/look';
 import { attackersOf, forecast, isSurprised } from '../core/campaign/combat';
+import { daysLeft, treeOf } from '../core/campaign/focus';
 import { factoriesFor, factoriesOf, needsOf, supplyOf } from '../core/campaign/industry';
 import { canFight } from '../core/campaign/orders';
 import { daysTo } from '../core/campaign/route';
@@ -57,6 +58,7 @@ export interface CampaignPanelActions {
   disband(): void;
   train(unitType: string): void;
   openProduction(): void;
+  openFocuses(): void;
   halt(): void;
   fight(): void;
   togglePause(): void;
@@ -202,10 +204,31 @@ export function createCampaignPanel(
     const badge = part(screen, 'side');
     badge.hidden = player === null;
     purse.hidden = player === null;
+    if (player === null) focusButton.hidden = true;
     if (player === null) return;
     badge.textContent = t(`side.${player}`);
     badge.style.setProperty('--side', sideLook[player]!.color);
     updatePurse(world, state, player);
+    updateFocus(world, state, player);
+  }
+
+  const focusButton = part(screen, 'focus-button');
+  focusButton.addEventListener('click', actions.openFocuses);
+
+  function updateFocus(world: World, state: CampaignState, player: string): void {
+    const tree = treeOf(world, player);
+    const { current } = state.focus[player]!;
+    focusButton.hidden = Object.keys(tree).length === 0;
+    focusButton.classList.toggle('free', current === null);
+    const text = current === null ? t('focus.pick') : t(`focus.${current}`);
+    if (focusButton.textContent !== text) focusButton.textContent = text;
+    const left = Math.max(Math.ceil(daysLeft(state, world, player)), 1);
+    const label = current === null ? t('focus.pick') : t('focus.now', { focus: text, days: left });
+    if (focusButton.getAttribute('aria-label') !== label) {
+      focusButton.setAttribute('aria-label', label);
+      focusButton.title = label;
+      focusButton.style.setProperty('--share', current === null ? '0%' : `${Math.round((1 - left / tree[current]!.days) * 100)}%`);
+    }
   }
 
   const purse = part(screen, 'purse');

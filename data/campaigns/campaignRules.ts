@@ -1,4 +1,5 @@
 import type { CampaignRules } from '../../src/core/campaign/types';
+import { focuses } from '../focuses';
 import { ruleset } from '../ruleset';
 
 export const campaignRules: CampaignRules = {
@@ -54,6 +55,7 @@ export const campaignRules: CampaignRules = {
     flak: 0.04,
     openGround: 'plains',
   },
+  focuses,
   battlefield: {
     units: 8,
     wings: 2,
