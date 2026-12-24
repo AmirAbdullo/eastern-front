@@ -19,6 +19,7 @@ import { reducedMotion } from '../render/motion';
 import { isInside, isWater } from '../render/regionShapes';
 import { createViewport } from '../render/viewport';
 import { drawWorld } from '../render/worldView';
+import { play } from '../sound';
 import { t } from '../text';
 import type { SavedCampaign } from '../core/campaign/save';
 import { dropMatch, openMatch } from './battle';
@@ -294,7 +295,13 @@ export function currentCampaign(): SavedCampaign | null {
 /** Carries out an action and shows it. Returns what came of it in words. */
 function perform(action: CampaignAction): string[] {
   const events = apply(action);
-  if (!pace.skipping) animate(events);
+  if (!pace.skipping) {
+    animate(events);
+    // A battle that was played has already been heard.
+    if (action.type === 'attack') play('battle');
+    else if (action.type === 'march') play('move');
+  }
+  if (campaign.winner && player !== null) play(sharesVictory(campaign, world, player) ? 'won' : 'lost');
   return tell(events);
 }
 

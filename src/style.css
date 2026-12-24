@@ -332,6 +332,18 @@ tr + tr {
   box-shadow: inset 0.3rem 0 var(--pencil);
 }
 
+.menu-list .sound {
+  justify-content: space-between;
+}
+
+.sound-state {
+  color: var(--text-soft);
+}
+
+.sound[aria-checked="true"] .sound-state {
+  color: var(--pencil);
+}
+
 .menu-list .update {
   color: var(--pencil);
 }

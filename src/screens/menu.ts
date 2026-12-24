@@ -1,5 +1,6 @@
 import { canInstall, install, onAppChange, update, updateReady } from '../pwa';
 import { part } from '../render/parts';
+import { listenForClicks, soundOn, switchSound } from '../sound';
 import { t } from '../text';
 import { currentCampaign } from './campaign';
 import { savesWork } from './saves';
@@ -10,6 +11,7 @@ const list = part(menu, 'menu-list');
 const toCampaign = part(menu, 'to-campaign');
 const installButton = part(menu, 'install');
 const updateButton = part(menu, 'update');
+const soundButton = part(menu, 'sound');
 const help = document.querySelector<HTMLDialogElement>('#help')!;
 
 /** An update reloads the page, which must not cost the player a campaign the browser cannot keep. */
@@ -19,6 +21,8 @@ function refresh(): void {
   toCampaign.hidden = currentCampaign() === null;
   installButton.hidden = !canInstall();
   updateButton.hidden = !mayUpdate();
+  soundButton.setAttribute('aria-checked', String(soundOn()));
+  part(menu, 'sound-state').textContent = t(soundOn() ? 'menu.on' : 'menu.off');
   button.classList.toggle('news', mayUpdate());
   button.setAttribute('aria-label', t(mayUpdate() ? 'menu.labelUpdate' : 'menu.label'));
 }
@@ -40,7 +44,10 @@ export function showPlace(address: string): void {
 }
 
 button.addEventListener('click', () => open(list.hidden !== false));
-list.addEventListener('click', () => open(false));
+list.addEventListener('click', (event) => {
+  // The menu stays open for the switch, so the player sees what it does.
+  if (!soundButton.contains(event.target as Node)) open(false);
+});
 document.addEventListener('pointerdown', (event) => {
   if (!menu.contains(event.target as Node)) open(false);
 });
@@ -52,6 +59,12 @@ menu.addEventListener('keydown', (event) => {
 menu.addEventListener('focusout', (event) => {
   if (event.relatedTarget && !menu.contains(event.relatedTarget as Node)) open(false);
 });
+
+soundButton.addEventListener('click', () => {
+  switchSound(!soundOn());
+  refresh();
+});
+listenForClicks();
 
 installButton.addEventListener('click', install);
 updateButton.addEventListener('click', update);

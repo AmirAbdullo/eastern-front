@@ -17,6 +17,7 @@ import { createPanel } from '../render/panel';
 import { fullName, unitName } from '../render/parts';
 import { reducedMotion } from '../render/motion';
 import { createViewport } from '../render/viewport';
+import { play } from '../sound';
 import { t } from '../text';
 import { count } from '../analytics';
 import { createPace } from './pace';
@@ -263,7 +264,11 @@ function perform(action: BattleAction): string {
   const before = battle;
   const result = match ? match.play(action) : applyAction(battle, ruleset, action);
   battle = result.state;
-  if (!pace.skipping) animate(result.events);
+  if (!pace.skipping) {
+    animate(result.events);
+    playSounds(action, result.events);
+  }
+  if (battle.victory && player !== null) play(battle.victory.side === player ? 'won' : 'lost');
   return tell(before, result.events);
 }
 
@@ -281,6 +286,11 @@ function order(action: Exclude<BattleAction, { type: 'endTurn' }>): void {
   select(actor && canAct(battle, ruleset, actor) ? actor.id : null);
   const moved = actor && action.type === 'move' ? t('unit.moved', unitVars(actor)) : '';
   panel.announce([moved, news].filter(Boolean).join(' '));
+}
+
+function playSounds(action: BattleAction, events: readonly BattleEvent[]): void {
+  if (events.some(({ type }) => type === 'hit')) play(action.type === 'strike' ? 'strike' : 'shot');
+  else if (events.some(({ type }) => type === 'moved')) play('move');
 }
 
 function animate(events: readonly BattleEvent[]): void {

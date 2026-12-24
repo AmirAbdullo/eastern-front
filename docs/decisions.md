@@ -156,6 +156,13 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - `npm audit` lists 4 moderate findings in build tools below `vite-plugin-pwa` (glob, minimatch). None of that code reaches the site.
 - App icons come from `public/logo.svg` through `npm run icons`.
 
+## Sound
+
+- **No audio files.** `data/sounds.ts` describes each sound as a few tones and bursts of noise, and `src/sound.ts` plays them with Web Audio. Nothing to license or download, and the security policy stays as strict as it was.
+- Buttons click, marches and moves rustle, attacks and air strikes boom, and a win or a loss has a short tune. When the player skips ahead, only the final tune plays.
+- **The switch is in the menu** and is remembered in the browser. Sound is on at first, but browsers only let it start after the first click or key.
+- A test checks the recipes. How they sound was judged from the measured signal, not by ear, so give them a listen.
+
 ## Limits for now, on purpose
 
 - There is one campaign at a time in the browser. More than one means saving to files.
