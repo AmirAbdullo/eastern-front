@@ -1,0 +1,27 @@
+{
+  "name": "eastern-front",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "test": "vitest run",
+    "check": "tsc -p tsconfig.json && tsc -p tsconfig.core.json",
+    "build": "npm run check && npm test && vite build",
+    "preview": "vite preview",
+    "icons": "pwa-assets-generator",
+    "deploy": "npm run build && firebase deploy --only hosting:main",
+    "simulate": "node scripts/run-simulation.mjs"
+  },
+  "devDependencies": {
+    "@vite-pwa/assets-generator": "2.0.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
+    "vite-plugin-pwa": "2.0.0",
+    "vitest": "5.1.2",
+    "workbox-window": "7.4.1"
+  },
+  "dependencies": {
+    "@fontsource-variable/sofia-sans-condensed": "5.3.1"
+  }
+}

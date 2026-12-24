@@ -1,0 +1,52 @@
+import { sideLook, unitLook } from '../../data/look';
+import { t } from '../text';
+
+/** Finds a part of a screen by its class, and complains early when index.html lacks it. */
+export function part<T extends HTMLElement>(screen: HTMLElement, name: string): T {
+  const found = screen.querySelector<T>(`.${name}`);
+  if (!found) throw new Error(`index.html has no .${name} in #${screen.id}`);
+  return found;
+}
+
+export function element(tag: string, className: string, text = ''): HTMLElement {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+export function symbolIcon(unitType: string): SVGSVGElement {
+  const look = unitLook[unitType]!;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '-1 -1 26 18');
+  svg.setAttribute('class', 'symbol');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const [d, filled] of [['M0 0H24V16H0Z', false], [look.symbol, look.filled]] as const) {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill', filled ? 'currentColor' : 'none');
+    svg.append(path);
+  }
+  return svg;
+}
+
+export function sideButton(side: string, choose: (side: string) => void): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.action = 'play-side';
+  button.dataset.side = side;
+  button.textContent = t('choice.play', { side: t(`side.${side}`) });
+  button.style.setProperty('--side', sideLook[side]!.color);
+  button.addEventListener('click', () => choose(side));
+  return button;
+}
+
+/** Shows the latest news, one line each, scrolled to the end. */
+export function showReport(report: HTMLElement, lines: readonly string[]): void {
+  const news = lines.join('\n');
+  if (news === report.dataset.news) return;
+  report.dataset.news = news;
+  report.replaceChildren(...lines.map((line) => element('p', '', line)));
+  report.scrollTop = report.scrollHeight;
+}

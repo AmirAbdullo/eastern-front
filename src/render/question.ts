@@ -1,0 +1,80 @@
+import { element } from './parts';
+
+export interface Answer<T extends string> {
+  readonly id: T;
+  readonly text: string;
+}
+
+export interface Question<T extends string> {
+  readonly title: string;
+  readonly lines: readonly string[];
+  /** The first one is the main one. */
+  readonly answers: readonly Answer<T>[];
+  /** What Escape and a click next to the box mean. Without it the question has to be answered. */
+  readonly dismiss?: T;
+}
+
+/**
+ * Shows a question in the screen's <dialog> and waits for the answer. While another screen is open
+ * it waits out of sight. When `gone` fires the question is dropped, and never gets an answer.
+ */
+export function ask<T extends string>(
+  dialog: HTMLDialogElement,
+  question: Question<T>,
+  gone?: AbortSignal,
+): Promise<T> {
+  return new Promise((resolve) => {
+    const done = new AbortController();
+    const answer = (id: T): void => {
+      done.abort();
+      dialog.close();
+      resolve(id);
+    };
+    const title = element('h2', '', question.title);
+    title.id = `${dialog.id}-title`;
+    title.tabIndex = -1;
+    // The title, not a button, so that a stray Enter or Space cannot decide anything.
+    title.autofocus = true;
+    const buttons = element('div', 'answers');
+    buttons.append(
+      ...question.answers.map(({ id, text }) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.action = `answer-${id}`;
+        button.textContent = text;
+        button.addEventListener('click', () => answer(id));
+        return button;
+      }),
+    );
+    dialog.setAttribute('aria-labelledby', title.id);
+    dialog.replaceChildren(title, ...question.lines.map((line) => element('p', '', line)), buttons);
+
+    const { dismiss } = question;
+    const { signal } = done;
+    dialog.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      if (dismiss !== undefined) answer(dismiss);
+    }, { signal });
+    const screen = dialog.closest<HTMLElement>('.screen')!;
+    const show = (): void => {
+      // An open dialog blocks the whole page, even when nobody can see it.
+      if (screen.hidden) dialog.close();
+      else if (!dialog.open) dialog.showModal();
+    };
+    // Browsers let a second Escape through, whatever the page says.
+    dialog.addEventListener('close', show, { signal });
+    addEventListener('hashchange', show, { signal });
+    gone?.addEventListener('abort', () => {
+      done.abort();
+      dialog.close();
+    }, { signal });
+    dialog.addEventListener('click', (event) => {
+      if (event.target !== dialog || dismiss === undefined) return;
+      const box = dialog.getBoundingClientRect();
+      const inside = event.clientX >= box.left && event.clientX <= box.right &&
+        event.clientY >= box.top && event.clientY <= box.bottom;
+      if (!inside) answer(dismiss);
+    }, { signal });
+    show();
+  });
+}

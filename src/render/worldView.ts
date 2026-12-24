@@ -1,0 +1,350 @@
+import { sideLook, terrainLook } from '../../data/look';
+import type { MarchTarget } from '../core/campaign/march';
+import type { CampaignState, CampaignUnit, World } from '../core/campaign/types';
+import type { Hex, Point } from '../core/hex';
+import { t } from '../text';
+import type { Camera, Size } from './camera';
+import {
+  COLOR, COUNTER, FONT, drawBlocks, drawCounter, drawFloat, drawRidges, drawTarget, drawTrees,
+  strokePencil, type FloatingText,
+} from './mapView';
+import { isInside, type RegionShape, type WorldShapes } from './regionShapes';
+
+/** Everything one frame of the campaign map needs. Drawing never changes any of it. */
+export interface WorldScene {
+  readonly state: CampaignState;
+  readonly world: World;
+  readonly shapes: WorldShapes;
+  readonly camera: Camera;
+  readonly view: Size;
+  readonly selected: string | null;
+  /** Where the chosen units can march, or null when none are chosen. */
+  readonly reach: ReadonlyMap<string, MarchTarget> | null;
+  readonly path: readonly string[];
+  /** The region under the mouse or the keyboard cursor. */
+  readonly focus: string | null;
+  readonly targets: readonly string[];
+  /** Regions whose army has nothing left to do this turn. */
+  readonly spent: ReadonlySet<string>;
+  /** Regions with an army that gets no supply. */
+  readonly hungry: ReadonlySet<string>;
+  /** Units drawn on their way instead of where they already are. */
+  readonly sliding: { readonly unitIds: readonly string[]; readonly at: Point } | null;
+  readonly floats: readonly FloatingText[];
+}
+
+const LAND_OUTSIDE = '#9b9f88';
+const LABEL = '#23281b';
+const LABEL_HALO = 'rgba(236, 235, 205, 0.85)';
+/** Labels keep about this many screen pixels at every zoom. */
+const LABEL_PIXELS = 13;
+
+export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixelRatio: number): void {
+  const { state, shapes, camera, view, reach } = scene;
+  ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  ctx.fillStyle = COLOR.table;
+  ctx.fillRect(0, 0, view.width, view.height);
+  ctx.translate(camera.x, camera.y);
+  ctx.scale(camera.scale, camera.scale);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, shapes.width, shapes.height);
+  ctx.clip();
+  ctx.fillStyle = LAND_OUTSIDE;
+  ctx.fillRect(0, 0, shapes.width, shapes.height);
+  for (const [id, shape] of shapes.regions) drawRegion(ctx, scene, id, shape);
+  drawFrontLine(ctx, state, shapes);
+  if (reach) drawReach(ctx, shapes, reach);
+  outlineRegion(ctx, shapes, scene.focus, () => {
+    ctx.strokeStyle = COLOR.focus;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  });
+  drawWater(ctx, shapes);
+  ctx.restore();
+
+  if (scene.path.length > 1) drawMarch(ctx, scene.path.map((id) => shapes.regions.get(id)!.center));
+  for (const [id, { center }] of shapes.regions) drawPlace(ctx, scene, id, center);
+  for (const id of scene.targets) drawTarget(ctx, shapes.regions.get(id)!.center);
+  if (scene.sliding) {
+    const { unitIds, at } = scene.sliding;
+    drawArmy(ctx, scene, state.units.filter((unit) => unitIds.includes(unit.id)), at, false, false);
+  }
+  for (const float of scene.floats) drawFloat(ctx, float);
+}
+
+function trace(ctx: CanvasRenderingContext2D, points: readonly Point[]): void {
+  points.forEach(({ x, y }, i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+}
+
+function outlineRegion(
+  ctx: CanvasRenderingContext2D,
+  shapes: WorldShapes,
+  id: string | null,
+  stroke: () => void,
+): void {
+  if (id === null) return;
+  ctx.beginPath();
+  trace(ctx, shapes.regions.get(id)!.outline);
+  ctx.closePath();
+  stroke();
+}
+
+/* ---------- Land ---------- */
+
+function drawRegion(
+  ctx: CanvasRenderingContext2D,
+  { state, world, shapes }: WorldScene,
+  id: string,
+  shape: RegionShape,
+): void {
+  const look = terrainLook[world.scenario.regions[id]!.terrain]!;
+  const { color } = sideLook[state.owners[id]!]!;
+  ctx.save();
+  ctx.beginPath();
+  trace(ctx, shape.outline);
+  ctx.closePath();
+  // A city is one spot in a region this big, so the land around it stays open ground.
+  ctx.fillStyle = look.pattern === 'blocks' ? terrainLook.plains!.ground : look.ground;
+  ctx.fill();
+  ctx.clip();
+  for (const spot of decorOf(shapes, id, shape)) {
+    ctx.save();
+    ctx.translate(spot.at.x, spot.at.y);
+    ctx.scale(0.62, 0.62);
+    if (look.pattern === 'trees') drawTrees(ctx, spot.noise, { x: 0, y: 0 }, look.ink);
+    if (look.pattern === 'ridges') drawRidges(ctx, spot.noise, { x: 0, y: 0 }, look.ink);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 0.24;
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  ctx.beginPath();
+  trace(ctx, shape.outline);
+  ctx.closePath();
+  ctx.strokeStyle = COLOR.grid;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+interface Decor {
+  readonly at: Point;
+  /** Makes each clump of trees or hills look a little different. */
+  readonly noise: Hex;
+}
+
+const decor = new WeakMap<RegionShape, readonly Decor[]>();
+
+/** Spots for trees or hills, spread over the region but away from its counter and name. */
+function decorOf(shapes: WorldShapes, id: string, shape: RegionShape): readonly Decor[] {
+  const known = decor.get(shape);
+  if (known) return known;
+  const spots: Decor[] = [];
+  const STEP = 40;
+  const seed = [...shapes.regions.keys()].indexOf(id);
+  const xs = shape.outline.map((point) => point.x);
+  const ys = shape.outline.map((point) => point.y);
+  let row = 0;
+  for (let y = Math.min(...ys); y < Math.max(...ys); y += STEP * 0.8, row++) {
+    let col = 0;
+    for (let x = Math.min(...xs) + (row % 2) * STEP * 0.5; x < Math.max(...xs); x += STEP, col++) {
+      const at = { x, y };
+      const dx = Math.abs(x - shape.center.x);
+      const dy = y - shape.center.y;
+      const underCounter = dx < 48 && dy > -52 && dy < 38;
+      if (!underCounter && isInside(shape.outline, at)) spots.push({ at, noise: { q: col + seed, r: row } });
+    }
+  }
+  decor.set(shape, spots);
+  return spots;
+}
+
+/** Where the two sides meet: a dark line, edged in each side's color. */
+function drawFrontLine(
+  ctx: CanvasRenderingContext2D,
+  { owners }: CampaignState,
+  { regions }: WorldShapes,
+): void {
+  for (const [id, { borders, outline }] of regions) {
+    const front = borders.filter(({ to }) => to !== null && owners[to] !== owners[id]);
+    if (front.length === 0) continue;
+    ctx.save();
+    ctx.beginPath();
+    trace(ctx, outline);
+    ctx.closePath();
+    ctx.clip();
+    ctx.beginPath();
+    for (const { line } of front) trace(ctx, line);
+    ctx.strokeStyle = sideLook[owners[id]!]!.color;
+    ctx.lineWidth = 14;
+    ctx.stroke();
+    ctx.strokeStyle = COLOR.focus;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawReach(
+  ctx: CanvasRenderingContext2D,
+  { regions }: WorldShapes,
+  reach: ReadonlyMap<string, MarchTarget>,
+): void {
+  ctx.beginPath();
+  for (const [id, { outline }] of regions) {
+    if (reach.has(id)) continue;
+    trace(ctx, outline);
+    ctx.closePath();
+  }
+  ctx.fillStyle = COLOR.outOfReach;
+  ctx.fill();
+  ctx.beginPath();
+  for (const id of reach.keys()) {
+    for (const { to, line } of regions.get(id)!.borders) {
+      if (to === null || !reach.has(to)) trace(ctx, line);
+    }
+  }
+  strokePencil(ctx, 4.5);
+}
+
+function drawWater(ctx: CanvasRenderingContext2D, { waters, islands }: WorldShapes): void {
+  for (const [shapes, fill] of [[waters, terrainLook.river!.ink], [islands, LAND_OUTSIDE]] as const) {
+    ctx.beginPath();
+    for (const shape of shapes) {
+      trace(ctx, shape);
+      ctx.closePath();
+    }
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(28, 58, 78, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+}
+
+function drawMarch(ctx: CanvasRenderingContext2D, points: readonly Point[]): void {
+  ctx.beginPath();
+  trace(ctx, points);
+  strokePencil(ctx, 5);
+  const end = points.at(-1)!;
+  ctx.beginPath();
+  ctx.arc(end.x, end.y, 9, 0, Math.PI * 2);
+  strokePencil(ctx, 2);
+  ctx.fillStyle = COLOR.pencil;
+  ctx.fill();
+}
+
+/* ---------- Names, cities, armies ---------- */
+
+function drawPlace(ctx: CanvasRenderingContext2D, scene: WorldScene, id: string, center: Point): void {
+  const { state, world, camera, sliding } = scene;
+  const { output = 0 } = world.scenario.regions[id]!;
+  const army = state.units.filter(
+    (unit) => unit.region === id && !sliding?.unitIds.includes(unit.id),
+  );
+  if (army.length > 0) {
+    drawArmy(ctx, scene, army, center, scene.selected === id, scene.hungry.has(id));
+  } else if (output > 0) {
+    ctx.save();
+    ctx.translate(center.x, center.y);
+    ctx.scale(0.62, 0.62);
+    drawBlocks(ctx, { x: 0, y: 0 }, terrainLook.city!);
+    ctx.restore();
+  }
+  if (scene.selected === id && army.length === 0) {
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, 20, 0, Math.PI * 2);
+    strokePencil(ctx, 3.5);
+  }
+
+  const size = Math.min(Math.max(LABEL_PIXELS / camera.scale, 12), 19);
+  const isGoal = Object.values(world.scenario.goals).includes(id);
+  const name = `${isGoal ? '★ ' : ''}${t(`region.${id}`)}`;
+  ctx.font = `${output > 0 ? 750 : 550} ${isGoal ? size * 1.15 : size}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  const y = center.y - (army.length > 0 ? COUNTER / 2 + 9 : output > 0 ? 17 : -size / 3);
+  ctx.strokeStyle = LABEL_HALO;
+  ctx.lineWidth = 4;
+  ctx.strokeText(name, center.x, y);
+  ctx.fillStyle = LABEL;
+  ctx.fillText(name, center.x, y);
+  drawOutput(ctx, center, army.length > 0 ? COUNTER / 2 + 8 : 19, output);
+  const coming = state.training.filter((order) => order.region === id).length;
+  if (coming > 0) drawBadge(ctx, { x: center.x + 25, y: center.y + 12 }, `+${coming}`, COLOR.focus);
+}
+
+/** One small square for each production point a city makes. */
+function drawOutput(ctx: CanvasRenderingContext2D, center: Point, below: number, output: number): void {
+  ctx.strokeStyle = LABEL_HALO;
+  ctx.fillStyle = LABEL;
+  ctx.lineWidth = 2.5;
+  for (let i = 0; i < output; i++) {
+    const x = center.x + (i - (output - 1) / 2) * 9 - 3;
+    ctx.strokeRect(x, center.y + below - 3, 6, 6);
+    ctx.fillRect(x, center.y + below - 3, 6, 6);
+  }
+}
+
+function drawArmy(
+  ctx: CanvasRenderingContext2D,
+  { world, state, spent }: WorldScene,
+  army: readonly CampaignUnit[],
+  at: Point,
+  selected: boolean,
+  hungry: boolean,
+): void {
+  const first = army[0];
+  if (!first) return;
+  const { unitTypes } = world.rules.battle;
+  // The symbol of the type that makes up most of the army's worth.
+  const worth = new Map<string, number>();
+  for (const { type } of army) worth.set(type, (worth.get(type) ?? 0) + unitTypes[type]!.cost);
+  const [main] = [...worth].toSorted((a, b) => b[1] - a[1])[0]!;
+
+  // The edges of the counters below show that this is more than one unit.
+  for (let i = Math.min(army.length - 1, 2); i > 0; i--) {
+    ctx.fillStyle = sideLook[first.side]!.color;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.fillRect(at.x - COUNTER / 2 + i * 3, at.y - COUNTER / 2 + i * 3, COUNTER, COUNTER);
+    ctx.strokeRect(at.x - COUNTER / 2 + i * 3, at.y - COUNTER / 2 + i * 3, COUNTER, COUNTER);
+  }
+  drawCounter(ctx, at, {
+    side: first.side,
+    unitType: main,
+    text: String(army.length),
+    selected,
+    spent: first.side === state.activeSide && spent.has(first.region),
+  });
+
+  const hp = army.reduce((sum, unit) => sum + unit.hp, 0);
+  const full = army.reduce((sum, unit) => sum + unitTypes[unit.type]!.hp, 0);
+  const width = COUNTER - 4;
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+  ctx.fillRect(at.x - width / 2, at.y + COUNTER / 2 - 4, width, 3);
+  ctx.fillStyle = COLOR.focus;
+  ctx.fillRect(at.x - width / 2, at.y + COUNTER / 2 - 4, (width * hp) / full, 3);
+  if (hungry) drawBadge(ctx, { x: at.x + 20, y: at.y - 17 }, '!', COLOR.pencil);
+}
+
+function drawBadge(ctx: CanvasRenderingContext2D, at: Point, text: string, color: string): void {
+  ctx.beginPath();
+  ctx.arc(at.x, at.y, 9, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = LABEL;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = LABEL;
+  ctx.font = `800 13px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, at.x, at.y + 1);
+}

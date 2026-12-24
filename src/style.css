@@ -1,0 +1,812 @@
+:root {
+  --panel: #232a22;
+  --panel-raised: #323b30;
+  --line: #48533f;
+  --text: #f1f2e6;
+  --text-soft: #b9c1ab;
+  --pencil: #ffe14d;
+  --pencil-ink: #25230a;
+  color-scheme: dark;
+  font: 500 1.125rem/1.35 'Sofia Sans Condensed Variable', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--panel);
+  color: var(--text);
+}
+
+.screen {
+  display: grid;
+  --side-panel: 18rem;
+  grid-template-columns: minmax(0, 1fr) var(--side-panel);
+  height: 100%;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+main {
+  position: relative;
+  min-height: 0;
+}
+
+.map {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--pencil);
+  outline-offset: 2px;
+}
+
+.map:focus-visible {
+  outline-offset: -3px;
+}
+
+button {
+  min-height: 2.75rem;
+  border: 0;
+  border-radius: 3px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.zoom {
+  position: absolute;
+  left: 0.75rem;
+  bottom: 0.75rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.zoom button {
+  width: 2.75rem;
+  background: var(--panel);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.corner {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  display: grid;
+  justify-items: end;
+  gap: 0.25rem;
+}
+
+.finish,
+.switch {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.9rem;
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.finish:hover,
+.switch:hover,
+.zoom button:hover,
+.unit:hover {
+  background: var(--line);
+}
+
+aside {
+  display: grid;
+  grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  min-height: 0;
+  padding: 1rem;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.turn {
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.side {
+  padding: 0.2rem 0.7rem;
+  background: var(--side);
+  color: #fff;
+  font-weight: 700;
+}
+
+.flags {
+  display: flex;
+  gap: 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.flags li {
+  padding-left: 0.5rem;
+  border-left: 0.5rem solid var(--side);
+}
+
+.details {
+  min-height: 11rem;
+}
+
+.report {
+  height: 6.6rem;
+  overflow-y: auto;
+  padding: 0.4rem 0.6rem;
+  background: var(--panel-raised);
+}
+
+h2 {
+  font-size: 1.375rem;
+  font-weight: 700;
+}
+
+.details p {
+  color: var(--text-soft);
+}
+
+.details .order {
+  color: var(--pencil);
+}
+
+.details .strong {
+  margin-top: 0.4rem;
+  font-weight: 700;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th {
+  font-weight: 500;
+  color: var(--text-soft);
+  text-align: right;
+}
+
+th[scope='row'] {
+  text-align: left;
+}
+
+td {
+  font-weight: 700;
+  text-align: right;
+}
+
+tr + tr {
+  border-top: 1px solid var(--line);
+}
+
+.list-title {
+  font-size: 1.125rem;
+}
+
+/* Some rows come and go here, so only the list may stretch. */
+#campaign aside {
+  display: flex;
+  flex-direction: column;
+}
+
+#campaign .units {
+  flex: 1;
+}
+
+#campaign .report {
+  flex: none;
+}
+
+/* Leaves the room to the unit list. */
+#campaign .report:empty {
+  display: none;
+}
+
+.train {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+.train button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 3.5rem;
+  padding: 0.25rem;
+  background: var(--panel-raised);
+  line-height: 1.2;
+}
+
+.train button:not([aria-disabled="true"]):hover {
+  background: var(--line);
+}
+
+.train button[aria-disabled="true"] {
+  background: none;
+  color: var(--text-soft);
+  cursor: default;
+}
+
+.train p {
+  grid-column: 1 / -1;
+  color: var(--text-soft);
+}
+
+#campaign .details {
+  min-height: 8.5rem;
+}
+
+/* ---------- Menu, over every screen ---------- */
+
+#menu {
+  position: fixed;
+  z-index: 2;
+  top: 0.75rem;
+  left: 0.75rem;
+}
+
+.menu-button {
+  position: relative;
+  display: grid;
+  place-content: center;
+  width: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.menu-button:hover {
+  background: var(--line);
+}
+
+.menu-button svg {
+  width: 1.5rem;
+  stroke: currentColor;
+  stroke-width: 2.2;
+}
+
+/* The dot that says there is an update. */
+.menu-button.news::after {
+  position: absolute;
+  top: -0.3rem;
+  right: -0.3rem;
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+  background: var(--pencil);
+  content: '';
+}
+
+.menu-list {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  display: grid;
+  width: 14rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.menu-list a,
+.menu-list button {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.menu-list :is(a, button):hover {
+  background: var(--line);
+}
+
+.menu-list :is(a, button):focus-visible {
+  outline-offset: -3px;
+}
+
+.menu-list [aria-current] {
+  box-shadow: inset 0.3rem 0 var(--pencil);
+}
+
+.menu-list .update {
+  color: var(--pencil);
+}
+
+/* ---------- About ---------- */
+
+#about {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.about-box {
+  overflow-y: auto;
+  padding: 4.25rem max(1.5rem, calc((100% - 38rem) / 2)) 2rem;
+  outline: none;
+}
+
+.about-box h2 {
+  font-size: 2.25rem;
+}
+
+.about-box h3 {
+  margin-top: 1.5rem;
+  font-size: 1.25rem;
+}
+
+.about-box p {
+  margin-top: 0.5rem;
+}
+
+.about-box ul {
+  padding-left: 1.1rem;
+}
+
+.about-box li {
+  margin-top: 0.3rem;
+}
+
+.about-box a {
+  color: var(--pencil);
+}
+
+.about-box .version {
+  color: var(--text-soft);
+}
+
+.toggle-statistics {
+  margin-top: 0.75rem;
+  padding: 0 1rem;
+  background: var(--panel-raised);
+}
+
+.toggle-statistics:hover {
+  background: var(--line);
+}
+
+/* ---------- Title ---------- */
+
+#title {
+  grid-template-columns: minmax(20rem, 27rem) minmax(0, 1fr);
+}
+
+.title-box {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: 0.75rem;
+  overflow-y: auto;
+  /* Room for the menu button when the window is low. */
+  padding: 4.25rem 1.5rem 1.5rem;
+  outline: none;
+}
+
+.game-name {
+  font-size: clamp(3rem, 14vw, 4.5rem);
+  font-weight: 800;
+  line-height: 0.95;
+}
+
+.title-box .sides {
+  margin: 0;
+}
+
+.main-button {
+  padding: 0 1rem;
+  background: var(--pencil);
+  color: var(--pencil-ink);
+  font-weight: 700;
+}
+
+.more {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+}
+
+.more button,
+.more a {
+  display: grid;
+  place-content: center;
+  min-height: 2.75rem;
+  border-radius: 3px;
+  background: var(--panel-raised);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.more button:hover,
+.more a:hover {
+  background: var(--line);
+}
+
+.consent {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.consent .more {
+  margin-top: 0.5rem;
+}
+
+.note:empty {
+  display: none;
+}
+
+.backdrop {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.help {
+  width: min(40rem, calc(100% - 1rem));
+  max-height: calc(100dvh - 1rem);
+  margin: auto;
+  padding: 1.25rem 1.5rem;
+  border: 2px solid var(--pencil);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.help::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.help h2 {
+  outline: none;
+}
+
+.help h3 {
+  margin-top: 0.9rem;
+  font-size: 1.125rem;
+}
+
+.help ul {
+  padding-left: 1.1rem;
+}
+
+.help li {
+  margin-top: 0.3rem;
+}
+
+.help .main-button {
+  position: sticky;
+  bottom: 0;
+  width: 100%;
+  margin-top: 1rem;
+  /* Hides the text that scrolls by underneath. */
+  box-shadow: 0 0 0 1.25rem var(--panel);
+}
+
+#title .question {
+  inset: 0;
+  margin: auto;
+  transform: none;
+}
+
+.units {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.unit {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0 0.7rem;
+  background: var(--panel-raised);
+  text-align: left;
+}
+
+.unit[aria-pressed='true'] {
+  background: var(--pencil);
+  color: var(--pencil-ink);
+}
+
+.unit[aria-pressed='true']:focus-visible {
+  outline-color: var(--text);
+}
+
+.unit.spent:not([aria-pressed='true']) {
+  background: none;
+  color: var(--text-soft);
+}
+
+.unit-status {
+  margin-left: auto;
+}
+
+.symbol {
+  flex: none;
+  width: 1.75rem;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+
+.end-turn {
+  background: var(--pencil);
+  color: var(--pencil-ink);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.end-turn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.banner {
+  position: fixed;
+  z-index: 1;
+  top: 1rem;
+  left: calc((100% - var(--side-panel)) / 2);
+  width: min(24rem, calc(100% - 2rem));
+  padding: 1rem 1.25rem 1.25rem;
+  border: 2px solid var(--pencil);
+  background: var(--panel);
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+.banner h2 {
+  font-size: 2.25rem;
+  line-height: 1.15;
+  outline: none;
+}
+
+/* At the foot of the map, so that the region it is about stays in sight. */
+.question {
+  position: fixed;
+  inset: auto auto 1rem calc((100% - 18rem) / 2);
+  width: min(26rem, calc(100% - 2rem));
+  padding: 1rem 1.25rem 1.25rem;
+  border: 2px solid var(--pencil);
+  background: var(--panel);
+  color: var(--text);
+  transform: translateX(-50%);
+}
+
+.question::backdrop {
+  background: none;
+}
+
+.question h2 {
+  outline: none;
+}
+
+.question p {
+  margin-top: 0.35rem;
+}
+
+.answers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  margin-top: 0.9rem;
+}
+
+.answers button {
+  background: var(--panel-raised);
+}
+
+.answers button:hover {
+  background: var(--line);
+}
+
+.answers button:first-child {
+  grid-column: 1 / -1;
+}
+
+.answers button:first-child,
+.sides .main-button {
+  background: var(--pencil);
+  color: var(--pencil-ink);
+  font-weight: 700;
+}
+
+/* Two armies with flags and HP need a line each. */
+#battle .flags {
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.sides {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 0.9rem;
+}
+
+.sides button {
+  flex: 1;
+  padding: 0 1rem;
+  background: var(--side);
+  color: #fff;
+  font-weight: 700;
+}
+
+.skip {
+  position: absolute;
+  z-index: 3;
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: 0.6rem 1rem;
+  background: var(--pencil);
+  color: var(--pencil-ink);
+}
+
+.skip:not(:focus),
+.for-readers {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .screen {
+    --side-panel: 0rem;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  #title {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .backdrop {
+    order: -1;
+  }
+
+  .title-box {
+    max-height: min(85dvh, calc(100dvh - 4.25rem));
+    padding-top: 1.5rem;
+  }
+
+  /* Below the menu button. */
+  .banner {
+    top: 4.25rem;
+  }
+
+  aside {
+    grid-template:
+      'status end' auto
+      'flags flags' auto
+      'details details' 8.25rem
+      'units units' auto / minmax(0, 1fr) auto;
+    gap: 0.5rem 1rem;
+    padding: 0.75rem;
+  }
+
+  header {
+    grid-area: status;
+    justify-content: start;
+    gap: 0.75rem;
+  }
+
+  .end-turn {
+    grid-area: end;
+    padding: 0 1.25rem;
+  }
+
+  .details {
+    grid-area: details;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .flags {
+    grid-area: flags;
+  }
+
+  .details h2 {
+    line-height: 1.2;
+  }
+
+  /* An attack forecast needs the room more than the unit's basic numbers do. */
+  .details:has(.strong) .stats {
+    display: none;
+  }
+
+  /* Over the map, so the map keeps its size. Taps go through to the hexes. */
+  .report {
+    position: fixed;
+    top: 0.75rem;
+    left: 4rem;
+    right: 0.5rem;
+    height: auto;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    pointer-events: none;
+  }
+
+  /* Only the latest news, so that most of the map stays in sight. */
+  .report:empty,
+  .report p:not(:last-child) {
+    display: none;
+  }
+
+  .list-title {
+    display: none;
+  }
+
+  #campaign aside {
+    display: grid;
+    grid-template:
+      'status end' auto
+      'flags flags' auto
+      'details details' 6.75rem
+      'train train' 4.75rem
+      'units units' auto / minmax(0, 1fr) auto;
+  }
+
+  #campaign .details {
+    min-height: 0;
+  }
+
+  .train {
+    grid-area: train;
+    align-content: start;
+  }
+
+  .train button {
+    min-height: 3rem;
+    padding: 0;
+  }
+
+  .train .symbol {
+    display: none;
+  }
+
+  .turn {
+    font-size: 1.375rem;
+    white-space: nowrap;
+  }
+
+  .question {
+    inset: auto auto 0.5rem 50%;
+    width: calc(100% - 1rem);
+  }
+
+  .units {
+    grid-area: units;
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    overflow: auto hidden;
+  }
+}

@@ -1,0 +1,7 @@
+{
+  // Checks the rules without the DOM library, so any browser call in core/, ai/ or data/ fails the build.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "lib": ["ES2023"], "types": [] },
+  "include": ["src/core", "src/ai", "data"],
+  "exclude": ["**/*.test.ts"]
+}

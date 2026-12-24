@@ -1,0 +1,69 @@
+import '@fontsource-variable/sofia-sans-condensed/wght.css';
+import './style.css';
+import { t } from './text';
+
+for (const node of document.querySelectorAll<HTMLElement>('[data-text]')) {
+  node.textContent = t(node.dataset.text!);
+}
+for (const node of document.querySelectorAll<HTMLElement>('[data-label]')) {
+  node.setAttribute('aria-label', t(node.dataset.label!));
+}
+
+// After the texts are in place, because the screens fill in the rest right away.
+const { currentCampaign, loadCampaign } = await import('./screens/campaign');
+const { matchOpen } = await import('./screens/battle');
+const { stored } = await import('./screens/saves');
+const { countScreen } = await import('./analytics');
+const { showStatistics } = await import('./screens/about');
+const { showPlace } = await import('./screens/menu');
+const { showTitle } = await import('./screens/title');
+
+/* ---------- The address says which screen is open ---------- */
+
+/** Address to screen. The hex map serves both the battles of the campaign and the practice battle. */
+const SCREENS: Readonly<Record<string, string>> = {
+  title: 'title', about: 'about', campaign: 'campaign', battle: 'battle', practice: 'battle',
+};
+const screens = [...document.querySelectorAll<HTMLElement>('.screen')];
+
+/** Where an address really leads: there is no map without a campaign, and no battle without a match. */
+function destination(): string {
+  const wanted = location.hash.slice(1);
+  if (!Object.hasOwn(SCREENS, wanted)) return 'title';
+  if (wanted === 'practice') return matchOpen() ? 'battle' : 'practice';
+  if (wanted === 'title' || wanted === 'about') return wanted;
+  if (!currentCampaign()) return wanted === 'campaign' && campaignShown() ? 'campaign' : 'title';
+  return wanted === 'battle' && !matchOpen() ? 'campaign' : wanted;
+}
+
+/** A campaign that has just been won or lost stays open, so its result can be seen. */
+function campaignShown(): boolean {
+  return !document.querySelector<HTMLElement>('#campaign .banner')!.hidden;
+}
+
+function route(): void {
+  const address = destination();
+  if (location.hash !== `#${address}`) history.replaceState(null, '', `#${address}`);
+  for (const screen of screens) screen.hidden = screen.id !== SCREENS[address];
+  if (address === 'title') showTitle();
+  showStatistics();
+  showPlace(address);
+  countScreen(address);
+}
+
+function focusScreen(): void {
+  screens.find((screen) => !screen.hidden)!.querySelector<HTMLElement>('.map, .title-box, .about-box')!.focus();
+}
+
+// Reloading the page in the middle of a campaign goes right on with it.
+const kept = ['#campaign', '#battle'].includes(location.hash) ? stored() : null;
+if (kept) loadCampaign(kept);
+route();
+addEventListener('hashchange', () => {
+  route();
+  focusScreen();
+});
+document.querySelector('.skip')!.addEventListener('click', (event) => {
+  event.preventDefault();
+  focusScreen();
+});

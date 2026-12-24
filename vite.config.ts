@@ -1,0 +1,43 @@
+import { VitePWA } from 'vite-plugin-pwa';
+import { defineConfig } from 'vitest/config';
+import settings from './data/settings.json' with { type: 'json' };
+import texts from './data/textEnglish.json' with { type: 'json' };
+import { hostingHeaders, siteInfo } from './scripts/hosting.ts';
+
+export default defineConfig({
+  base: './',
+  // Small fonts would otherwise go into the CSS as data: links, which the security policy blocks.
+  build: { outDir: 'deploy', assetsInlineLimit: 0 },
+  plugins: [
+    siteInfo(settings.siteUrl),
+    hostingHeaders(),
+    VitePWA({
+      // The player decides when to update; src/pwa.ts registers the worker and asks.
+      registerType: 'prompt',
+      injectRegister: false,
+      includeManifestIcons: false,
+      workbox: {
+        globPatterns: ['**/*.{html,js,css,woff2,svg,png,ico}'],
+        // The game has no text in these scripts.
+        globIgnores: ['**/*-cyrillic-*', '**/*-greek-*', '**/*-vietnamese-*'],
+      },
+      manifest: {
+        id: './',
+        name: texts['app.title'],
+        short_name: texts['app.title'],
+        description: texts['app.description'],
+        lang: 'en',
+        categories: ['games'],
+        theme_color: '#232a22',
+        background_color: '#232a22',
+        icons: [
+          { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
+          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+    }),
+  ],
+  test: { include: ['{src,data,scripts}/**/*.test.ts'] },
+});

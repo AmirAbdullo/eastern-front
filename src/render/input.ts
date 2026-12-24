@@ -1,0 +1,80 @@
+import type { Point } from '../core/hex';
+
+export interface MapInput {
+  /** `touch` is true for a finger, which had no way to hover first. */
+  tap(at: Point, touch: boolean): void;
+  /** The mouse is over the map, or null when it left. */
+  hover(at: Point | null): void;
+  pan(dx: number, dy: number): void;
+  zoom(factor: number, at: Point): void;
+}
+
+/** A press that travels further than this is a drag, not a tap. */
+const DRAG_START = 7;
+
+/** Turns mouse, pen and touch events on the canvas into taps, drags and zooms. */
+export function listenToMap(canvas: HTMLCanvasElement, input: MapInput): void {
+  const down = new Map<number, Point>();
+  let pressedAt: Point = { x: 0, y: 0 };
+  let dragging = false;
+
+  const position = (event: MouseEvent): Point => {
+    const box = canvas.getBoundingClientRect();
+    return { x: event.clientX - box.left, y: event.clientY - box.top };
+  };
+
+  canvas.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    canvas.setPointerCapture(event.pointerId);
+    const at = position(event);
+    down.set(event.pointerId, at);
+    if (down.size === 1) {
+      pressedAt = at;
+      dragging = false;
+    } else {
+      dragging = true; // A second finger means pinch, so lifting either one is not a tap.
+    }
+  });
+
+  canvas.addEventListener('pointermove', (event) => {
+    const at = position(event);
+    const last = down.get(event.pointerId);
+    if (!last) {
+      if (event.pointerType === 'mouse') input.hover(at);
+      return;
+    }
+    if (!dragging && Math.hypot(at.x - pressedAt.x, at.y - pressedAt.y) < DRAG_START) return;
+    dragging = true;
+
+    const other = [...down].find(([id]) => id !== event.pointerId)?.[1];
+    down.set(event.pointerId, at);
+    if (!other) {
+      input.pan(at.x - last.x, at.y - last.y);
+      return;
+    }
+    const spread = (point: Point) => Math.max(Math.hypot(point.x - other.x, point.y - other.y), 1);
+    input.pan((at.x - last.x) / 2, (at.y - last.y) / 2);
+    input.zoom(spread(at) / spread(last), { x: (at.x + other.x) / 2, y: (at.y + other.y) / 2 });
+  });
+
+  canvas.addEventListener('pointerup', (event) => {
+    if (!down.delete(event.pointerId) || dragging) return;
+    input.tap(position(event), event.pointerType === 'touch');
+  });
+  canvas.addEventListener('pointercancel', (event) => down.delete(event.pointerId));
+  canvas.addEventListener('pointerleave', (event) => {
+    // A lifted finger "leaves" too, right after its tap. Only a mouse can stop hovering.
+    if (event.pointerType === 'mouse') input.hover(null);
+  });
+
+  canvas.addEventListener(
+    'wheel',
+    (event) => {
+      event.preventDefault();
+      // Firefox reports lines instead of pixels.
+      const pixels = event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 30 : 1);
+      input.zoom(Math.exp(-pixels * 0.0015), position(event));
+    },
+    { passive: false },
+  );
+}
