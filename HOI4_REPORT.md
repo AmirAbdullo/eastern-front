@@ -60,3 +60,71 @@ I let the computer play all sides, 8 games from each start. The table has the mi
 1. **Fleets and convoys,** kept simple: sea zones that a side controls or not. This would decide landings, trade and supply overseas, and fix most of what is off about the end of the war.
 2. **Peace and negotiation:** countries that can refuse a demand, separate peace, and a peace conference at the end. Now every war goes on until somebody gives up.
 3. **Your own unit designs and experience:** a few templates, and units that learn in battle. That would replace the calendar for troop quality with something you influence.
+
+## Graphics overhaul (tag `graphics-1`)
+
+Tanks, infantry, guns, planes and ships are now small painted models instead of symbols. Rules and balance are unchanged. [STYLE.md](STYLE.md) describes the look.
+
+### How they are made
+
+I tried one tank both ways first. Drawn as vector art, it looked right only from the side. As a simple 3D model that is turned into pictures once, it looks right in every direction and draws about six times faster. So all models are low-poly 3D, built in code and baked to pictures in the browser. That takes no library, no downloads and no WebGL.
+
+![Models by country](docs/graphics/models.jpg)
+
+*Left to right: Germany, USSR, UK, USA, France, Italy, Japan, Poland. Then the same at the size of the map, wrecks, and pictures for the production screen.*
+
+### World map, before and after
+
+Armies are a model of their main type on a base in the color of their side, with a flag, the number of units and a strength bar. They glide along their way and face where they go. At sea they are a convoy.
+
+![World map, close](docs/graphics/map-near.jpg)
+
+From far away the largest armies keep a small model with a strength bar, and the others are dots.
+
+![World map, far](docs/graphics/map-far.jpg)
+
+![Phone](docs/graphics/phone.jpg)
+
+### Battles, before and after
+
+![Battle map](docs/graphics/battle.jpg)
+
+Units turn, drive, fire and recoil. Artillery shells fly in an arc, planes dive in for a strike, damaged vehicles smoke, and wrecks stay on their hex.
+
+![Moments from a battle](docs/graphics/fight.jpg)
+
+### Equipment
+
+Every production line shows what it builds, with a different model and name for each big country. The same pictures are in the panels, and in a card next to the mouse when it is over a unit.
+
+![Production screen](docs/graphics/production.jpg)
+
+![Card for an army](docs/graphics/tip.jpg)
+
+### What I changed after looking at the pictures
+
+- From far away, infantry were dark blobs. Small sizes now have fewer, larger and lighter men.
+- German infantry sank into its dark base. Uniforms and the tops of bases are lighter now.
+- Units that were done for the turn were see-through and hard to read. They get a gray wash instead.
+- Shots left from the middle of the tank, and now from the muzzle.
+- On phones, the new pictures covered the numbers on the production screen. The rows have a new layout there.
+
+### Speed
+
+Measured on the late-war map of June 1943 with 766 units, at 1440 x 900, while the war runs:
+
+| Processor | Speed 3 of 5 | Speed 5 of 5 |
+| --- | --- | --- |
+| Slowed to a half | 168 fps (173 before) | 132 fps (160 before) |
+| Slowed to a quarter | 77 fps (92 before) | 29 fps (32 before) |
+
+With the graphics card switched off and the processor at full speed, speed 5 holds 60 fps at every zoom. The one case below 60 is a very slow processor at top speed. There the time goes into the war itself, not into drawing it, and the old version was only a little faster.
+
+These numbers come from slowing down a fast computer. I had no real mid-range machine to test on.
+
+### Limits
+
+- **Ships are only for show.** The rules have no fleets, so a convoy cannot be attacked.
+- **Wrecks disappear when the page is reloaded** in the middle of a battle. They are not part of the save.
+- **Eight sets of equipment for 34 countries.** Smaller countries use what they bought or were given at the time, in their own colors.
+- **Each country has one tank, gun and plane for the whole war.** A T-34 shows up in 1936 too.

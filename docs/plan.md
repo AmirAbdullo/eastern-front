@@ -13,7 +13,11 @@ The game must build and be playable at every tag.
 - [x] **phase-5. World map**: 329 regions and 34 countries, starts in 1936, 1939 and 1941, three factions, war declarations by focus, by hand and by small bullies, and countries that give up and come back.
 - [x] **phase-6. Balance and report**: how well each country's troops fight over the years, a tool that compares games with history, and [HOI4_REPORT.md](../HOI4_REPORT.md).
 
-Out of scope: multiplayer, 3D, naval combat, and air combat beyond the wings.
+Later, with the rules unchanged:
+
+- [x] **graphics-1. Miniatures**: models of tanks, infantry, guns, planes and ships by country, on both maps, on the production screen and in tips, animated battles with wrecks, and [STYLE.md](../STYLE.md).
+
+Out of scope: multiplayer, a 3D map, naval combat, and air combat beyond the wings.
 
 The two lists below are how the turn-based game came about.
 

@@ -246,9 +246,13 @@ Dates in 8 games from each start (the middle one, and the range):
 
 ## Art
 
-- **Everything is drawn in code** (`src/render/terrain.ts`, `counters.ts`), with colors and unit outlines in `data/look.ts`. No pictures are loaded and no emblems are used: the small flags on counters are plain color bands, and the Soviet one is plain red.
+- **Everything is drawn in code** (`src/render/terrain.ts`, `pieces.ts`, `models/`), with colors in `data/look.ts` and equipment in `data/equipment.ts`. No pictures are loaded and no emblems are used: the small flags are plain color bands, and the Soviet one is plain red. [STYLE.md](../STYLE.md) has the rules for new pictures.
+- **Models are baked, not drawn live.** One tank was tried both ways first. Drawn as vector art it looked right only from the side, and 300 units took 5.8 ms a frame. As a low-poly model, turned into pictures by our own small renderer (`models/bake.ts`), it looks right in every direction and 300 units take 1 ms.
+- **No Three.js and no WebGL.** Three.js is a large library for models that need baking only once. So the game looks the same on computers without WebGL. Baking runs in a worker; where that fails it runs on the page, a few milliseconds at a time. Until a picture is ready, the closest one that is takes its place.
+- **Pictures are kept up to 20 million pixels** (80 MB). After that, the ones unused for the longest go.
+- **What a battle looks like is worked out next to the rules, not in them.** `src/render/stage.ts` compares the state before and after with the events, and makes a timeline of turns, moves, shots and hits. Rules and saves know nothing about it, so wrecks are gone after the page is reloaded.
 - **Colors:** slate for Germany, red for the USSR, green for the Allies. Slate replaces the old blue, which was close to the sea. White text passes AA on all three, and a test keeps it so.
-- **Counters** show the unit as a silhouette, the country's colors, HP (or the number of units), and a strip for health. A pile means more than one unit, a small round plane means an air wing.
+- **Ships are only a picture** for armies that cross the sea. There are no fleets in the rules.
 - **The ground is painted once and copied** (`src/render/layer.ts`), a bit larger than the screen. It is painted again when a region changes hands, or after zooming or dragging far. On the Grand Campaign map that cut a frame of dragging from about 36 ms to 12.
 
 ## Sound

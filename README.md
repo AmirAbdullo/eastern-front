@@ -42,6 +42,6 @@ Every push to `main` is tested, built and published by [GitHub Actions](.github/
 
 ## How it is made
 
-Plain TypeScript, Vite and Canvas, with no game engine and no server. Pictures and sounds are made in code. [docs/plan.md](docs/plan.md) has the structure, [docs/decisions.md](docs/decisions.md) the reasons.
+Plain TypeScript, Vite and Canvas, with no game engine and no server. Pictures and sounds are made in code; [STYLE.md](STYLE.md) says how the pictures should look. [docs/plan.md](docs/plan.md) has the structure, [docs/decisions.md](docs/decisions.md) the reasons.
 
 Font: Sofia Sans Condensed, under the SIL Open Font License.
