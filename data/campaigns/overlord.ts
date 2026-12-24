@@ -22,7 +22,7 @@ export const overlord: CampaignScenario = {
     allies: { steel: 12, oil: 14, rubber: 10 },
     germany: { steel: 12, oil: 8, rubber: 4 },
   },
-  stock: { germany: { guns: 45, artillery: 15, tanks: 24, planes: 12 } },
+  stock: { germany: { guns: 30, artillery: 10, tanks: 15, planes: 8 } },
   ...takePart({
     nations: {
       uk: 'allies', usa: 'allies', france: 'allies', belgium: 'allies', luxembourg: 'allies', netherlands: 'allies',

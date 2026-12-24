@@ -108,7 +108,7 @@ const resources: Readonly<Record<string, Amounts>> = {
 
 /** Lines of bunkers along a border, rocks in the sea, and mountains that keep everybody out. */
 const forts: Readonly<Record<string, number>> = {
-  metz: 1.2, nancy: 0.5, reims: 0.2, liege: 0.4, cologne: 0.5, frankfurt: 0.4, stuttgart: 0.5, gibraltar: 1.5, malta: 1, singapore: 0.3, bern: 1, viipuri: 0.7,
+  metz: 1.8, nancy: 1, reims: 0.3, liege: 0.4, cologne: 0.5, frankfurt: 0.4, stuttgart: 0.5, gibraltar: 1.5, malta: 1, singapore: 0.3, bern: 1, viipuri: 0.7,
   leningrad: 0.3, sevastopol: 0.5, chungking: 0.8, chengtu: 0.5, sian: 0.5, changsha: 0.4, iwojima: 0.8, okinawa: 0.6,
 };
 

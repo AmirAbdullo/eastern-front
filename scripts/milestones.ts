@@ -1,5 +1,5 @@
 import { factoriesOf } from '../src/core/campaign/industry';
-import type { CampaignEvent } from '../src/core/campaign/types';
+import type { CampaignEvent, CampaignState } from '../src/core/campaign/types';
 import { dayOf } from '../src/core/campaign/world';
 import { campaignRules } from '../data/campaigns/campaignRules';
 import { strategicWeights } from '../data/strategicAi';
@@ -9,13 +9,15 @@ import { worldOf } from './campaigns';
 import type { Trial } from './tune';
 
 const war = (side: string, on: string) => (event: CampaignEvent) => event.type === 'war' && event.side === side && event.on === on;
-const falls = (side: string) => (event: CampaignEvent) =>
-  (event.type === 'capitulated' && event.side === side) || (event.type === 'annexed' && event.other === side);
+/** It gives up, or somebody takes the last of its land. */
+const falls = (side: string) => (event: CampaignEvent, owners: CampaignState['owners']) =>
+  (event.type === 'capitulated' && event.side === side) || (event.type === 'annexed' && event.other === side) ||
+  (event.type === 'captured' && event.from === side && !Object.values(owners).includes(side));
 const taken = (region: string, ...by: string[]) => (event: CampaignEvent) =>
   event.type === 'captured' && event.region === region && (by.length === 0 || by.includes(event.side));
 
 /** What happened when, to compare with the campaigns the computer plays. */
-export const milestones: readonly (readonly [name: string, real: string, test: (event: CampaignEvent) => boolean])[] = [
+export const milestones: readonly (readonly [name: string, real: string, test: (event: CampaignEvent, owners: CampaignState['owners']) => boolean])[] = [
   ['Ethiopia falls', '1936-05', falls('ethiopia')],
   ['Japan attacks China', '1937-07', war('japan', 'china')],
   ['Austria joins Germany', '1938-03', falls('austria')],
@@ -63,7 +65,7 @@ export function course(id: string, seed: number, { rules, combat, weights, scena
     state = result.state;
     for (const event of result.events) {
       milestones.forEach(([, , test], i) => {
-        if (dates[i] === null && test(event)) dates[i] = dayOf(world, state.tick).slice(0, 7);
+        if (dates[i] === null && test(event, state.owners)) dates[i] = dayOf(world, state.tick).slice(0, 7);
       });
     }
   }
