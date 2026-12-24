@@ -139,16 +139,23 @@ export function readLand({ land, lakes }) {
 }
 
 /** How much of an obstacle the river in a cell is, 0 where there is none. */
+/** Rivers that armies stood at, though the data counts them among the small ones. The names are in it in several languages. */
+const notable = new RegExp('^(Oka|Donets|Pripyat|Prypiat|Berezina|Desna|Sozh|Bug|Southern Bug|Nemunas|Prut|Terek|Kuban|Khopyor|Medveditsa|Volkhov|Narva|Sava|Drava|Morava|' +
+  'Maritsa|Somme|Marne|Maas|Mosel|Main|Weser|Inn|Vltava|Tiber|Arno|Yalu|Han|Sepik|Kura|Severn)$');
+
 export function readRivers() {
   const lines = [];
   for (const [file, most] of [['ne_10m_rivers_lake_centerlines.json', 7], ['ne_10m_rivers_europe.json', 7]]) {
     for (const { geometry, properties } of read(file).features) {
-      if (!geometry || properties.scalerank > most) continue;
-      for (const line of linesOf(geometry)) lines.push({ rank: properties.scalerank, name: properties.name, line });
+      const { scalerank, name, name_en: english } = properties;
+      const isKnown = notable.test(english ?? '') || notable.test(name ?? '');
+      if (!geometry || (scalerank > most && !(isKnown && scalerank < 11))) continue;
+      for (const line of linesOf(geometry)) lines.push({ rank: isKnown ? Math.min(scalerank, 6) : scalerank, line, size: scalerank <= most ? 10 - scalerank : 0 });
     }
   }
   const strength = new Uint8Array(CELLS);
-  for (const { rank, line } of lines) walk(line, (cell) => { strength[cell] = Math.max(strength[cell], 10 - rank); });
+  // Only the ones that are big everywhere are the edges of regions.
+  for (const { line, size } of lines) if (size > 0) walk(line, (cell) => { strength[cell] = Math.max(strength[cell], size); });
   return { lines, strength };
 }
 

@@ -27,7 +27,7 @@ const onMap = (line) => line.map((at) => project([at[0], Math.max(Math.min(at[1]
 const inside = (line) => line.some(([lon, lat]) => lat < mapEdges.north + 2 && lat > mapEdges.south - 2 && lon >= mapEdges.west - 1);
 
 /** Rivers that are drawn: more of them in Europe, where regions are smaller. Where there is a reservoir today, the river ran through; what is inside real lakes is drawn below their water. */
-const drawnRivers = rivers.lines.filter(({ rank, line }) => rank <= (inEurope(line[0]) ? 6 : 4) && inside(line))
+const drawnRivers = rivers.lines.filter(({ rank, line }) => rank <= (inEurope(line[0]) ? 7 : 6) && inside(line))
   .map(({ rank, line }) => ({ rank, line: simplify(onMap(line.map(([lon, lat]) => [lon < mapEdges.west ? lon + 360 : lon, lat])), 0.7) }));
 const area = (ring) => Math.abs(ring.reduce((sum, [x, y], i) => {
   const [nx, ny] = ring[(i + 1) % ring.length];
@@ -127,7 +127,8 @@ for (let row = firstRow; row < lastRow; row += COARSE) {
     const count = [0, 0, 0, 0, 0, 0, 0];
     for (let dy = 0; dy < COARSE; dy++) for (let dx = 0; dx < COARSE; dx++) count[ground[(row + dy) * COLS + col + dx]]++;
     // Mostly sea is still land as far as the drawing goes: the coast cuts it off.
-    const [, ...dry] = count;
+    // Mountains count for more, or the forests on their slopes would hide them.
+    const [, ...dry] = count.map((cells, is) => cells * (is === 4 ? 2 : is === 3 ? 1.3 : 1));
     squares.push(Math.max(...dry) === 0 ? 0 : dry.indexOf(Math.max(...dry)) + 1);
   }
 }

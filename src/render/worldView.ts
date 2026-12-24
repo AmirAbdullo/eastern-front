@@ -286,11 +286,11 @@ function cutOut(sheet: CanvasRenderingContext2D, { layers, width, height }: Worl
 }
 
 /** Rivers this small only show close up. */
-const BROOK = 5;
+const BROOK = 6;
 
 /** Rivers, wider the bigger they are, with a light bank so that they show on every color. */
 function drawRivers(ctx: CanvasRenderingContext2D, { rivers }: WorldShapes, area: Rect, scale: number, far: boolean): void {
-  const shown = rivers.filter(({ rank, line }) => (!far || rank < BROOK) && meet(boundsOf(line), area));
+  const shown = rivers.filter(({ rank, line }) => (rank < (far ? BROOK : scale < CLOSE * 0.7 ? BROOK + 1 : 99)) && meet(boundsOf(line), area));
   const widthOf = (rank: number) => Math.max(5.4 - rank * 0.55, (far ? 1.7 : 2.2 - rank * 0.12) / scale) * (far ? Math.min(scale / 0.12, 1) : 1);
   for (const bank of [true, false]) {
     if (bank && far) continue;

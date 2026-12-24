@@ -25,7 +25,7 @@ const noise = (a, b) => {
 function sortRivers(lines) {
   const squares = new Map();
   for (const river of lines) {
-    if (river.rank > 6) continue;
+    if (river.rank > 7) continue;
     for (const key of new Set(river.line.map(([lon, lat]) => `${Math.floor(unwrap(lon))} ${Math.floor(lat)}`))) {
       if (!squares.has(key)) squares.set(key, []);
       squares.get(key).push(river);
