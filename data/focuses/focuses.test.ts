@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { campaignRules } from '../campaigns/campaignRules';
 import text from '../textEnglish.json';
-import { focuses } from './index';
+import { focuses, history } from './index';
 
 const { industry, battle } = campaignRules;
 
@@ -40,5 +40,21 @@ describe.each(Object.entries(focuses))('the focus tree "%s"', (name, tree) => {
         if (effect.type === 'join' || effect.type === 'invite') expect(text).toHaveProperty([`faction.${effect.faction}`]);
       }
     }
+  });
+});
+
+describe('what is done by a date', () => {
+  it('follows the dates in the tree', () => {
+    expect(history('germany', '1936-01-01')).toEqual([]);
+    const peace = history('germany', '1939-09-01');
+    expect(peace).toEqual(expect.arrayContaining(['ger.austria', 'ger.sudeten', 'ger.moscow']));
+    expect(peace).not.toContain('ger.west');
+    expect(history('germany', '1941-06-22', '1939-09-01')).toEqual(expect.arrayContaining(['ger.west', 'ger.balkans', 'ger.east']));
+  });
+
+  it('leaves out the roads not taken, and what has to wait for a war', () => {
+    expect(history('germany', '1947-01-01', '1939-09-01')).not.toContain('ger.ships');
+    expect(history('germany', '1947-01-01')).not.toContain('ger.fullEconomy');
+    expect(history('germany', '1947-01-01', '1939-09-01')).toContain('ger.fullEconomy');
   });
 });

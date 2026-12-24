@@ -24,6 +24,22 @@ export function lineUp(world: World, units: readonly CampaignUnit[], directions:
   return { front: infantry.slice(0, room), guns: artillery.slice(0, guns) };
 }
 
+const learned = new WeakMap<object, ReadonlyMap<string, readonly (readonly [tick: number, skill: number])[]>>();
+
+/** How well a side's troops fight on a day, where 1 is normal. */
+export function skillOf({ tick }: Pick<CampaignState, 'tick'>, world: World, side: string): number {
+  const { skill, startDate } = world.scenario;
+  if (!skill) return 1;
+  let known = learned.get(skill);
+  if (!known) {
+    const ticks = (date: string) => ((Date.parse(date) - Date.parse(startDate)) / 3_600_000) / world.rules.hoursPerTick;
+    known = new Map(Object.entries(skill).map(([id, steps]) => [id, steps.map(([from, value]) => [ticks(from), value] as const)]));
+    learned.set(skill, known);
+  }
+  const steps = known.get(side);
+  return steps?.findLast(([from]) => from <= tick)?.[1] ?? steps?.[0]?.[1] ?? 1;
+}
+
 /** What makes a battle easier or harder for one side of it. */
 export interface Situation {
   readonly region: string;
@@ -44,7 +60,8 @@ export function hitOn(
   const aim = battle.unitTypes[target.type]!;
   const { terrain, sea, fort } = regionDef(world, region);
   const ground = battle.terrain[attacking ? terrain : combat.openGround]!;
-  let attack = def.attack * (0.4 + (0.6 * shooter.hp) / def.hp) * boost(state, world, shooter.side, 'attack', shooter.type);
+  let attack = def.attack * (0.4 + (0.6 * shooter.hp) / def.hp) *
+    boost(state, world, shooter.side, 'attack', shooter.type) * skillOf(state, world, shooter.side);
   let defense = Math.max(aim.defense, 1) * boost(state, world, target.side, 'defense', target.type) * (1 + (ground.cover[aim.moveClass] ?? 0));
   if (attacking) {
     attack *= 1 + (def.air ? 0 : (ground.assault[def.moveClass] ?? 0));

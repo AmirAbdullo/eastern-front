@@ -174,15 +174,37 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - **The shape we want:** Germany surges first, and the Soviet cities, which have more factories, turn the tide if they hold.
 - **`surprised` in the scenario** gives one side a bad start: less organization, weaker fire, and no attacks before a date. That date is the strongest lever. It is data, so another scenario can surprise the other side or nobody.
 
-### Balance of the three campaigns
+### Balance of the three campaigns in Europe
 
-The AI on all sides, 32 campaigns each. Phase 6 will tune them again.
+The AI on all sides, 32 campaigns each.
 
 | Campaign | Won by | Ends (middle) |
 |---|---|---|
-| Eastern Front, 1941 | Germany 63%, USSR 37% | December 1941 |
-| Western Front, 1944 | Allies 78%, Germany 22% | February 1945 |
-| Grand Campaign, 1941 | Germany 63%, USSR and Allies 37% | December 1942 |
+| Eastern Front, 1941 | Germany 63%, USSR 37% | March 1942 |
+| Western Front, 1944 | Allies 66%, Germany 34% | March 1945 |
+| Grand Campaign, 1941 | Germany 50%, USSR and Allies 50% | May 1942 |
+
+### Balance of the world
+
+- **The aim is that history rhymes,** not that both sides win equally often. With the AI on all sides, the Allies won every one of the 24 games below. Only a person changes that.
+- **`skill` in the scenario is the main lever:** how well a country's troops fight, with dates. The German army starts ahead and loses its lead, the Red Army learns from 1941 on, Japan peaks in 1942. The side panel shows the number for each country.
+- **`node scripts/run-milestones.mjs world1939 8`** plays games side by side and prints when each big event happened next to the real date. It takes numbers to try, like `run-tune.mjs`.
+- Fortifying the Japanese home islands stopped the early landings there, but most games then never ended. A stronger Japan until 1943 works better.
+
+Dates in 8 games from each start (the middle one, and the range):
+
+| Event | Really | From 1936 | From 1939 | From 1941 |
+|---|---|---|---|---|
+| Japan attacks China | July 1937 | Aug 1937, always | | |
+| Austria joins Germany | March 1938 | March 1938, always | | |
+| Germany attacks Poland | Sept 1939 | Sept 1939, always | at the start | |
+| France falls | June 1940 | March 1940 (Nov 1939 to July 1940) | May 1940 (April to Sept 1940) | |
+| Germany attacks the USSR | June 1941 | June 1941, always | June 1941, always | at the start |
+| Japan attacks the USA | Dec 1941 | Dec 1941, always | Dec 1941, always | Dec 1941, always |
+| Italy falls | Sept 1943 | March 1943, in 6 of 8 | Feb 1943, in 7 of 8 | Oct 1943, in 6 of 8 |
+| Paris is freed | Aug 1944 | Jan 1943, in 7 of 8 | May 1943, in 7 of 8 | Nov 1943, always |
+| Germany gives up | May 1945 | Dec 1943, in 7 of 8 | Aug 1944, always | Aug 1944, in 6 of 8 |
+| The war ends | Aug 1945 | Oct 1945 (June 1943 to 1948) | Feb 1946 (June 1945 to 1948) | May 1946 (July 1944 to 1948) |
 
 ## Saves
 

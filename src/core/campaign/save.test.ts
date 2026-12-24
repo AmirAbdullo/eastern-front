@@ -140,3 +140,13 @@ describe('saves from the version with turns', () => {
     expect(() => readSave(JSON.stringify(bad), worlds)).toThrow(BadSaveError);
   });
 });
+
+describe('saves from before countries could give up', () => {
+  it('get what they lack, and keep the rest', () => {
+    const { fallen: _, caught: __, ...before } = start;
+    const old = { game: 'eastern-front', schema: 6, player: 'germany', campaign: { ...before, schema: 6, tick: 40 } };
+    const { campaign } = readSave(JSON.stringify(old), worlds);
+    expect(campaign).toEqual({ ...start, tick: 40 });
+    expect(campaign.fallen).toEqual([]);
+  });
+});

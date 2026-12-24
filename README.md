@@ -33,6 +33,7 @@ Then open the address it shows.
 | `npm run preview` | Shows the built site |
 | `npm run simulate -- campaign 60` | Lets the computer play 60 campaigns against itself and prints who wins |
 | `node scripts/run-watch.mjs barbarossa 1` | Prints how one of those campaigns goes, month by month |
+| `node scripts/run-milestones.mjs world1939 8` | Plays the world 8 times and prints when the big events happen, next to the real dates |
 | `node scripts/run-tune.mjs 32 overlord '{"combat":{"landing":0.7}}'` | The same with other numbers, for balancing |
 
 ## Publishing

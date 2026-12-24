@@ -1,5 +1,5 @@
 import { sideLook } from '../../data/look';
-import { attackersOf, forecast, isSurprised } from '../core/campaign/combat';
+import { attackersOf, forecast, isSurprised, skillOf } from '../core/campaign/combat';
 import { daysLeft, treeOf } from '../core/campaign/focus';
 import { factoriesFor, factoriesOf, needsOf, supplyOf } from '../core/campaign/industry';
 import { canFight } from '../core/campaign/orders';
@@ -309,6 +309,9 @@ export function createCampaignPanel(
     ];
     const owner = state.owners[id]!;
     if (world.scenario.ideologies && player !== null && owner !== player) lines.push(element('p', 'stats', describeCountry(world, state, player, owner)));
+    if (world.scenario.skill && owner === player && Object.values(world.scenario.capitals ?? {}).includes(id)) {
+      lines.push(element('p', 'stats', t('country.skillOwn', { percent: Math.round(100 * skillOf(state, world, owner)) })));
+    }
     const working = factoriesFor(state, world, id);
     if (factories > 0) gives.unshift(t(working < factories ? 'region.factoriesTaken' : 'region.factories', { factories, working: NUMBER.format(working) }));
     if (gives.length > 0) lines.push(element('p', 'stats', gives.join(', ')));
@@ -335,6 +338,7 @@ export function createCampaignPanel(
         side: t(`side.${side}`), ideology: t(`ideology.${world.scenario.ideologies![side] ?? 'neutral'}`), faction: faction ? t(`faction.${faction}`) : '',
       }),
       t(`country.${relation}`),
+      t('country.skill', { percent: Math.round(100 * skillOf(state, world, side)) }),
     ].join(' ');
   }
 

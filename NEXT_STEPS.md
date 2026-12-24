@@ -16,7 +16,7 @@ Phone sizes were tested in Chrome on a computer, not on a device. Open the addre
 
 ## 4. Decide about the name
 
-The game is still called "Eastern Front", but two of its three campaigns now include the west. To rename it, search the project for "Eastern Front". Leave the first campaign's name, and leave `eastern-front.` in the code, because saved games are stored under it.
+The game is still called "Eastern Front", but it now covers the whole world. To rename it, search the project for "Eastern Front". Leave the name of the campaign "Eastern Front, 1941", and leave `eastern-front.` in the code, because saved games are stored under it.
 
 ## 5. Statistics, only if you want them
 

@@ -34,7 +34,7 @@ export function createCampaign(world: World, seed = 1): CampaignState {
     ...Object.keys(goals), ...Object.keys(factions), ...wars.flat(), ...aid.map(({ side }) => side),
     ...Object.keys(scenario.focuses ?? {}), ...Object.keys(scenario.capitals ?? {}), ...Object.entries(scenario.followers ?? {}).flat(),
     ...(scenario.guarantees ?? []).flat(), ...(deadline?.winner ? [deadline.winner] : []), ...(scenario.majors ?? []),
-    ...Object.keys(scenario.ideologies ?? {}), ...Object.keys(scenario.men ?? {}), ...(scenario.landings ?? []), ...(surprised ? [surprised.side] : []),
+    ...Object.keys(scenario.ideologies ?? {}), ...Object.keys(scenario.men ?? {}), ...Object.keys(scenario.skill ?? {}), ...(scenario.landings ?? []), ...(surprised ? [surprised.side] : []),
   ];
   if (!named.every((side) => sides.includes(side))) throw problem('it names a side that is not in it');
 

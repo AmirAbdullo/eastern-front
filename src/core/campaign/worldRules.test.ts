@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attackersOf, isSurprised } from './combat';
+import { attackersOf, hitOn, isSurprised, skillOf } from './combat';
 import { canGuard } from './groups';
 import { joinProblem, mustGiveUp, warProblem } from './politics';
 import { canEnter } from './route';
@@ -142,5 +142,25 @@ describe('a world of alliances', () => {
     expect(['redCity', 'redField', 'redWood'].map((id) => canGuard(s, w, 'red', id))).toEqual([false, true, true]);
     const ready = give(w, s, 'red', { type: 'organize' });
     expect(ready.groups.flatMap(({ front }) => front).toSorted()).toEqual(['redField', 'redWood']);
+  });
+});
+
+describe('how well troops fight', () => {
+  const skill = { red: [['1941-01-01', 1.2], ['1941-02-01', 0.8]] } as const;
+
+  it('changes on the dates of the scenario', () => {
+    const { w, s } = begin({ skill });
+    expect([skillOf(s, w, 'red'), skillOf({ tick: 30 * 4 }, w, 'red'), skillOf({ tick: 31 * 4 }, w, 'red')]).toEqual([1.2, 1.2, 0.8]);
+    expect(skillOf(s, w, 'blue')).toBe(1);
+  });
+
+  it('counts in attack and in defense', () => {
+    const armies = { redField: { foot: 1 }, middle: { foot: 1 } };
+    const hit = (scenario: Partial<CampaignScenario>, attacking: boolean) => {
+      const { w, s } = begin(scenario, armies);
+      const [red, blue] = [s.units.find(({ side }) => side === 'red')!, s.units.find(({ side }) => side === 'blue')!];
+      return hitOn(s, w, red, blue, { region: attacking ? 'middle' : 'redField', attacking });
+    };
+    for (const attacking of [true, false]) expect(hit({ skill }, attacking) / hit({}, attacking)).toBeCloseTo(1.2);
   });
 });

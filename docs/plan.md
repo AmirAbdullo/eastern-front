@@ -9,9 +9,9 @@ The game must build and be playable at every tag.
 - [x] **phase-1. Real time**: ticks of 6 hours, pause and five speeds, orders at any time, battles over days, AI that acts all the time, saves with migration.
 - [x] **phase-2. Fronts and orders**: armies with a part of the front each, lines and arrows drawn on the map, plans that armies carry out by themselves.
 - [x] **phase-3. Production**: factories in regions, production lines for guns, artillery, tanks, planes and new factories, equipment in store that repairs and new units take from, and steel, oil and rubber.
-- [x] **phase-4. Focus trees**: a tree each for Germany, the USSR, the UK, the USA, France, Italy and Japan with 17 to 24 focuses, and a small one for everybody else.
+- [x] **phase-4. Focus trees**: a tree each for Germany, the USSR, the UK, the USA, France, Italy and Japan with 17 to 25 focuses, and a small one for everybody else.
 - [x] **phase-5. World map**: 329 regions and 34 countries, starts in 1936, 1939 and 1941, three factions, war declarations by focus, by hand and by small bullies, and countries that give up and come back.
-- [ ] **phase-6. Balance and report**.
+- [x] **phase-6. Balance and report**: how well each country's troops fight over the years, a tool that compares games with history, and [HOI4_REPORT.md](../HOI4_REPORT.md).
 
 Out of scope: multiplayer, 3D, naval combat, and air combat beyond the wings.
 

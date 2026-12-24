@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { World } from '../../src/core/campaign/types';
 import { aidFor, factoriesOf, lineIds, resourcesOf } from '../../src/core/campaign/industry';
 import { armyIn, createCampaign, isWing, suppliedRegions } from '../../src/core/campaign/world';
-import { buildShapes, isWater, landNeighbors } from '../../src/render/regionShapes';
+import { buildShapes, isWater, landNeighbors, wayThrough } from '../../src/render/regionShapes';
 import { sideLook } from '../look';
 import text from '../textEnglish.json';
 import { campaigns } from './index';
@@ -47,6 +47,19 @@ describe.each(all)('the map of %s', (_, { scenario, view, geography, world }) =>
       expect(text).toHaveProperty([`nation.${nation}`]);
       expect(text).toHaveProperty([`nationUnit.${nation}`]);
     }
+  });
+
+  it('draws the way to a neighbor as the short one, also across the edge', () => {
+    if (shapes.around === null) return;
+    let across = 0;
+    for (const id in scenario.regions) {
+      for (const next of Object.keys(scenario.regions[id]!.neighbors)) {
+        const [from, to] = wayThrough(shapes, [id, next]);
+        expect(Math.abs(to!.x - from!.x), `${id} to ${next}`).toBeLessThanOrEqual(shapes.around / 2);
+        if (to!.x !== shapes.regions.get(next)!.center.x) across++;
+      }
+    }
+    expect(across).toBeGreaterThan(0);
   });
 
   it('starts with a legal setup, all of it in supply, in which every region can be reached', () => {

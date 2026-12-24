@@ -13,7 +13,8 @@ const majors = ['germany', 'uk', 'usa', 'ussr', 'france', 'italy', 'japan'];
 
 /** Everybody else: how they are governed, the capital, and the most units they have the men for. */
 const minors: Readonly<Record<string, readonly [Ideology, capital: string, men: number]>> = {
-  china: ['neutral', 'nanking', 85],
+  // China's government went far inland when its capital fell, so here it is there from the start.
+  china: ['neutral', 'chungking', 95],
   poland: ['neutral', 'warsaw', 22], czechoslovakia: ['democratic', 'prague', 12], austria: ['neutral', 'vienna', 4],
   hungary: ['fascist', 'budapest', 12], romania: ['neutral', 'bucharest', 18], bulgaria: ['neutral', 'sofia', 9],
   yugoslavia: ['neutral', 'belgrade', 11], greece: ['neutral', 'athens', 9], albania: ['neutral', 'tirana', 1],
@@ -39,7 +40,7 @@ const common = {
   },
   goals: {
     germany: ['paris', 'moscow', 'london'], uk: ['berlin', 'rome', 'tokyo'], usa: ['tokyo', 'berlin'], ussr: ['berlin'],
-    france: ['berlin'], italy: ['athens', 'suez'], japan: ['nanking', 'chungking', 'singapore', 'manila', 'batavia'],
+    france: ['berlin'], italy: ['athens', 'suez'], japan: ['nanking', 'singapore', 'manila', 'batavia'],
     china: ['nanking', 'peking', 'mukden'], poland: ['warsaw'],
   },
   blocs: { axis: 'fascist', allies: 'democratic', comintern: 'communist' },
@@ -55,9 +56,20 @@ const common = {
     germany: 120, ussr: 150, uk: 70, usa: 100, france: 60, italy: 45, japan: 80,
     ...Object.fromEntries(Object.entries(minors).map(([id, [, , men]]) => [id, men])),
   },
-  surrender: { exiles: ['france', 'netherlands', 'belgium', 'uk'], limits: { ussr: 0.6, china: 0.8, usa: 0.6, japan: 0.35 } },
+  // The German army was ahead of the others until they had learned from it. The Red Army had lost its officers.
+  skill: {
+    germany: [['1936-01-01', 1.3], ['1941-12-01', 1.25], ['1943-02-01', 1.15], ['1944-06-01', 1.05], ['1945-01-01', 0.9]],
+    france: [['1936-01-01', 0.75], ['1942-06-01', 0.95]],
+    uk: [['1936-01-01', 0.85], ['1942-10-01', 1]],
+    usa: [['1936-01-01', 0.8], ['1943-03-01', 1], ['1944-06-01', 1.2], ['1945-01-01', 1.4]],
+    ussr: [['1936-01-01', 0.75], ['1941-12-01', 0.9], ['1942-11-01', 1], ['1943-07-01', 1.1]],
+    italy: [['1936-01-01', 0.75], ['1943-01-01', 0.6]],
+    japan: [['1936-01-01', 1.15], ['1941-12-01', 1.3], ['1943-07-01', 1.1], ['1944-07-01', 0.8], ['1945-01-01', 0.55]],
+    china: [['1936-01-01', 0.85], ['1938-04-01', 1.05]],
+  },
+  surrender: { exiles: ['france', 'netherlands', 'belgium', 'uk'], limits: { ussr: 0.6, china: 0.95, usa: 0.6, japan: 0.35, italy: 0.3 } },
   followers: { hungary: 'germany', romania: 'germany', bulgaria: 'germany', finland: 'germany' },
-  landing: 0.5,
+  landing: 0.35,
   landings: ['uk', 'usa', 'japan', 'italy'],
   // Trade with countries that are not at war, and synthetic goods
   imports: {
@@ -69,7 +81,7 @@ const common = {
 } satisfies Partial<CampaignScenario>;
 
 /** What came to China over land, first from the Soviet Union and later from India. */
-const chinaAid = [{ side: 'china', from: '1937-08-01', equipment: { guns: 14, artillery: 3 } }];
+const chinaAid = [{ side: 'china', from: '1937-08-01', equipment: { guns: 60, artillery: 6 } }];
 
 /* ---------- What the dates have in common ---------- */
 
@@ -131,6 +143,7 @@ export const world1936: CampaignScenario = {
   wars: [['italy', 'ethiopia']],
   aid: chinaAid,
   ...past('1936-01-01', {}, {}),
+  stock: { china: { guns: 250, artillery: 30 } },
   armies: stand({
     ...outposts, ...europeAtPeace, ...sovietEast,
     berlin: 'i2 a1 w1', breslau: 'i2', konigsberg: 'i2', hamburg: 'i1', hannover: 'i1', frankfurt: 'i1', stuttgart: 'i1', munich: 'i2', leipzig: 'i1 t1',
@@ -223,12 +236,15 @@ export const world1941: CampaignScenario = {
     given: { 'vienna innsbruck prague': 'germany', tirana: 'italy', 'kaunas riga tallinn bialystok pinsk lvov kishinev': 'ussr' },
     heldBy: { ...chinaOccupied, ...occupied },
   }),
-  stock: { germany: { guns: 40, artillery: 12, tanks: 24, planes: 13 }, uk: { guns: 40, artillery: 10, tanks: 10, planes: 15 } },
+  stock: {
+    germany: { guns: 40, artillery: 12, tanks: 24, planes: 13 }, uk: { guns: 40, artillery: 10, tanks: 10, planes: 15 },
+    japan: { guns: 200, artillery: 30, tanks: 20, planes: 50 },
+  },
   armies: {
     ...stand({
       ...outposts, ...sovietEast, ...axisInAsia, ...freeChina,
       oslo: 'i1', narvik: 'i1', oulu: 'i1', murmansk: 'i1', petrozavodsk: 'i1', arkhangelsk: 'i1', sofia: 'i2', budapest: 'i2', tirana: 'i1',
-      algiers: 'i1', brazzaville: 'i1', hanoi: 'i1', saigon: 'i1 w1',
+      algiers: 'i1', brazzaville: 'i1', hanoi: 'i2', saigon: 'i5 t1 a1 w2', taihoku: 'i4 a1 w1', fukuoka: 'i4 t1 w1', palau: 'i2',
       sydney: 'i2', brisbane: 'i1', singapore: 'i3', rangoon: 'i1', suez: 'i1',
       washington: 'i3 a1 w1 t1', newyork: 'i3 t1', atlanta: 'i3 t1', chicago: 'i2', dallas: 'i2 t1', losangeles: 'i3 w1', sanfrancisco: 'i2', manila: 'i3', hawaii: 'i2',
     }),
