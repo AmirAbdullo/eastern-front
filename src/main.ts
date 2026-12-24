@@ -59,7 +59,7 @@ function focusScreen(): void {
 
 // Reloading the page in the middle of a campaign goes right on with it.
 const kept = ['#campaign', '#battle'].includes(location.hash) ? stored() : null;
-if (kept) loadCampaign(kept);
+if (kept) await loadCampaign(kept);
 route();
 addEventListener('hashchange', () => {
   route();

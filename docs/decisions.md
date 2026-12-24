@@ -56,21 +56,20 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 
 ## Campaign map
 
-- `data/campaigns/geography.ts` has real coordinates of the region centers and coasts for all of Europe. The drawing gives every spot of land to its closest center, so a region is moved or added by editing one line there.
-- **Neighbors are written out in `europe.ts`**, because the rules may not depend on the drawing. A test compares them with the drawn borders and prints the difference.
+- **The map is built by a script from open geodata,** see [map.md](map.md). `scripts/map/places.ts` lists the regions with their cities, so a region is moved or added there.
+- **Neighbors and distances are in `data/map/regions.ts`**, written by the same script, because the rules may not depend on the drawing. A test compares them with the drawn borders.
 - **An army is every unit in one region.** There are no army objects to merge or split: the player picks which units go. Armies in the sense of the next sections came later.
 - **Supply** needs a chain of own or partner regions to a home city. A captured city does not count, or every pocket with a city in it could hold out forever.
 - Winning is immediate, on taking the last goal.
 
 ## Three campaigns
 
-- **`data/campaigns/europe.ts` is the one table of all regions,** each with its country, ground, factories and neighbors. A campaign file says which countries take part, on which side, who occupies what, the armies, the goals and the dates. `data/campaigns/index.ts` lists the campaigns with the part of the map each one shows. The picker, tests and simulations follow that list.
+- **`data/campaigns/europe.ts` has the factories of Europe's regions,** and `data/map/regions.ts` their ground, owners and neighbors. A campaign file says which countries take part, on which side, who occupies what, the armies, the goals and the dates. `data/campaigns/index.ts` lists the campaigns with the part of the map each one shows. The picker, tests and simulations follow that list.
 - **A region has a country, and a country has a side.** An occupied region is held by the enemy but its home side stays the same. So France under German rule gives Germany half its factories and no units, and once freed it is an Allied home again: all its factories, new French units, and supply.
 - **Units are named and numbered by country,** for example British Infantry 3. The rules only look at the side.
 - **Two sides or three.** In the Grand Campaign the USSR and the Allies share a faction: they win together and count each other's goals as held. They may use each other's land and supply, and land that one frees goes back to the side it belongs to.
 - **Sea lanes are links between regions, not ships.** Beaten armies cannot retreat over water. `landings` lists the sides that can go ashore on an enemy coast: only the Allies. Without it, Germany took London in the first month of 1944.
 - **A campaign can have a deadline** with a side that wins if it passes. In 1944 Germany has no other way to win. In the Grand Campaign Germany needs Moscow and Alexandria (the Suez Canal), or time.
-- The western map is coarse. Britain has 7 regions, France 13 with Corsica. Ireland, Spain, Switzerland, Turkey, Norway and Sweden stay out of it.
 
 ## Minor nations and lend-lease
 
@@ -98,7 +97,7 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - **Battles belong to a region.** Attackers fight from their own regions and only move in when no defender stands. At most 5 units a side fight at once, 2 more for every extra direction, so masses do not decide everything. Terrain, digging in, guns, wings, supply and landings change the hits. See `combat.ts` and `campaignRules.ts`.
 - **The forecast is the same math without luck,** played forward. The AI uses it too.
 - **Upkeep:** every unit costs a share of its price each month. Without it the armies grew without limit in a stalemate, to more than 800 units.
-- Old turn-based saves still open: `migrate.ts` keeps the date, units and owners, rests everybody and calls an open battle off.
+- Turn-based saves opened until the map of real geography came.
 
 ## Armies, fronts and plans
 
@@ -136,8 +135,8 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 
 ## The world
 
-- **One more layer on the same map.** `worldMap.ts` keeps Europe's regions and adds the rest, 329 in all. Every spot still belongs to the closest center. `node scripts/run-neighbors.mjs` writes the neighbors to `worldNeighbors.ts`, since there are too many to do by hand. Run it after moving a center.
-- **Coasts are layers** of land and water on top of each other: continents, inland seas, islands. The map uses a Miller projection and is cut in the Pacific. Lanes and marches across the cut go off one edge and come in at the other.
+- **One map for all campaigns.** 345 regions. Each campaign shows a part of it, and regions of countries that do not take part are land outside the war.
+- **The map uses a Miller projection** and is cut in the Pacific. Lanes and marches across the cut go off one edge and come in at the other.
 - **`world.ts` has the world of 1936, `worldWar.ts` the three starts.** A start says what has changed hands since, who is at war, and where the armies stand. `history()` works out which focuses each country has done by then, and gives it their factories.
 - **Every country is a side of its own.** Canada, India, Australia, New Zealand and South Africa play as part of the United Kingdom. Most of Latin America, Ireland, Arabia, Afghanistan, Tibet and the far north are land outside the war. Manchuria is home land of Japan.
 - **Factions win together** (`victory`): the Axis with London, Paris and Moscow, the others with Berlin, Rome and Tokyo. On 1 January 1948 the faction with the most factories wins.
@@ -156,9 +155,10 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - **The player can take over any battle of theirs:** `fight` sets up the hex battle, `battle` passes on the moves in it, and `settle` carries the result over. The clock decides all others.
 - **The battle lives inside the campaign state** (`state.hexBattle`). One saved object holds everything, also in the middle of a battle. No time passes until it is settled.
 - **The units are the real ones,** with their names and wounds. Of a large army the 8 freshest units and 2 wings fight; the others take no losses, but win or fall back with them.
-- **Maps come from `buildBattlefield()`:** the region's terrain picks a recipe in `campaignRules.ts`, the campaign's seed does the rest. Smaller armies get smaller maps.
+- **Maps come from `data/map/battles.json`:** the real ground around the city, 19 by 13 hexes, seen from the side the attack comes from. `buildBattlefield()` puts the armies on it. If the file did not arrive, the region's terrain picks a recipe in `campaignRules.ts` and the seed does the rest.
+- **The map and the battle maps are fetched apart from the code,** `drawing.json` right after the title shows and `battles.json` when a campaign opens.
 - **Campaign battles have limits that the practice battle has not:** an army breaks after losing half its HP, and attackers have 10 turns.
-- **The clock is fitted to played battles.** `npm run simulate -- link 200` settles attacks from real campaigns both ways: attackers win 72% by the clock and 70% on the hex map. Losses are about double on the hex map, which is the price of deciding in one afternoon what otherwise takes a week.
+- **The clock is fitted to played battles.** `npm run simulate -- link 200` settles attacks from real campaigns both ways: attackers win 69% by the clock and 61% on the hex map. Losses are about double on the hex map, which is the price of deciding in one afternoon what otherwise takes a week.
 - "Finish it for me" lets the AI play both sides to the end of a battle.
 
 ## Strategic AI
@@ -212,7 +212,7 @@ Dates in 8 games from each start (the middle one, and the range):
 - **There is one save, written every 6 seconds while time runs,** on pause, in a battle after every move, and when the page is closed or hidden. The seed is saved too, so reloading does not change your luck.
 - The save goes away when the campaign ends. Starting or loading another one asks first.
 - When storage is blocked or full the game still works, and the title screen says to save to a file.
-- **Older saves are brought up to date** step by step in `migrate.ts`, since the days of turns. The state is at version 7.
+- **Older saves do not open.** The state is at version 8, and regions changed with the map. The title says that a save is from an older version, and leaves it alone until a new campaign starts.
 - Changing the map, the unit types or the shape of the state can make old saves unreadable. The title screen then says so. Raise `SCHEMA` when the shape changes.
 - **A new campaign drops whatever the old one was waiting for:** its battle (`dropMatch()`).
 
@@ -267,7 +267,7 @@ Dates in 8 games from each start (the middle one, and the range):
 - There is one campaign at a time in the browser. More than one means saving to files.
 - The practice battle is not saved.
 - A battle cannot be broken off. "Finish it for me" is the way out.
-- Battle maps know nothing about the real rivers or towns of a region, only its terrain.
+- Battle maps use about 10 km per hex, so small streams, villages and roads are not on them.
 - The tactical AI does not know about the breaking point. As a defender with a turn limit it stays on its flags, unless it is much stronger or time runs on.
 - Unit numbers, city outputs and dates are set for play, not taken from records.
 - There is one difficulty level.

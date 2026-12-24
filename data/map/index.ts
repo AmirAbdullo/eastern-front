@@ -1,5 +1,3 @@
-import drawing from './drawing.json';
-
 /**
  * The map as scripts/map/build.mjs left it, all in map units. Lines are text that lines.ts reads. Regions count from 1 in
  * the order they have here, lands that are not in the game from -1 down, and 0 is the open sea.
@@ -24,7 +22,13 @@ export interface Drawing {
   readonly ground: string;
 }
 
-export const map = drawing as unknown as Drawing;
+/** Nothing until `loadMap` is done. */
+export let map: Drawing | undefined;
+
+/** Fetches the map. It is most of the game's size, so the title shows before it is there. */
+export async function loadMap(): Promise<void> {
+  map ??= (await import('./drawing.json')).default as unknown as Drawing;
+}
 
 export const grounds = ['water', 'plains', 'forest', 'hills', 'mountains', 'desert', 'marsh'] as const;
 export type Ground = (typeof grounds)[number];

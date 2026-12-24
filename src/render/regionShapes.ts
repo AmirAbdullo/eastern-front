@@ -1,5 +1,5 @@
 import { regionFacts } from '../../data/map/regions';
-import { GROUND_SIZE, grounds, map, type Ground } from '../../data/map';
+import { GROUND_SIZE, grounds, map, type Drawing, type Ground } from '../../data/map';
 import { decodeLine, decodeRuns } from '../../data/map/lines';
 import { locate, mapEdges, project } from '../../data/map/projection';
 import { towns } from '../../data/map/towns';
@@ -91,7 +91,7 @@ const GROUND_ROWS = (mapEdges.north - mapEdges.south) / GROUND_SIZE;
 
 let whole: Whole | null = null;
 /** The world as points, read once. */
-function readWorld(): Whole {
+function readWorld(map: Drawing): Whole {
   return (whole ??= {
     borders: map.borders.map(([, , dry, line]) => (dry ? round(decodeLine(line)) : decodeLine(line))),
     land: map.land.map(decodeLine),
@@ -116,7 +116,9 @@ function namesAbroad(places: readonly { readonly country: string; readonly at: P
  * war, so a region has the same borders in every campaign.
  */
 export function buildShapes(view: Edges = mapEdges, played: (id: string) => boolean = () => true): WorldShapes {
-  const world = readWorld();
+  if (!map) throw new Error('The map is not loaded');
+  const drawing = map;
+  const world = readWorld(drawing);
   const [left, top] = project([view.west, view.north]);
   const [right, bottom] = project([view.east, view.south]);
   const [width, height] = [right - left, bottom - top];
@@ -129,7 +131,7 @@ export function buildShapes(view: Edges = mapEdges, played: (id: string) => bool
   /** Only what is near the part that shows, and in its place. */
   const near = (lines: readonly (readonly Point[])[]) => lines.map((line) => line.map(move)).filter(isNear);
 
-  const ids = Object.keys(map.regions);
+  const ids = Object.keys(drawing.regions);
   const idOf = (number: number) => (number > 0 && played(ids[number - 1]!) ? ids[number - 1]! : null);
   const borders = world.borders.map((line) => line.map(move));
   const ringOf = (ring: readonly number[]) => ring.flatMap((arc) => {
@@ -138,10 +140,10 @@ export function buildShapes(view: Edges = mapEdges, played: (id: string) => bool
   });
   const countryOf = (number: number) => (number > 0 ? regionFacts[ids[number - 1]!]!.owners.split(' ')[0] : number);
   const regions = new Map(ids.filter(played).map((id): [string, RegionShape] => {
-    const { middle, city, rings } = map.regions[id]!;
+    const { middle, city, rings } = drawing.regions[id]!;
     const number = ids.indexOf(id) + 1;
     const own = rings.map((ring) => ring.map((arc): Border => {
-      const [a, b, dry] = map.borders[arc < 0 ? -1 - arc : arc]!;
+      const [a, b, dry] = drawing.borders[arc < 0 ? -1 - arc : arc]!;
       const line = borders[arc < 0 ? -1 - arc : arc]!;
       return { to: idOf(a === number ? b : a), line: arc < 0 ? line.toReversed() : line, dry: dry === 1 };
     }));
@@ -160,14 +162,14 @@ export function buildShapes(view: Edges = mapEdges, played: (id: string) => bool
   return {
     width, height, regions,
     abroad: namesAbroad(ids.filter((id) => !played(id)).map((id) => {
-      const [x, y] = map.regions[id]!.middle;
+      const [x, y] = drawing.regions[id]!.middle;
       return { country: regionFacts[id]!.owners.split(' ').at(-1)!, at: move({ x: x!, y: y! }) };
     }).filter(({ at }) => shows(at))),
     towns: Object.entries(towns).map(([id, [lon, lat]]) => ({ id, at: place(lon, lat) })).filter(({ at }) => shows(at)),
-    outside: [...map.rest, ...ids.filter((id) => !played(id)).map((id) => map.regions[id]!.rings)]
+    outside: [...drawing.rest, ...ids.filter((id) => !played(id)).map((id) => drawing.regions[id]!.rings)]
       .map((rings) => rings.map(ringOf)).filter((rings) => rings.some(isNear)),
     outsideBorders: borders.filter((line, i) => {
-      const [a, b, dry] = map.borders[i]!;
+      const [a, b, dry] = drawing.borders[i]!;
       return dry === 1 && idOf(a) === null && idOf(b) === null && countryOf(a) !== countryOf(b) && isNear(line);
     }),
     layers: [{ is: 'land', shapes: near(world.land) }, { is: 'water', shapes: near(world.lakes) }],

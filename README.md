@@ -4,13 +4,14 @@ A real-time strategy game about the Second World War, for one player against the
 
 **Play it: https://amirabdullo.github.io/eastern-front/**
 
-- The whole world from 1936, 1939 or 1941, with 34 countries and three factions, or one of three smaller campaigns in Europe.
+- The whole world from 1936, 1939 or 1941, with 38 countries and three factions, or one of three smaller campaigns in Europe.
 - Time runs in steps of six hours, at five speeds. Pause whenever you like and give orders meanwhile.
 - Lead armies: each holds its part of the front, and advances to a line or along an arrow that you draw on the map.
 - Pick national focuses that build industry, improve your troops or change who stands with whom. Join a faction, or declare war.
 - Share your factories out between guns, artillery, tanks, planes and new factories, as far as steel, oil and rubber allow, or leave it to your staff.
 - Send units yourself where it matters, and keep supply lines open.
-- Battles go on by themselves over days. You can stop the clock and fight any of your own on a hex map.
+- The map comes from real geography: coasts, rivers, mountains and the borders of each start date.
+- Battles go on by themselves over days. You can stop the clock and fight any of your own on a hex map of the ground around that city.
 - The campaign is saved in your browser. You can also save it to a file and load it on another device.
 
 ## Run it on your computer
@@ -34,6 +35,7 @@ Then open the address it shows.
 | `npm run simulate -- campaign 60` | Lets the computer play 60 campaigns against itself and prints who wins |
 | `node scripts/run-watch.mjs barbarossa 1` | Prints how one of those campaigns goes, month by month |
 | `node scripts/run-milestones.mjs world1939 8` | Plays the world 8 times and prints when the big events happen, next to the real dates |
+| `node scripts/map/build.mjs` | Builds the map again from the sources, after `node scripts/map/fetch.mjs` |
 | `node scripts/run-tune.mjs 32 overlord '{"combat":{"landing":0.7}}'` | The same with other numbers, for balancing |
 
 ## Publishing
@@ -44,4 +46,14 @@ Every push to `main` is tested, built and published by [GitHub Actions](.github/
 
 Plain TypeScript, Vite and Canvas, with no game engine and no server. Pictures and sounds are made in code; [STYLE.md](STYLE.md) says how the pictures should look. [docs/plan.md](docs/plan.md) has the structure, [docs/decisions.md](docs/decisions.md) the reasons.
 
-Font: Sofia Sans Condensed, under the SIL Open Font License.
+### Map data
+
+The map is built from open data by a script. [docs/map.md](docs/map.md) says how, with all sources and licenses.
+
+- Made with [Natural Earth](https://www.naturalearthdata.com): coasts, rivers, lakes and cities. Public domain.
+- Heights: ETOPO1 by NOAA. Land cover: MODIS MCD12Q1 by NASA, through GIBS.
+- Borders: [OpenHistoricalMap](https://www.openhistoricalmap.org) contributors, CC0. Some lines are CC BY 4.0: Spain by CNIG, Slovenia by GURS, Norway by Kartverket.
+
+### Font
+
+Sofia Sans Condensed, under the SIL Open Font License.

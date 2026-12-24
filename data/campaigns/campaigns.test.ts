@@ -5,10 +5,12 @@ import { armyIn, createCampaign, isWing, suppliedRegions } from '../../src/core/
 import { buildShapes, isInside, isWater, wayThrough } from '../../src/render/regionShapes';
 import { sideLook } from '../look';
 import text from '../textEnglish.json';
+import { loadMap } from '../map';
 import { campaigns } from './index';
 import { campaignRules } from './campaignRules';
 import { minorNations } from './nations';
 
+await loadMap();
 const all = campaigns.map(({ scenario, view }) => {
   const world: World = { scenario, rules: campaignRules };
   return [scenario.id, { scenario, view, world }] as const;

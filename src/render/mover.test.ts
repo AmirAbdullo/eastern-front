@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createCampaign } from '../core/campaign/world';
+import { loadMap } from '../../data/map';
 import { shapesOf, worldOf } from '../screens/worlds';
 import { createMover } from './mover';
 import { standsOf } from './stands';
 
 const world = worldOf('world1939');
+await loadMap();
 const shapes = shapesOf('world1939');
 const [first] = standsOf(createCampaign(world, 1), world, shapes);
 const at = (x: number, y: number, heading: number | null = null) => ({ ...first!, at: { x, y }, heading });

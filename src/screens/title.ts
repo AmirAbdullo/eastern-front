@@ -1,3 +1,4 @@
+import { loadMap, map } from '../../data/map';
 import { BadSaveError, readSave, type SavedCampaign } from '../core/campaign/save';
 import { createCampaign, dayOf } from '../core/campaign/world';
 import { countriesOf, countryList, dateOf, longDate, regionList, taskText } from '../render/campaignPanel';
@@ -104,6 +105,7 @@ function pick(id: string): void {
 /* ---------- The map in the background: the campaign as it stands ---------- */
 
 function draw(): void {
+  if (!map) return;
   const { id } = picked.scenario;
   const shapes = shapesOf(id);
   const { clientWidth: width, clientHeight: height } = canvas;
@@ -129,6 +131,8 @@ function draw(): void {
 }
 
 new ResizeObserver(draw).observe(canvas);
+// A failure shows once someone wants to play.
+loadMap().then(draw, () => {});
 whenBaked(draw);
 void document.fonts.load('700 13px "Sofia Sans Condensed Variable"').then(draw);
 
@@ -149,14 +153,24 @@ async function mayReplace(): Promise<boolean> {
   return answer === 'replace';
 }
 
+/** The first campaign waits for the map, which may not arrive. */
+async function opened(campaign: Promise<void>): Promise<void> {
+  try {
+    await campaign;
+  } catch (error) {
+    note.textContent = t('title.noMap');
+    throw error;
+  }
+}
+
 async function start(side: string): Promise<void> {
   const { id } = picked.scenario;
-  if (await mayReplace()) newCampaign(id, side);
+  if (await mayReplace()) await opened(newCampaign(id, side));
 }
 
 go.addEventListener('click', () => {
   if (currentCampaign()) location.hash = currentCampaign()!.campaign.hexBattle ? 'battle' : 'campaign';
-  else if (unfinished) loadCampaign(unfinished);
+  else if (unfinished) void opened(loadCampaign(unfinished));
 });
 
 saveFile.addEventListener('click', () => {
@@ -183,5 +197,5 @@ async function openFile(): Promise<void> {
     return;
   }
   if (save.campaign.winner) note.textContent = t('title.finishedFile', { file: file.name });
-  else if (await mayReplace()) loadCampaign(save);
+  else if (await mayReplace()) await opened(loadCampaign(save));
 }

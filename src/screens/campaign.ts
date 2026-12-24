@@ -1,5 +1,6 @@
 import { campaignRules } from '../../data/campaigns/campaignRules';
 import settings from '../../data/settings.json';
+import { loadMap } from '../../data/map';
 import { strategicWeights } from '../../data/strategicAi';
 import { playTick } from '../ai/strategic';
 import { count } from '../analytics';
@@ -29,7 +30,7 @@ import { badgeSpot } from '../render/plans';
 import { createFocusBoard } from '../render/focusBoard';
 import { createProductionBoard } from '../render/productionBoard';
 import { ask } from '../render/question';
-import { isInside, isWater } from '../render/regionShapes';
+import { isInside, isWater, type WorldShapes } from '../render/regionShapes';
 import { standsOf, type Stand } from '../render/stands';
 import { createViewport } from '../render/viewport';
 import { battleSpot, drawWorld, pieceSize } from '../render/worldView';
@@ -66,7 +67,8 @@ const toBattle = screen.querySelector<HTMLElement>('[data-action=open-battle]')!
 /* ---------- State: the campaign itself, and what the player is looking at ---------- */
 
 let world: World = worlds[0]!;
-let shapes = shapesOf(world.scenario.id);
+/** Its map, from when the first campaign opens. */
+let shapes: WorldShapes;
 let campaign: CampaignState = newState();
 /** The side the person plays; the computer plays the others. Null until they choose. */
 let player: string | null = null;
@@ -196,7 +198,7 @@ const panel = createCampaignPanel(screen, campaignRules, {
   },
   togglePause: () => togglePause(),
   setSpeed: (speed) => clock.setSpeed(speed),
-  newCampaign: (side) => newCampaign(world.scenario.id, side),
+  newCampaign: (side) => void newCampaign(world.scenario.id, side),
 });
 
 const production = createProductionBoard(document.querySelector<HTMLDialogElement>('#production')!, {
@@ -240,7 +242,8 @@ function finish(): void {
 
 function save(): void {
   savedAt = performance.now();
-  if (saved === campaign) return;
+  // On the title, the campaign that this browser keeps is still waiting to go on.
+  if (player === null || saved === campaign) return;
   saved = campaign;
   store(currentCampaign());
 }
@@ -769,7 +772,8 @@ function describeEvent(event: CampaignEvent): News[] {
 
 /* ---------- Starting and loading ---------- */
 
-export function newCampaign(id: string, side: string): void {
+export async function newCampaign(id: string, side: string): Promise<void> {
+  await loadMap();
   world = worldOf(id);
   open({ player: side, campaign: newState() });
   // In peace the armies stay where they are until the player lines them up.
@@ -780,7 +784,8 @@ export function newCampaign(id: string, side: string): void {
 }
 
 /** Goes on with a campaign exactly where it was left, but paused, or in the battle that was being fought. */
-export function loadCampaign(save: SavedCampaign): void {
+export async function loadCampaign(save: SavedCampaign): Promise<void> {
+  await loadMap();
   open(save);
   location.hash = 'campaign';
   if (campaign.hexBattle) playMatch();
