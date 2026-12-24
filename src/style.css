@@ -1401,8 +1401,9 @@ tr + tr {
     display: none;
   }
 
+  /* Right below the bar, which takes as many rows as it needs. */
   #campaign .report {
-    top: 7.25rem;
+    top: calc(var(--bar, 7rem) + 0.25rem);
     left: 0.5rem;
     pointer-events: auto;
   }
@@ -1439,10 +1440,6 @@ tr + tr {
     .topbar .purse {
       order: 3;
       margin-left: auto;
-    }
-
-    #campaign .report {
-      top: 10.4rem;
     }
 
     .focus-button {

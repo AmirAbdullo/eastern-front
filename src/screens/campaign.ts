@@ -52,6 +52,9 @@ const MOST_NEWS = 40;
 
 const screen = document.querySelector<HTMLElement>('#campaign')!;
 const canvas = screen.querySelector<HTMLCanvasElement>('.map')!;
+const bar = screen.querySelector<HTMLElement>('.topbar')!;
+// The news hang below it on small screens.
+new ResizeObserver(() => screen.style.setProperty('--bar', `${bar.offsetHeight}px`)).observe(bar);
 const toBattle = screen.querySelector<HTMLElement>('[data-action=open-battle]')!;
 
 /* ---------- State: the campaign itself, and what the player is looking at ---------- */
