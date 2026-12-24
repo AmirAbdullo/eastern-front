@@ -4,7 +4,7 @@ import { campaignRules } from '../../../data/campaigns/campaignRules';
 import { give, idsIn, pass } from './testWorld';
 import { BadSaveError, readSave, writeSave } from './save';
 import type { CampaignState, World } from './types';
-import { createCampaign, dayOf } from './world';
+import { createCampaign } from './world';
 
 const world: World = { scenario: barbarossa, rules: campaignRules };
 /** The map is the same, but this one is not in the save. */
@@ -104,49 +104,18 @@ describe('saves', () => {
   });
 });
 
-describe('saves from the version with turns', () => {
-  // Turn 4 of the first campaign, as that version wrote it, with two of its units
-  const old = {
-    game: 'eastern-front', schema: 2, player: 'germany',
-    campaign: {
-      schema: 2, scenarioId: 'barbarossa', seed: 77, turn: 4, sides: ['germany', 'ussr'], activeSide: 'germany',
-      owners: { ...start.owners, kaunas: 'germany' },
-      units: [
-        { id: 'germany-tank-1', side: 'germany', nation: 'germany', type: 'tank', number: 1, region: 'kaunas', hp: 7, movesLeft: 3 },
-        { id: 'ussr-infantry-4', side: 'ussr', nation: 'ussr', type: 'infantry', number: 4, region: 'riga', hp: 9, movesLeft: 0 },
-      ],
-      points: { germany: 4, ussr: 11 },
-      training: [{ side: 'ussr', region: 'moscow', unitType: 'infantry' }],
-      raised: { 'germany tank': 1, 'ussr infantry': 6 },
-      battle: null, winner: null,
-    },
-  };
-
-  it('go on in real time, on the same day and with the same armies', () => {
-    const { player, campaign } = readSave(JSON.stringify(old), worlds);
-    expect(player).toBe('germany');
-    expect(dayOf(world, campaign.tick)).toBe('1941-09-20');
-    expect(campaign.owners.kaunas).toBe('germany');
-    expect(campaign.units[0]).toEqual({
-      id: 'germany-tank-1', side: 'germany', nation: 'germany', type: 'tank', number: 1, region: 'kaunas', hp: 7,
-      org: 100, path: [], covered: 0, dug: 0, group: null, byHand: false,
-    });
-    expect(campaign.industry.germany!.pool.guns).toBeGreaterThan(10);
-    expect(pass(world, campaign, 20).state.units.map(({ id }) => id)).toContain('ussr-infantry-7');
-  });
-
-  it('are still checked', () => {
-    const bad = { ...old, campaign: { ...old.campaign, seed: 'none' } };
-    expect(() => readSave(JSON.stringify(bad), worlds)).toThrow(BadSaveError);
-  });
-});
-
-describe('saves from before countries could give up', () => {
-  it('get what they lack, and keep the rest', () => {
-    const { fallen: _, caught: __, ...before } = start;
-    const old = { game: 'eastern-front', schema: 6, player: 'germany', campaign: { ...before, schema: 6, tick: 40 } };
-    const { campaign } = readSave(JSON.stringify(old), worlds);
-    expect(campaign).toEqual({ ...start, tick: 40 });
-    expect(campaign.fallen).toEqual([]);
+describe('saves from before the map was redrawn', () => {
+  it('are refused, and it says why', () => {
+    const old = { ...JSON.parse(writeSave({ player: 'germany', campaign: start })), schema: 7 };
+    const read = (save: unknown) => {
+      try {
+        readSave(JSON.stringify(save), worlds);
+      } catch (error) {
+        return error;
+      }
+      return null;
+    };
+    expect(read(old)).toMatchObject({ name: 'BadSaveError', outdated: true });
+    expect(read({ ...old, schema: 99 })).toMatchObject({ name: 'BadSaveError', outdated: false });
   });
 });

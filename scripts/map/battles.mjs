@@ -1,0 +1,196 @@
+// Real ground for battles: for each region and each way that an attack can come, the land around its city in hexes.
+import { battleTerrain, COLUMNS, LINES, wayOf } from '../../data/map/battleground.ts';
+import { COLS, HIGH, SIZE, cellAt, unwrap } from './grid.mjs';
+
+const [SEA, PLAINS, FOREST, HILLS, CITY, RIVER] = battleTerrain.keys();
+/** Kilometers from one hex to the next, if there is enough land for it. On a small island they are closer together. */
+const ACROSS = [10, 5, 2.5, 1.2, 0.6];
+const DOWN = Math.sqrt(3) / 2;
+/** Where the city is when the attack comes from the left, which is what the fight is about. */
+const FRONT = [13, 6];
+/** Shares of a map that are woods and hills: enough for cover, and not so much that there is nowhere to go. */
+const [LEAST, MOST] = [0.1, 0.44];
+const MOST_RIVER = 0.15;
+
+const indexOf = (col, row) => row * COLUMNS + col;
+const all = Array.from({ length: COLUMNS * LINES }, (_, i) => [i % COLUMNS, Math.floor(i / COLUMNS)]);
+const around = (col, row) => [[-1, 0], [1, 0], ...(row & 1 ? [[0, -1], [1, -1], [0, 1], [1, 1]] : [[-1, -1], [0, -1], [-1, 1], [0, 1]])]
+  .map(([x, y]) => [col + x, row + y]).filter(([x, y]) => x >= 0 && x < COLUMNS && y >= 0 && y < LINES);
+const noise = (a, b) => {
+  const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+/** The squares of a degree that each river goes through, to find the ones nearby. */
+function sortRivers(lines) {
+  const squares = new Map();
+  for (const river of lines) {
+    if (river.rank > 6) continue;
+    for (const key of new Set(river.line.map(([lon, lat]) => `${Math.floor(unwrap(lon))} ${Math.floor(lat)}`))) {
+      if (!squares.has(key)) squares.set(key, []);
+      squares.get(key).push(river);
+    }
+  }
+  return ([lon, lat]) => {
+    const near = new Set();
+    for (let x = -4; x <= 4; x++) for (let y = -2; y <= 2; y++) for (const river of squares.get(`${Math.floor(unwrap(lon)) + x} ${Math.floor(lat) + y}`) ?? []) near.add(river);
+    return [...near].sort((a, b) => a.rank - b.rank);
+  };
+}
+
+/** The land around a spot. `column`, `line`: where on the map this spot is. */
+function survey({ ground }, near, city, isSide, across, column, line, isBig, coastOnly = false) {
+  const wide = 111.2 * Math.cos((city[1] * Math.PI) / 180);
+  // On its side, north is on the left and east is up.
+  const toMap = ([lon, lat]) => {
+    const [east, south] = [(unwrap(lon) - unwrap(city[0])) * wide, (city[1] - lat) * 111.2];
+    return isSide ? [south, -east] : [east, south];
+  };
+  const toPlace = ([x, y]) => {
+    const [east, south] = isSide ? [-y, x] : [x, y];
+    return [city[0] + east / wide, city[1] - south / 111.2];
+  };
+  const shiftOf = (row) => (row & 1) / 2;
+  const origin = [(column + shiftOf(line)) * across, line * DOWN * across];
+  const middleOf = (col, row) => [(col + shiftOf(row)) * across - origin[0], row * DOWN * across - origin[1]];
+  const hexOf = ([x, y]) => {
+    let best = null;
+    const from = Math.floor((y + origin[1]) / DOWN / across);
+    for (const row of [from, from + 1]) {
+      const col = Math.round((x + origin[0]) / across - shiftOf(row));
+      const [mx, my] = middleOf(col, row);
+      const far = Math.hypot(mx - x, my - y);
+      if (!best || far < best.far) best = { col, row, far };
+    }
+    return [best.col, best.row];
+  };
+
+  const map = new Uint8Array(COLUMNS * LINES);
+  const [woods, slopes] = [new Float64Array(map.length), new Float64Array(map.length)];
+  for (const [col, row] of all) {
+    const [x, y] = middleOf(col, row);
+    let dry = 0;
+    for (let i = 0; i < 9; i++) {
+      const [lon, lat] = toPlace([x + ((i % 3) - 1) * across * 0.3, y + (Math.floor(i / 3) - 1) * across * 0.3]);
+      const is = ground[cellAt([lon >= 190 ? lon - 360 : lon, lat])];
+      if (is) dry++;
+      if (is === 2 || is === 6) woods[indexOf(col, row)]++;
+      if (is === 3 || is === 4) slopes[indexOf(col, row)] += is === 4 ? 1.3 : 1;
+    }
+    map[indexOf(col, row)] = dry >= 4 ? PLAINS : SEA;
+  }
+  if (coastOnly) return map;
+  // The roughest hexes and those next to them, but always some and never too many
+  const land = all.filter(([col, row]) => map[indexOf(col, row)] === PLAINS);
+  const roughness = ([col, row]) => {
+    const at = indexOf(col, row);
+    const beside = around(col, row).reduce((sum, [x, y]) => sum + woods[indexOf(x, y)] + slopes[indexOf(x, y)], 0) / 6;
+    const patch = noise(Math.floor(col / 2) + city[0], Math.floor(row / 2) + city[1]);
+    return Math.max(woods[at], slopes[at]) + beside * 0.4 + patch * 3 + noise(col + city[1], row + city[0]) * 0.8;
+  };
+  const rough = land.map((hex) => ({ hex, at: indexOf(...hex), is: roughness(hex) })).sort((a, b) => b.is - a.is);
+  rough.forEach(({ at }, i) => {
+    const covered = Math.max(woods[at], slopes[at]) >= 4;
+    if (i < land.length * LEAST || (covered && i < land.length * MOST)) {
+      map[at] = slopes[at] > woods[at] || (slopes[at] === woods[at] && noise(at, city[0]) > 0.65) ? HILLS : FOREST;
+    }
+  });
+  let wet = 0;
+  for (const { line: points, rank } of near) {
+    if (rank > 4 && wet > 12) continue;
+    const course = [];
+    for (let i = 1; i < points.length; i++) {
+      if (Math.abs(unwrap(points[i][0]) - unwrap(points[i - 1][0])) > 180) continue;
+      const [a, b] = [toMap(points[i - 1]), toMap(points[i])];
+      if (Math.min(Math.hypot(...a), Math.hypot(...b)) > across * 26) continue;
+      const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (across / 6)) || 1;
+      for (let step = 0; step <= steps; step++) {
+        const hex = hexOf([a[0] + ((b[0] - a[0]) * step) / steps, a[1] + ((b[1] - a[1]) * step) / steps]);
+        const last = course.at(-1);
+        if (!last || last[0] !== hex[0] || last[1] !== hex[1]) course.push(hex);
+      }
+    }
+    // One hex wide: without the ones that only cut a corner
+    const isNext = (a, b) => Math.abs(a[1] - b[1]) < 2 && Math.hypot(a[0] + shiftOf(a[1]) - b[0] - shiftOf(b[1]), (a[1] - b[1]) * DOWN) < 1.05;
+    for (let i = 1; i < course.length - 1;) isNext(course[i - 1], course[i + 1]) ? course.splice(i, 1) : i++;
+    for (const [col, row] of course) {
+      if (col < 0 || col >= COLUMNS || row < 0 || row >= LINES) continue;
+      const at = indexOf(col, row);
+      if (map[at] === SEA || map[at] === RIVER || wet > land.length * MOST_RIVER) continue;
+      map[at] = RIVER;
+      wet++;
+    }
+  }
+  if (column >= 0 && column < COLUMNS && line >= 0 && line < LINES && map[indexOf(column, line)] !== SEA) {
+    map[indexOf(column, line)] = CITY;
+    if (isBig) around(column, line).forEach(([x, y], i) => { if (i % 6 !== 4 && map[indexOf(x, y)] !== SEA && map[indexOf(x, y)] !== RIVER) map[indexOf(x, y)] = CITY; });
+  }
+  return map;
+}
+
+/** Whether both armies find a place on a map and a way to each other, on the largest map and on the smallest. Fills up what is cut off. */
+function isFit(map, isLeft) {
+  const side = (col) => (isLeft ? col : COLUMNS - 1 - col);
+  const flags = [[1, 6], FRONT, [COLUMNS - 2, 6]].map(([col, row]) => [side(col), row]);
+  for (const [small, top] of [[0, 0], [6, 2]]) {
+    const isIn = ([col, row]) => side(col) >= small && row >= top && row < LINES - top;
+    const flagsHere = small ? [[side(small + 1), 6], flags[1], flags[2]] : flags;
+    const share = (from, to) => {
+      const zone = all.filter((hex) => isIn(hex) && side(hex[0]) >= from && side(hex[0]) <= to);
+      return zone.filter(([col, row]) => map[indexOf(col, row)] !== SEA).length / zone.length;
+    };
+    if (share(small, small + 4) < 0.62 || share(small + Math.ceil((COLUMNS - small) / 2), COLUMNS) < 0.62) return false;
+    const reached = new Set([indexOf(...flagsHere[0])]);
+    for (const at of reached) {
+      for (const [x, y] of around(at % COLUMNS, Math.floor(at / COLUMNS))) if (isIn([x, y]) && map[indexOf(x, y)] !== SEA) reached.add(indexOf(x, y));
+    }
+    if (!flagsHere.every((flag) => reached.has(indexOf(...flag)))) return false;
+    const cutOff = all.filter((hex) => isIn(hex) && map[indexOf(...hex)] !== SEA && !reached.has(indexOf(...hex)));
+    if (cutOff.length > 14) return false;
+    for (const hex of cutOff) map[indexOf(...hex)] = SEA;
+  }
+  return true;
+}
+
+/** Around the city, or as close to it as there is land for a battle. */
+function find(source, near, city, way, isBig) {
+  const isLeft = way === 'west' || way === 'north';
+  const isSide = way === 'north' || way === 'south';
+  const moves = [];
+  for (let back = -12; back <= 12; back++) for (let aside = -6; aside <= 6; aside += 2) moves.push([back, aside]);
+  // Rather further inland than along the coast
+  const far = ([back, aside]) => Math.abs(back) + 1.6 * Math.abs(aside);
+  moves.sort((a, b) => far(a) - far(b));
+  for (const across of ACROSS) {
+    for (const [back, aside] of moves) {
+      const column = FRONT[0] - back;
+      const draw = (coastOnly) => survey(source, near, city, isSide, across, isLeft ? column : COLUMNS - 1 - column, FRONT[1] + aside, isBig, coastOnly);
+      if (!isFit(draw(true), isLeft)) continue;
+      const map = draw(false);
+      if (isFit(map, isLeft)) return map;
+    }
+  }
+  // Some atolls are too small for any battle. There the reef around the middle counts as land, as wide as it has to be.
+  const map = survey(source, near, city, isSide, ACROSS[2], isLeft ? FRONT[0] : COLUMNS - 1 - FRONT[0], FRONT[1], isBig);
+  for (let wide = 1; !isFit(map, isLeft); wide++) {
+    for (const [col, row] of all) if (map[indexOf(col, row)] === SEA && Math.abs(row - FRONT[1]) + noise(col, row) * 1.5 < wide) map[indexOf(col, row)] = noise(row, col) > 0.85 ? FOREST : PLAINS;
+  }
+  return map;
+}
+
+/** The maps of all regions, by the way that the attack comes: from the neighbors on land, and on the coast from all sides. */
+export function drawBattles(source, facts, isCoastal, bigCities) {
+  const near = sortRivers(source.rivers.lines);
+  const cityOf = new Map(facts.map(({ id, city }) => [id, city]));
+  const battles = {};
+  for (const { id, city, near: neighbors } of facts) {
+    const ways = new Set(neighbors.map(([other]) => wayOf(cityOf.get(other), city)));
+    if (isCoastal(id)) for (const way of ['west', 'north', 'east', 'south']) ways.add(way);
+    battles[id] = {};
+    const rivers = near(city);
+    for (const way of ways) {
+      battles[id][way] = find(source, rivers, city, way, bigCities.includes(id));
+    }
+  }
+  return battles;
+}

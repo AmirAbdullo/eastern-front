@@ -148,17 +148,19 @@ function drawWater(
   look: TerrainLook,
 ): void {
   const isWater = look.pattern === 'water';
+  if (look.pattern === 'sea') drawCoast(ctx, state, hex, center, look);
   if (!isWater && look.pattern !== 'houses') return;
   const around = neighbors(hex).map((neighbor) => lookAt(state, neighbor));
   const water = around.find((other) => other?.pattern === 'water') ?? (isWater ? look : undefined);
   let sides = DIRECTIONS.flatMap((_, i) => (around[i]?.pattern === 'water' ? [i] : []));
   if (isWater) {
-    // Flow on under a neighboring city, and off the edge of the map.
-    sides.push(...DIRECTIONS.flatMap((_, i) => (around[i]?.pattern === 'houses' ? [i] : [])));
+    // Flow on under a neighboring city or into the sea, and off the edge of the map.
+    if (sides.length < 2) sides.push(...DIRECTIONS.flatMap((_, i) => (around[i]?.pattern === 'houses' || around[i]?.pattern === 'sea' ? [i] : [])));
     const only = sides.length === 1 ? sides[0]! : -1;
     const exit = [3, 2, 4].map((turn) => (only + turn) % 6).find((i) => around[i] === undefined);
     if (only >= 0 && exit !== undefined) sides.push(exit);
-  } else if (sides.length < 2) {
+  } else if (sides.filter((i) => !sides.includes((i + 1) % 6)).length < 2) {
+    // Water on one side only runs past it.
     sides = [];
   }
   if (!water || sides.length === 0) return;
@@ -172,6 +174,23 @@ function drawWater(
   }
   // The bank, the water, and the light on it
   for (const [color, width] of [[water.light, 0.78], [water.ink, 0.6], ['rgba(255, 255, 255, 0.16)', 0.2]] as const) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = HEX_SIZE * width;
+    ctx.stroke();
+  }
+}
+
+/** The sea is brighter where it is shallow, and has a line of surf where it meets the land. */
+function drawCoast(ctx: CanvasRenderingContext2D, state: BattleState, hex: Hex, center: Point, look: TerrainLook): void {
+  const corners = hexCorners(center, HEX_SIZE);
+  ctx.beginPath();
+  neighbors(hex).forEach((neighbor, i) => {
+    const other = lookAt(state, neighbor);
+    if (other === undefined || other.pattern === 'sea') return;
+    ctx.moveTo(corners[i]!.x, corners[i]!.y);
+    ctx.lineTo(corners[(i + 1) % 6]!.x, corners[(i + 1) % 6]!.y);
+  });
+  for (const [color, width] of [[look.light, 0.7], ['#d9cfa0', 0.28], ['rgba(255, 255, 255, 0.55)', 0.06]] as const) {
     ctx.strokeStyle = color;
     ctx.lineWidth = HEX_SIZE * width;
     ctx.stroke();

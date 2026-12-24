@@ -37,7 +37,7 @@ export function showTitle(): void {
   if (unfinished) {
     go.textContent = t('title.continue', aboutUnfinished(unfinished));
   }
-  note.textContent = !savesWork() ? t('title.noStorage') : saveUnreadable() ? t('title.unreadable') : '';
+  note.textContent = !savesWork() ? t('title.noStorage') : saveUnreadable() ? t(`title.${saveUnreadable()!}`) : '';
   draw();
 }
 
@@ -179,7 +179,7 @@ async function openFile(): Promise<void> {
     save = readSave(await file.text(), worlds);
   } catch (error) {
     if (!(error instanceof BadSaveError || error instanceof DOMException)) throw error;
-    note.textContent = t('title.badFile', { file: file.name });
+    note.textContent = t(error instanceof BadSaveError && error.outdated ? 'title.oldFile' : 'title.badFile', { file: file.name });
     return;
   }
   if (save.campaign.winner) note.textContent = t('title.finishedFile', { file: file.name });

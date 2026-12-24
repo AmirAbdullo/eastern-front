@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { encodeLine, encodeRuns } from '../../data/map/lines.ts';
 import { mapEdges, project } from '../../data/map/projection.ts';
 import { CELLS, COLS, SIZE, TOP, areaOf, spreadFrom } from './grid.mjs';
+import { drawBattles } from './battles.mjs';
 import { readCountries, readGround, readLand, readRivers, readShores } from './ground.mjs';
 import { growRegions, kilometers } from './grow.mjs';
 import { bigCities, roads, steepSpecks } from './places.ts';
@@ -164,5 +165,13 @@ ${facts.map(({ id, city, owners, terrain, near }) => `  ${quote(id)}: { city: [$
 `);
 
 const kb = (part) => `${Math.round(JSON.stringify(part).length / 1024)} KB`;
+/* ---------- Ground for battles ---------- */
+
+const coastal = new Set(cellsOf.flatMap((cells, i) => (cells.some((cell) => [cell - 1, cell + 1, cell - COLS, cell + COLS].some((next) => land[next] === 0)) ? [regions[i].id] : [])));
+const battles = drawBattles({ ground, rivers }, facts, (id) => coastal.has(id), bigCities);
+writeFileSync('data/map/battles.json', JSON.stringify(Object.fromEntries(Object.entries(battles).map(([id, maps]) =>
+  [id, Object.fromEntries(Object.entries(maps).map(([way, map]) => [way, encodeRuns(map)]))]))));
+
 console.log(`${regions.length} regions, ${arcs.length} borders ${kb(lines.map(encodeLine))}, ${coasts.length} coasts ${kb(coasts.map(encodeLine))}, ` +
-  `${lakes.length} lakes ${kb(lakes.map(encodeLine))}, ${drawnRivers.length} rivers ${kb(drawnRivers.map(({ line }) => encodeLine(line)))}, ground ${kb(encodeRuns(squares))}`);
+  `${lakes.length} lakes ${kb(lakes.map(encodeLine))}, ${drawnRivers.length} rivers ${kb(drawnRivers.map(({ line }) => encodeLine(line)))}, ground ${kb(encodeRuns(squares))}` +
+  `, ${Object.values(battles).reduce((sum, maps) => sum + Object.keys(maps).length, 0)} battle maps`);

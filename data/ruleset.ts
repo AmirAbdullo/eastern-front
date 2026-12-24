@@ -31,6 +31,8 @@ export const ruleset = {
       cover: { foot: -0.25, tracked: -0.25, towed: -0.25 },
       assault: {},
     },
+    // Nobody gets in there.
+    sea: { moveCost: {}, cover: {}, assault: {} },
   },
   unitTypes: {
     infantry: { moveClass: 'foot', cost: 3, movement: 4, hp: 10, attack: 4, defense: 5, range: [1, 1] },

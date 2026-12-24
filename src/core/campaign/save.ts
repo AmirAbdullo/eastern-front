@@ -2,7 +2,6 @@ import { hexKey, inGrid, type Hex } from '../hex';
 import type { Unit, Wing } from '../types';
 import { treeOf } from './focus';
 import { factoriesOf, lineIds } from './industry';
-import { migrate } from './migrate';
 import { FULL_ORG, type ArmyGroup, type CampaignState, type HexBattle, type World } from './types';
 import { armyIn, areEnemies, isWing, ticksPerDay } from './world';
 
@@ -14,10 +13,15 @@ export interface SavedCampaign {
 }
 
 const GAME = 'eastern-front';
-const SCHEMA = 7;
+/** From 8 on, regions are those of the real map. A campaign from before does not fit on it, so there is no way to bring one up to date. */
+const SCHEMA = 8;
 
 export class BadSaveError extends Error {
   override name = 'BadSaveError';
+  /** Whether it was fine once, for an earlier version of the game. */
+  constructor(message: string, readonly outdated = false) {
+    super(message);
+  }
 }
 
 export function writeSave({ player, campaign }: SavedCampaign): string {
@@ -27,8 +31,7 @@ export function writeSave({ player, campaign }: SavedCampaign): string {
 /**
  * Reads a save and checks all of it, because a file can come from anywhere and an old one may not
  * fit the map any more. Throws a BadSaveError instead of letting a broken state into the game.
- * `worlds` are the campaigns there are; the save says which one it belongs to. Saves of earlier versions
- * are brought up to date first.
+ * `worlds` are the campaigns there are; the save says which one it belongs to.
  */
 export function readSave(text: string, worlds: readonly World[]): SavedCampaign {
   let save: Loose;
@@ -39,8 +42,9 @@ export function readSave(text: string, worlds: readonly World[]): SavedCampaign 
   }
   try {
     need(save.game === GAME, 'game');
-    const campaign = migrate(save.schema, save.campaign, worlds) as CampaignState | null;
-    need(campaign !== null, 'version');
+    if (whole(save.schema, 1, SCHEMA - 1)) throw new BadSaveError('old map', true);
+    need(save.schema === SCHEMA, 'version');
+    const campaign = save.campaign as CampaignState;
     const world = worlds.find(({ scenario }) => scenario.id === campaign.scenarioId);
     need(world !== undefined, 'scenario');
     checkCampaign(campaign, world);
@@ -48,7 +52,7 @@ export function readSave(text: string, worlds: readonly World[]): SavedCampaign 
     return { player: save.player as string, campaign };
   } catch (error) {
     // Reading a field of something that is not there is just another way of being broken.
-    if (error instanceof BadSaveError || error instanceof TypeError) throw new BadSaveError(error.message);
+    if (error instanceof TypeError) throw new BadSaveError(error.message);
     throw error;
   }
 }

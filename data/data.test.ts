@@ -35,11 +35,12 @@ describe('game data', () => {
     }
   });
 
-  it('lets every unit enter every terrain from a full allowance', () => {
+  it('lets every unit enter every terrain but the sea from a full allowance', () => {
     for (const unit of Object.values(ruleset.unitTypes)) {
       if ('air' in unit) continue;
-      for (const terrain of Object.values(ruleset.terrain)) {
-        expect(terrain.moveCost[unit.moveClass]).toBeLessThanOrEqual(unit.movement);
+      for (const [id, terrain] of Object.entries(ruleset.terrain)) {
+        if ('foot' in terrain.moveCost) expect(terrain.moveCost[unit.moveClass]).toBeLessThanOrEqual(unit.movement);
+        else expect(id).toBe('sea');
       }
     }
   });

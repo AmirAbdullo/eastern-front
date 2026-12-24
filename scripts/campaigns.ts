@@ -4,9 +4,11 @@ import { strategicWeights } from '../data/strategicAi';
 import { playTick } from '../src/ai/strategic';
 import type { CampaignEvent, CampaignState, World } from '../src/core/campaign/types';
 import { areFriends, createCampaign, dayOf, hasWon, ticksPerDay } from '../src/core/campaign/world';
+import { battleground, loadBattlegrounds } from '../src/screens/battlegrounds';
 import type { Outcome } from './simulate';
 
-export const worlds: readonly World[] = campaigns.map(({ scenario }) => ({ scenario, rules: campaignRules }));
+export const worlds: readonly World[] = campaigns.map(({ scenario }) => ({ scenario, rules: campaignRules, battleground }));
+await loadBattlegrounds();
 
 export function worldOf(id: string): World {
   const world = worlds.find(({ scenario }) => scenario.id === id);

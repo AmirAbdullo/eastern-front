@@ -1,10 +1,11 @@
 import { campaigns } from '../../data/campaigns';
 import { campaignRules } from '../../data/campaigns/campaignRules';
 import type { World } from '../core/campaign/types';
+import { battleground } from './battlegrounds';
 import { buildShapes, type WorldShapes } from '../render/regionShapes';
 
 /** The campaigns a player can pick, in order. */
-export const worlds: readonly World[] = campaigns.map(({ scenario }) => ({ scenario, rules: campaignRules }));
+export const worlds: readonly World[] = campaigns.map(({ scenario }) => ({ scenario, rules: campaignRules, battleground }));
 
 export function worldOf(id: string): World {
   const world = worlds.find(({ scenario }) => scenario.id === id);

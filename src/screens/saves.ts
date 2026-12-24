@@ -18,9 +18,9 @@ function canStore(): boolean {
   }
 }
 
-/** True when the browser has a campaign that this version of the game cannot use. */
-let unreadable = false;
-export const saveUnreadable = (): boolean => unreadable;
+/** Why this version of the game cannot use the campaign that the browser has: it is damaged, or from before the map was redrawn. */
+let unreadable: 'damaged' | 'outdated' | null = null;
+export const saveUnreadable = (): typeof unreadable => unreadable;
 
 /** Keeps the campaign in this browser. Without one, it forgets the last. */
 export function store(save: SavedCampaign | null): void {
@@ -28,7 +28,7 @@ export function store(save: SavedCampaign | null): void {
     if (save) localStorage.setItem(KEY, writeSave(save));
     else localStorage.removeItem(KEY);
     working = true;
-    unreadable = false;
+    unreadable = null;
   } catch {
     working = false;
   }
@@ -40,7 +40,7 @@ export function stored(): SavedCampaign | null {
     const text = localStorage.getItem(KEY);
     return text === null ? null : readSave(text, worlds);
   } catch (error) {
-    unreadable = error instanceof BadSaveError;
+    unreadable = error instanceof BadSaveError ? (error.outdated ? 'outdated' : 'damaged') : null;
     return null;
   }
 }

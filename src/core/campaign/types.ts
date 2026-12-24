@@ -279,6 +279,15 @@ export interface GroundPatch {
 export interface World {
   readonly scenario: CampaignScenario;
   readonly rules: CampaignRules;
+  /** The real ground around a region's city, as it is for an attack from another region. Without it, battles make up their own. */
+  readonly battleground?: (region: string, from: string) => Battleground | null;
+}
+
+/** Terrain for the largest battle map, row by row. */
+export interface Battleground {
+  /** Which side of it the attackers come from. */
+  readonly attackersLeft: boolean;
+  readonly rows: readonly (readonly string[])[];
 }
 
 /*
@@ -380,7 +389,7 @@ export interface FocusState {
 }
 
 export interface CampaignState {
-  readonly schema: 7;
+  readonly schema: 8;
   readonly scenarioId: string;
   readonly seed: number;
   /** How many ticks have passed. */

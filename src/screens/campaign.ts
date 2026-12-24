@@ -38,6 +38,7 @@ import { t } from '../text';
 import { dropMatch, openMatch } from './battle';
 import { createClock } from './clock';
 import { store } from './saves';
+import { loadBattlegrounds } from './battlegrounds';
 import { shapesOf, worldOf, worlds } from './worlds';
 
 const ZOOM_STEP = 1.3;
@@ -801,6 +802,8 @@ function open(next: SavedCampaign): void {
   select(null);
   clock.setPaused(true);
   viewport.reset();
+  // Without it, for example on a bad connection, battles are fought on made-up ground.
+  loadBattlegrounds().catch(() => {});
 }
 
 /** Picks the player's next army that stands idle. */

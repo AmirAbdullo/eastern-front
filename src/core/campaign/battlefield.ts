@@ -16,11 +16,12 @@ const ATTACKER_CARE = 0.5;
 const BAD_GROUND = 5;
 
 /**
- * Turns a clash into a battle: a map made from the region's ground, with the real units on it.
- * Air wings have no place on it, but come along. The same seed gives the same map. The side that comes first in the scenario stands on the left.
+ * Turns a clash into a battle: the real ground if it is known, or else a map made up from the kind of ground that the region
+ * has, with the real units on it. Air wings have no place on it, but come along. The same seed gives the same map. On real ground
+ * the attackers stand where they come from, otherwise the side that comes first in the scenario stands on the left.
  */
 export function buildBattlefield(
-  { scenario, rules }: World,
+  { scenario, rules, battleground }: World,
   attackers: readonly CampaignUnit[],
   defenders: readonly CampaignUnit[],
   region: string,
@@ -30,6 +31,7 @@ export function buildBattlefield(
   const world = { scenario, rules };
   const armies = [onGround(world, attackers), onGround(world, defenders)] as const;
   const { terrain } = regionDef(world, region);
+  const real = battleground?.(region, attackers[0]!.region) ?? null;
   const random = (below: number): number => {
     const roll = nextRandom(seed);
     seed = roll.seed;
@@ -46,15 +48,29 @@ export function buildBattlefield(
   // Everything below has the attackers on the left. The last step mirrors it if they come from the right.
   const defenderZone = Math.ceil(cols / 2);
   const middle = (rows - 1) >> 1;
-  const attackerFlag: Spot = [1, middle];
-  const rearFlag: Spot = [cols - 2, middle];
   const quarter = rows >> 2;
-  const frontFlag: Spot = [cols - 1 - FRONT - 1, quarter + random(rows - 2 * quarter)];
+  // Real maps have the city of the region in the middle, and a small one is cut out so that it stays there.
+  const cut = [battlefield.largest[0] - cols, 2 * Math.round((battlefield.largest[1] - rows) / 4)] as const;
+  const frontFlag: Spot = [cols - 1 - FRONT - 1, real ? ((battlefield.largest[1] - 1) >> 1) - cut[1] : quarter + random(rows - 2 * quarter)];
+
+  const attacker = attackers[0]!.side;
+  const defender = defenders[0]!.side;
+  const mirrored = real ? !real.attackersLeft : scenario.sides.indexOf(attacker) > scenario.sides.indexOf(defender);
+  const turn = ([col, row]: Spot): Spot => (mirrored ? [cols - 1 - col, row] : [col, row]);
+
+  const flagRow = real ? frontFlag[1] : middle;
+  const attackerFlag: Spot = [1, flagRow];
+  const rearFlag: Spot = [cols - 2, flagRow];
 
   /* ---------- Ground ---------- */
 
-  const ground = new Map(allHexes(grid).map((hex) => [hexKey(hex), combat.openGround]));
-  for (const { terrain: id, share, size, line, near } of battlefield.ground[terrain] ?? []) {
+  const keyOf = ([col, row]: Spot) => hexKey(fromOffset(col, row));
+  const ground = new Map(allHexes(grid).map((hex) => {
+    const { col, row } = toOffset(hex);
+    const [x, y] = turn([col, row]);
+    return [hexKey(hex), real ? real.rows[y + cut[1]]![x + (mirrored ? 0 : cut[0])]! : combat.openGround];
+  }));
+  for (const { terrain: id, share, size, line, near } of real ? [] : battlefield.ground[terrain] ?? []) {
     const patches = Math.round((share * cols * rows) / size);
     for (let i = 0; i < patches; i++) {
       const from = near === 'defender' ? defenderZone : 0;
@@ -73,11 +89,10 @@ export function buildBattlefield(
       for (const hex of patch) ground.set(hexKey(hex), id);
     }
   }
-  const keyOf = ([col, row]: Spot) => hexKey(fromOffset(col, row));
   ground.set(keyOf(attackerFlag), battlefield.flagGround);
   ground.set(keyOf(rearFlag), battlefield.flagGround);
-  // The flag in front stands on the region's own ground, so that is what the fight is about.
-  ground.set(keyOf(frontFlag), terrain);
+  // The flag in front stands in the city, or on made-up maps on the region's own ground, so that is what the fight is about.
+  ground.set(keyOf(frontFlag), real ? battlefield.flagGround : terrain);
 
   /* ---------- Units ---------- */
 
@@ -118,10 +133,6 @@ export function buildBattlefield(
 
   /* ---------- The scenario ---------- */
 
-  const attacker = attackers[0]!.side;
-  const defender = defenders[0]!.side;
-  const mirrored = scenario.sides.indexOf(attacker) > scenario.sides.indexOf(defender);
-  const turn = ([col, row]: Spot): Spot => (mirrored ? [cols - 1 - col, row] : [col, row]);
   const ids = Object.keys(battle.terrain);
   const letter = (i: number) => String.fromCharCode(97 + i);
   return {

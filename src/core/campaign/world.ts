@@ -74,7 +74,7 @@ export function createCampaign(world: World, seed = 1): CampaignState {
     focus: Object.fromEntries(sides.map((side) => [side, { done: [...(scenario.focuses?.[side]?.done ?? [])], current: null, days: 0 }])),
   };
   return {
-    schema: 7,
+    schema: 8,
     scenarioId: scenario.id,
     seed,
     tick: 0,

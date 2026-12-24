@@ -156,6 +156,21 @@ const drawDunes: Drawing = (ctx, seed, center, look) => {
   ctx.stroke();
 };
 
+/** A few small waves. */
+const drawWaves: Drawing = (ctx, seed, center, look) => {
+  ctx.beginPath();
+  for (let n = 0; n < 3; n++) {
+    const x = center.x + (noise(seed, n + 10) - 0.5) * 36;
+    const y = center.y + (n - 1) * 14 + (noise(seed, n + 14) - 0.5) * 8;
+    ctx.moveTo(x - 7, y);
+    ctx.quadraticCurveTo(x - 3.5, y - 3.5, x, y);
+    ctx.quadraticCurveTo(x + 3.5, y - 3.5, x + 7, y);
+  }
+  ctx.strokeStyle = look.ink;
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+};
+
 /** Tufts of reed in puddles. */
 const drawReeds: Drawing = (ctx, seed, center, look) => {
   for (let n = 0; n < 4; n++) {
@@ -222,6 +237,7 @@ const drawings: Readonly<Record<TerrainLook['pattern'], Drawing>> = {
   dunes: drawDunes,
   reeds: drawReeds,
   water: () => {},
+  sea: drawWaves,
 };
 
 export const drawPattern: Drawing = (ctx, seed, center, look) => drawings[look.pattern](ctx, seed, center, look);

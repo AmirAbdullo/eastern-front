@@ -10,7 +10,7 @@ export interface TerrainLook {
   /** The dark and the light parts of what stands on it. */
   readonly ink: string;
   readonly light: string;
-  readonly pattern: 'fields' | 'trees' | 'hills' | 'houses' | 'water' | 'peaks' | 'dunes' | 'reeds';
+  readonly pattern: 'fields' | 'trees' | 'hills' | 'houses' | 'water' | 'peaks' | 'dunes' | 'reeds' | 'sea';
 }
 
 export interface UnitLook {
@@ -34,6 +34,7 @@ export const terrainLook: Readonly<Record<string, TerrainLook>> = {
   hills: { ground: '#d2bf8d', ink: '#93794d', light: '#dccb99', pattern: 'hills' },
   city: { ground: '#cfc7ae', ink: '#8a4f3b', light: '#f3ead3', pattern: 'houses' },
   river: { ground: '#c5cd9d', ink: '#5c91aa', light: '#a9cad3', pattern: 'water' },
+  sea: { ground: '#5f93ab', ink: '#47788f', light: '#83b3c4', pattern: 'sea' },
 };
 
 /** The campaign map has some more kinds of ground than a battle does. */
