@@ -1,45 +1,41 @@
-# Going online
+# The live site
 
-The site goes to Firebase Hosting. The project has everything except the name of your Firebase site.
+The game is on GitHub Pages: https://amirabdullo.github.io/eastern-front/
 
-## Once
+The code is at https://github.com/AmirAbdullo/eastern-front. Both are public and free.
 
-1. Make a project at https://console.firebase.google.com. Its ID becomes the address: `<project-id>.web.app`.
-2. Sign in and connect this folder to it. This writes `.firebaserc`.
+## Publish a change
 
-   ```powershell
-   firebase login
-   ```
-
-   ```powershell
-   firebase use <project-id> --alias default
-   ```
-
-   ```powershell
-   firebase target:apply hosting main <project-id>
-   ```
-
-   The last one takes the name of the hosting *site*. For a new project that is the project ID. For an extra site in a project you already have, first run `firebase hosting:sites:create <site>` and use that name.
-3. Put the address in `siteUrl` in `data/settings.json`, with `https://` in front and `/` at the end. Link previews and the sitemap need it.
-
-## Every time
+Commit it, then push:
 
 ```powershell
-npm run deploy
+git push
 ```
 
-It checks, tests and builds first, and stops if anything fails. Then open the live address, play a turn, reload, and try it once in airplane mode.
+GitHub then checks, tests, builds and publishes the game (`.github/workflows/publish.yml`), which takes a minute or two. If a test fails, nothing is published and the old version stays online. The runs are listed at https://github.com/AmirAbdullo/eastern-front/actions.
 
-To check that the security headers arrived:
+Browsers may keep the old page for up to 10 minutes. Players who have been there before see a dot on the menu button and choose "Update" themselves, so nobody loses a turn.
+
+After a change to the map, the rules or the save format, check that campaigns saved before it still open.
+
+## Go back to an older version
+
+Undo the commit with a new one, then push:
 
 ```powershell
-curl.exe -sI https://<project-id>.web.app/
+git revert <commit>
 ```
 
-`Content-Security-Policy` and `Cache-Control: no-cache` should be in the answer.
+## Move to another address
+
+Change `siteUrl` in `data/settings.json`, with `/` at the end. Link previews and the sitemap use it. For another folder, also change `id` in `vite.config.ts`. Saved campaigns stay with the old address, so players need to save theirs to a file first.
+
+## Security headers
+
+GitHub Pages cannot send its own headers, so the build puts the security policy into the page. The list is in `firebase.json`, which also works for Firebase Hosting if the game ever moves there: `firebase use <project-id>`, `firebase target:apply hosting main <site>`, `npm run build`, then `firebase deploy --only hosting:main`.
 
 ## Statistics, if you want them
 
 1. Make a Google Analytics property with a web stream. Its measurement ID starts with `G-`.
 2. In the stream's enhanced measurement settings, turn off page views based on browser history. The game sends its own, so they would count twice.
-3. In `data/settings.json` set `analyticsId` and `enableAnalytics: true`, then deploy. Players are asked before anything is counted.
+3. In `data/settings.json` set `analyticsId` and `enableAnalytics: true`, then push. Players are asked before anything is counted.

@@ -164,6 +164,9 @@ The AI on all sides, 200 campaigns each, with different seeds than those used fo
 - **Updates wait for the player.** The service worker only shows a dot on the menu button; the reload is the player's choice. When the browser cannot keep the campaign, the update is not offered during one.
 - The offline package leaves out the Cyrillic, Greek and Vietnamese font files, since the game has no text in them.
 - **The security policy allows no inline code and no `data:` fonts,** so `assetsInlineLimit` is 0. `npm run preview` sends the headers from `firebase.json`, so a violation shows up locally. Firebase's emulator (CLI 15.37 on Node 26) did not send them; do not test them there.
+- **The game is on GitHub Pages,** published by GitHub Actions on every push to `main`. Pages sends no headers of ours, so the build also writes the policy from `firebase.json` into the page. `frame-ancestors`, `nosniff` and the long cache for `/assets/` are lost there. The game has no accounts or forms, so that is acceptable.
+- Paths in the build are relative. Only the app `id` and `siteUrl` name the folder.
+- Commits use GitHub's no-reply address, because the repository is public.
 - Cache rules in `firebase.json` never overlap, because the order in which Hosting applies them was not verified.
 - Service workers do not register in Claude's preview pane. Offline and updates were tested in Chrome.
 - Lighthouse on the production build: phone 98, 100, 100, 100 and desktop 100 in all four (performance, accessibility, best practices, SEO).

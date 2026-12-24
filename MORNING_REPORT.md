@@ -8,12 +8,12 @@ To play: `npm run dev`, then open the address it shows.
 
 | Item | Result | Commit |
 |---|---|---|
-| 1. Western Front | France, the UK, Italy, the Low Countries, the Balkans and the Mediterranean. The start screen offers Eastern Front 1941, Western Front 1944 and Grand Campaign 1941. Sea crossings and landings are new. | `5733b39` |
-| 2. Air power | One air wing type. Wings stay off the hex map and strike once a turn. The ground shoots back, and cities shoot back much harder. | `e3cdef3` |
-| 3. Diplomacy lite | Fixed alignments, listed on the start screen. Minor nations train only infantry and artillery. The USSR gets 3 extra points a turn from January 1942 and 6 from January 1943. | `e50dd69` |
-| 4. Sound | Clicks, marches, guns, battles, air strikes, victory and defeat, all made by the browser. The switch is in the menu and is remembered. | `c115fea` |
-| 5. Art pass | Unit silhouettes, small country flags (plain color bands), painted terrain, coasts, and one color scheme. All drawn in code, with no insignia. | `e2b2c46` |
-| 6. Balance and QA | See below. | `65ace85`, `eaff6e7` |
+| 1. Western Front | France, the UK, Italy, the Low Countries, the Balkans and the Mediterranean. The start screen offers Eastern Front 1941, Western Front 1944 and Grand Campaign 1941. Sea crossings and landings are new. | `866d07e` |
+| 2. Air power | One air wing type. Wings stay off the hex map and strike once a turn. The ground shoots back, and cities shoot back much harder. | `f0821c3` |
+| 3. Diplomacy lite | Fixed alignments, listed on the start screen. Minor nations train only infantry and artillery. The USSR gets 3 extra points a turn from January 1942 and 6 from January 1943. | `c36aeba` |
+| 4. Sound | Clicks, marches, guns, battles, air strikes, victory and defeat, all made by the browser. The switch is in the menu and is remembered. | `f25b6c2` |
+| 5. Art pass | Unit silhouettes, small country flags (plain color bands), painted terrain, coasts, and one color scheme. All drawn in code, with no insignia. | `1c0cd6c` |
+| 6. Balance and QA | See below. | `7f12886`, `c90da0e` |
 
 To undo one item, use `git revert` with its commit. Later items build on earlier ones, so start with the newest.
 
@@ -50,7 +50,7 @@ Tests and checks also caught three problems, now fixed: attacks settled automati
 
 The steps are in [NEXT_STEPS.md](NEXT_STEPS.md):
 
-1. Put it online: create a Firebase project, sign in and publish.
+1. Put it online. Done since: https://amirabdullo.github.io/eastern-front/
 2. Listen to the sounds. I could only measure them.
 3. Try it on a real phone.
 4. Decide whether "Eastern Front" is still the right name.
