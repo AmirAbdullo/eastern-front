@@ -9,6 +9,7 @@ import { createLayer } from './layer';
 import { COLOR, strokePencil } from './mapView';
 import { drawPattern, stampPattern } from './terrain';
 import { isInside, type RegionShape, type WorldShapes } from './regionShapes';
+import { drawGoalLine, drawPlan, drawSectors } from './plans';
 import type { Stand } from './stands';
 
 /** Everything one frame of the campaign map needs. Drawing never changes any of it. */
@@ -25,6 +26,9 @@ export interface WorldScene {
   /** The picked region, and the picked units. */
   readonly selected: string | null;
   readonly chosen: ReadonlySet<string>;
+  /** The picked army, and the regions of what is being drawn for it. */
+  readonly group: string | null;
+  readonly drawn: readonly string[];
   /** The way the picked units would take to the region under the cursor. */
   readonly path: readonly string[];
   /** The region under the mouse or the keyboard cursor. */
@@ -69,8 +73,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
     layer.fillRect(0, 0, shapes.width, shapes.height);
     for (const [id, shape] of shapes.regions) drawRegion(layer, scene, id, shape, pixels);
   });
-  politics.draw(ctx, scene, pixelRatio, bounds, [shapes, state.owners, state.wars], (layer) => {
+  politics.draw(ctx, scene, pixelRatio, bounds, [shapes, state.owners, state.wars, state.groups, scene.player], (layer) => {
     drawOwners(layer, state, shapes);
+    drawSectors(layer, state, shapes, scene.player, trace);
     drawFrontLine(layer, state, shapes);
   });
   outlineRegion(ctx, shapes, scene.focus, () => {
@@ -81,7 +86,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
   water.draw(ctx, scene, pixelRatio, bounds, [shapes], (layer, pixels) => drawWater(layer, scene, pixels));
   ctx.restore();
 
+  for (const group of state.groups) {
+    if (group.side === scene.player) drawPlan(ctx, state, shapes, group, group.id === scene.group);
+  }
   for (const stand of scene.stands) drawOrders(ctx, scene, stand);
+  if (scene.drawn.length > 0) drawGoalLine(ctx, scene.drawn.map((id) => shapes.regions.get(id)!.center), COLOR.pencil, true);
   if (scene.path.length > 1) drawMarch(ctx, scene.path.map((id) => shapes.regions.get(id)!.center));
   const crowded = new Set(scene.stands.filter(({ next }) => next === null).map(({ region }) => region));
   for (const [id, { center }] of shapes.regions) drawPlace(ctx, scene, id, center, crowded.has(id));

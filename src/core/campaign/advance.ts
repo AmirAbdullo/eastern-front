@@ -1,5 +1,6 @@
 import { nextRandom } from '../random';
 import { hitOn, isSurprised, lineUp } from './combat';
+import { shiftFronts } from './groups';
 import { canEnter, daysTo } from './route';
 import {
   FULL_ORG, type CampaignEvent, type CampaignResult, type CampaignState, type CampaignUnit, type RegionBattle,
@@ -179,7 +180,8 @@ function fight(
 
 /**
  * Beaten units fall back to a neighboring region of their own: a quiet and supplied one first, then the one
- * with the biggest army. Only wings get away over the water. Whoever has no way out is lost.
+ * with the biggest army. Only wings get away over the water. Whoever has no way out is lost, and so is
+ * who is cut off from supply: a beaten pocket gives itself up.
  */
 function fallBack(
   draft: Draft,
@@ -195,13 +197,15 @@ function fallBack(
   for (const unit of units) {
     const wing = isWing(world, unit);
     const supplied = suppliedRegions(draft, world, unit.side);
+    const surrounded = !wing && !supplied.has(region) &&
+      !neighborsOf(world, region).some((id) => supplied.has(id));
     const [place] = neighborsOf(world, region)
       .filter((id) => areFriends(draft, draft.owners[id]!, unit.side) && (wing || !sea?.includes(id)))
       .toSorted((a, b) =>
         Number(supplied.has(b)) - Number(supplied.has(a)) ||
         Number(draft.battles[a] !== undefined) - Number(draft.battles[b] !== undefined) ||
         (armies.get(b)?.length ?? 0) - (armies.get(a)?.length ?? 0));
-    if (place === undefined) {
+    if (place === undefined || surrounded) {
       unit.hp = 0;
       trapped.set(unit.side, (trapped.get(unit.side) ?? 0) + 1);
       continue;
@@ -278,6 +282,7 @@ function capture(
   events.push({ type: 'captured', side, from, region });
   const left = (armies.get(region) ?? []).filter(({ side: other }) => !areFriends(draft, other, unit.side));
   fallBack(draft, world, armies, region, left, events);
+  shiftFronts(draft, world, region, events);
   for (const [winner] of Object.entries(world.scenario.goals)) {
     if (draft.winner || !areFriends(draft, winner, side) || !hasWon(draft, world, winner)) continue;
     draft.winner = winner;
@@ -324,7 +329,8 @@ function startDay(draft: Draft, world: World, events: CampaignEvent[]): void {
   const raised = { ...draft.raised };
   for (const { side, region, unitType } of ready) {
     const { nation = side } = regionDef(world, region);
-    draft.units.push(newUnit(world, raised, side, nation, unitType, region));
+    const group = draft.groups.find((one) => one.side === side && one.recruits)?.id ?? null;
+    draft.units.push({ ...newUnit(world, raised, side, nation, unitType, region), group });
     events.push({ type: 'arrived', side, region, unitType });
   }
   draft.raised = raised;

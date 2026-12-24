@@ -114,6 +114,25 @@
           <button type="button" class="fight main-button" data-action="fight-battle" data-text="battle.fight" hidden></button>
           <button type="button" class="halt" data-action="halt" data-text="army.halt" hidden></button>
         </div>
+        <div class="army" hidden>
+          <div class="tools">
+            <button type="button" class="run main-button" data-action="run-plan"></button>
+            <button type="button" data-action="draw-line" data-tool="line" data-text="group.line"></button>
+            <button type="button" data-action="draw-arrow" data-tool="arrow" data-text="group.arrow"></button>
+            <button type="button" data-action="draw-front" data-tool="front" data-text="group.front"></button>
+            <button type="button" data-action="add-units" data-tool="units" data-text="group.units"></button>
+          </div>
+          <div class="stances" role="group" data-label="group.stance">
+            <button type="button" data-action="stance" data-stance="careful" data-text="stance.careful"></button>
+            <button type="button" data-action="stance" data-stance="balanced" data-text="stance.balanced"></button>
+            <button type="button" data-action="stance" data-stance="bold" data-text="stance.bold"></button>
+          </div>
+          <div class="tools">
+            <button type="button" class="recruits" data-action="recruits" data-text="group.recruits"></button>
+            <button type="button" class="disband" data-action="disband" data-text="group.disband"></button>
+          </div>
+        </div>
+        <div class="assign" role="group" data-label="group.assign" hidden></div>
         <div class="train" hidden></div>
         <div class="report"></div>
         <h2 class="list-title"></h2>
@@ -160,6 +179,8 @@
         <li data-text="help.goal"></li>
         <li data-text="help.time"></li>
         <li data-text="help.march"></li>
+        <li data-text="help.armies"></li>
+        <li data-text="help.plans"></li>
         <li data-text="help.clash"></li>
         <li data-text="help.train"></li>
         <li data-text="help.minor"></li>

@@ -90,3 +90,51 @@ describe('strategic AI', () => {
     expect(targets(plan(w, { ...state, wars: [] }))).toEqual([]);
   });
 });
+
+describe('armies of the player', () => {
+  const army = { b: { infantry: 5, tank: 3 }, c: { infantry: 1 }, d: { infantry: 1 } };
+  /** Nobody is played by the computer, so only the plans of the armies move anybody. */
+  const watch = (w: World, state: CampaignState, days: number): CampaignState => {
+    for (let i = 0; i < days * 4; i++) state = playTick(state, w, strategicWeights, () => false).state;
+    return state;
+  };
+  const order = (w: World, state: CampaignState, ...orders: Order[]) =>
+    orders.reduce((now, next) => applyOrder(now, w, 'me', next).state, state);
+
+  it('hold their front until a plan is carried out', () => {
+    const { w, state } = row(3, army);
+    const ready = order(w, state, { type: 'organize' }, { type: 'plan', group: 'me-1', plan: { type: 'line', regions: ['c'] } });
+    expect(watch(w, ready, 40).owners.c).toBe('foe');
+  });
+
+  it('advance to their line, and stop there', () => {
+    const { w, state } = row(3, army);
+    const go = order(w, state, { type: 'organize' }, { type: 'plan', group: 'me-1', plan: { type: 'line', regions: ['c'] } },
+      { type: 'manage', group: 'me-1', running: true });
+    const later = watch(w, go, 120);
+    expect([later.owners.c, later.owners.d]).toEqual(['me', 'foe']);
+    expect(later.groups[0]).toMatchObject({ plan: null, front: ['c'] });
+  });
+
+  it('move up to a front they are given', () => {
+    const { w, state } = row(3, { home: { infantry: 3 } });
+    expect(armyIn(watch(w, order(w, state, { type: 'organize' }), 40), 'b')).toHaveLength(3);
+  });
+
+  it('leave units alone that have been sent somewhere by hand', () => {
+    const { w, state } = row(3, { b: { infantry: 4 } });
+    const unitIds = armyIn(state, 'b').slice(0, 1).map(({ id }) => id);
+    const sent = order(w, state, { type: 'organize' }, { type: 'move', unitIds, to: 'home' });
+    expect(armyIn(watch(w, sent, 17), 'home')).toHaveLength(1);
+  });
+
+  it('attack at worse odds when they are bold', () => {
+    const { w, state } = row(3, { b: { infantry: 5, tank: 2 }, c: { infantry: 4 } });
+    const attacks = (stance: 'careful' | 'bold') => {
+      const go = order(w, state, { type: 'organize' }, { type: 'plan', group: 'me-1', plan: { type: 'arrow', regions: ['c'] } },
+        { type: 'manage', group: 'me-1', running: true, stance });
+      return watch(w, go, 3).battles.c !== undefined;
+    };
+    expect([attacks('careful'), attacks('bold')]).toEqual([false, true]);
+  });
+});

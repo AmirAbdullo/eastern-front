@@ -5,6 +5,10 @@ export interface MapInput {
   tap(at: Point, touch: boolean): void;
   /** A right click, or a finger held still. */
   hold?(at: Point): void;
+  /** While this says yes, one finger or the mouse draws instead of moving the map. */
+  drawing?(): boolean;
+  /** Somewhere along a stroke. It ends with null, or with 'drop' when it turned out to be a pinch. */
+  stroke?(at: Point | null | 'drop'): void;
   /** The mouse is over the map, or null when it left. */
   hover(at: Point | null): void;
   pan(dx: number, dy: number): void;
@@ -22,6 +26,7 @@ export function listenToMap(canvas: HTMLCanvasElement, input: MapInput): void {
   let pressedAt: Point = { x: 0, y: 0 };
   let dragging = false;
   let holding = 0;
+  let stroking = false;
 
   const position = (event: MouseEvent): Point => {
     const box = canvas.getBoundingClientRect();
@@ -36,7 +41,10 @@ export function listenToMap(canvas: HTMLCanvasElement, input: MapInput): void {
     if (down.size === 1) {
       pressedAt = at;
       dragging = false;
-      if (input.hold && event.pointerType === 'touch') {
+      if (input.drawing?.()) {
+        stroking = true;
+        input.stroke!(at);
+      } else if (input.hold && event.pointerType === 'touch') {
         holding = window.setTimeout(() => {
           // Lifting the finger is not a tap any more.
           dragging = true;
@@ -45,6 +53,8 @@ export function listenToMap(canvas: HTMLCanvasElement, input: MapInput): void {
       }
     } else {
       clearTimeout(holding);
+      if (stroking) input.stroke!('drop');
+      stroking = false;
       dragging = true; // A second finger means pinch, so lifting either one is not a tap.
     }
   });
@@ -54,6 +64,11 @@ export function listenToMap(canvas: HTMLCanvasElement, input: MapInput): void {
     const last = down.get(event.pointerId);
     if (!last) {
       if (event.pointerType === 'mouse') input.hover(at);
+      return;
+    }
+    if (stroking) {
+      down.set(event.pointerId, at);
+      input.stroke!(at);
       return;
     }
     if (!dragging && Math.hypot(at.x - pressedAt.x, at.y - pressedAt.y) < DRAG_START) return;
@@ -73,11 +88,19 @@ export function listenToMap(canvas: HTMLCanvasElement, input: MapInput): void {
 
   canvas.addEventListener('pointerup', (event) => {
     clearTimeout(holding);
-    if (!down.delete(event.pointerId) || dragging) return;
+    const wasDown = down.delete(event.pointerId);
+    if (stroking) {
+      stroking = false;
+      input.stroke!(null);
+      return;
+    }
+    if (!wasDown || dragging) return;
     input.tap(position(event), event.pointerType === 'touch');
   });
   canvas.addEventListener('pointercancel', (event) => {
     clearTimeout(holding);
+    if (stroking) input.stroke!('drop');
+    stroking = false;
     down.delete(event.pointerId);
   });
   canvas.addEventListener('contextmenu', (event) => {

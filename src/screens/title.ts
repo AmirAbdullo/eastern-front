@@ -116,7 +116,7 @@ function draw(): void {
       camera: { scale, x: (width - shapes.width * scale) / 2, y: (height - shapes.height * scale) / 2 },
       view: { width, height },
       stands: standsOf(state, picked, shapes),
-      player: null, selected: null, chosen: new Set(), path: [], focus: null, hungry: new Set(), balances: new Map(),
+      player: null, selected: null, chosen: new Set(), group: null, drawn: [], path: [], focus: null, hungry: new Set(), balances: new Map(),
     },
     canvas.width / width,
   );

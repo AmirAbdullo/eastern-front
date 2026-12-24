@@ -4,8 +4,9 @@ import { nextRandom } from '../random';
 import { fallBackFrom } from './advance';
 import { buildBattlefield } from './battlefield';
 import { attackersOf, wingsNear } from './combat';
+import { groupOf, isFront, makePlan, newGroup, organize } from './groups';
 import { findRoute } from './route';
-import type { CampaignEvent, CampaignResult, CampaignState, CampaignUnit, Order, World } from './types';
+import type { ArmyGroup, CampaignEvent, CampaignResult, CampaignState, CampaignUnit, Order, World } from './types';
 import {
   areEnemies, areFriends, armyIn, isWing, onGround, ticksPerDay, trainingProblem,
 } from './world';
@@ -18,9 +19,19 @@ export function applyOrder(state: CampaignState, world: World, side: string, ord
   }
   switch (order.type) {
     case 'move':
-      return move(state, world, side, order.unitIds, order.to);
+      return move(state, world, side, order);
     case 'halt':
-      return { state: withPaths(state, unitsOf(state, side, order.unitIds), () => []), events: [] };
+      return { state: withPaths(state, unitsOf(state, side, order.unitIds), () => [], false), events: [] };
+    case 'organize':
+      return { state: organize(state, world, side), events: [] };
+    case 'assign':
+      return { state: assign(state, world, side, order.unitIds, order.group), events: [] };
+    case 'disband':
+      return { state: disband(state, side, order.group), events: [] };
+    case 'front':
+    case 'plan':
+    case 'manage':
+      return { state: changeGroup(state, world, side, order), events: [] };
     case 'train':
       return train(state, world, side, order.region, order.unitType);
     case 'fight':
@@ -44,6 +55,7 @@ function withPaths(
   state: CampaignState,
   units: readonly CampaignUnit[],
   pathOf: (unit: CampaignUnit) => readonly string[],
+  byHand: boolean,
 ): CampaignState {
   const paths = new Map(units.map((unit) => [unit.id, pathOf(unit)]));
   return {
@@ -52,7 +64,7 @@ function withPaths(
       const path = paths.get(unit.id);
       if (!path) return unit;
       // Who goes on in the same direction keeps what they have covered.
-      return { ...unit, path, covered: path[0] === unit.path[0] ? unit.covered : 0 };
+      return { ...unit, path, byHand, covered: path[0] === unit.path[0] ? unit.covered : 0 };
     }),
   };
 }
@@ -73,8 +85,10 @@ export function routeFor(
   });
 }
 
-function move(state: CampaignState, world: World, side: string, ids: readonly string[], to: string): CampaignResult {
-  const units = unitsOf(state, side, ids);
+function move(
+  state: CampaignState, world: World, side: string, { unitIds, to, byPlan = false }: Extract<Order, { type: 'move' }>,
+): CampaignResult {
+  const units = unitsOf(state, side, unitIds);
   if (!state.owners[to]) throw new IllegalActionError(`Unknown region "${to}"`);
   // Units from different places each take their own way, and wings stop where the ground units go on.
   const routes = new Map<string, readonly string[]>();
@@ -86,9 +100,72 @@ function move(state: CampaignState, world: World, side: string, ids: readonly st
     routes.set(key, route ?? []);
   }
   return {
-    state: withPaths(state, units, (unit) => routes.get(`${unit.region} ${isWing(world, unit)}`)!),
+    state: withPaths(state, units, (unit) => routes.get(`${unit.region} ${isWing(world, unit)}`)!, !byPlan),
     events: [],
   };
+}
+
+/* ---------- Armies ---------- */
+
+function assign(
+  state: CampaignState, world: World, side: string, ids: readonly string[], to: string | null,
+): CampaignState {
+  const units = unitsOf(state, side, ids);
+  let { groups } = state;
+  let id = to;
+  if (to === 'new') {
+    const group = newGroup(state, world, side, units);
+    groups = [...groups, group];
+    ({ id } = group);
+  } else if (to !== null) ownGroup(state, side, to);
+  const moved = new Set(ids);
+  const after = state.units.map((unit) => (moved.has(unit.id) ? { ...unit, group: id } : unit));
+  // An army that everybody has left is gone.
+  const used = new Set(after.map(({ group }) => group));
+  return { ...state, units: after, groups: groups.filter((group) => used.has(group.id) || group.side !== side) };
+}
+
+function ownGroup(state: CampaignState, side: string, id: string): ArmyGroup {
+  const group = groupOf(state, id);
+  if (group.side !== side) throw new IllegalActionError('That army belongs to somebody else');
+  return group;
+}
+
+function disband(state: CampaignState, side: string, id: string): CampaignState {
+  ownGroup(state, side, id);
+  return {
+    ...state,
+    groups: state.groups.filter((group) => group.id !== id),
+    units: state.units.map((unit) => (unit.group === id ? { ...unit, group: null } : unit)),
+  };
+}
+
+function changeGroup(
+  state: CampaignState, world: World, side: string, order: Extract<Order, { type: 'front' | 'plan' | 'manage' }>,
+): CampaignState {
+  const group = ownGroup(state, side, order.group);
+  const update = (change: (one: ArmyGroup) => ArmyGroup) => ({ ...state, groups: state.groups.map(change) });
+  switch (order.type) {
+    case 'front': {
+      const front = [...new Set(order.regions)].filter((id) => state.owners[id] && isFront(state, world, side, id));
+      if (front.length === 0) throw new IllegalActionError('There is no front there');
+      // Every region has one army to look after it.
+      return update((one) => (one.id === group.id ? { ...one, front }
+        : one.side === side ? { ...one, front: one.front.filter((id) => !front.includes(id)) } : one));
+    }
+    case 'plan': {
+      const plan = order.plan && makePlan(state, world, group, order.plan);
+      return update((one) => (one.id === group.id ? { ...one, plan, running: plan !== null && one.running } : one));
+    }
+    case 'manage': {
+      const { running = group.running, stance = group.stance, recruits = group.recruits } = order;
+      return update((one) => {
+        if (one.id === group.id) return { ...one, running: running && one.plan !== null, stance, recruits };
+        // New units go to one place.
+        return one.side === side && recruits && one.recruits ? { ...one, recruits: false } : one;
+      });
+    }
+  }
 }
 
 function train(state: CampaignState, world: World, side: string, region: string, unitType: string): CampaignResult {

@@ -58,7 +58,7 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 
 - `data/campaigns/geography.ts` has real coordinates of the region centers and coasts for all of Europe. The drawing gives every spot of land to its closest center, so a region is moved or added by editing one line there.
 - **Neighbors are written out in `europe.ts`**, because the rules may not depend on the drawing. A test compares them with the drawn borders and prints the difference.
-- **An army is every unit in one region.** There are no army objects to merge or split: the player picks which units go.
+- **An army is every unit in one region.** There are no army objects to merge or split: the player picks which units go. Armies in the sense of the next sections came later.
 - **Supply** needs a chain of own or partner regions to a home city. A captured city does not count, or every pocket with a city in it could hold out forever.
 - Winning is immediate, on taking the last goal.
 
@@ -99,6 +99,18 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - **The forecast is the same math without luck,** played forward. The AI uses it too.
 - **Upkeep:** every unit costs a share of its price each month. Without it the armies grew without limit in a stalemate, to more than 800 units.
 - Old turn-based saves still open: `migrate.ts` keeps the date, units and owners, rests everybody and calls an open battle off.
+
+## Armies, fronts and plans
+
+- **An army (`ArmyGroup`) is a set of units, a list of front regions and maybe a plan.** All units in one region without regard to armies are called "units" in the texts, never "army".
+- **The same code leads the player's armies and the computer.** `planGroup()` in `src/ai/strategic.ts` runs the AI's break off, strike and deploy steps for the units, front and goals of one army. The computer has no armies of its own; it plans for all its units at once.
+- **A line or an arrow.** To a line, an army takes everything on the shortest ways there (`planZone`). Along an arrow it takes only the regions of the arrow. The rules turn a tapped goal into a chain of regions.
+- **Fronts move by themselves** (`shiftFronts`): a region that is taken goes to the army next to it, and a broken front falls back to the regions behind. A plan ends when everything is taken, and the army holds.
+- **Three stances** set the odds at which it attacks and gives up, and how rested units must be (`stances` in `data/strategicAi.ts`).
+- **Units sent by hand** stay in their army, which leaves them alone until they arrive (`byHand`).
+- A new campaign starts with armies along the whole front, all of them holding. Doing nothing is a defense, not an empty map.
+- **Drawing:** with a tool picked, one finger draws and two still move the map. A stroke over one region counts as a tap, which adds to a line or a front. The keyboard does the same with the cursor and Enter.
+- **Beaten units with no supplied region around them give up.** Before, the remains of a pocket fled back and forth for months.
 
 ## From campaign to battle and back
 

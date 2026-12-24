@@ -17,4 +17,9 @@ export const strategicWeights: StrategicWeights = {
   threat: 0.8,
   vital: 25,
   mass: 14,
+  stances: {
+    careful: { attackAt: 0.65, stopAt: 0.5, rested: 80 },
+    balanced: { attackAt: 0.55, stopAt: 0.4, rested: 65 },
+    bold: { attackAt: 0.42, stopAt: 0.28, rested: 45 },
+  },
 };

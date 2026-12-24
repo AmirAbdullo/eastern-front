@@ -7,7 +7,7 @@ A browser WWII strategy game with two layers. **Strategic**: a real-time map of 
 The game must build and be playable at every tag.
 
 - [x] **phase-1. Real time**: ticks of 6 hours, pause and five speeds, orders at any time, battles over days, AI that acts all the time, saves with migration.
-- [ ] **phase-2. Fronts and orders**: front lines, attack arrows, battle plans.
+- [x] **phase-2. Fronts and orders**: armies with a part of the front each, lines and arrows drawn on the map, plans that armies carry out by themselves.
 - [ ] **phase-3. Production**: factories, production lines, equipment pools, resources.
 - [ ] **phase-4. National focus trees**.
 - [ ] **phase-5. World map**: all majors, 1936, 1939 and 1941, alliances and war declarations.

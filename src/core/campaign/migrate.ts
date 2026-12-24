@@ -15,13 +15,22 @@ const READY_DAYS = 15;
  */
 export function migrate(schema: unknown, campaign: Unchecked, worlds: readonly World[]): Unchecked | null {
   switch (schema) {
-    case 3:
+    case 4:
       return campaign;
-    case 2:
-      return fromTurns(campaign, worlds);
+    case 3:
+      return withArmies(campaign);
+    case 2: {
+      const inTime = fromTurns(campaign, worlds);
+      return inTime && withArmies(inTime);
+    }
     default:
       return null;
   }
+}
+
+/** Units had no armies to belong to. */
+function withArmies(old: Unchecked): Unchecked {
+  return { ...old, schema: 4, groups: [], units: old.units.map((unit: Unchecked) => ({ ...unit, group: null, byHand: false })) };
 }
 
 /** From turns to real time: the date and the map stay, everybody is rested, and a battle that was open is called off. */

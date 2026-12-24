@@ -343,6 +343,61 @@ tr + tr {
   flex: 1;
 }
 
+/* ---------- An army and its plan ---------- */
+
+.army:not([hidden]) {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.tools,
+.stances,
+.assign:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.tools button,
+.stances button,
+.assign button {
+  flex: 1 1 30%;
+  padding-inline: 0.5rem;
+  background: var(--panel-raised);
+}
+
+.tools .run {
+  flex-basis: 100%;
+  background: var(--pencil);
+}
+
+.tools .run[aria-disabled="true"] {
+  background: var(--panel-raised);
+  color: var(--text-soft);
+  cursor: default;
+}
+
+.stances button {
+  flex-basis: 25%;
+}
+
+.tools button:not(.run):hover,
+.stances button:hover,
+.assign button:hover {
+  background: var(--line);
+}
+
+.tools [aria-pressed="true"],
+.stances [aria-pressed="true"],
+.assign [aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--pencil);
+}
+
+.assign .chip {
+  flex: 0 0 2.75rem;
+  border-bottom: 0.3rem solid var(--army);
+}
+
 .halt {
   background: var(--panel-raised);
 }
@@ -1008,6 +1063,17 @@ tr + tr {
 
   .pips i {
     width: 0.3rem;
+  }
+
+  .tools button:not(.run, .recruits, .disband) {
+    flex: 1 1 22%;
+    padding-inline: 0.2rem;
+  }
+
+  /* While something is drawn, the map gets the room. */
+  .army.drawing .stances,
+  .army.drawing button:not([data-tool][aria-pressed="true"]) {
+    display: none;
   }
 
   #campaign .report {

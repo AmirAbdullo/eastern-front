@@ -173,6 +173,35 @@ export interface CampaignUnit {
   readonly covered: number;
   /** Days it has been digging in where it stands. */
   readonly dug: number;
+  /** The army it belongs to. */
+  readonly group: string | null;
+  /** Its way was given to it directly, so its army leaves it alone until it is there. */
+  readonly byHand: boolean;
+}
+
+export type Stance = 'careful' | 'balanced' | 'bold';
+
+/** What an army is to do: advance until it holds a whole line, or strike along an arrow. */
+export interface GroupPlan {
+  readonly type: 'line' | 'arrow';
+  /** The regions of the line, or those along the arrow with its point last. */
+  readonly regions: readonly string[];
+}
+
+/** An army: units that look after a part of the front together. Only sides played by a person have them. */
+export interface ArmyGroup {
+  readonly id: string;
+  readonly side: string;
+  readonly number: number;
+  /** The regions it holds against the enemy. They move with the front. */
+  readonly front: readonly string[];
+  /** Without a plan it only holds its front. */
+  readonly plan: GroupPlan | null;
+  /** Whether the plan is being carried out, or only drawn. */
+  readonly running: boolean;
+  readonly stance: Stance;
+  /** Whether new units join it. */
+  readonly recruits: boolean;
 }
 
 export interface TrainingOrder {
@@ -194,7 +223,7 @@ export interface RegionBattle {
 }
 
 export interface CampaignState {
-  readonly schema: 3;
+  readonly schema: 4;
   readonly scenarioId: string;
   readonly seed: number;
   /** How many ticks have passed. */
@@ -206,6 +235,7 @@ export interface CampaignState {
   /** Pairs of sides at war, as "a|b" with the two in alphabetical order. */
   readonly wars: readonly string[];
   readonly units: readonly CampaignUnit[];
+  readonly groups: readonly ArmyGroup[];
   /** Unspent production points per side. */
   readonly points: Readonly<Record<string, number>>;
   readonly training: readonly TrainingOrder[];
@@ -232,10 +262,25 @@ export interface HexBattle {
 /** What a side can tell its army to do. Orders can be given at any time, also while paused. */
 export type Order =
   /** March to a region, and attack whoever stands in the way. */
-  | { readonly type: 'move'; readonly unitIds: readonly string[]; readonly to: string }
+  | { readonly type: 'move'; readonly unitIds: readonly string[]; readonly to: string; readonly byPlan?: boolean }
   /** Stop marching or attacking. */
   | { readonly type: 'halt'; readonly unitIds: readonly string[] }
   | { readonly type: 'train'; readonly region: string; readonly unitType: string }
+  /** Set up armies along the whole front, in place of those there are. */
+  | { readonly type: 'organize' }
+  /** Put units into an army, into a new one, or into none. */
+  | { readonly type: 'assign'; readonly unitIds: readonly string[]; readonly group: string | 'new' | null }
+  | { readonly type: 'disband'; readonly group: string }
+  /** Give an army a part of the front. */
+  | { readonly type: 'front'; readonly group: string; readonly regions: readonly string[] }
+  | { readonly type: 'plan'; readonly group: string; readonly plan: GroupPlan | null }
+  | {
+      readonly type: 'manage';
+      readonly group: string;
+      readonly running?: boolean;
+      readonly stance?: Stance;
+      readonly recruits?: boolean;
+    }
   /** Take a battle to the hex map, play it there, and carry over the result. */
   | { readonly type: 'fight'; readonly region: string }
   | { readonly type: 'battle'; readonly action: BattleAction }
@@ -257,6 +302,8 @@ export type CampaignEvent =
   /** Beaten and with nowhere to fall back to. */
   | { readonly type: 'trapped'; readonly side: string; readonly region: string; readonly units: number }
   | { readonly type: 'arrived'; readonly side: string; readonly region: string; readonly unitType: string }
+  /** An army has taken all that its plan was about. */
+  | { readonly type: 'planDone'; readonly side: string; readonly group: string; readonly region: string }
   /** A side starts to get aid, or gets more than before: this much every month. */
   | { readonly type: 'aid'; readonly side: string; readonly points: number }
   | { readonly type: 'won'; readonly side: string };

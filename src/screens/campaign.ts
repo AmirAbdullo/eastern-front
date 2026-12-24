@@ -6,18 +6,20 @@ import { count } from '../analytics';
 import { attackersOf, forecast } from '../core/campaign/combat';
 import { applyOrder, canFight, routeFor } from '../core/campaign/orders';
 import type { SavedCampaign } from '../core/campaign/save';
-import type { CampaignEvent, CampaignState, CampaignUnit, Order, World } from '../core/campaign/types';
+import { frontRegions } from '../core/campaign/groups';
+import type { ArmyGroup, CampaignEvent, CampaignState, CampaignUnit, Order, World } from '../core/campaign/types';
 import {
   areEnemies, areFriends, armyIn, createCampaign, neighborsOf, onGround, regionDef, sharesVictory, suppliedRegions,
   ticksPerDay,
 } from '../core/campaign/world';
 import type { Point } from '../core/hex';
 import {
-  countDays, countUnits, createCampaignPanel, dateOf, leanPercent, regionName, totalHp, type News,
+  countDays, countUnits, createCampaignPanel, dateOf, groupName, leanPercent, regionName, totalHp, type News, type Tool,
 } from '../render/campaignPanel';
 import { COUNTER } from '../render/counters';
 import { listenToMap } from '../render/input';
 import { reducedMotion } from '../render/motion';
+import { badgeSpot } from '../render/plans';
 import { isInside, isWater } from '../render/regionShapes';
 import { standsOf, type Stand } from '../render/stands';
 import { createViewport } from '../render/viewport';
@@ -37,6 +39,8 @@ const PANEL_MS = 220;
 const SAVE_MS = 6000;
 /** Quiet after the noise of a battle, or a big war would never stop rattling. */
 const BATTLE_SOUND_MS = 4000;
+/** Battles that cost both sides less than this together are not worth a line in the report. */
+const SKIRMISH = 5;
 /** The report keeps this many lines. */
 const MOST_NEWS = 40;
 
@@ -55,6 +59,11 @@ let player: string | null = null;
 let selected: string | null = null;
 /** The units that follow the next order. */
 let chosenIds: ReadonlySet<string> = new Set();
+/** The army the player picked, instead of a region or units. */
+let groupId: string | null = null;
+/** What the next stroke on the map is for, and the regions it has gone over. */
+let tool: Tool | null = null;
+let drawn: string[] = [];
 let focus: string | null = null;
 /** Where the arrow keys are. */
 let cursor: string = campaign.units[0]!.region;
@@ -103,6 +112,48 @@ const panel = createCampaignPanel(screen, campaignRules, {
     if (!next.delete(id)) next.add(id);
     chosenIds = next;
     refresh();
+  },
+  selectGroup: pickGroup,
+  organize() {
+    order({ type: 'organize' });
+    panel.announce(t('group.organized', { count: campaign.groups.length }));
+  },
+  assign(group) {
+    const units = chosen();
+    if (units.length === 0) return;
+    order({ type: 'assign', unitIds: units.map(({ id }) => id), group });
+    const joined = campaign.groups.find(({ id }) => id === chosen()[0]?.group);
+    panel.announce(t(joined ? 'group.joined' : 'group.left', {
+      units: countUnits(units.length), army: joined ? groupName(joined) : '',
+    }));
+  },
+  useTool(next) {
+    tool = tool === next ? null : next;
+    drawn = [];
+    refresh();
+    if (tool) panel.announce(t(`group.how.${tool}`));
+  },
+  runPlan() {
+    const group = pickedGroup();
+    if (!group) return;
+    if (!group.plan) {
+      panel.announce(t('group.noPlan'));
+      return;
+    }
+    tool = null;
+    order({ type: 'manage', group: group.id, running: !group.running });
+    play('move');
+    panel.announce(`${groupName(group)}: ${t(group.running ? 'group.waiting' : 'group.running')}`);
+  },
+  setStance: (stance) => groupId && order({ type: 'manage', group: groupId, stance }),
+  toggleRecruits() {
+    const group = pickedGroup();
+    if (group) order({ type: 'manage', group: group.id, recruits: !group.recruits });
+  },
+  disband() {
+    if (groupId === null) return;
+    order({ type: 'disband', group: groupId });
+    select(null);
   },
   train(unitType) {
     if (selected === null) return;
@@ -182,7 +233,9 @@ function redraw(): void {
         stands,
         player,
         selected,
-        chosen: chosenIds,
+        chosen: groupId === null ? chosenIds : groupUnits(),
+        group: groupId,
+        drawn,
         path: path && path.length > 0 ? [chosen()[0]!.region, ...path] : [],
         focus,
         hungry: new Set(stands.filter(({ units }) => hungryUnits().has(units[0]!.id)).map(({ key }) => key)),
@@ -201,12 +254,16 @@ function refresh(): void {
     if (units.length < chosenIds.size) chosenIds = new Set(units.map(({ id }) => id));
     selected = units[0]?.region ?? null;
   }
+  const group = pickedGroup();
+  if (!group) [groupId, tool] = [null, null];
   panel.update({
     world,
     state: campaign,
     player,
     selected,
     chosen: chosen(),
+    group,
+    tool,
     path: pathNow(),
     hungry: hungryUnits(),
     focus,
@@ -247,6 +304,14 @@ const balances = memo((state) => new Map(Object.keys(state.battles).flatMap((reg
   return [[region, forecast(state, world, attackers, defenders, region).balance] as const];
 })));
 
+function pickedGroup(): ArmyGroup | null {
+  return campaign.groups.find(({ id }) => id === groupId) ?? null;
+}
+
+function groupUnits(): ReadonlySet<string> {
+  return new Set(campaign.units.filter(({ group }) => group === groupId).map(({ id }) => id));
+}
+
 function chosen(): CampaignUnit[] {
   return chosenIds.size === 0 ? [] : campaign.units.filter((unit) => chosenIds.has(unit.id));
 }
@@ -265,8 +330,9 @@ function pathNow(): string[] | null {
 }
 
 /** Picks units of the player: all of a piece on the map, or everybody in a region who is not on the way. */
-function choose(units: readonly CampaignUnit[], add = false): void {
-  chosenIds = new Set([...(add ? chosenIds : []), ...units.map(({ id }) => id)]);
+function choose(units: readonly CampaignUnit[]): void {
+  dropGroup();
+  chosenIds = new Set(units.map(({ id }) => id));
   selected = units[0]?.region ?? selected;
   if (selected !== null) focus = cursor = selected;
   refresh();
@@ -275,7 +341,13 @@ function choose(units: readonly CampaignUnit[], add = false): void {
   }));
 }
 
+function dropGroup(): void {
+  groupId = tool = null;
+  drawn = [];
+}
+
 function select(id: string | null): void {
+  dropGroup();
   chosenIds = new Set();
   selected = id;
   if (id !== null) {
@@ -292,9 +364,94 @@ function select(id: string | null): void {
 
 /** Shows a region or its battle, without picking an army. */
 function look(id: string): void {
+  dropGroup();
   chosenIds = new Set();
   selected = focus = cursor = id;
   refresh();
+}
+
+function pickGroup(id: string): void {
+  dropGroup();
+  chosenIds = new Set();
+  selected = null;
+  groupId = id;
+  refresh();
+  const group = pickedGroup();
+  if (!group) return;
+  const spot = badgeSpot(campaign, shapes, group);
+  if (spot) viewport.show(spot, RIM);
+  panel.announce(`${groupName(group)}: ${countUnits(groupUnits().size)}`);
+}
+
+/* ---------- Drawing fronts and plans ---------- */
+
+/** What a stroke over some regions means. One region is a tap, which adds to what is there. */
+function finishStroke(regions: readonly string[]): void {
+  const group = pickedGroup();
+  if (!group || !tool || regions.length === 0) return;
+  const tap = regions.length === 1;
+  const [first] = regions as [string];
+  const ours = (id: string) => areFriends(campaign, group.side, campaign.owners[id]!);
+  switch (tool) {
+    case 'units': {
+      const units = campaign.units.filter((unit) => unit.side === player && regions.includes(unit.region));
+      const leaving = tap && units.every((unit) => unit.group === group.id);
+      if (units.length > 0) order({ type: 'assign', unitIds: units.map(({ id }) => id), group: leaving ? null : group.id });
+      panel.announce(`${groupName(group)}: ${countUnits(groupUnits().size)}`);
+      return;
+    }
+    case 'front': {
+      const front = new Set(frontRegions(campaign, world, group.side));
+      // Drawing along the enemy's side of the border means ours just as well.
+      const meant = regions.flatMap((id) => (ours(id) ? [id] : neighborsOf(world, id))).filter((id) => front.has(id));
+      const next = !tap ? meant
+        : group.front.includes(first) ? group.front.filter((id) => id !== first) : [...group.front, ...meant];
+      if (next.length === 0) break;
+      order({ type: 'front', group: group.id, regions: next });
+      if (!tap) tool = null;
+      refresh();
+      panel.announce(t('group.frontSet', { army: groupName(group), front: pickedGroup()!.front.length }));
+      return;
+    }
+    case 'line':
+    case 'arrow': {
+      const enemy = regions.filter((id) => areEnemies(campaign, group.side, campaign.owners[id]!));
+      const old = tool === 'line' && tap && group.plan?.type === 'line' ? group.plan.regions : [];
+      const next = old.includes(first) ? old.filter((id) => id !== first) : [...old, ...enemy];
+      if (enemy.length === 0 && old.length === 0) break;
+      try {
+        campaign = applyOrder(campaign, world, group.side, {
+          type: 'plan', group: group.id, plan: next.length > 0 ? { type: tool, regions: next } : null,
+        }).state;
+      } catch (error) {
+        if ((error as Error).name !== 'IllegalActionError') throw error;
+        break;
+      }
+      play('move');
+      if (!tap || tool === 'arrow') tool = null;
+      refresh();
+      panel.announce(t('group.planned', { army: groupName(group) }));
+      return;
+    }
+  }
+  refresh();
+  panel.announce(t(tool === 'front' ? 'group.noFront' : 'group.noTarget'));
+}
+
+function stroke(at: Point | null | 'drop'): void {
+  if (at === 'drop') drawn = [];
+  else if (at === null) {
+    const regions = drawn;
+    drawn = [];
+    finishStroke(regions);
+  } else {
+    const id = regionAt(at);
+    if (id !== null && !drawn.includes(id)) {
+      drawn = [...drawn, id];
+      focus = cursor = id;
+    }
+  }
+  redraw();
 }
 
 /** A tap, a click or Enter on a region: pick the army there, or send the picked one. */
@@ -435,10 +592,11 @@ function describeEvent(event: CampaignEvent): News[] {
   ];
   switch (event.type) {
     case 'battleStarted':
-      if (!isOurs(event.attacker, event.defender)) return [];
+      // The map shows it. Only somebody who stops for battles needs to hear which one it is.
+      if (!isOurs(event.attacker, event.defender) || !pausesForBattles()) return [];
       return line('started', event.region, { side: side(event.attacker), enemy: side(event.defender) });
     case 'battleEnded':
-      if (!isOurs(event.attacker, event.defender)) return [];
+      if (!isOurs(event.attacker, event.defender) || event.attackerLoss + event.defenderLoss < SKIRMISH) return [];
       return line(event.won ? 'won' : 'lost', event.region, {
         side: side(event.attacker), enemy: side(event.defender),
         hp: Math.round(event.attackerLoss), enemyHp: Math.round(event.defenderLoss),
@@ -447,6 +605,10 @@ function describeEvent(event: CampaignEvent): News[] {
       const { output = 0, home } = regionDef(world, event.region);
       if (output === 0 && !isOurs(event.side, home)) return [];
       return line('captured', event.region, { side: side(event.side) });
+    }
+    case 'planDone': {
+      const group = campaign.groups.find(({ id }) => id === event.group);
+      return group && isOurs(event.side) ? line('planDone', event.region, { army: groupName(group) }) : [];
     }
     case 'trapped':
       return line('trapped', event.region, { side: side(event.side), units: countUnits(event.units) });
@@ -467,6 +629,7 @@ function describeEvent(event: CampaignEvent): News[] {
 export function newCampaign(id: string, side: string): void {
   world = worldOf(id);
   open({ player: side, campaign: newState() });
+  order({ type: 'organize' });
   count('campaign_start', { campaign: id, side });
   location.hash = 'campaign';
   panel.announce(t('campaign.started', { date: dateOf(campaign.tick, world), side: t(`side.${side}`) }));
@@ -498,12 +661,18 @@ function open(next: SavedCampaign): void {
 /** Picks the player's next army that stands idle. */
 function selectNext(): void {
   const idle = [...new Set(
-    campaign.units.filter((unit) => unit.side === player && unit.path.length === 0).map((unit) => unit.region),
+    campaign.units.filter((unit) => unit.side === player && unit.path.length === 0 && unit.group === null).map((unit) => unit.region),
   )];
   const next = idle[(idle.indexOf(selected ?? '') + 1) % idle.length];
   if (next === undefined) return;
   select(next);
   viewport.show(centerOf(next), RIM);
+}
+
+function selectNextGroup(): void {
+  const own = campaign.groups.filter(({ side }) => side === player);
+  const next = own[(own.findIndex(({ id }) => id === groupId) + 1) % own.length];
+  if (next) pickGroup(next.id);
 }
 
 function centerOf(id: string): Point {
@@ -538,6 +707,11 @@ function pieceUnder(at: Point): { battle: string } | { stand: Stand } | null {
 function regionUnder(at: Point): string | null {
   const piece = pieceUnder(at);
   if (piece) return 'battle' in piece ? piece.battle : piece.stand.region;
+  return regionAt(at);
+}
+
+/** The region of a spot on the map, whatever stands there. */
+function regionAt(at: Point): string | null {
   const point = viewport.toMap(at);
   for (const [id, { outline }] of shapes.regions) {
     if (isInside(outline, point) && !isWater(shapes, point)) return id;
@@ -545,8 +719,26 @@ function regionUnder(at: Point): string | null {
   return null;
 }
 
+/** The army whose number on the map is under the finger. */
+function groupUnder(at: Point): string | null {
+  const point = viewport.toMap(at);
+  const found = campaign.groups.find((group) => {
+    const spot = group.side === player && badgeSpot(campaign, shapes, group);
+    return spot && near(point, spot, 15);
+  });
+  return found?.id ?? null;
+}
+
 listenToMap(canvas, {
+  drawing: () => tool !== null,
+  stroke,
   tap(at) {
+    const group = groupUnder(at);
+    if (group !== null) {
+      if (group === groupId) select(null);
+      else pickGroup(group);
+      return;
+    }
     const piece = pieceUnder(at);
     if (piece && 'battle' in piece) {
       look(piece.battle);
@@ -612,11 +804,19 @@ canvas.addEventListener('keydown', (event) => {
     viewport.show(centerOf(cursor), RIM);
     refresh();
     panel.announce(describeCursor());
-  } else if (event.key === 'Enter') activate(cursor);
-  else if (event.key === 'Escape') select(null);
+  } else if (event.key === 'Enter') {
+    if (tool) finishStroke([cursor]);
+    else activate(cursor);
+  } else if (event.key === 'Escape') {
+    if (tool) {
+      tool = null;
+      refresh();
+    } else select(null);
+  }
   else if (event.key === '+' || event.key === '=') viewport.zoom(ZOOM_STEP);
   else if (event.key === '-') viewport.zoom(1 / ZOOM_STEP);
   else if (event.key.toLowerCase() === 'n') selectNext();
+  else if (event.key.toLowerCase() === 'a') selectNextGroup();
   else if (event.key.toLowerCase() === 'm') sendTo(cursor);
   else if (event.key.toLowerCase() === 'h') haltChosen();
   else return;

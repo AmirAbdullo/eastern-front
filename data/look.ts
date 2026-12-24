@@ -34,6 +34,11 @@ export const terrainLook: Readonly<Record<string, TerrainLook>> = {
   river: { ground: '#c5cd9d', ink: '#5c91aa', light: '#a9cad3', pattern: 'water' },
 };
 
+/** Marks the fronts and plans of the player's armies, by their number. */
+export const groupColors: readonly string[] = [
+  '#ee7434', '#2f9ed6', '#9257d6', '#3f9c56', '#d63f86', '#c99a00', '#17a79c', '#8a6a55',
+];
+
 /** A point on a circle and the way around it, clockwise or not. */
 const circle = (x: number, y: number, r: number, clockwise = 1) =>
   `M${x - r} ${y}a${r} ${r} 0 0 ${clockwise} ${2 * r} 0a${r} ${r} 0 0 ${clockwise} ${-2 * r} 0Z`;

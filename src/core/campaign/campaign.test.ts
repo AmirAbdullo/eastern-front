@@ -312,3 +312,13 @@ describe('winning', () => {
     expect(pass(w, s, 9).state.winner).toBe('blue');
   });
 });
+
+describe('a beaten pocket', () => {
+  it('gives itself up when nobody around it has supply', () => {
+    // Red stands on both sides of the middle, so blue in the middle is cut off.
+    const { w, s } = begin({ redField: { foot: 5 }, middle: { foot: 1 } });
+    const cut = { ...s, owners: { ...s.owners, blueField: 'red', blueWood: 'red' } };
+    const { events } = pass(w, go(w, cut, 'redField', 'middle'), 20);
+    expect(events).toContainEqual({ type: 'trapped', side: 'blue', region: 'middle', units: 1 });
+  });
+});

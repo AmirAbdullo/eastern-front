@@ -48,7 +48,7 @@ export function createCampaign(world: World, seed = 1): CampaignState {
   });
 
   return {
-    schema: 3,
+    schema: 4,
     scenarioId: scenario.id,
     seed,
     tick: 0,
@@ -56,6 +56,7 @@ export function createCampaign(world: World, seed = 1): CampaignState {
     factions,
     wars: wars.map(([a, b]) => pairOf(a, b)),
     units,
+    groups: [],
     points: Object.fromEntries(sides.map((side) => [side, 0])),
     training: [],
     raised,
@@ -81,7 +82,7 @@ export function newUnit(
   raised[key] = number;
   return {
     id: `${nation}-${type}-${number}`, side, nation, type, number, region,
-    hp: def.hp, org: FULL_ORG / 3, path: [], covered: 0, dug: 0,
+    hp: def.hp, org: FULL_ORG / 3, path: [], covered: 0, dug: 0, group: null, byHand: false,
   };
 }
 

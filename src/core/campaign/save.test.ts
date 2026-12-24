@@ -125,7 +125,7 @@ describe('saves from the version with turns', () => {
     expect(campaign.owners.kaunas).toBe('germany');
     expect(campaign.units[0]).toEqual({
       id: 'germany-tank-1', side: 'germany', nation: 'germany', type: 'tank', number: 1, region: 'kaunas', hp: 7,
-      org: 100, path: [], covered: 0, dug: 0,
+      org: 100, path: [], covered: 0, dug: 0, group: null, byHand: false,
     });
     expect(pass(world, campaign, 20).state.units.map(({ id }) => id)).toContain('ussr-infantry-7');
   });

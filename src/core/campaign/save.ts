@@ -1,7 +1,7 @@
 import { hexKey, inGrid, type Hex } from '../hex';
 import type { Unit, Wing } from '../types';
 import { migrate } from './migrate';
-import { FULL_ORG, type CampaignState, type HexBattle, type World } from './types';
+import { FULL_ORG, type ArmyGroup, type CampaignState, type HexBattle, type World } from './types';
 import { armyIn, areEnemies, isWing, ticksPerDay } from './world';
 
 /** Everything needed to go on with a campaign. */
@@ -12,7 +12,7 @@ export interface SavedCampaign {
 }
 
 const GAME = 'eastern-front';
-const SCHEMA = 3;
+const SCHEMA = 4;
 
 export class BadSaveError extends Error {
   override name = 'BadSaveError';
@@ -109,6 +109,11 @@ function checkCampaign(state: CampaignState, world: World): void {
     state.units.every(({ nation, type, number }) => (state.raised[`${nation} ${type}`] ?? 0) >= number),
     'numbers',
   );
+  need(list(state.groups) && unique(state.groups.map(({ id }) => id)), 'armies');
+  const groups = new Map(state.groups.map((group) => [group.id, group]));
+  for (const group of groups.values()) checkGroup(group, isSide, isRegion);
+  need(state.units.every(({ side, group, byHand }) =>
+    typeof byHand === 'boolean' && (group === null || groups.get(group)?.side === side)), 'unit army');
   for (const { side, region, unitType, ready } of state.training) {
     need(isSide(side) && isRegion(region) && has(unitTypes, unitType) && whole(ready, 0), 'training');
   }
@@ -117,6 +122,18 @@ function checkCampaign(state: CampaignState, world: World): void {
     need(between(battle.attackerLoss, 0, 1e6) && between(battle.defenderLoss, 0, 1e6), 'battles');
   }
   if (state.hexBattle !== null) checkBattle(state.hexBattle, state, world);
+}
+
+function checkGroup(
+  { id, side, number, front, plan, running, stance, recruits }: ArmyGroup,
+  isSide: (side: unknown) => boolean,
+  isRegion: (id: unknown) => boolean,
+): void {
+  need(typeof id === 'string' && isSide(side) && whole(number, 1), 'army');
+  need(front.every(isRegion) && unique(front), 'army front');
+  need(typeof running === 'boolean' && typeof recruits === 'boolean', 'army');
+  need(['careful', 'balanced', 'bold'].includes(stance), 'army stance');
+  need(plan === null || (['line', 'arrow'].includes(plan.type) && plan.regions.length > 0 && plan.regions.every(isRegion)), 'army plan');
 }
 
 function checkBattle(battle: HexBattle, campaign: CampaignState, world: World): void {
