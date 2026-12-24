@@ -2,7 +2,7 @@ import { canInstall, install, onAppChange, update, updateReady } from '../pwa';
 import { part } from '../render/parts';
 import { listenForClicks, soundOn, switchSound } from '../sound';
 import { t } from '../text';
-import { currentCampaign } from './campaign';
+import { currentCampaign, pausesForBattles, switchPause } from './campaign';
 import { savesWork } from './saves';
 
 const menu = document.querySelector<HTMLElement>('#menu')!;
@@ -12,6 +12,7 @@ const toCampaign = part(menu, 'to-campaign');
 const installButton = part(menu, 'install');
 const updateButton = part(menu, 'update');
 const soundButton = part(menu, 'sound');
+const pauseButton = part(menu, 'battle-pause');
 const help = document.querySelector<HTMLDialogElement>('#help')!;
 
 /** An update reloads the page, which must not cost the player a campaign the browser cannot keep. */
@@ -21,8 +22,10 @@ function refresh(): void {
   toCampaign.hidden = currentCampaign() === null;
   installButton.hidden = !canInstall();
   updateButton.hidden = !mayUpdate();
-  soundButton.setAttribute('aria-checked', String(soundOn()));
-  part(menu, 'sound-state').textContent = t(soundOn() ? 'menu.on' : 'menu.off');
+  for (const [toggle, on] of [[soundButton, soundOn()], [pauseButton, pausesForBattles()]] as const) {
+    toggle.setAttribute('aria-checked', String(on));
+    toggle.querySelector('.state')!.textContent = t(on ? 'menu.on' : 'menu.off');
+  }
   button.classList.toggle('news', mayUpdate());
   button.setAttribute('aria-label', t(mayUpdate() ? 'menu.labelUpdate' : 'menu.label'));
 }
@@ -45,8 +48,8 @@ export function showPlace(address: string): void {
 
 button.addEventListener('click', () => open(list.hidden !== false));
 list.addEventListener('click', (event) => {
-  // The menu stays open for the switch, so the player sees what it does.
-  if (!soundButton.contains(event.target as Node)) open(false);
+  // The menu stays open for a switch, so the player sees what it does.
+  if (!(event.target as Element).closest('.toggle')) open(false);
 });
 document.addEventListener('pointerdown', (event) => {
   if (!menu.contains(event.target as Node)) open(false);
@@ -62,6 +65,10 @@ menu.addEventListener('focusout', (event) => {
 
 soundButton.addEventListener('click', () => {
   switchSound(!soundOn());
+  refresh();
+});
+pauseButton.addEventListener('click', () => {
+  switchPause(!pausesForBattles());
   refresh();
 });
 listenForClicks();

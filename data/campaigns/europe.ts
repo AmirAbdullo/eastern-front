@@ -1,4 +1,5 @@
 import type { CampaignScenario, RegionDef } from '../../src/core/campaign/types';
+import { regionCenters } from './geography';
 import { minorNations } from './nations';
 
 /**
@@ -148,6 +149,15 @@ export interface Setup {
   readonly output?: Readonly<Record<string, number>>;
 }
 
+/** Kilometers between the middles of two regions, as the crow flies. */
+function distance(a: string, b: string): number {
+  const [[lonA, latA], [lonB, latB]] = [regionCenters[a]!, regionCenters[b]!];
+  const rad = Math.PI / 180;
+  const h = Math.sin(((latB - latA) * rad) / 2) ** 2 +
+    Math.cos(latA * rad) * Math.cos(latB * rad) * Math.sin(((lonB - lonA) * rad) / 2) ** 2;
+  return Math.round(2 * 6371 * Math.asin(Math.sqrt(h)));
+}
+
 /** The regions of a campaign, and whose troops defend those that are not held by their own country. */
 export function takePart({ nations, only = {}, heldBy = {}, output: changed = {} }: Setup): Pick<CampaignScenario, 'regions' | 'troops'> {
   const taken = Object.entries(regions).filter(
@@ -169,7 +179,9 @@ export function takePart({ nations, only = {}, heldBy = {}, output: changed = {}
           terrain,
           ...(output > 0 && { output }),
           ...(output > 0 && minorNations[nation] && { trains: minorNations[nation] }),
-          neighbors: [...near.split(' ').filter((other) => ids.has(other)), ...sea],
+          neighbors: Object.fromEntries(
+            [...near.split(' ').filter((other) => ids.has(other)), ...sea].map((other) => [other, distance(id, other)]),
+          ),
           ...(sea.length > 0 && { sea }),
         }];
       }),

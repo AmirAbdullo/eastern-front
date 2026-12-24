@@ -26,7 +26,7 @@ export function buildBattlefield(
   region: string,
   seed: number,
 ): BattleScenario {
-  const { battlefield, clash, battle, stackLimit } = rules;
+  const { battlefield, combat, battle } = rules;
   const world = { scenario, rules };
   const armies = [onGround(world, attackers), onGround(world, defenders)] as const;
   const { terrain } = regionDef(world, region);
@@ -37,7 +37,7 @@ export function buildBattlefield(
   };
 
   // A few units would only look for each other on a big map.
-  const crowd = Math.max(armies[0].length, armies[1].length) / stackLimit;
+  const crowd = Math.max(armies[0].length, armies[1].length) / battlefield.units;
   const [cols, rows] = ([0, 1] as const).map((i) =>
     Math.round(battlefield.smallest[i] + (battlefield.largest[i] - battlefield.smallest[i]) * crowd),
   ) as [number, number];
@@ -53,7 +53,7 @@ export function buildBattlefield(
 
   /* ---------- Ground ---------- */
 
-  const ground = new Map(allHexes(grid).map((hex) => [hexKey(hex), clash.openGround]));
+  const ground = new Map(allHexes(grid).map((hex) => [hexKey(hex), combat.openGround]));
   for (const { terrain: id, share, size, line, near } of battlefield.ground[terrain] ?? []) {
     const patches = Math.round((share * cols * rows) / size);
     for (let i = 0; i < patches; i++) {

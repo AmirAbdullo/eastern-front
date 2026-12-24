@@ -6,11 +6,12 @@ export const overlord: CampaignScenario = {
   id: 'overlord',
   sides: ['allies', 'germany'],
   startDate: '1944-06-06',
-  daysPerTurn: 14,
+  wars: [['allies', 'germany']],
   goals: { allies: ['berlin'], germany: [] },
   landings: ['allies'],
-  // Until 8 May 1945
-  deadline: { turn: 24, winner: 'germany' },
+  // Nobody in Germany expects them in Normandy.
+  surprised: { side: 'germany', hp: 9, org: 60, until: '1944-06-20' },
+  deadline: { date: '1945-05-08', winner: 'germany' },
   ...takePart({
     nations: {
       uk: 'allies', usa: 'allies', france: 'allies', belgium: 'allies', netherlands: 'allies',

@@ -5,6 +5,7 @@ import { element, part, sideButton } from '../render/parts';
 import { ask } from '../render/question';
 import { drawWorld } from '../render/worldView';
 import { t } from '../text';
+import { standsOf } from '../render/stands';
 import { matchOpen } from './battle';
 import { currentCampaign, loadCampaign, newCampaign } from './campaign';
 import { download, saveUnreadable, savesWork, stored } from './saves';
@@ -40,9 +41,9 @@ export function showTitle(): void {
 }
 
 function aboutUnfinished({ player, campaign }: SavedCampaign) {
-  const { scenarioId, turn } = campaign;
+  const { scenarioId, tick } = campaign;
   return {
-    campaign: t(`campaign.${scenarioId}`), side: t(`side.${player}`), date: dateOf(turn, worldOf(scenarioId)),
+    campaign: t(`campaign.${scenarioId}`), side: t(`side.${player}`), date: dateOf(tick, worldOf(scenarioId)),
   };
 }
 
@@ -68,7 +69,7 @@ pick(picked.scenario.id);
 function pick(id: string): void {
   picked = worldOf(id);
   for (const choice of choices) choice.input.checked = choice.id === id;
-  const { sides, partners, surprised, daysPerTurn, aid = [] } = picked.scenario;
+  const { sides, playable = sides, factions = {}, surprised, aid = [] } = picked.scenario;
   part(screen, 'intro').textContent = t(`campaign.${id}.intro`);
   part(screen, 'tasks').replaceChildren(
     ...sides.map((side) => {
@@ -83,15 +84,15 @@ function pick(id: string): void {
     }),
   );
   const lines: string[] = [];
-  if (partners) {
-    const names = new Intl.ListFormat('en-GB').format(partners.map((side) => t(`side.${side}`)));
-    lines.push(t('campaign.partners', { sides: names }));
+  for (const faction of new Set(Object.values(factions))) {
+    const friends = sides.filter((side) => factions[side] === faction).map((side) => t(`side.${side}`));
+    if (friends.length > 1) lines.push(t('campaign.partners', { sides: new Intl.ListFormat('en-GB').format(friends) }));
   }
-  if (surprised) lines.push(t('campaign.surprised', { side: t(`side.${surprised.side}`) }));
+  if (surprised) lines.push(t('campaign.surprised', { side: t(`side.${surprised.side}`), date: longDate(surprised.until) }));
   if (aid[0]) lines.push(t('campaign.aid', { side: t(`side.${aid[0].side}`), date: longDate(aid[0].from) }));
-  lines.push(t('campaign.choice', { first: t(`side.${sides[0]}`), days: daysPerTurn }));
+  lines.push(t('campaign.choice'));
   part(screen, 'rules').textContent = lines.join(' ');
-  part(screen, 'sides').replaceChildren(...sides.map((side) => sideButton(side, (chosen) => void start(chosen))));
+  part(screen, 'sides').replaceChildren(...playable.map((side) => sideButton(side, (chosen) => void start(chosen))));
 }
 
 /* ---------- The map in the background: the campaign as it stands ---------- */
@@ -105,16 +106,17 @@ function draw(): void {
   canvas.height = Math.round(height * devicePixelRatio);
   // Fills the space, however it is shaped.
   const scale = Math.max(width / shapes.width, height / shapes.height);
+  const state = unfinished?.campaign.scenarioId === id ? unfinished.campaign : createCampaign(picked);
   drawWorld(
     canvas.getContext('2d')!,
     {
-      state: unfinished?.campaign.scenarioId === id ? unfinished.campaign : createCampaign(picked),
+      state,
       world: picked,
       shapes,
       camera: { scale, x: (width - shapes.width * scale) / 2, y: (height - shapes.height * scale) / 2 },
       view: { width, height },
-      selected: null, reach: null, path: [], focus: null, targets: [],
-      spent: new Set(), hungry: new Set(), sliding: null, floats: [],
+      stands: standsOf(state, picked, shapes),
+      player: null, selected: null, chosen: new Set(), path: [], focus: null, hungry: new Set(), balances: new Map(),
     },
     canvas.width / width,
   );
@@ -146,14 +148,14 @@ async function start(side: string): Promise<void> {
 }
 
 go.addEventListener('click', () => {
-  if (currentCampaign()) location.hash = currentCampaign()!.campaign.battle ? 'battle' : 'campaign';
+  if (currentCampaign()) location.hash = currentCampaign()!.campaign.hexBattle ? 'battle' : 'campaign';
   else if (unfinished) loadCampaign(unfinished);
 });
 
 saveFile.addEventListener('click', () => {
   if (!unfinished) return;
-  const { scenarioId, turn } = unfinished.campaign;
-  download(unfinished, `eastern-front-${dayOf(worldOf(scenarioId), turn)}.json`);
+  const { scenarioId, tick } = unfinished.campaign;
+  download(unfinished, `eastern-front-${dayOf(worldOf(scenarioId), tick)}.json`);
   note.textContent = t('title.saved');
 });
 

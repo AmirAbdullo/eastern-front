@@ -6,15 +6,14 @@ import { takePart } from './europe';
 export const grandCampaign: CampaignScenario = {
   id: 'grandCampaign',
   sides: ['germany', 'ussr', 'allies'],
-  partners: ['ussr', 'allies'],
+  factions: { ussr: 'united', allies: 'united' },
+  wars: [['germany', 'ussr'], ['germany', 'allies']],
   startDate: '1941-06-22',
-  daysPerTurn: 30,
   // Alexandria stands for the Suez Canal.
   goals: { germany: ['moscow', 'alexandria'], ussr: ['berlin'], allies: ['berlin'] },
   landings: ['allies'],
-  // Until the end of April 1945
-  deadline: { turn: 47, winner: 'germany' },
-  surprised: barbarossa.surprised!,
+  deadline: { date: '1945-05-08', winner: 'germany' },
+  surprised: { ...barbarossa.surprised!, until: '1941-10-01' },
   aid: barbarossa.aid!,
   ...takePart({
     nations: {

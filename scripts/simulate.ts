@@ -28,7 +28,10 @@ export function playBattle(
 export interface Outcome {
   readonly winner: string | null;
   readonly by: string | null;
+  /** Turns of a battle, or days of a campaign. */
   readonly turns: number;
+  /** The day a campaign ended. */
+  readonly day?: string;
   readonly slowest: number;
 }
 

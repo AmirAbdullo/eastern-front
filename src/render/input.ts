@@ -3,6 +3,8 @@ import type { Point } from '../core/hex';
 export interface MapInput {
   /** `touch` is true for a finger, which had no way to hover first. */
   tap(at: Point, touch: boolean): void;
+  /** A right click, or a finger held still. */
+  hold?(at: Point): void;
   /** The mouse is over the map, or null when it left. */
   hover(at: Point | null): void;
   pan(dx: number, dy: number): void;
@@ -11,12 +13,15 @@ export interface MapInput {
 
 /** A press that travels further than this is a drag, not a tap. */
 const DRAG_START = 7;
+/** A finger that rests this long, in milliseconds, means the same as a right click. */
+const HOLD_MS = 450;
 
 /** Turns mouse, pen and touch events on the canvas into taps, drags and zooms. */
 export function listenToMap(canvas: HTMLCanvasElement, input: MapInput): void {
   const down = new Map<number, Point>();
   let pressedAt: Point = { x: 0, y: 0 };
   let dragging = false;
+  let holding = 0;
 
   const position = (event: MouseEvent): Point => {
     const box = canvas.getBoundingClientRect();
@@ -31,7 +36,15 @@ export function listenToMap(canvas: HTMLCanvasElement, input: MapInput): void {
     if (down.size === 1) {
       pressedAt = at;
       dragging = false;
+      if (input.hold && event.pointerType === 'touch') {
+        holding = window.setTimeout(() => {
+          // Lifting the finger is not a tap any more.
+          dragging = true;
+          input.hold!(at);
+        }, HOLD_MS);
+      }
     } else {
+      clearTimeout(holding);
       dragging = true; // A second finger means pinch, so lifting either one is not a tap.
     }
   });
@@ -44,6 +57,7 @@ export function listenToMap(canvas: HTMLCanvasElement, input: MapInput): void {
       return;
     }
     if (!dragging && Math.hypot(at.x - pressedAt.x, at.y - pressedAt.y) < DRAG_START) return;
+    clearTimeout(holding);
     dragging = true;
 
     const other = [...down].find(([id]) => id !== event.pointerId)?.[1];
@@ -58,10 +72,20 @@ export function listenToMap(canvas: HTMLCanvasElement, input: MapInput): void {
   });
 
   canvas.addEventListener('pointerup', (event) => {
+    clearTimeout(holding);
     if (!down.delete(event.pointerId) || dragging) return;
     input.tap(position(event), event.pointerType === 'touch');
   });
-  canvas.addEventListener('pointercancel', (event) => down.delete(event.pointerId));
+  canvas.addEventListener('pointercancel', (event) => {
+    clearTimeout(holding);
+    down.delete(event.pointerId);
+  });
+  canvas.addEventListener('contextmenu', (event) => {
+    if (!input.hold) return;
+    event.preventDefault();
+    // A finger that is held down has already been noticed.
+    if (down.size === 0) input.hold(position(event));
+  });
   canvas.addEventListener('pointerleave', (event) => {
     // A lifted finger "leaves" too, right after its tap. Only a mouse can stop hovering.
     if (event.pointerType === 'mouse') input.hover(null);

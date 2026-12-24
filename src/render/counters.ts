@@ -17,6 +17,8 @@ export interface Counter {
   readonly text: string;
   /** Part of its strength that is left, from 0 to 1. */
   readonly health: number;
+  /** Part of its organization that is left. Only armies on the campaign map have it. */
+  readonly order?: number;
   readonly selected: boolean;
   /** Nothing left to do this turn. */
   readonly spent: boolean;
@@ -37,7 +39,7 @@ function piece(ctx: CanvasRenderingContext2D, x: number, y: number): void {
 }
 
 export function drawCounter(ctx: CanvasRenderingContext2D, center: Point, counter: Counter): void {
-  const { side, nation = side, unitType, text, health, selected, spent, pile = 1 } = counter;
+  const { side, nation = side, unitType, text, health, order, selected, spent, pile = 1 } = counter;
   const { color } = sideLook[side]!;
   const left = center.x - COUNTER / 2;
   const top = center.y - COUNTER / 2;
@@ -73,6 +75,12 @@ export function drawCounter(ctx: CanvasRenderingContext2D, center: Point, counte
   ctx.fillText(text, left + 26.5, top + COUNTER - 3.6);
   ctx.fillStyle = health > 0.5 ? '#c9e08a' : health > 0.25 ? '#ffd24a' : '#ff8a66';
   ctx.fillRect(left, top + COUNTER - 2.5, COUNTER * health, 2.5);
+  if (order !== undefined) {
+    ctx.fillStyle = 'rgba(14, 18, 12, 0.6)';
+    ctx.fillRect(left, top, COUNTER, 4);
+    ctx.fillStyle = '#8fd06a';
+    ctx.fillRect(left, top, COUNTER * order, 4);
+  }
   ctx.translate(center.x - 14.4, top + 3.4);
   ctx.scale(0.9, 0.9);
   ctx.fillStyle = '#ffffff';

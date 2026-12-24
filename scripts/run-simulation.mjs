@@ -57,8 +57,10 @@ function printGames(outcomes, kind) {
   console.log(`  won by: ${tally('winner')}`);
   console.log(`  balance: ${most} wins ${share}%${share > MOST_WINS ? `, more than ${MOST_WINS}%: too much` : ''}`);
   console.log(`  how: ${tally('by')}`);
-  console.log(`  turns: ${turns[0]} to ${turns.at(-1)}, middle ${turns[turns.length >> 1]}`);
-  console.log(`  slowest decision: ${Math.max(...outcomes.map((o) => o.slowest)).toFixed(0)} ms`);
+  const days = outcomes.map((o) => o.day).filter(Boolean).sort();
+  if (days.length > 0) console.log(`  ended: ${days[0]} to ${days.at(-1)}, middle ${days[days.length >> 1]}`);
+  else console.log(`  turns: ${turns[0]} to ${turns.at(-1)}, middle ${turns[turns.length >> 1]}`);
+  console.log(`  slowest step: ${Math.max(...outcomes.map((o) => o.slowest)).toFixed(0)} ms`);
 }
 
 function printLink(all) {
@@ -69,15 +71,15 @@ function printLink(all) {
     const hp = (pick) => mean(pick).toFixed(0).padStart(4);
     console.log(
       name.padEnd(18), String(list.length).padStart(4),
-      ' won', percent((c) => c.odds.win), percent((c) => c.battle.won),
-      ' attacker loses', hp((c) => c.odds.own), hp((c) => c.battle.own),
-      ' defender loses', hp((c) => c.odds.enemy), hp((c) => c.battle.enemy),
+      ' won', percent((c) => c.auto.won), percent((c) => c.battle.won),
+      ' attacker loses', hp((c) => c.auto.own), hp((c) => c.battle.own),
+      ' defender loses', hp((c) => c.auto.enemy), hp((c) => c.battle.enemy),
     );
   };
-  console.log(`${all.length} attacks. Each pair: auto-resolved, then played by the AI on both sides`);
+  console.log(`${all.length} attacks. Each pair: left to the clock, then on the hex map with the AI on both sides`);
   row('all', all);
-  for (const [low, high] of [[0, 0.1], [0.1, 0.4], [0.4, 0.6], [0.6, 0.9], [0.9, 1.01]]) {
-    row(`odds ${low * 100}-${Math.min(high * 100, 100)}%`, all.filter(({ odds }) => odds.win >= low && odds.win < high));
+  for (const [low, high] of [[0, 0.4], [0.4, 0.5], [0.5, 0.6], [0.6, 0.7], [0.7, 0.8], [0.8, 1.01]]) {
+    row(`leaning ${low * 100}-${Math.min(high * 100, 100)}%`, all.filter(({ balance }) => balance >= low && balance < high));
   }
   row('4 or more each', all.filter((c) => Math.min(c.attackers, c.defenders) >= 4));
   for (const terrain of new Set(all.map((c) => c.terrain))) row(terrain, all.filter((c) => c.terrain === terrain));

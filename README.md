@@ -1,12 +1,13 @@
 # Eastern Front
 
-A turn-based strategy game about the war in Europe, 1941 to 1945, for one player against the computer. It runs in the browser, on computers and phones, and works offline after the first visit.
+A real-time strategy game about the war in Europe, 1941 to 1945, for one player against the computer. It runs in the browser, on computers and phones, and works offline after the first visit.
 
 **Play it: https://amirabdullo.github.io/eastern-front/**
 
 - Three campaigns: Eastern Front 1941, Western Front 1944, and a Grand Campaign with both fronts.
+- Time runs in steps of six hours, at five speeds. Pause whenever you like and give orders meanwhile.
 - March armies between regions, train units in cities, and keep supply lines open.
-- Fight battles yourself on a hex map, or let the game settle them.
+- Battles go on by themselves over days. You can stop the clock and fight any of your own on a hex map.
 - The campaign is saved in your browser. You can also save it to a file and load it on another device.
 
 ## Run it on your computer
@@ -28,6 +29,8 @@ Then open the address it shows.
 | `npm run build` | Checks, tests and builds the site into `deploy/` |
 | `npm run preview` | Shows the built site |
 | `npm run simulate -- campaign 60` | Lets the computer play 60 campaigns against itself and prints who wins |
+| `node scripts/run-watch.mjs barbarossa 1` | Prints how one of those campaigns goes, month by month |
+| `node scripts/run-tune.mjs 32 overlord '{"combat":{"landing":0.7}}'` | The same with other numbers, for balancing |
 
 ## Publishing
 

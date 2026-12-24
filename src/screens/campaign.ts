@@ -1,46 +1,47 @@
 import { campaignRules } from '../../data/campaigns/campaignRules';
+import settings from '../../data/settings.json';
 import { strategicWeights } from '../../data/strategicAi';
-import { planCampaignStep } from '../ai/strategic';
-import { applyCampaignAction } from '../core/campaign/actions';
-import { attackTargets, canOrder, marchReach, type MarchTarget } from '../core/campaign/march';
-import type {
-  CampaignAction, CampaignEvent, CampaignState, CampaignUnit, ClashLosses, World,
-} from '../core/campaign/types';
-import { forecastClash } from '../core/campaign/clash';
-import { areEnemies, armyIn, createCampaign, regionDef, sharesVictory, suppliedRegions } from '../core/campaign/world';
+import { playTick } from '../ai/strategic';
+import { count } from '../analytics';
+import { attackersOf, forecast } from '../core/campaign/combat';
+import { applyOrder, canFight, routeFor } from '../core/campaign/orders';
+import type { SavedCampaign } from '../core/campaign/save';
+import type { CampaignEvent, CampaignState, CampaignUnit, Order, World } from '../core/campaign/types';
+import {
+  areEnemies, areFriends, armyIn, createCampaign, neighborsOf, onGround, regionDef, sharesVictory, suppliedRegions,
+  ticksPerDay,
+} from '../core/campaign/world';
 import type { Point } from '../core/hex';
 import {
-  countUnits, createCampaignPanel, dateOf, regionName, totalHp, winPercent,
+  countDays, countUnits, createCampaignPanel, dateOf, leanPercent, regionName, totalHp, type News,
 } from '../render/campaignPanel';
+import { COUNTER } from '../render/counters';
 import { listenToMap } from '../render/input';
-import { ask } from '../render/question';
-import type { FloatingText } from '../render/mapView';
 import { reducedMotion } from '../render/motion';
 import { isInside, isWater } from '../render/regionShapes';
+import { standsOf, type Stand } from '../render/stands';
 import { createViewport } from '../render/viewport';
-import { drawWorld } from '../render/worldView';
+import { battleSpot, drawWorld } from '../render/worldView';
 import { play } from '../sound';
 import { t } from '../text';
-import type { SavedCampaign } from '../core/campaign/save';
 import { dropMatch, openMatch } from './battle';
-import { count } from '../analytics';
-import { createPace } from './pace';
+import { createClock } from './clock';
 import { store } from './saves';
 import { shapesOf, worldOf, worlds } from './worlds';
 
-const SLIDE_MS_PER_REGION = 220;
-const FLOAT_MS = 1500;
-/** How long the player gets to take in what the computer did. */
-const AFTER_MARCH_MS = 60;
-const AFTER_ATTACK_MS = 1300;
 const ZOOM_STEP = 1.3;
 /** Keeps what the camera shows this far from the rim, in map units. */
 const RIM = 70;
+/** While time runs, the panel and the save follow at most this often. The map follows every frame. */
+const PANEL_MS = 220;
+const SAVE_MS = 6000;
+/** Quiet after the noise of a battle, or a big war would never stop rattling. */
+const BATTLE_SOUND_MS = 4000;
+/** The report keeps this many lines. */
+const MOST_NEWS = 40;
 
 const screen = document.querySelector<HTMLElement>('#campaign')!;
 const canvas = screen.querySelector<HTMLCanvasElement>('.map')!;
-const pace = createPace();
-const dialog = screen.querySelector<HTMLDialogElement>('.question')!;
 const toBattle = screen.querySelector<HTMLElement>('[data-action=open-battle]')!;
 
 /* ---------- State: the campaign itself, and what the player is looking at ---------- */
@@ -50,54 +51,109 @@ let shapes = shapesOf(world.scenario.id);
 let campaign: CampaignState = newState();
 /** The side the person plays; the computer plays the others. Null until they choose. */
 let player: string | null = null;
-/** The region the player picked: one with an army of theirs, or a city that can train. */
+/** The region the player picked: with an army of theirs, a city that can train, or a battle. */
 let selected: string | null = null;
-/** The units of the army there that will go. */
+/** The units that follow the next order. */
 let chosenIds: ReadonlySet<string> = new Set();
-let reach: ReadonlyMap<string, MarchTarget> | null = null;
 let focus: string | null = null;
 /** Where the arrow keys are. */
 let cursor: string = campaign.units[0]!.region;
-/** The player leaves the enemy's other attacks of this turn to auto-resolve. */
-let autoThisTurn = false;
-/** Fires when another campaign takes over: whatever still waits for an answer or a battle is off. */
-let over = new AbortController();
-let report: string[] = [];
-let floats: { hp: number; at: Point; startedAt: number }[] = [];
-let slide: { unitIds: readonly string[]; path: readonly Point[]; startedAt: number } | null = null;
+let report: readonly News[] = [];
+/** How much of the next tick has passed, for smooth marches. */
+let part = 0;
+let panelAt = 0;
+let savedAt = 0;
+let saved: CampaignState | null = null;
+let soundAt = -Infinity;
 
 function newState(): CampaignState {
   const [seed] = crypto.getRandomValues(new Uint32Array(1));
   return createCampaign(world, seed);
 }
 
+const clock = createClock(settings.ticksPerSecond, {
+  canRun: () => player !== null && !campaign.winner && !campaign.hexBattle && !screen.hidden && !document.querySelector('dialog[open]'),
+  tick,
+  frame(next, ticked) {
+    part = reducedMotion() ? 0 : next;
+    const now = performance.now();
+    if (ticked && now - panelAt > PANEL_MS) refresh();
+    else redraw();
+    if (now - savedAt > SAVE_MS) save();
+  },
+  changed() {
+    if (clock.paused) save();
+    refresh();
+  },
+});
+// The clock stops with a dialog or another screen, and has to be started again after it.
+setInterval(clock.wake, 300);
+
 const panel = createCampaignPanel(screen, campaignRules, {
   selectRegion(id) {
-    if (isPlayersTurn()) select(id);
-    else {
-      focus = id;
-      refresh();
-    }
+    select(id);
+    viewport.show(centerOf(id), RIM);
+  },
+  selectBattle(id) {
+    look(id);
     viewport.show(centerOf(id), RIM);
   },
   toggleUnit(id) {
-    if (!isPlayersTurn() || !campaign.units.find((unit) => unit.id === id)?.movesLeft) return;
     const next = new Set(chosenIds);
     if (!next.delete(id)) next.add(id);
-    choose(next);
+    chosenIds = next;
     refresh();
   },
   train(unitType) {
-    if (!isPlayersTurn() || selected === null) return;
-    const news = perform({ type: 'train', region: selected, unitType });
-    report = news;
-    panel.announce(news.join(' '));
-    refresh();
+    if (selected === null) return;
+    order({ type: 'train', region: selected, unitType });
+    panel.announce(t('campaignReport.ordered', {
+      region: regionName(selected), type: t(`unit.${unitType}`), days: countDays(world.rules.trainDays[unitType]!),
+    }));
   },
-  endTurn,
-  skip: pace.skip,
+  halt: haltChosen,
+  fight() {
+    const { region } = screen.querySelector<HTMLElement>('.fight')!.dataset;
+    if (region) fight(region);
+  },
+  togglePause: () => togglePause(),
+  setSpeed: (speed) => clock.setSpeed(speed),
   newCampaign: (side) => newCampaign(world.scenario.id, side),
 });
+
+/* ---------- Time ---------- */
+
+function tick(): void {
+  const result = playTick(campaign, world, strategicWeights, (side) => side !== player);
+  campaign = result.state;
+  if (result.events.length > 0) tell(result.events);
+  if (campaign.winner) finish();
+}
+
+function togglePause(paused = !clock.paused): void {
+  if (player === null || campaign.winner || campaign.hexBattle) return;
+  clock.setPaused(paused);
+  panel.announce(t(paused ? 'clock.paused' : 'clock.running', { speed: clock.speed, date: dateOf(campaign.tick, world) }));
+}
+
+function finish(): void {
+  const won = player !== null && sharesVictory(campaign, player);
+  play(won ? 'won' : 'lost');
+  if (player !== null) {
+    const days = Math.round(campaign.tick / ticksPerDay(world));
+    count('campaign_end', { campaign: world.scenario.id, side: player, won, days });
+  }
+  clock.setPaused(true);
+}
+
+function save(): void {
+  savedAt = performance.now();
+  if (saved === campaign) return;
+  saved = campaign;
+  store(currentCampaign());
+}
+addEventListener('pagehide', save);
+document.addEventListener('visibilitychange', () => document.hidden && save());
 
 /* ---------- Drawing ---------- */
 
@@ -110,11 +166,11 @@ const viewport = createViewport(
 );
 
 function redraw(): void {
-  frame ||= requestAnimationFrame((now) => {
+  frame ||= requestAnimationFrame(() => {
     frame = 0;
     if (!viewport.open) return;
-    const at = slidePosition(now);
-    const target = focus === null ? undefined : reach?.get(focus);
+    const stands = standsNow();
+    const path = pathNow();
     drawWorld(
       viewport.ctx,
       {
@@ -123,81 +179,47 @@ function redraw(): void {
         shapes,
         camera: viewport.camera,
         view: viewport.size,
+        stands,
+        player,
         selected,
-        reach,
-        path: target?.canStop ? target.path : [],
+        chosen: chosenIds,
+        path: path && path.length > 0 ? [chosen()[0]!.region, ...path] : [],
         focus,
-        targets: targets(),
-        spent: spentRegions(),
-        hungry: hungryRegions(),
-        sliding: slide && at ? { unitIds: slide.unitIds, at } : null,
-        floats: floatsAt(now),
+        hungry: new Set(stands.filter(({ units }) => hungryUnits().has(units[0]!.id)).map(({ key }) => key)),
+        balances: balances(),
       },
       viewport.pixelRatio,
     );
-    if (slide || floats.length > 0) redraw();
-  });
-}
-
-function slidePosition(now: number): Point | null {
-  if (!slide) return null;
-  const progress = Math.max(now - slide.startedAt, 0) / SLIDE_MS_PER_REGION;
-  const step = Math.floor(progress);
-  const from = slide.path[step];
-  const to = slide.path[step + 1];
-  if (!from || !to) {
-    slide = null;
-    return null;
-  }
-  const part = progress - step;
-  return { x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part };
-}
-
-/** HP losses rise and fade. With reduced motion they only show for a while. */
-function floatsAt(now: number): FloatingText[] {
-  floats = floats.filter((float) => float.hp > 0 && now - float.startedAt < FLOAT_MS);
-  return floats.map(({ hp, at, startedAt }) => {
-    const age = Math.max(now - startedAt, 0) / FLOAT_MS;
-    const still = reducedMotion();
-    return {
-      text: `−${hp}`,
-      at: { x: at.x, y: at.y - 48 - (still ? 0 : 20 * age) },
-      alpha: still ? 1 : Math.min(1, 3 * (1 - age)),
-    };
   });
 }
 
 function refresh(): void {
+  panelAt = performance.now();
+  // Units can be lost or move on while they are picked.
+  if (chosenIds.size > 0) {
+    const units = chosen();
+    if (units.length < chosenIds.size) chosenIds = new Set(units.map(({ id }) => id));
+    selected = units[0]?.region ?? null;
+  }
   panel.update({
     world,
     state: campaign,
     player,
     selected,
     chosen: chosen(),
-    reach,
-    targets: targets(),
-    spent: spentRegions(),
-    hungry: hungryRegions(),
+    path: pathNow(),
+    hungry: hungryUnits(),
     focus,
     report,
+    paused: clock.paused,
+    speed: clock.speed,
+    speeds: clock.speeds,
   });
-  toBattle.hidden = campaign.battle === null;
+  toBattle.hidden = campaign.hexBattle === null;
   redraw();
 }
 
 /* ---------- What the player can do ---------- */
-
-function isPlayersTurn(): boolean {
-  return campaign.activeSide === player && !campaign.winner && !campaign.battle;
-}
-
-function chosen(): CampaignUnit[] {
-  return campaign.units.filter((unit) => chosenIds.has(unit.id));
-}
-
-function targets(): string[] {
-  return campaign.battle ? [] : attackTargets(campaign, world, chosen());
-}
 
 function memo<T>(work: (state: CampaignState) => T): () => T {
   let of: CampaignState | null = null;
@@ -211,80 +233,115 @@ function memo<T>(work: (state: CampaignState) => T): () => T {
   };
 }
 
-/** Regions of the active side whose army can do nothing more this turn. */
-const spentRegions = memo((state) => {
-  const own = state.units.filter((unit) => unit.side === state.activeSide);
-  const ready = new Set(
-    own.filter((unit) => canOrder(state, world, unit)).map((unit) => unit.region),
-  );
-  return new Set(own.map((unit) => unit.region).filter((id) => !ready.has(id)));
-});
+const standsNow = (): Stand[] => standsOf(campaign, world, shapes, part);
 
-const hungryRegions = memo((state) => {
-  const supplied = new Map(state.sides.map((side) => [side, suppliedRegions(state.owners, world, side)]));
-  return new Set(
-    state.units.filter((unit) => !supplied.get(unit.side)!.has(unit.region)).map((unit) => unit.region),
-  );
-});
+const hungryUnits = memo((state) => new Set(
+  state.units.filter((unit) => !suppliedRegions(state, world, unit.side).has(unit.region)).map(({ id }) => id),
+));
 
-function choose(ids: Iterable<string>): void {
-  chosenIds = new Set(ids);
-  const units = chosen();
-  reach = units.length > 0 ? marchReach(campaign, world, units) : null;
+/** How every battle leans, for the attackers. */
+const balances = memo((state) => new Map(Object.keys(state.battles).flatMap((region) => {
+  const attackers = attackersOf(state, world, region);
+  const defenders = onGround(world, armyIn(state, region));
+  if (attackers.length === 0 || defenders.length === 0) return [];
+  return [[region, forecast(state, world, attackers, defenders, region).balance] as const];
+})));
+
+function chosen(): CampaignUnit[] {
+  return chosenIds.size === 0 ? [] : campaign.units.filter((unit) => chosenIds.has(unit.id));
 }
 
-/** Picks a region with everyone in it who can still go, or nothing. */
+let planned: { state: CampaignState; ids: ReadonlySet<string>; to: string; path: string[] | null } | null = null;
+/** The way the picked units would take to the region in focus. */
+function pathNow(): string[] | null {
+  if (focus === null || chosenIds.size === 0) return null;
+  if (planned?.state !== campaign || planned.ids !== chosenIds || planned.to !== focus) {
+    const units = chosen();
+    const walkers = onGround(world, units);
+    const path = focus === units[0]?.region ? null : routeFor(campaign, world, walkers.length > 0 ? walkers : units, focus);
+    planned = { state: campaign, ids: chosenIds, to: focus, path };
+  }
+  return planned.path;
+}
+
+/** Picks units of the player: all of a piece on the map, or everybody in a region who is not on the way. */
+function choose(units: readonly CampaignUnit[], add = false): void {
+  chosenIds = new Set([...(add ? chosenIds : []), ...units.map(({ id }) => id)]);
+  selected = units[0]?.region ?? selected;
+  if (selected !== null) focus = cursor = selected;
+  refresh();
+  panel.announce(t('army.selected', {
+    region: regionName(selected!), units: countUnits(chosenIds.size), hp: totalHp(chosen()),
+  }));
+}
+
 function select(id: string | null): void {
+  chosenIds = new Set();
   selected = id;
-  const army = id === null ? [] : armyIn(campaign, id).filter((unit) => unit.movesLeft > 0);
-  choose(army.map((unit) => unit.id));
   if (id !== null) {
-    cursor = id;
-    focus = id;
-    announceSelection();
+    focus = cursor = id;
+    const own = armyIn(campaign, id).filter((unit) => unit.side === player);
+    const idle = own.filter((unit) => unit.path.length === 0);
+    if (own.length > 0) {
+      choose(idle.length > 0 ? idle : own);
+      return;
+    }
   }
   refresh();
 }
 
-function announceSelection(): void {
-  const units = chosen();
-  panel.announce(t('army.selected', {
-    region: regionName(selected!),
-    units: countUnits(units.length),
-    hp: totalHp(units),
-    targets: targets().length,
-  }));
+/** Shows a region or its battle, without picking an army. */
+function look(id: string): void {
+  chosenIds = new Set();
+  selected = focus = cursor = id;
+  refresh();
 }
 
-/** A tap, a click or Enter on a region: attack or march there, pick it, or look at it. */
+/** A tap, a click or Enter on a region: pick the army there, or send the picked one. */
 function activate(id: string): void {
-  focus = id;
-  cursor = id;
-  if (targets().includes(id)) {
-    void attack({ type: 'attack', unitIds: [...chosenIds], region: id });
-    return;
-  }
-  const target = reach?.get(id);
-  if (target?.canStop && target.cost > 0) {
-    order({ type: 'march', unitIds: [...chosenIds], to: id });
-    return;
-  }
-  const own = isPlayersTurn() && campaign.owners[id] === player;
-  const { home, output = 0 } = regionDef(world, id);
-  const useful = own && (armyIn(campaign, id).length > 0 || (home === player && output > 0));
-  select(useful && id !== selected ? id : null);
+  focus = cursor = id;
+  const own = armyIn(campaign, id).some((unit) => unit.side === player);
+  if (chosenIds.size > 0 && !own) sendTo(id);
+  else if (id === selected && (chosenIds.size > 0 || !own)) select(null);
+  else select(id);
 }
 
-/** Runs an action through the rules and saves what comes of it. */
-function apply(action: CampaignAction): readonly CampaignEvent[] {
-  const result = applyCampaignAction(campaign, world, action);
-  campaign = result.state;
-  store(currentCampaign());
-  if (campaign.winner && player !== null) {
-    const won = sharesVictory(campaign, world, player);
-    count('campaign_end', { campaign: world.scenario.id, side: player, won, turn: campaign.turn });
+/** Sends the picked units to a region, also when an army of ours is there already. */
+function sendTo(id: string): void {
+  const units = chosen();
+  if (units.length === 0 || campaign.winner) return;
+  focus = cursor = id;
+  if (!pathNow()?.length) {
+    refresh();
+    panel.announce(t('march.noWay', { region: regionName(id) }));
+    return;
   }
-  return result.events;
+  order({ type: 'move', unitIds: units.map((unit) => unit.id), to: id });
+  play('move');
+  const attack = areEnemies(campaign, player!, campaign.owners[id]!) && onGround(world, armyIn(campaign, id)).length > 0;
+  panel.announce(t(attack ? 'army.sentToAttack' : 'army.sent', { units: countUnits(units.length), region: regionName(id) }));
+}
+
+function haltChosen(): void {
+  const units = chosen();
+  if (units.length === 0) return;
+  order({ type: 'halt', unitIds: units.map(({ id }) => id) });
+  panel.announce(t('army.halted', { units: countUnits(units.length) }));
+}
+
+/** Gives an order. The rules have the last word, since the situation can change under the player's finger. */
+function order(next: Order): readonly CampaignEvent[] {
+  if (player === null) return [];
+  try {
+    const result = applyOrder(campaign, world, player, next);
+    campaign = result.state;
+    refresh();
+    return result.events;
+  } catch (error) {
+    if ((error as Error).name !== 'IllegalActionError') throw error;
+    refresh();
+    return [];
+  }
 }
 
 /** The campaign being played, or null before the first one and after the end. */
@@ -292,324 +349,172 @@ export function currentCampaign(): SavedCampaign | null {
   return player === null || campaign.winner ? null : { player, campaign };
 }
 
-/** Carries out an action and shows it. Returns what came of it in words. */
-function perform(action: CampaignAction): string[] {
-  const events = apply(action);
-  if (!pace.skipping) {
-    animate(events);
-    // A battle that was played has already been heard.
-    if (action.type === 'attack') play('battle');
-    else if (action.type === 'march') play('move');
-  }
-  if (campaign.winner && player !== null) play(sharesVictory(campaign, world, player) ? 'won' : 'lost');
-  return tell(events);
+/* ---------- Battles on the hex map ---------- */
+
+/** Time stands still while the player fights a battle by hand. */
+function fight(region: string): void {
+  if (player === null || !canFight(campaign, world, player, region)) return;
+  count('battle_fought', { campaign: world.scenario.id });
+  clock.setPaused(true);
+  order({ type: 'fight', region });
+  playMatch();
 }
 
-/* ---------- Attacks: fight them, or let them resolve themselves ---------- */
-
-type Attack = Extract<CampaignAction, { type: 'attack' }>;
-
-/** The player attacks, once they have said how. */
-async function attack(action: Attack): Promise<void> {
-  refresh();
-  const choice = await askHow(action);
-  count('attack_choice', { choice });
-  if (choice === 'cancel') refresh();
-  else if (choice === 'auto') order(action);
-  else {
-    report = [];
-    const news = await fight(action);
-    afterOrder(news);
-  }
-}
-
-function askHow({ unitIds, region }: Attack): Promise<'fight' | 'auto' | 'autoTurn' | 'cancel'> {
-  const attackers = campaign.units.filter((unit) => unitIds.includes(unit.id));
-  const defenders = armyIn(campaign, region);
-  const { terrain } = regionDef(world, region);
-  const odds = forecastClash(world.rules, attackers, defenders, terrain);
-  const attacking = campaign.activeSide === player;
-  const [own, enemy] = attacking ? [attackers, defenders] : [defenders, attackers];
-  const win = attacking ? odds.win : 1 - odds.win;
-  const [ownLoss, enemyLoss] = attacking
-    ? [odds.attackerLoss, odds.defenderLoss]
-    : [odds.defenderLoss, odds.attackerLoss];
-  const vars = {
-    region: regionName(region),
-    from: regionName(attackers[0]!.region),
-    enemy: t(`side.${enemy[0]!.side}`),
-    terrain: t(`terrain.${terrain}`),
-  };
-  const size = (units: readonly CampaignUnit[]) => ({ units: countUnits(units.length), hp: totalHp(units) });
-  return ask(dialog, {
-    title: t(attacking ? 'question.attack' : 'question.defend', vars),
-    lines: [
-      t('question.armies', {
-        ...vars, ownUnits: size(own).units, ownHp: size(own).hp, units: size(enemy).units, hp: size(enemy).hp,
-      }),
-      t('question.odds', {
-        win: winPercent(win), own: Math.round(ownLoss), enemy: Math.round(enemyLoss),
-      }),
-    ],
-    answers: [
-      { id: 'fight', text: t('question.fight') },
-      { id: 'auto', text: t('question.auto') },
-      attacking
-        ? { id: 'cancel', text: t('question.cancel') }
-        : { id: 'autoTurn', text: t('question.autoTurn') },
-    ],
-    ...(attacking && { dismiss: 'cancel' }),
-  }, over.signal);
-}
-
-/** Plays an attack as a battle on the other screen. Returns the result in words once it is over. */
-function fight({ unitIds, region }: Attack): Promise<string[]> {
-  perform({ type: 'fight', unitIds, region });
-  return playMatch();
-}
-
-/** Opens the battle that is part of the campaign now, and settles it once it is over. */
-function playMatch(): Promise<string[]> {
-  const { region } = campaign.battle!;
-  selected = null;
-  reach = null;
-  focus = null;
-  refresh();
-  return new Promise((resolve) => {
-    openMatch({
-      title: t('battle.title', { region: regionName(region) }),
-      player: player!,
-      state: campaign.battle!.state,
-      play(action) {
-        const events = apply({ type: 'battle', action });
-        return {
-          state: campaign.battle!.state,
-          events: events.flatMap((event) => (event.type === 'battle' ? event.events : [])),
-        };
-      },
-      finish() {
-        location.hash = 'campaign';
-        resolve(perform({ type: 'settle' }));
-      },
-    });
-    location.hash = 'battle';
-  });
-}
-
-/** The player marches or attacks with the chosen units. */
-function order(action: Extract<CampaignAction, { type: 'march' | 'attack' }>): void {
-  const news = perform(action);
-  afterOrder(action.type === 'march'
-    ? [t('campaignReport.marched', { units: countUnits(action.unitIds.length), region: regionName(action.to) }), ...news]
-    : news, news);
-}
-
-/** Shows the result of an order. `spoken` can say more than what goes into the report. */
-function afterOrder(spoken: readonly string[], news = spoken): void {
-  report = [...news];
-  // Keep the units in hand only while they have something left to do.
-  const able = chosen().filter((unit) => canOrder(campaign, world, unit));
-  selected = able[0]?.region ?? null;
-  choose(able.map((unit) => unit.id));
-  if (selected !== null) cursor = selected;
-  refresh();
-  panel.announce(spoken.join(' '));
-}
-
-function centerOf(id: string): Point {
-  return shapes.regions.get(id)!.center;
-}
-
-function animate(events: readonly CampaignEvent[]): void {
-  const now = performance.now();
-  slide = null;
-  for (const event of events) {
-    if (event.type === 'marched' && !reducedMotion()) {
-      slide = { unitIds: event.unitIds, path: event.path.map(centerOf), startedAt: now };
-    } else if (event.type === 'clashed') {
-      floats.push({ hp: event.attacker.hp, at: centerOf(event.from), startedAt: now });
-      floats.push({ hp: event.defender.hp, at: centerOf(event.region), startedAt: now });
-    } else if (event.type === 'starved') {
-      floats.push({ hp: event.hp, at: centerOf(event.region), startedAt: now });
-    }
-  }
-}
-
-function tell(events: readonly CampaignEvent[]): string[] {
-  const side = (id: string) => t(`side.${id}`);
-  const loss = ({ hp }: ClashLosses) => hp;
-  const stormed = new Set(events.flatMap((e) => (e.type === 'clashed' && e.won ? [e.region] : [])));
-  return events.flatMap((event): string[] => {
-    switch (event.type) {
-      case 'clashed': {
-        const lines = [t(event.won ? 'campaignReport.won' : 'campaignReport.lost', {
-          side: side(event.attacker.side),
-          enemy: side(event.defender.side),
-          region: regionName(event.region),
-          from: regionName(event.from),
-          hp: loss(event.attacker),
-          enemyHp: loss(event.defender),
-        })];
-        if (event.retreatedTo.length > 0) {
-          const regions = event.retreatedTo.map(regionName).join(', ');
-          lines.push(t('campaignReport.fellBack', { side: side(event.defender.side), regions }));
-        }
-        if (event.trapped > 0) {
-          lines.push(t('campaignReport.trapped', { units: countUnits(event.trapped) }));
-        }
-        return [lines.join(' ')];
-      }
-      case 'captured':
-        if (stormed.has(event.region)) return [];
-        return [t('campaignReport.captured', { side: side(event.side), region: regionName(event.region) })];
-      case 'aid':
-        return [t('campaignReport.aid', { side: side(event.side), points: event.points })];
-      case 'starved':
-        return [t('campaignReport.starved', {
-          region: regionName(event.region), side: side(event.side), hp: event.hp,
-        })];
-      case 'arrived':
-        // What the enemy trains shows on the map. In the report it would only be noise.
-        if (event.side !== player) return [];
-        return [t('campaignReport.arrived', { region: regionName(event.region), type: t(`unit.${event.unitType}`) })];
-      case 'ordered':
-        if (campaign.activeSide !== player) return [];
-        return [t('campaignReport.ordered', { region: regionName(event.region), type: t(`unit.${event.unitType}`) })];
-      case 'battle':
-      case 'marched':
-      case 'turnStarted':
-      case 'won':
-        return [];
-    }
-  });
-}
-
-/* ---------- Turns ---------- */
-
-function endTurn(): void {
-  if (!isPlayersTurn()) return;
-  report = perform({ type: 'endTurn' });
-  focus = null;
+function playMatch(): void {
+  const { region, attacker, defender } = campaign.hexBattle!;
+  const side = areFriends(campaign, player!, attacker) ? attacker : defender;
   select(null);
-  void playComputer();
+  save();
+  openMatch({
+    title: t('battle.title', { region: regionName(region) }),
+    player: side,
+    state: campaign.hexBattle!.state,
+    play(action) {
+      const events = order({ type: 'battle', action });
+      save();
+      return {
+        state: campaign.hexBattle!.state,
+        events: events.flatMap((event) => (event.type === 'hexBattle' ? event.events : [])),
+      };
+    },
+    finish() {
+      location.hash = 'campaign';
+      tell(order({ type: 'settle' }));
+      look(region);
+      save();
+    },
+  });
+  location.hash = 'battle';
 }
 
-function startTurn(): void {
-  focus = null;
-  refresh();
-  const started = t('campaign.turnStarted', {
-    turn: campaign.turn, date: dateOf(campaign.turn, world), side: t(`side.${campaign.activeSide}`),
-  });
-  panel.announce([started, ...report].join(' '));
+/* ---------- Whether time stops when a battle of the player's starts ---------- */
+
+const PAUSE_KEY = 'eastern-front.pause-for-battles';
+let pausing = false;
+try {
+  pausing = localStorage.getItem(PAUSE_KEY) === 'yes';
+} catch {
+  // Without storage it starts switched off.
 }
+
+export const pausesForBattles = (): boolean => pausing;
+
+export function switchPause(on: boolean): void {
+  pausing = on;
+  try {
+    localStorage.setItem(PAUSE_KEY, on ? 'yes' : 'no');
+  } catch {
+    // Then the choice holds until the page closes.
+  }
+}
+
+/* ---------- News ---------- */
+
+function tell(events: readonly CampaignEvent[]): void {
+  const news = events.flatMap(describeEvent);
+  if (news.length > 0) {
+    report = [...report, ...news].slice(-MOST_NEWS);
+    panel.announce(news.map(({ text }) => text).join(' '));
+  }
+  const mine = events.some((event) => event.type === 'battleStarted' && isOurs(event.attacker, event.defender));
+  if (!mine) return;
+  if (performance.now() - soundAt > BATTLE_SOUND_MS) {
+    soundAt = performance.now();
+    play('battle');
+  }
+  if (pausesForBattles() && !clock.paused) togglePause(true);
+}
+
+const isOurs = (...sides: readonly string[]): boolean => player !== null && sides.includes(player);
+
+/** What the player hears about: their own war, and cities that change hands anywhere. */
+function describeEvent(event: CampaignEvent): News[] {
+  const side = (id: string) => t(`side.${id}`);
+  const line = (key: string, region: string | null, vars: Record<string, string | number> = {}): News[] => [
+    { text: t(`campaignReport.${key}`, { ...vars, region: region === null ? '' : regionName(region) }), region },
+  ];
+  switch (event.type) {
+    case 'battleStarted':
+      if (!isOurs(event.attacker, event.defender)) return [];
+      return line('started', event.region, { side: side(event.attacker), enemy: side(event.defender) });
+    case 'battleEnded':
+      if (!isOurs(event.attacker, event.defender)) return [];
+      return line(event.won ? 'won' : 'lost', event.region, {
+        side: side(event.attacker), enemy: side(event.defender),
+        hp: Math.round(event.attackerLoss), enemyHp: Math.round(event.defenderLoss),
+      });
+    case 'captured': {
+      const { output = 0, home } = regionDef(world, event.region);
+      if (output === 0 && !isOurs(event.side, home)) return [];
+      return line('captured', event.region, { side: side(event.side) });
+    }
+    case 'trapped':
+      return line('trapped', event.region, { side: side(event.side), units: countUnits(event.units) });
+    case 'aid':
+      return line('aid', null, { side: side(event.side), points: event.points });
+    case 'arrived':
+      // What the others train shows on the map. In the report it would only be noise.
+      if (!isOurs(event.side)) return [];
+      return line('arrived', event.region, { type: t(`unit.${event.unitType}`) });
+    case 'hexBattle':
+    case 'won':
+      return [];
+  }
+}
+
+/* ---------- Starting and loading ---------- */
 
 export function newCampaign(id: string, side: string): void {
   world = worldOf(id);
   open({ player: side, campaign: newState() });
   count('campaign_start', { campaign: id, side });
   location.hash = 'campaign';
-  if (isPlayersTurn()) startTurn();
-  else void playComputer();
+  panel.announce(t('campaign.started', { date: dateOf(campaign.tick, world), side: t(`side.${side}`) }));
 }
 
-/** Goes on with a campaign exactly where it was left: in a battle, or in anybody's turn. */
+/** Goes on with a campaign exactly where it was left, but paused, or in the battle that was being fought. */
 export function loadCampaign(save: SavedCampaign): void {
   open(save);
   location.hash = 'campaign';
-  if (campaign.battle) void finishBattle();
-  else if (isPlayersTurn()) startTurn();
-  else void playComputer();
-}
-
-async function finishBattle(): Promise<void> {
-  const own = campaign.activeSide === player;
-  chosenIds = new Set(own ? campaign.battle!.attackerIds : []);
-  const news = await playMatch();
-  if (own) afterOrder(news);
-  else {
-    report = news;
-    void playComputer();
-  }
+  if (campaign.hexBattle) playMatch();
 }
 
 /** Puts a campaign on the map in place of the one before. */
-function open(save: SavedCampaign): void {
-  over.abort();
-  over = new AbortController();
-  pace.cancel();
+function open(next: SavedCampaign): void {
   dropMatch();
-  ({ campaign, player } = save);
+  ({ campaign, player } = next);
   world = worldOf(campaign.scenarioId);
   shapes = shapesOf(campaign.scenarioId);
-  store(save);
-  autoThisTurn = false;
   report = [];
-  floats = [];
-  slide = null;
+  part = 0;
   focus = null;
+  planned = null;
   cursor = campaign.units.find((unit) => unit.side === player)?.region ?? Object.keys(campaign.owners)[0]!;
   select(null);
+  clock.setPaused(true);
   viewport.reset();
 }
 
-/** Plays every side that is not the player's, one order at a time, slowly enough to follow. */
-async function playComputer(): Promise<void> {
-  const wait = pace.begin();
-  panel.announce([...report, t('report.computer', { side: t(`side.${campaign.activeSide}`) })].join(' '));
-  if (!(await wait(300))) return;
-  while (!campaign.winner && campaign.activeSide !== player) {
-    const action = planCampaignStep(campaign, world, strategicWeights);
-    let news: string[] | null = null;
-    if (action.type === 'attack' && campaign.owners[action.region] === player && !autoThisTurn) {
-      focus = action.region;
-      viewport.show(centerOf(action.region), RIM);
-      refresh();
-      const choice = await askHow(action);
-      count('attack_choice', { choice });
-      autoThisTurn = choice === 'autoTurn';
-      focus = null;
-      if (choice === 'fight') news = await fight(action);
-    }
-    news ??= perform(action);
-    if (news.length > 0) {
-      report = [...report, ...news];
-      panel.announce(news.join(' '));
-    }
-    if (!pace.skipping && (action.type === 'attack' || (action.type === 'march' && news.length > 0))) {
-      viewport.show(centerOf(action.type === 'attack' ? action.region : action.to), RIM);
-    }
-    if (action.type === 'train') continue;
-    refresh();
-    const moving = slide ? (slide.path.length - 1) * SLIDE_MS_PER_REGION : 0;
-    if (!(await wait(action.type === 'attack' ? AFTER_ATTACK_MS : moving + AFTER_MARCH_MS))) return;
-  }
-  pace.finish();
-  autoThisTurn = false;
-  if (isPlayersTurn()) startTurn();
-  else refresh();
-}
-
-/** Picks the player's next army that can still do something. */
+/** Picks the player's next army that stands idle. */
 function selectNext(): void {
-  if (!isPlayersTurn()) return;
-  const spent = spentRegions();
-  const ready = [
-    ...new Set(campaign.units.filter((unit) => unit.side === player).map((unit) => unit.region)),
-  ].filter((id) => !spent.has(id));
-  const next = ready[(ready.indexOf(selected ?? '') + 1) % ready.length];
+  const idle = [...new Set(
+    campaign.units.filter((unit) => unit.side === player && unit.path.length === 0).map((unit) => unit.region),
+  )];
+  const next = idle[(idle.indexOf(selected ?? '') + 1) % idle.length];
   if (next === undefined) return;
   select(next);
   viewport.show(centerOf(next), RIM);
 }
 
+function centerOf(id: string): Point {
+  return shapes.regions.get(id)!.center;
+}
+
 /** What a small screen shows first: the middle of the player's armies that face the enemy. */
 function middleOfInterest(): Point {
-  const side = player ?? campaign.activeSide;
-  const front = campaign.units.filter(
-    (unit) =>
-      unit.side === side &&
-      regionDef(world, unit.region).neighbors.some((id) => areEnemies(world, side, campaign.owners[id]!)),
-  );
+  const side = player ?? world.scenario.sides[0]!;
+  const front = campaign.units.filter((unit) =>
+    unit.side === side && neighborsOf(world, unit.region).some((id) => areEnemies(campaign, side, campaign.owners[id]!)));
   const points = front.map((unit) => centerOf(unit.region));
   if (points.length === 0) return { x: shapes.width / 2, y: shapes.height / 2 };
   const sum = points.reduce((a, b) => ({ x: a.x + b.x, y: a.y + b.y }), { x: 0, y: 0 });
@@ -618,24 +523,53 @@ function middleOfInterest(): Point {
 
 /* ---------- Input ---------- */
 
-function regionUnder(at: Point): string | null {
+const near = (a: Point, b: Point, reach: number) => Math.abs(a.x - b.x) <= reach && Math.abs(a.y - b.y) <= reach;
+
+/** The mark of a battle, or a piece on the map. The one drawn last lies on top. */
+function pieceUnder(at: Point): { battle: string } | { stand: Stand } | null {
   const point = viewport.toMap(at);
-  for (const [id, { center, outline }] of shapes.regions) {
-    // A counter on the coast can stick out over the water.
-    const onCounter = Math.abs(point.x - center.x) < 20 && Math.abs(point.y - center.y) < 20;
-    if (onCounter || (isInside(outline, point) && !isWater(shapes, point))) return id;
+  const stands = standsNow();
+  const battle = Object.keys(campaign.battles).find((id) => near(point, battleSpot({ stands, shapes }, id), 14));
+  if (battle !== undefined) return { battle };
+  const stand = stands.findLast((piece) => near(point, piece.at, COUNTER / 2 + 2));
+  return stand ? { stand } : null;
+}
+
+function regionUnder(at: Point): string | null {
+  const piece = pieceUnder(at);
+  if (piece) return 'battle' in piece ? piece.battle : piece.stand.region;
+  const point = viewport.toMap(at);
+  for (const [id, { outline }] of shapes.regions) {
+    if (isInside(outline, point) && !isWater(shapes, point)) return id;
   }
   return null;
 }
 
 listenToMap(canvas, {
   tap(at) {
+    const piece = pieceUnder(at);
+    if (piece && 'battle' in piece) {
+      look(piece.battle);
+      return;
+    }
+    if (piece && piece.stand.side === player) {
+      const all = piece.stand.units.every(({ id }) => chosenIds.has(id));
+      if (all) select(null);
+      else choose(piece.stand.units);
+      return;
+    }
     const id = regionUnder(at);
     if (id !== null) activate(id);
     else {
       focus = null;
       select(null);
     }
+  },
+  hold(at) {
+    const id = regionUnder(at);
+    if (id === null) return;
+    if (chosenIds.size > 0) sendTo(id);
+    else activate(id);
   },
   hover(at) {
     const id = at && regionUnder(at);
@@ -674,22 +608,33 @@ canvas.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const arrow = ARROWS[event.key];
   if (arrow) {
-    cursor = regionToward(cursor, arrow);
-    focus = cursor;
+    focus = cursor = regionToward(cursor, arrow);
     viewport.show(centerOf(cursor), RIM);
     refresh();
     panel.announce(describeCursor());
-  } else if (event.key === 'Enter' || event.key === ' ') {
-    activate(cursor);
-  } else if (event.key === 'Escape') select(null);
-  else if (event.key === 'n' || event.key === 'N') selectNext();
+  } else if (event.key === 'Enter') activate(cursor);
+  else if (event.key === 'Escape') select(null);
   else if (event.key === '+' || event.key === '=') viewport.zoom(ZOOM_STEP);
   else if (event.key === '-') viewport.zoom(1 / ZOOM_STEP);
+  else if (event.key.toLowerCase() === 'n') selectNext();
+  else if (event.key.toLowerCase() === 'm') sendTo(cursor);
+  else if (event.key.toLowerCase() === 'h') haltChosen();
   else return;
   event.preventDefault();
 });
 
-/** The panel already puts the cursor's region and what Enter would do there into words. */
+// The clock listens everywhere on this screen, but a button that has the focus keeps its Space.
+document.addEventListener('keydown', (event) => {
+  if (screen.hidden || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+  if (document.querySelector('dialog[open]')) return;
+  const { target } = event;
+  if (event.key === ' ' && !(target instanceof Element && target.closest('button, a, input'))) togglePause();
+  else if (/^[1-9]$/.test(event.key) && Number(event.key) <= clock.speeds) clock.setSpeed(Number(event.key));
+  else return;
+  event.preventDefault();
+});
+
+/** The panel already puts the cursor's region and what an order there would do into words. */
 function describeCursor(): string {
   const { terrain } = regionDef(world, cursor);
   const where = t('cursor.region', {
@@ -700,7 +645,9 @@ function describeCursor(): string {
   const army = armyIn(campaign, cursor);
   const orders = [...screen.querySelectorAll('.details .order')].map((line) => line.textContent);
   const who = army.length > 0 ? [`${countUnits(army.length)}, ${totalHp(army)} HP`] : [];
-  return [where, ...who, ...orders].join('. ');
+  const lean = balances().get(cursor);
+  const battle = lean === undefined ? [] : [t('cursor.battle', { percent: leanPercent(lean) })];
+  return [where, ...who, ...battle, ...orders].join('. ');
 }
 
 screen.querySelector('[data-action=zoom-in]')!.addEventListener('click', () => viewport.zoom(ZOOM_STEP));

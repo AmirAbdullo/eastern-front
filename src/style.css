@@ -202,6 +202,102 @@ tr + tr {
   font-size: 1.125rem;
 }
 
+/* ---------- Campaign: a bar with the clock over the map and its panel ---------- */
+
+#campaign {
+  --side-panel: 20rem;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.topbar {
+  grid-column: 1 / -1;
+  justify-content: start;
+  gap: 1rem;
+  min-height: 4.25rem;
+  padding: 0.5rem 1rem 0.5rem 4.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.date {
+  min-width: 11.5rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.speed {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.speed button {
+  display: grid;
+  place-content: center;
+  width: 2.75rem;
+  background: var(--panel-raised);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.speed button:not(:disabled):hover {
+  background: var(--line);
+}
+
+.speed button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.speed svg {
+  width: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 4;
+}
+
+.speed .arrow {
+  display: none;
+  fill: currentColor;
+  stroke: none;
+}
+
+.speed .stopped {
+  background: var(--pencil);
+  color: var(--pencil-ink);
+}
+
+.speed .stopped:not(:disabled):hover {
+  background: #fff0a0;
+}
+
+.stopped .arrow {
+  display: block;
+}
+
+.stopped .bars {
+  display: none;
+}
+
+.pips {
+  display: flex;
+  gap: 0.2rem;
+}
+
+.pips i {
+  width: 0.45rem;
+  height: 1.4rem;
+  background: var(--line);
+}
+
+.pips .on {
+  background: var(--pencil);
+}
+
+.purse {
+  margin-left: auto;
+}
+
 /* Some rows come and go here, so only the list may stretch. */
 #campaign aside {
   display: flex;
@@ -219,6 +315,52 @@ tr + tr {
 /* Leaves the room to the unit list. */
 #campaign .report:empty {
   display: none;
+}
+
+.news {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0.15rem 0;
+  background: none;
+  text-align: left;
+}
+
+.news:hover {
+  text-decoration: underline;
+}
+
+.actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.actions:not(:has(button:not([hidden]))) {
+  display: none;
+}
+
+.actions button {
+  flex: 1;
+}
+
+.halt {
+  background: var(--panel-raised);
+}
+
+.halt:hover {
+  background: var(--line);
+}
+
+.battle-row {
+  border-left: 0.4rem solid #b98f22;
+}
+
+.battle-row.good {
+  border-color: #5da35f;
+}
+
+.battle-row.bad {
+  border-color: #d2503f;
 }
 
 .train {
@@ -253,7 +395,7 @@ tr + tr {
 }
 
 #campaign .details {
-  min-height: 8.5rem;
+  min-height: 9.5rem;
 }
 
 /* ---------- Menu, over every screen ---------- */
@@ -332,15 +474,15 @@ tr + tr {
   box-shadow: inset 0.3rem 0 var(--pencil);
 }
 
-.menu-list .sound {
+.menu-list .toggle {
   justify-content: space-between;
 }
 
-.sound-state {
+.toggle .state {
   color: var(--text-soft);
 }
 
-.sound[aria-checked="true"] .sound-state {
+.toggle[aria-checked="true"] .state {
   color: var(--pencil);
 }
 
@@ -808,7 +950,7 @@ tr + tr {
   }
 
   /* An attack forecast needs the room more than the unit's basic numbers do. */
-  .details:has(.strong) .stats {
+  #battle .details:has(.strong) .stats {
     display: none;
   }
 
@@ -834,18 +976,79 @@ tr + tr {
     display: none;
   }
 
+  #campaign {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .topbar {
+    grid-area: auto;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.6rem;
+    padding: 0.5rem 0.5rem 0.5rem 4.1rem;
+  }
+
+  .date {
+    flex: 1;
+    min-width: 0;
+    font-size: clamp(1rem, 4.4vw, 1.375rem);
+    white-space: nowrap;
+  }
+
+  .topbar .purse {
+    margin: 0;
+  }
+
+  .topbar .side {
+    order: 1;
+  }
+
+  .topbar .purse {
+    order: 2;
+  }
+
+  .pips i {
+    width: 0.3rem;
+  }
+
+  #campaign .report {
+    top: 7.25rem;
+    left: 0.5rem;
+    pointer-events: auto;
+  }
+
+  .report .news:not(:last-child) {
+    display: none;
+  }
+
   #campaign aside {
-    display: grid;
-    grid-template:
-      'status end' auto
-      'flags flags' auto
-      'details details' 6.75rem
-      'train train' 4.75rem
-      'units units' auto / minmax(0, 1fr) auto;
+    display: flex;
+    gap: 0.5rem;
   }
 
   #campaign .details {
+    height: 7.5rem;
     min-height: 0;
+  }
+
+  #campaign .units {
+    flex: none;
+  }
+
+  /* No room for one row on a phone: the clock's buttons go first, then the date and the points. */
+  @media (max-width: 600px) {
+    .topbar .speed {
+      flex: 1;
+    }
+
+    .topbar .date {
+      flex: none;
+      order: 2;
+    }
+
+    .topbar .purse {
+      order: 3;
+      margin-left: auto;
+    }
   }
 
   .train {

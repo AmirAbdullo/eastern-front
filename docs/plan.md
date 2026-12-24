@@ -1,6 +1,21 @@
 # Eastern Front: plan
 
-A browser WWII strategy game with two layers. **Strategic**: a map of regions, armies, cities that produce units, supply. **Tactical**: when armies meet, a turn-based hex battle, or auto-resolve. Version 1 is USSR vs Germany from June 1941, single player against AI.
+A browser WWII strategy game with two layers. **Strategic**: a real-time map of regions, armies, cities and supply, in the style of Hearts of Iron. **Tactical**: a turn-based hex battle for the fights the player wants to lead in person.
+
+## Phases of the real-time game
+
+The game must build and be playable at every tag.
+
+- [x] **phase-1. Real time**: ticks of 6 hours, pause and five speeds, orders at any time, battles over days, AI that acts all the time, saves with migration.
+- [ ] **phase-2. Fronts and orders**: front lines, attack arrows, battle plans.
+- [ ] **phase-3. Production**: factories, production lines, equipment pools, resources.
+- [ ] **phase-4. National focus trees**.
+- [ ] **phase-5. World map**: all majors, 1936, 1939 and 1941, alliances and war declarations.
+- [ ] **phase-6. Balance and report**.
+
+Out of scope: multiplayer, 3D, naval combat, and air combat beyond the wings.
+
+The two lists below are how the turn-based game came about.
 
 ## Sprints
 
@@ -22,8 +37,6 @@ Then the expansion, one commit per item:
 - [x] **5. Art pass**: unit icons, terrain, colors.
 - [x] **6. Balance and QA**: no side above about 65% in any campaign.
 
-Out of scope: multiplayer, tech trees, navies as units.
-
 After the sprints, also done: menu, About page, statistics (off), offline install and hosting setup. Going online is described in [deploy.md](deploy.md).
 
 ## Architecture rules
@@ -37,8 +50,8 @@ After the sprints, also done: menu, About page, statistics (off), offline instal
 
 ## Rules for v1
 
-- The player moves all units and ends the turn, then the AI moves.
+- The campaign runs in ticks; on the hex map the sides take turns.
 - **Tactical**: hex map about 20 x 15. Infantry is cheap and strong on defense in forests and cities; tanks are fast and strong on open ground; artillery attacks at 2-3 hexes and is weak if reached. Terrain (plains, forest, hills, city, river) gives defense bonuses and movement costs. Units have HP; damage is attack against defense with terrain modifiers and a small random part. A battle ends when one side holds the objective hexes or is destroyed.
-- **Strategic**: a few dozen regions. Cities make production points each turn, spent on units. An army with no path of friendly regions to a friendly city is out of supply and loses strength each turn.
-- **Auto-resolve** uses the same combat math in aggregate, so results roughly match played battles.
+- **Strategic**: cities make production points, spent on units. An army with no path of friendly regions to a home city is out of supply and wastes away.
+- **The clock settles battles** unless the player fights them, and results roughly match.
 - **Victory**: Germany takes Moscow, or the USSR takes Berlin.

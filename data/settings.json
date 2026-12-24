@@ -1,5 +1,6 @@
 {
   "siteUrl": "https://amirabdullo.github.io/eastern-front/",
   "analyticsId": "",
-  "enableAnalytics": false
+  "enableAnalytics": false,
+  "ticksPerSecond": [1, 2.5, 6, 15, 45]
 }

@@ -20,7 +20,8 @@
         <a class="to-campaign" href="#campaign" data-action="menu-campaign" data-text="screen.campaign"></a>
         <button type="button" data-action="open-help" data-text="help.title"></button>
         <a href="#about" data-action="open-about" data-text="about.title"></a>
-        <button type="button" class="sound" role="switch" data-action="toggle-sound"><span data-text="menu.sound"></span><span class="sound-state" aria-hidden="true"></span></button>
+        <button type="button" class="sound toggle" role="switch" data-action="toggle-sound"><span data-text="menu.sound"></span><span class="state" aria-hidden="true"></span></button>
+        <button type="button" class="battle-pause toggle" role="switch" data-action="pause-for-battles"><span data-text="clock.pauseForBattles"></span><span class="state" aria-hidden="true"></span></button>
         <button type="button" class="install" data-action="install" data-text="menu.install" hidden></button>
         <button type="button" class="update" data-action="update" data-text="menu.update" hidden></button>
       </nav>
@@ -78,6 +79,19 @@
       </main>
     </div>
     <div class="screen" id="campaign" hidden>
+      <header class="topbar">
+        <p class="side"></p>
+        <p class="date"></p>
+        <div class="speed" role="group" data-label="clock.label">
+          <button type="button" class="pause" data-action="toggle-pause">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M7 5v14M17 5v14" /><path class="arrow" d="M7 4l13 8-13 8z" /></svg>
+          </button>
+          <button type="button" class="slower" data-action="slower" data-label="clock.slower">−</button>
+          <span class="pips" role="img"></span>
+          <button type="button" class="faster" data-action="faster" data-label="clock.faster">+</button>
+        </div>
+        <p class="purse"></p>
+      </header>
       <main>
         <canvas class="map" id="campaign-map" tabindex="0" role="application" data-label="campaignMap.label" aria-describedby="campaign-help"></canvas>
         <div class="zoom">
@@ -92,21 +106,18 @@
           <p class="banner-text"></p>
           <div class="sides"></div>
         </section>
-        <dialog class="question" id="campaign-question"></dialog>
         <p id="campaign-help" class="for-readers" data-text="campaignMap.help"></p>
       </main>
       <aside>
-        <header>
-          <p class="turn"></p>
-          <p class="side"></p>
-        </header>
-        <ul class="flags"></ul>
         <section class="details"></section>
-        <div class="train"></div>
+        <div class="actions">
+          <button type="button" class="fight main-button" data-action="fight-battle" data-text="battle.fight" hidden></button>
+          <button type="button" class="halt" data-action="halt" data-text="army.halt" hidden></button>
+        </div>
+        <div class="train" hidden></div>
         <div class="report"></div>
         <h2 class="list-title"></h2>
         <ul class="units"></ul>
-        <button type="button" class="end-turn" data-action="end-turn" data-text="turn.end"></button>
       </aside>
       <p class="live for-readers" aria-live="polite"></p>
     </div>
@@ -147,7 +158,9 @@
       <h3 data-text="help.campaign"></h3>
       <ul>
         <li data-text="help.goal"></li>
+        <li data-text="help.time"></li>
         <li data-text="help.march"></li>
+        <li data-text="help.clash"></li>
         <li data-text="help.train"></li>
         <li data-text="help.minor"></li>
         <li data-text="help.supply"></li>

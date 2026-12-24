@@ -1,36 +1,49 @@
 import { sideLook } from '../../data/look';
-import { forecastClash } from '../core/campaign/clash';
-import type { MarchTarget } from '../core/campaign/march';
+import { attackersOf, forecast, isSurprised } from '../core/campaign/combat';
+import { canFight } from '../core/campaign/orders';
+import { daysTo } from '../core/campaign/route';
 import type { CampaignRules, CampaignState, CampaignUnit, World } from '../core/campaign/types';
 import {
-  aidFor, areEnemies, armyIn, canInvade, dayOf, hasWon, income, onGround, outputFor, regionDef, sharesVictory,
-  trainingProblem,
+  aidFor, areEnemies, areFriends, armyIn, dayOf, grossIncome, hasWon, hourOf, income, isWing, onGround, outputFor,
+  regionDef, sharesVictory, ticksPerDay, trainingProblem, upkeep,
 } from '../core/campaign/world';
 import { t } from '../text';
-import { element, part, showReport, sideButton, symbolIcon, unitName } from './parts';
+import { element, part, sideButton, symbolIcon, unitName } from './parts';
+
+/** One line of the report, and the region it is about. */
+export interface News {
+  readonly text: string;
+  readonly region: string | null;
+}
 
 export interface CampaignView {
   readonly world: World;
   readonly state: CampaignState;
-  /** The side the person plays, or null while they still have to choose. */
+  /** The side the person plays, or null while there is no campaign. */
   readonly player: string | null;
   readonly selected: string | null;
-  /** The units of the selected army that will march or attack. */
+  /** The units that will follow the next order. */
   readonly chosen: readonly CampaignUnit[];
-  readonly reach: ReadonlyMap<string, MarchTarget> | null;
-  readonly targets: readonly string[];
-  readonly spent: ReadonlySet<string>;
+  /** The way they would take to the region in focus, or null when they cannot get there. */
+  readonly path: readonly string[] | null;
+  /** Ids of units without supply. */
   readonly hungry: ReadonlySet<string>;
   readonly focus: string | null;
-  readonly report: readonly string[];
+  readonly report: readonly News[];
+  readonly paused: boolean;
+  readonly speed: number;
+  readonly speeds: number;
 }
 
 export interface CampaignPanelActions {
   selectRegion(id: string): void;
+  selectBattle(id: string): void;
   toggleUnit(id: string): void;
   train(unitType: string): void;
-  endTurn(): void;
-  skip(): void;
+  halt(): void;
+  fight(): void;
+  togglePause(): void;
+  setSpeed(speed: number): void;
   newCampaign(player: string): void;
 }
 
@@ -47,12 +60,22 @@ export function countUnits(count: number): string {
   return t(count === 1 ? 'count.units.one' : 'count.units.other', { count });
 }
 
-export function totalHp(units: readonly CampaignUnit[]): number {
-  return units.reduce((sum, unit) => sum + unit.hp, 0);
+export function countDays(days: number): string {
+  const count = Math.max(Math.round(days), 1);
+  return t(count === 1 ? 'count.days.one' : 'count.days.other', { count });
 }
 
-/** A forecast from a few dozen tries cannot promise anything. */
-export function winPercent(share: number): number {
+/** Strength in whole points. A unit that is still there never shows as 0. */
+export function totalHp(units: readonly CampaignUnit[]): number {
+  return Math.ceil(units.reduce((sum, unit) => sum + unit.hp, 0) - 1e-6);
+}
+
+export function meanOrg(units: readonly CampaignUnit[]): number {
+  return Math.round(units.reduce((sum, unit) => sum + unit.org, 0) / Math.max(units.length, 1));
+}
+
+/** How a battle leans, in percent. It never promises anything. */
+export function leanPercent(share: number): number {
   return Math.min(Math.max(Math.round(share * 100), 1), 99);
 }
 
@@ -61,14 +84,21 @@ export function regionList(ids: readonly string[]): string {
   return new Intl.ListFormat('en-GB').format(ids.map(regionName));
 }
 
-export function dateOf(turn: number, world: World): string {
-  return longDate(dayOf(world, turn));
+export function dateOf(tick: number, world: World): string {
+  return longDate(dayOf(world, tick));
 }
 
 /** "1 January 1942" for 1942-01-01 */
 export function longDate(day: string): string {
   return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', {
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+  });
+}
+
+/** "1 Jan 1942" */
+export function shortDate(day: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
   });
 }
 
@@ -91,15 +121,18 @@ export function countriesOf({ scenario: { regions, troops = {} } }: World, side:
 /** What a side has to do to win, in the words for one of the texts that start with `key`. */
 export function taskText(key: string, world: World, side: string): string {
   const { goals, deadline } = world.scenario;
+  const wanted = goals[side] ?? [];
   const vars = {
     side: t(`side.${side}`),
-    goal: regionList(goals[side]!),
-    date: deadline ? dateOf(deadline.turn + 1, world) : '',
+    goal: regionList(wanted),
+    date: deadline ? longDate(deadline.date) : '',
   };
   const holdsOut = deadline?.winner === side;
-  if (goals[side]!.length === 0) return t(`${key}.hold`, vars);
+  if (wanted.length === 0) return t(`${key}.hold`, vars);
   return t(`${key}.${holdsOut ? 'both' : deadline ? 'takeBy' : 'take'}`, vars);
 }
+
+const NUMBER = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
 
 export function createCampaignPanel(
   screen: HTMLElement,
@@ -112,13 +145,59 @@ export function createCampaignPanel(
   const train = part(screen, 'train');
   const banner = part(screen, 'banner');
   const bannerTitle = part(screen, 'banner-title');
-  const endTurn = part<HTMLButtonElement>(screen, 'end-turn');
-  let computerMoves = false;
-  endTurn.addEventListener('click', () => (computerMoves ? actions.skip() : actions.endTurn()));
+  const halt = part<HTMLButtonElement>(screen, 'halt');
+  const fight = part<HTMLButtonElement>(screen, 'fight');
+  halt.addEventListener('click', actions.halt);
+  fight.addEventListener('click', actions.fight);
+
+  /* ---------- Clock ---------- */
+
+  const pause = part<HTMLButtonElement>(screen, 'pause');
+  const slower = part<HTMLButtonElement>(screen, 'slower');
+  const faster = part<HTMLButtonElement>(screen, 'faster');
+  const pips = part(screen, 'pips');
+  let speedNow = 1;
+  pause.addEventListener('click', actions.togglePause);
+  slower.addEventListener('click', () => actions.setSpeed(speedNow - 1));
+  faster.addEventListener('click', () => actions.setSpeed(speedNow + 1));
+
+  function updateClock({ world, state, player, paused, speed, speeds }: CampaignView): void {
+    const day = shortDate(dayOf(world, state.tick));
+    const text = `${day}, ${String(hourOf(world, state.tick)).padStart(2, '0')}:00`;
+    const date = part(screen, 'date');
+    if (date.textContent !== text) date.textContent = text;
+    speedNow = speed;
+    const off = player === null || state.winner !== null || state.hexBattle !== null;
+    pause.disabled = off;
+    pause.setAttribute('aria-label', t(paused ? 'clock.play' : 'clock.pause'));
+    pause.classList.toggle('stopped', paused);
+    slower.disabled = speed <= 1;
+    faster.disabled = speed >= speeds;
+    if (pips.childElementCount !== speeds) pips.replaceChildren(...Array.from({ length: speeds }, () => element('i', '')));
+    [...pips.children].forEach((pip, i) => pip.classList.toggle('on', i < speed));
+    pips.setAttribute('aria-label', t('clock.speed', { speed, speeds }));
+    screen.classList.toggle('paused', paused && !off);
+
+    const badge = part(screen, 'side');
+    badge.hidden = player === null;
+    const purse = part(screen, 'purse');
+    purse.hidden = player === null;
+    if (player === null) return;
+    badge.textContent = t(`side.${player}`);
+    badge.style.setProperty('--side', sideLook[player]!.color);
+    const aid = aidFor(world, player, dayOf(world, state.tick));
+    const line = t('campaign.points', {
+      points: Math.floor(state.points[player]!), income: NUMBER.format(income(state, world, player)),
+    });
+    if (purse.textContent !== line) purse.textContent = line;
+    purse.title = t(aid > 0 ? 'campaign.pointsAid' : 'campaign.pointsFrom', {
+      gross: NUMBER.format(grossIncome(state, world, player)), upkeep: NUMBER.format(upkeep(state, world, player)), aid,
+    });
+  }
 
   /* ---------- Details ---------- */
 
-  function describeRegion({ world, state, hungry }: CampaignView, id: string): HTMLElement[] {
+  function describeRegion({ world, state, hungry, player }: CampaignView, id: string): HTMLElement[] {
     const { terrain, output = 0, nation, home } = regionDef(world, id);
     const lines = [
       element('h2', '', regionName(id)),
@@ -126,74 +205,109 @@ export function createCampaignPanel(
         nation: t(`nation.${nation ?? home}`),
         terrain: t(`terrain.${terrain}`),
         side: t(`side.${state.owners[id]}`),
-        output: outputFor(state, world, id),
+        output: NUMBER.format(outputFor(state, world, id)),
       })),
     ];
     const army = armyIn(state, id);
-    if (army.length > 0) {
-      const maxHp = army.reduce((sum, unit) => sum + unitTypes[unit.type]!.hp, 0);
+    for (const side of new Set(army.map((unit) => unit.side))) {
+      const units = army.filter((unit) => unit.side === side);
       lines.push(element('p', 'stats', t('region.army', {
-        units: countUnits(army.length), hp: totalHp(army), maxHp,
+        side: t(`side.${side}`), units: countUnits(units.length), hp: totalHp(units), org: meanOrg(units),
       })));
     }
-    if (hungry.has(id)) lines.push(element('p', 'order', t('region.hungry', { hp: rules.hungerHp })));
+    if (army.some((unit) => hungry.has(unit.id) && (player === null || unit.side === player))) {
+      lines.push(element('p', 'order', t('region.hungry')));
+    }
     return lines;
   }
 
+  function describeBattle({ world, state, player }: CampaignView, region: string): HTMLElement[] {
+    const attackers = attackersOf(state, world, region);
+    const defenders = onGround(world, armyIn(state, region)).filter((unit) => areEnemies(state, unit.side, attackers[0]?.side ?? ''));
+    if (attackers.length === 0 || defenders.length === 0) return [];
+    const { attacker, defender, attackerLoss, defenderLoss, since } = state.battles[region]!;
+    const { balance, days } = forecast(state, world, attackers, defenders, region);
+    const ours = player !== null && areFriends(state, player, defender) ? defender : attacker;
+    const lean = ours === attacker ? balance : 1 - balance;
+    const row = (side: string, units: readonly CampaignUnit[], lost: number) => element('p', 'stats', t('battle.army', {
+      side: t(`side.${side}`), units: countUnits(units.length), hp: totalHp(units), org: meanOrg(units), lost: Math.round(lost),
+    }));
+    return [
+      element('h2', '', t('battle.title', { region: regionName(region) })),
+      element('p', 'order strong', t('battle.leans', {
+        percent: leanPercent(lean), side: t(`side.${ours}`), days: countDays(days),
+      })),
+      row(attacker, attackers, attackerLoss),
+      row(defender, defenders, defenderLoss),
+      element('p', 'stats', t('battle.since', { date: shortDate(dayOf(world, since)) })),
+    ];
+  }
+
   /** What picking the focused region would do with the chosen units. */
-  function describeOrder(view: CampaignView, focus: string): HTMLElement[] {
-    const { world, state, chosen, reach, targets } = view;
+  function describeOrder({ world, state, chosen, path }: CampaignView, focus: string): HTMLElement[] {
     const { side, region: from } = chosen[0]!;
     const region = regionName(focus);
-    if (targets.includes(focus)) {
-      const enemies = armyIn(state, focus);
-      const { terrain, neighbors } = regionDef(world, focus);
-      const odds = forecastClash(rules, chosen, enemies, terrain);
-      const lines = [t('attack.odds', {
-        win: winPercent(odds.win),
-        own: Math.round(odds.attackerLoss),
-        enemy: Math.round(odds.defenderLoss),
-      })];
-      const { sea } = regionDef(world, focus);
-      if (neighbors.every((id) => state.owners[id] !== enemies[0]!.side || sea?.includes(id))) {
-        lines.push(t('attack.noWayOut'));
-      }
-      const units = countUnits(enemies.length);
-      return [
-        element('p', 'order strong', t('attack.target', { region, units, hp: totalHp(enemies) })),
-        element('p', 'order', lines.join(' ')),
-      ];
-    }
-    const target = reach?.get(focus);
-    const units = countUnits(chosen.length);
     const owner = state.owners[focus]!;
-    let why = 'outOfReach';
-    if (owner !== side && !areEnemies(world, side, owner)) why = 'partner';
-    else if (owner !== side && regionDef(world, from).neighbors.includes(focus) && !canInvade(world, side, from, focus)) why = 'noShips';
-    else if (owner !== side && onGround(world, chosen).length === 0) why = 'wings';
-    else if (armyIn(state, focus).some((unit) => unit.side !== side)) why = 'enemy';
-    let line = t(`march.${why}`, { region, side: t(`side.${owner}`) });
-    if (target) {
-      const taking = owner !== side;
-      if (target.canStop) line = t(taking ? 'march.take' : 'march.here', { region, units });
-      else line = t('march.full', { region, units, limit: rules.stackLimit, wings: rules.wingLimit });
+    const units = countUnits(chosen.length);
+    if (path === null || path.length === 0) {
+      const why = !areFriends(state, side, owner) && !areEnemies(state, side, owner) ? 'neutral'
+        : onGround(world, chosen).length === 0 ? 'wings' : 'noWay';
+      return [element('p', 'order strong', t(`march.${why}`, { region, side: t(`side.${owner}`) }))];
     }
-    return [element('p', 'order strong', line)];
+    const walkers = onGround(world, chosen);
+    const pace = (unit: CampaignUnit) =>
+      path.reduce((sum, step, i) => sum + daysTo(state, world, side, unit.type, path[i - 1] ?? from, step), 0);
+    const days = countDays(Math.max(...(walkers.length > 0 ? walkers : chosen).map(pace)));
+    const defenders = onGround(world, armyIn(state, focus)).filter((unit) => areEnemies(state, unit.side, side));
+    if (defenders.length === 0) {
+      const taking = areEnemies(state, side, owner);
+      return [element('p', 'order strong', t(taking ? 'march.take' : 'march.here', { region, units, days }))];
+    }
+    const lines = [element('p', 'order strong', t('attack.target', {
+      region, units: countUnits(defenders.length), hp: totalHp(defenders), org: meanOrg(defenders),
+    }))];
+    if (isSurprised(state, world, side)) {
+      lines.push(element('p', 'order', t('attack.surprised', { date: longDate(world.scenario.surprised!.until) })));
+    } else {
+      const { balance, days: long } = forecast(state, world, chosen, defenders, focus);
+      lines.push(element('p', 'order', t(path.length > 1 ? 'attack.oddsLater' : 'attack.odds', {
+        percent: leanPercent(balance), days: countDays(long), march: days,
+      })));
+    }
+    return lines;
+  }
+
+  function describeChosen({ world, state, chosen, hungry }: CampaignView): HTMLElement[] {
+    const lines = [element('p', 'stats', t('army.chosen', {
+      units: countUnits(chosen.length), hp: totalHp(chosen), org: meanOrg(chosen),
+    }))];
+    const goals = new Set(chosen.map((unit) => unit.path.at(-1)).filter((id) => id !== undefined));
+    if (goals.size > 0) {
+      const [first] = chosen.filter((unit) => unit.path.length > 0);
+      const attacking = state.battles[first!.path[0]!] && areEnemies(state, first!.side, state.owners[first!.path[0]!]!);
+      lines.push(element('p', 'stats', t(attacking ? 'army.attacking' : 'army.marching', { region: regionList([...goals]) })));
+    }
+    if (chosen.some(({ id }) => hungry.has(id))) lines.push(element('p', 'order', t('region.hungry')));
+    if (chosen.some((unit) => isWing(world, unit)) && onGround(world, chosen).length === 0) {
+      lines.push(element('p', 'stats', t('army.wings')));
+    }
+    return lines;
   }
 
   function describe(view: CampaignView): HTMLElement[] {
     const { world, state, selected, focus, chosen, player } = view;
-    if (selected !== null) {
-      const lines = describeRegion(view, selected);
-      if (focus !== null && focus !== selected && chosen.length > 0) lines.push(...describeOrder(view, focus));
+    if (chosen.length > 0) {
+      const lines = [element('h2', '', regionName(chosen[0]!.region)), ...describeChosen(view)];
+      if (focus !== null && focus !== chosen[0]!.region) lines.push(...describeOrder(view, focus));
       return lines;
     }
-    if (focus !== null) return describeRegion(view, focus);
-    if (player === null) return [];
-    if (state.battle) {
-      return [element('p', '', t('campaign.fighting', { region: regionName(state.battle.region) }))];
+    for (const id of [focus, selected]) {
+      if (id === null) continue;
+      const battle = state.battles[id] ? describeBattle(view, id) : [];
+      return battle.length > 0 ? battle : describeRegion(view, id);
     }
-    return [element('p', '', `${t('campaign.hint')} ${taskText('campaign.task', world, player)}`)];
+    if (player === null) return [];
+    return [element('p', '', `${taskText('campaign.task', world, player)} ${t('campaign.hint')}`)];
   }
 
   /* ---------- Training ---------- */
@@ -217,7 +331,7 @@ export function createCampaignPanel(
   train.append(...trainButtons.map(({ button }) => button), trainNote);
 
   function updateTraining({ world, state, player, selected }: CampaignView): void {
-    const mine = player !== null && state.activeSide === player && !state.winner && selected !== null;
+    const mine = player !== null && !state.winner && selected !== null;
     const problems = trainButtons.map(({ type }) =>
       mine ? trainingProblem(state, world, player, selected, type) : 'notHome',
     );
@@ -227,61 +341,87 @@ export function createCampaignPanel(
       // Not `disabled`, which would drop the keyboard focus after the last unit.
       button.setAttribute('aria-disabled', String(problems[i] !== null));
       button.setAttribute('aria-label', t('train.button', {
-        type: t(`unit.${type}`), region: regionName(selected!), cost,
+        type: t(`unit.${type}`), region: regionName(selected!), cost, days: rules.trainDays[type]!,
       }));
     });
-    const coming = state.training.filter((order) => order.region === selected).length;
-    const problem = problems.find((why) => why === 'busy' || why === 'full') ??
-      (problems.every((why) => why === 'points' || why === 'type') ? 'points' : null);
+    const coming = state.training.filter((order) => order.region === selected);
+    const problem = problems.includes('busy') ? 'busy'
+      : problems.every((why) => why === 'points' || why === 'type') ? 'points' : null;
     const { nation, trains } = regionDef(world, selected!);
-    trainNote.textContent = [
+    const note = [
       trains && nation ? t('train.minor', {
         nation: t(`nation.${nation}`), types: new Intl.ListFormat('en-GB').format(trains.map((type) => t(`unit.${type}`).toLowerCase())),
       }) : '',
-      coming > 0 ? `${t('train.coming', { units: countUnits(coming) })}.` : '',
+      ...coming.map(({ unitType, ready }) => t('train.coming', {
+        type: t(`unit.${unitType}`), days: countDays((ready - state.tick) / ticksPerDay(world)),
+      })),
       problem ? t(`train.problem.${problem}`, { limit: rules.trainLimit }) : '',
     ].filter(Boolean).join(' ');
+    if (trainNote.textContent !== note) trainNote.textContent = note;
   }
 
-  /* ---------- List: all armies, or the units of the selected one ---------- */
+  /* ---------- List: battles and armies, or the units of the selected one ---------- */
 
   let listed = '';
 
-  function listButton(name: string, status: string, unitType: string): HTMLButtonElement {
+  function listButton(name: string, status: string, icon: string | null): HTMLButtonElement {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'unit';
-    button.append(symbolIcon(unitType), element('span', 'unit-name', name), element('span', 'unit-status', status));
+    if (icon !== null) button.append(symbolIcon(icon));
+    button.append(element('span', 'unit-name', name), element('span', 'unit-status', status));
     return button;
   }
 
+  function battleButtons({ world, state, player }: CampaignView): HTMLButtonElement[] {
+    return Object.keys(state.battles).flatMap((region) => {
+      const attackers = attackersOf(state, world, region);
+      const defenders = onGround(world, armyIn(state, region));
+      const [mine, theirs] = [attackers, defenders].map((units) => units.some(({ side }) => side === player));
+      if ((!mine && !theirs) || attackers.length === 0 || defenders.length === 0) return [];
+      const { balance } = forecast(state, world, attackers, defenders, region);
+      const lean = leanPercent(mine ? balance : 1 - balance);
+      const button = listButton(t(mine ? 'list.attack' : 'list.defense', { region: regionName(region) }), `${lean}%`, null);
+      button.classList.add('battle-row', lean >= 57 ? 'good' : lean <= 43 ? 'bad' : 'even');
+      button.dataset.action = 'select-battle';
+      button.dataset.key = `battle ${region}`;
+      button.addEventListener('click', () => actions.selectBattle(region));
+      return [button];
+    });
+  }
+
   function updateList(view: CampaignView): void {
-    const { state, player, selected, chosen, spent } = view;
-    const side = player ?? state.activeSide;
-    const army = selected === null ? [] : armyIn(state, selected).filter((unit) => unit.side === side);
+    const { state, player, selected, chosen } = view;
+    const army = selected === null || player === null ? [] : armyIn(state, selected).filter((unit) => unit.side === player);
     const title = part(screen, 'list-title');
     const buttons: HTMLButtonElement[] = [];
     if (army.length > 0) {
       title.textContent = t('list.army', { region: regionName(selected!) });
       for (const unit of army) {
-        const button = listButton(unitName(unit), t('list.unitRow', { hp: unit.hp }), unit.type);
+        const button = listButton(unitName(unit), t('list.unitRow', { hp: totalHp([unit]), org: Math.round(unit.org) }), unit.type);
         button.dataset.action = 'toggle-unit';
         button.dataset.key = unit.id;
         button.setAttribute('aria-pressed', String(chosen.includes(unit)));
-        button.classList.toggle('spent', unit.movesLeft === 0);
         button.addEventListener('click', () => actions.toggleUnit(unit.id));
         buttons.push(button);
       }
-    } else {
+    } else if (player !== null) {
       title.textContent = t('list.armies');
-      const regions = new Set(state.units.filter((unit) => unit.side === side).map((unit) => unit.region));
-      for (const id of regions) {
-        const units = armyIn(state, id);
-        const status = t('list.armyRow', { units: countUnits(units.length), hp: totalHp(units) });
-        const button = listButton(regionName(id), status, units[0]!.type);
+      buttons.push(...battleButtons(view));
+      const armies = new Map<string, CampaignUnit[]>();
+      for (const unit of state.units) {
+        if (unit.side !== player) continue;
+        const units = armies.get(unit.region);
+        if (units) units.push(unit);
+        else armies.set(unit.region, [unit]);
+      }
+      for (const [id, units] of armies) {
+        const button = listButton(
+          regionName(id), t('list.armyRow', { units: countUnits(units.length), org: meanOrg(units) }), units[0]!.type,
+        );
         button.dataset.action = 'select-army';
         button.dataset.key = id;
-        button.classList.toggle('spent', state.activeSide === side && spent.has(id));
+        button.classList.toggle('spent', units.every(({ path }) => path.length > 0));
         button.addEventListener('click', () => actions.selectRegion(id));
         buttons.push(button);
       }
@@ -302,6 +442,25 @@ export function createCampaignPanel(
     if (key !== undefined) (buttons.find((button) => button.dataset.key === key) ?? buttons[0])?.focus();
   }
 
+  /* ---------- Report ---------- */
+
+  const reportBox = part(screen, 'report');
+  let reported: readonly News[] = [];
+
+  function updateReport(news: readonly News[]): void {
+    if (news === reported) return;
+    reported = news;
+    reportBox.replaceChildren(...news.map(({ text, region }) => {
+      if (region === null) return element('p', '', text);
+      const button = element('button', 'news', text) as HTMLButtonElement;
+      button.type = 'button';
+      button.dataset.action = 'show-news';
+      button.addEventListener('click', () => actions.selectBattle(region));
+      return button;
+    }));
+    reportBox.scrollTop = reportBox.scrollHeight;
+  }
+
   /* ---------- Banner ---------- */
 
   function updateBanner({ world, state, player }: CampaignView): void {
@@ -312,47 +471,32 @@ export function createCampaignPanel(
     const sides = part(screen, 'sides');
     if (!show || (!wasHidden && sides.childElementCount > 0)) return;
     if (state.winner) {
-      const byGoal = hasWon(state.owners, world, state.winner);
-      const won = player !== null && sharesVictory(state, world, player);
+      const byGoal = hasWon(state, world, state.winner);
+      const won = player !== null && sharesVictory(state, player);
       bannerTitle.textContent = t(won ? 'victory.won' : 'victory.lost');
       part(screen, 'banner-text').textContent = `${t(byGoal ? 'campaign.wonBy' : 'campaign.heldOut', {
         side: t(`side.${state.winner}`),
-        goal: regionList(scenario.goals[state.winner]!),
-        date: dateOf(state.turn + (byGoal ? 0 : 1), world),
+        goal: regionList(scenario.goals[state.winner] ?? []),
+        date: dateOf(state.tick, world),
       })} ${t('victory.again')}`;
     }
-    sides.replaceChildren(...scenario.sides.map((id) => sideButton(id, actions.newCampaign)));
+    sides.replaceChildren(...(scenario.playable ?? scenario.sides).map((id) => sideButton(id, actions.newCampaign)));
     bannerTitle.focus();
   }
 
   return {
     update(view) {
-      const { world, state, player } = view;
-      const badge = part(screen, 'side');
-      part(screen, 'turn').textContent = dateOf(state.turn, world);
-      badge.textContent = t(`side.${state.activeSide}`);
-      badge.style.setProperty('--side', sideLook[state.activeSide]!.color);
-
-      const flags = part(screen, 'flags');
-      flags.hidden = player === null;
-      if (player !== null) {
-        // Aid can start next turn, so this looks at that one.
-        const next = state.turn + 1;
-        const aid = aidFor(world, player, next);
-        const points = element('li', '', t(aid > 0 ? 'campaign.pointsAid' : 'campaign.points', {
-          points: state.points[player]!, income: income(state, world, player, next), aid,
-        }));
-        points.style.setProperty('--side', sideLook[player]!.color);
-        flags.replaceChildren(points);
-      }
-
+      const { world, state, player, selected, chosen } = view;
+      updateClock(view);
       details.replaceChildren(...describe(view));
+      const battle = selected ?? (chosen.length > 0 ? null : view.focus);
+      halt.hidden = !chosen.some(({ path }) => path.length > 0);
+      const target = chosen.map(({ path }) => path[0]).find((id) => id !== undefined && state.battles[id]) ?? battle;
+      fight.hidden = player === null || target === null || !canFight(state, world, player, target);
+      fight.dataset.region = target ?? '';
       updateTraining(view);
-      showReport(part(screen, 'report'), view.report);
+      updateReport(view.report);
       updateList(view);
-      endTurn.disabled = state.winner !== null || player === null || state.battle !== null;
-      computerMoves = !endTurn.disabled && state.activeSide !== player;
-      endTurn.textContent = t(computerMoves ? 'turn.skip' : 'turn.end');
       updateBanner(view);
     },
     announce(message) {

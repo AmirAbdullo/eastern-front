@@ -2,6 +2,7 @@ import type { BattleAction, BattleEvent, BattleState, Ruleset } from '../types';
 
 /*
  * Campaign data: what the content files provide. As in battles, every id is a plain string.
+ * A side is whoever acts as one: a country, or a bloc like the Allies in the smaller campaigns.
  */
 
 export interface RegionDef {
@@ -11,97 +12,118 @@ export interface RegionDef {
   readonly holder?: string;
   /** The country whose units are raised here. Without one, units go by the name of their side. */
   readonly nation?: string;
-  /** Terrain id from the ruleset: the ground a clash here is fought on. */
+  /** Terrain id from the ruleset: the ground a battle here is fought on. */
   readonly terrain: string;
   /** The only unit types its city can train. Without this, all of them. */
   readonly trains?: readonly string[];
-  /** Production points a turn. A region with output has a city, which is also a source of supply. */
+  /** Production points a month. A region with output has a city, which is also a source of supply. */
   readonly output?: number;
-  readonly neighbors: readonly string[];
+  /** Neighboring regions, and how many kilometers it is to the middle of each. */
+  readonly neighbors: Readonly<Record<string, number>>;
   /** Those of its neighbors that are across the water. */
   readonly sea?: readonly string[];
 }
 
 export interface CampaignScenario {
   readonly id: string;
-  /** Sides in the order they take their turns. */
   readonly sides: readonly string[];
-  /** Sides that fight together. They win together, but each keeps to its own regions. */
-  readonly partners?: readonly string[];
-  /** First day, as year-month-day, and how far each turn moves the calendar. */
+  /** Sides that can be picked by the player. Without this, all of them. */
+  readonly playable?: readonly string[];
+  /** Which sides fight together: they win together and may use each other's regions. */
+  readonly factions?: Readonly<Record<string, string>>;
+  /** Pairs of sides that are at war at the start. */
+  readonly wars: readonly (readonly [string, string])[];
+  /** First day, as year-month-day. It starts at midnight. */
   readonly startDate: string;
-  readonly daysPerTurn: number;
   /** Sides with the ships to land on an enemy coast. Without this, everybody can. */
   readonly landings?: readonly string[];
-  /** A side wins as soon as it holds all of these, or its partners hold what it does not. */
+  /** A side wins as soon as it and its friends hold all of these. */
   readonly goals: Readonly<Record<string, readonly string[]>>;
-  /** If nobody has won when this turn is over, this side has. It can do without goals. */
-  readonly deadline?: { readonly turn: number; readonly winner: string };
-  /** Points a side gets every turn from a date on, whatever it holds. More than one adds up. */
+  /** If nobody has won by this day, this side has. It can do without goals. */
+  readonly deadline?: { readonly date: string; readonly winner: string };
+  /** Points a side gets every month from a date on, whatever it holds. More than one adds up. */
   readonly aid?: readonly { readonly side: string; readonly from: string; readonly points: number }[];
   readonly regions: Readonly<Record<string, RegionDef>>;
   /** Units at the start: how many of each type stand in a region, for the side that holds it. */
   readonly armies: Readonly<Record<string, Readonly<Record<string, number>>>>;
   /** Whose units they are, where it is not the region's own country that defends it. */
   readonly troops?: Readonly<Record<string, string>>;
-  /** A side that is caught off guard: its first units are not at full strength and slow to react. */
+  /** A side that is caught off guard: weaker at first, and in no state to attack until a date. */
   readonly surprised?: {
     readonly side: string;
-    /** HP of its units at the start. */
     readonly hp: number;
-    /** Most march points its units have in its first turns, and how many turns that lasts. */
-    readonly movement: number;
-    readonly turns: number;
+    readonly org: number;
+    readonly until: string;
   };
 }
 
 export interface CampaignRules {
-  /** Unit types, terrain and the damage formula are the same as in battles. */
+  /** Unit types and terrain are the same as in hex battles. */
   readonly battle: Ruleset;
-  /** March points a turn, per unit type. */
-  readonly movement: Readonly<Record<string, number>>;
-  /** March points to enter a region that is already ours, and one that is not. */
-  readonly enterOwn: number;
-  readonly enterEnemy: number;
-  /** The same for any region across the water. */
-  readonly enterSea: number;
-  /** Most units one region can hold on the ground, and most air wings on top of those. */
-  readonly stackLimit: number;
-  readonly wingLimit: number;
-  /** Most units a city can train at a time. */
+  readonly hoursPerTick: number;
+  /** Kilometers a day on friendly ground, per unit type. */
+  readonly speed: Readonly<Record<string, number>>;
+  /** Share of that speed on ground the enemy holds. */
+  readonly enemyGround: number;
+  /** Kilometers a day over the water, for everybody who cannot fly. */
+  readonly seaSpeed: number;
+  /** Days it takes to raise a unit, per type, and most that a city raises at a time. */
+  readonly trainDays: Readonly<Record<string, number>>;
   readonly trainLimit: number;
   /** Share of its output a city gives to a side it does not belong to. */
   readonly capturedOutput: number;
-  /** HP a supplied unit wins back in a turn without marching or attacking. */
+  /** What a unit costs its side every month, as a share of its price. */
+  readonly upkeep: number;
+  /** Share of the rest below that a unit gets on ground its side has no home on. */
+  readonly farFromHome: number;
+  /** What a supplied unit wins back in a day: strength, and organization when it stands or marches. */
   readonly restHp: number;
-  /** HP a unit without supply loses each turn. */
+  readonly restOrg: number;
+  readonly marchOrg: number;
+  /** What a unit without supply loses in a day. */
   readonly hungerHp: number;
-  readonly clash: {
-    /** An army gives way once it has lost this share of its HP. */
-    readonly giveWay: number;
-    /** Chance that a hit finds the defenders in the region's terrain. Otherwise they stand in the open. */
-    readonly inCover: number;
-    /** Up to this share of an army's shots go wide. How many is drawn per clash, so upsets happen. */
-    readonly confusion: number;
-    /**
-     * How much harder the ground hits wings than in one strike. A battle that is played takes more
-     * turns than a clash has rounds, and wings are shot at in every one.
-     */
-    readonly flak: number;
-    /** Terrain the attackers stand on, and whatever a battle map has nothing else for. */
-    readonly openGround: string;
-  };
+  readonly hungerOrg: number;
+  readonly combat: RegionCombatRules;
   readonly battlefield: BattlefieldRules;
+}
+
+export interface RegionCombatRules {
+  /** Organization lost in a tick to one enemy when attack equals defense, with average luck. */
+  readonly pace: number;
+  /** Strength lost for each point of organization. */
+  readonly bite: number;
+  /** Units that fit in the front line for an attack from one direction, and more for each other one. */
+  readonly width: number;
+  readonly flank: number;
+  /** Guns that can support them from behind. */
+  readonly guns: number;
+  /** An attacker with less organization than this breaks off. */
+  readonly breakOff: number;
+  /** Share of its attack a unit keeps when it comes over the water, and without supply. */
+  readonly landing: number;
+  readonly hungry: number;
+  /** Share of its defense that a surprised side has. */
+  readonly surprised: number;
+  /** What digging in adds to the defense, and how many days it takes. */
+  readonly digIn: number;
+  readonly digDays: number;
+  /** Strength an air wing loses in a tick over a battle, for each HP a strike costs in a hex battle. */
+  readonly flak: number;
+  /** Terrain the attackers stand on, and whatever a battle map has nothing else for. */
+  readonly openGround: string;
 }
 
 /** How a region turns into a battle map. */
 export interface BattlefieldRules {
+  /** Most units an army brings to the map, and most air wings. */
+  readonly units: number;
+  readonly wings: number;
   /** Columns and rows for the smallest armies, and for full ones. */
   readonly smallest: readonly [cols: number, rows: number];
   readonly largest: readonly [cols: number, rows: number];
   /** The attackers have this many turns. */
   readonly turns: number;
-  /** Like `clash.giveWay`, for battles that are played. */
+  /** An army that has lost this share of its HP gives way. */
   readonly giveWay: number;
   /** Terrain under the flags at the back of each army. */
   readonly flagGround: string;
@@ -130,10 +152,9 @@ export interface World {
  * Campaign state: plain JSON values only.
  */
 
-/**
- * Units of one side in the same region are an army. There is no separate army object. Air wings
- * belong to it like the rest, but cannot take or hold a region without units on the ground.
- */
+/** Organization of a unit that is fully rested. */
+export const FULL_ORG = 100;
+
 export interface CampaignUnit {
   readonly id: string;
   readonly side: string;
@@ -142,102 +163,103 @@ export interface CampaignUnit {
   /** 1, 2, 3... among its country's units of the same type. */
   readonly number: number;
   readonly region: string;
+  /** Strength: men and equipment. At 0 the unit is gone. */
   readonly hp: number;
-  readonly movesLeft: number;
+  /** Organization, from 0 to 100: how long it can keep fighting. At 0 it falls back. */
+  readonly org: number;
+  /** The regions it still has to go to, in order. If the first one is defended, it attacks. */
+  readonly path: readonly string[];
+  /** Kilometers it has covered on the way to the first one. */
+  readonly covered: number;
+  /** Days it has been digging in where it stands. */
+  readonly dug: number;
 }
 
 export interface TrainingOrder {
   readonly side: string;
   readonly region: string;
   readonly unitType: string;
+  /** The tick on which it is ready. */
+  readonly ready: number;
+}
+
+/** A battle between armies on the campaign map, while it lasts. */
+export interface RegionBattle {
+  readonly since: number;
+  readonly attacker: string;
+  readonly defender: string;
+  /** Strength lost so far. */
+  readonly attackerLoss: number;
+  readonly defenderLoss: number;
 }
 
 export interface CampaignState {
-  readonly schema: 2;
+  readonly schema: 3;
   readonly scenarioId: string;
   readonly seed: number;
-  readonly turn: number;
-  readonly sides: readonly string[];
-  readonly activeSide: string;
+  /** How many ticks have passed. */
+  readonly tick: number;
   /** Who holds each region. */
   readonly owners: Readonly<Record<string, string>>;
+  /** The faction of each side that has one. */
+  readonly factions: Readonly<Record<string, string>>;
+  /** Pairs of sides at war, as "a|b" with the two in alphabetical order. */
+  readonly wars: readonly string[];
   readonly units: readonly CampaignUnit[];
   /** Unspent production points per side. */
   readonly points: Readonly<Record<string, number>>;
-  /** Units in training. They arrive at the start of their side's next turn. */
   readonly training: readonly TrainingOrder[];
   /** How many units of each type a country has had, for their numbers. Keys are "nation type". */
   readonly raised: Readonly<Record<string, number>>;
-  /** The battle being played right now. Until it is settled, nothing else can happen. */
-  readonly battle: CampaignBattle | null;
-  /** The side that took the last goal, or that held out. No action is legal after that. */
+  /** Battles going on, by region. */
+  readonly battles: Readonly<Record<string, RegionBattle>>;
+  /** The battle being played on the hex map right now. Until it is settled, time stands still. */
+  readonly hexBattle: HexBattle | null;
+  /** The side that took the last goal, or that held out. Nothing happens after that. */
   readonly winner: string | null;
 }
 
-export interface CampaignBattle {
+export interface HexBattle {
   readonly region: string;
+  /** Who fights, as the battle map knows them: allied units count for the first one's side. */
+  readonly attacker: string;
+  readonly defender: string;
   readonly attackerIds: readonly string[];
+  readonly defenderIds: readonly string[];
   readonly state: BattleState;
 }
 
-export type CampaignAction =
-  /** Units of one army march to a region that no enemy stands in. Wings on their own only move between own regions. */
-  | { readonly type: 'march'; readonly unitIds: readonly string[]; readonly to: string }
-  /** Units of one army attack a neighboring region, and move in if they win. */
-  | { readonly type: 'attack'; readonly unitIds: readonly string[]; readonly region: string }
-  /** The same attack, but played as a battle: `fight` sets it up, and `settle` carries over the result. */
-  | { readonly type: 'fight'; readonly unitIds: readonly string[]; readonly region: string }
-  | { readonly type: 'battle'; readonly action: BattleAction }
-  | { readonly type: 'settle' }
+/** What a side can tell its army to do. Orders can be given at any time, also while paused. */
+export type Order =
+  /** March to a region, and attack whoever stands in the way. */
+  | { readonly type: 'move'; readonly unitIds: readonly string[]; readonly to: string }
+  /** Stop marching or attacking. */
+  | { readonly type: 'halt'; readonly unitIds: readonly string[] }
   | { readonly type: 'train'; readonly region: string; readonly unitType: string }
-  | { readonly type: 'endTurn' };
+  /** Take a battle to the hex map, play it there, and carry over the result. */
+  | { readonly type: 'fight'; readonly region: string }
+  | { readonly type: 'battle'; readonly action: BattleAction }
+  | { readonly type: 'settle' };
 
 export type CampaignEvent =
-  | { readonly type: 'battle'; readonly events: readonly BattleEvent[] }
+  | { readonly type: 'hexBattle'; readonly events: readonly BattleEvent[] }
+  | { readonly type: 'captured'; readonly side: string; readonly from: string; readonly region: string }
+  | { readonly type: 'battleStarted'; readonly region: string; readonly attacker: string; readonly defender: string }
   | {
-      readonly type: 'marched';
-      readonly side: string;
-      readonly unitIds: readonly string[];
-      readonly path: readonly string[];
-    }
-  | { readonly type: 'captured'; readonly side: string; readonly region: string }
-  | {
-      readonly type: 'clashed';
-      readonly from: string;
+      readonly type: 'battleEnded';
       readonly region: string;
-      readonly attacker: ClashLosses;
-      readonly defender: ClashLosses;
+      readonly attacker: string;
+      readonly defender: string;
       readonly won: boolean;
-      /** Where the beaten defenders went. Those without a place to go are gone. */
-      readonly retreatedTo: readonly string[];
-      readonly trapped: number;
+      readonly attackerLoss: number;
+      readonly defenderLoss: number;
     }
-  | {
-      readonly type: 'starved';
-      readonly side: string;
-      readonly region: string;
-      readonly hp: number;
-      readonly destroyed: number;
-    }
-  | { readonly type: 'ordered'; readonly region: string; readonly unitType: string }
-  | {
-      readonly type: 'arrived';
-      readonly side: string;
-      readonly region: string;
-      readonly unitType: string;
-    }
-  /** A side starts to get aid, or gets more than before: this much every turn. */
+  /** Beaten and with nowhere to fall back to. */
+  | { readonly type: 'trapped'; readonly side: string; readonly region: string; readonly units: number }
+  | { readonly type: 'arrived'; readonly side: string; readonly region: string; readonly unitType: string }
+  /** A side starts to get aid, or gets more than before: this much every month. */
   | { readonly type: 'aid'; readonly side: string; readonly points: number }
-  | { readonly type: 'turnStarted'; readonly side: string; readonly income: number }
   | { readonly type: 'won'; readonly side: string };
-
-export interface ClashLosses {
-  readonly side: string;
-  readonly units: number;
-  /** HP lost in the fight, and units that were destroyed in it. */
-  readonly hp: number;
-  readonly destroyed: number;
-}
 
 export interface CampaignResult {
   readonly state: CampaignState;

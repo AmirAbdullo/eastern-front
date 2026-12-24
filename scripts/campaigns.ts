@@ -1,10 +1,9 @@
 import { campaigns } from '../data/campaigns';
 import { campaignRules } from '../data/campaigns/campaignRules';
 import { strategicWeights } from '../data/strategicAi';
-import { planCampaignStep } from '../src/ai/strategic';
-import { applyCampaignAction } from '../src/core/campaign/actions';
-import type { CampaignAction, CampaignState, World } from '../src/core/campaign/types';
-import { createCampaign, hasWon } from '../src/core/campaign/world';
+import { playTick } from '../src/ai/strategic';
+import type { CampaignEvent, CampaignState, World } from '../src/core/campaign/types';
+import { areFriends, createCampaign, dayOf, hasWon, ticksPerDay } from '../src/core/campaign/world';
 import type { Outcome } from './simulate';
 
 export const worlds: readonly World[] = campaigns.map(({ scenario }) => ({ scenario, rules: campaignRules }));
@@ -15,24 +14,28 @@ export function worldOf(id: string): World {
   return world;
 }
 
-export type Commander = (state: CampaignState, world: World) => CampaignAction;
-
-export const computer: Commander = (state, world) => planCampaignStep(state, world, strategicWeights);
-
-/** Plays one campaign. A side without a commander of its own is played by the AI. */
+/**
+ * Plays one campaign, tick by tick, for so many days at most. The computer plays every side but
+ * the `idle` ones, which do nothing at all. `watch` sees every tick.
+ */
 export function playCampaign(
   world: World,
   seed: number,
-  commanders: Readonly<Record<string, Commander>> = {},
-  maxTurns = 80,
+  { idle = [], days = 1500, watch }: {
+    idle?: readonly string[];
+    days?: number;
+    watch?: (state: CampaignState, events: readonly CampaignEvent[]) => void;
+  } = {},
 ): { state: CampaignState; slowest: number } {
   let state = createCampaign(world, seed);
   let slowest = 0;
-  while (!state.winner && state.turn <= maxTurns) {
+  const last = days * ticksPerDay(world);
+  while (!state.winner && state.tick < last) {
     const start = performance.now();
-    const action = (commanders[state.activeSide] ?? computer)(state, world);
+    const result = playTick(state, world, strategicWeights, (side) => !idle.includes(side));
     slowest = Math.max(slowest, performance.now() - start);
-    state = applyCampaignAction(state, world, action).state;
+    state = result.state;
+    watch?.(state, result.events);
   }
   return { state, slowest };
 }
@@ -42,10 +45,10 @@ export function simulate(first: number, last: number, id = worlds[0]!.scenario.i
   const world = worldOf(id);
   return Array.from({ length: last - first }, (_, i) => {
     const { state, slowest } = playCampaign(world, (first + i) * 7919 + 1);
-    const { winner, turn, owners } = state;
-    const by = winner && (hasWon(owners, world, winner) ? 'goal' : 'deadline');
-    // Partners win together, so they count as one.
-    const { partners = [] } = world.scenario;
-    return { winner: winner && partners.includes(winner) ? partners.join(' and ') : winner, by, turns: turn, slowest };
+    const { winner, tick } = state;
+    const by = winner && (hasWon(state, world, winner) ? 'goal' : 'deadline');
+    // Friends win together, so they count as one.
+    const winners = winner && world.scenario.sides.filter((side) => areFriends(state, side, winner)).join(' and ');
+    return { winner: winners, by, turns: Math.round(tick / ticksPerDay(world)), day: dayOf(world, tick), slowest };
   });
 }

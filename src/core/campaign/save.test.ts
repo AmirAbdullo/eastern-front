@@ -1,41 +1,41 @@
 import { describe, expect, it } from 'vitest';
 import { barbarossa } from '../../../data/campaigns/barbarossa';
 import { campaignRules } from '../../../data/campaigns/campaignRules';
-import { applyCampaignAction } from './actions';
+import { give, idsIn, pass } from './testWorld';
 import { BadSaveError, readSave, writeSave } from './save';
-import type { CampaignAction, CampaignState, World } from './types';
-import { armyIn, createCampaign } from './world';
+import type { CampaignState, World } from './types';
+import { createCampaign, dayOf } from './world';
 
 const world: World = { scenario: barbarossa, rules: campaignRules };
 /** The map is the same, but this one is not in the save. */
 const other: World = { ...world, scenario: { ...barbarossa, id: 'other', regions: {} } };
 const worlds = [other, world];
 const start = createCampaign(world, 5);
-const act = (state: CampaignState, ...actions: CampaignAction[]) =>
-  actions.reduce((now, action) => applyCampaignAction(now, world, action).state, state);
-const attack = { unitIds: armyIn(start, 'warsaw').map(({ id }) => id), region: 'bialystok' };
-const fighting = act(
-  start,
+const attacking = give(
+  world, { ...start, points: { germany: 10, ussr: 0 } }, 'germany',
   { type: 'train', region: 'breslau', unitType: 'infantry' },
-  { type: 'fight', ...attack },
-  { type: 'battle', action: { type: 'endTurn' } },
+  { type: 'move', unitIds: idsIn(start, 'warsaw'), to: 'bialystok' },
+);
+const days = pass(world, attacking, 3).state;
+const fighting = give(
+  world, days, 'germany', { type: 'fight', region: 'bialystok' }, { type: 'battle', action: { type: 'endTurn' } },
 );
 
 describe('saves', () => {
   it('bring back exactly the same campaign, also in the middle of a battle', () => {
-    for (const campaign of [start, fighting, act(start, { type: 'attack', ...attack }, { type: 'endTurn' })]) {
+    for (const campaign of [start, days, fighting]) {
       const saved = { player: 'ussr', campaign };
       expect(readSave(writeSave(saved), worlds)).toEqual(saved);
     }
   });
 
   it('go on just as the campaign would have', () => {
-    const { campaign } = readSave(writeSave({ player: 'germany', campaign: start }), worlds);
-    expect(act(campaign, { type: 'attack', ...attack })).toEqual(act(start, { type: 'attack', ...attack }));
+    const { campaign } = readSave(writeSave({ player: 'germany', campaign: days }), worlds);
+    expect(pass(world, campaign, 20)).toEqual(pass(world, days, 20));
   });
 
   it('are refused when they are something else', () => {
-    for (const text of ['', 'hello', 'null', '3', '[]', '{}', '{"game":"eastern-front","schema":2}']) {
+    for (const text of ['', 'hello', 'null', '3', '[]', '{}', '{"game":"eastern-front","schema":3}']) {
       expect(() => readSave(text, worlds), text).toThrow(BadSaveError);
     }
   });
@@ -53,59 +53,85 @@ describe('saves', () => {
 
   it.each<[string, unknown]>([
     ['schema', 1],
-    ['schema', 3],
+    ['schema', 99],
     ['campaign.schema', 1],
     ['campaign.units.0.nation', 'atlantis'],
     ['player', 'france'],
     ['campaign.scenarioId', 'other'],
     ['campaign.scenarioId', 'nowhere'],
-    ['campaign.activeSide', 'nobody'],
-    ['campaign.turn', 0],
+    ['campaign.tick', -1],
     ['campaign.seed', 'x'],
     ['campaign.owners.moscow', undefined],
     ['campaign.owners.moscow', 'france'],
     ['campaign.owners.atlantis', 'ussr'],
+    ['campaign.factions', { atlantis: 'x' }],
+    ['campaign.wars', ['ussr|germany']],
     ['campaign.points.germany', -5],
+    ['campaign.points.germany', null],
     ['campaign.units', null],
     ['campaign.units.0.hp', 11],
     ['campaign.units.0.hp', 0],
+    ['campaign.units.0.org', 101],
     ['campaign.units.0.type', 'toString'],
     ['campaign.units.0.region', 'moscow'],
-    ['campaign.units.0.movesLeft', 9],
+    ['campaign.units.0.path', ['moscow']],
+    ['campaign.units.0.covered', -1],
     ['campaign.units.0.id', 'germany-infantry-2'],
     ['campaign.raised.germany infantry', 1],
     ['campaign.training.0.unitType', 'ship'],
-    ['campaign.battle.region', 'warsaw'],
-    ['campaign.battle.attackerIds', []],
-    ['campaign.battle.state.map.cols', 5],
-    ['campaign.battle.state.map.terrain.0', 'lava'],
-    ['campaign.battle.state.units.0.hex', { q: 500, r: 0 }],
-    ['campaign.battle.state.units.0.hp', 11],
-    ['campaign.battle.state.units', []],
-    ['campaign.battle.state.wings', null],
-    ['campaign.battle.state.wings.0.id', 'germany-infantry-1'],
-    ['campaign.battle.state.wings.0.hp', 0],
-    ['campaign.battle.state.wings.0.struck', 'yes'],
-    ['campaign.battle.state.limits', null],
-    ['campaign.battle.state.victory', { side: 'ussr', by: 'magic' }],
-    ['campaign.battle', undefined],
+    ['campaign.training.0.ready', 1.5],
+    ['campaign.battles.bialystok.attacker', 'nobody'],
+    ['campaign.hexBattle.region', 'warsaw'],
+    ['campaign.hexBattle.attackerIds', []],
+    ['campaign.hexBattle.state.map.cols', 5],
+    ['campaign.hexBattle.state.map.terrain.0', 'lava'],
+    ['campaign.hexBattle.state.units.0.hex', { q: 500, r: 0 }],
+    ['campaign.hexBattle.state.units.0.hp', 11],
+    ['campaign.hexBattle.state.units', []],
+    ['campaign.hexBattle.state.wings', null],
+    ['campaign.hexBattle.state.wings.0.id', 'germany-infantry-1'],
+    ['campaign.hexBattle.state.wings.0.hp', 0],
+    ['campaign.hexBattle.state.wings.0.struck', 'yes'],
+    ['campaign.hexBattle.state.limits', null],
+    ['campaign.hexBattle.state.victory', { side: 'ussr', by: 'magic' }],
+    ['campaign.hexBattle', undefined],
   ])('are refused when %s is %j', (path, value) => {
     expect(() => readSave(broken(fighting, path, value), worlds)).toThrow(BadSaveError);
   });
 });
 
-describe('the surprised side', () => {
-  it('starts weakened, cannot attack in its first turn, and is itself again after that', () => {
-    const { side, hp, movement } = barbarossa.surprised!;
-    const own = (state: CampaignState) => state.units.filter((unit) => unit.side === side);
-    expect(own(start).every((unit) => unit.hp === hp)).toBe(true);
-    const first = act(start, { type: 'endTurn' });
-    expect(first.activeSide).toBe(side);
-    expect(own(first).every(({ movesLeft }) => movesLeft === movement)).toBe(true);
-    expect(movement).toBeLessThan(campaignRules.enterEnemy);
-    const second = act(first, { type: 'endTurn' }, { type: 'endTurn' });
-    expect(own(second).every(({ type, movesLeft }) => movesLeft === campaignRules.movement[type])).toBe(true);
-    // A turn without orders counts as rest, also while they are slow.
-    expect(own(second).every((unit) => unit.hp === 10)).toBe(true);
+describe('saves from the version with turns', () => {
+  // Turn 4 of the first campaign, as that version wrote it, with two of its units
+  const old = {
+    game: 'eastern-front', schema: 2, player: 'germany',
+    campaign: {
+      schema: 2, scenarioId: 'barbarossa', seed: 77, turn: 4, sides: ['germany', 'ussr'], activeSide: 'germany',
+      owners: { ...start.owners, kaunas: 'germany' },
+      units: [
+        { id: 'germany-tank-1', side: 'germany', nation: 'germany', type: 'tank', number: 1, region: 'kaunas', hp: 7, movesLeft: 3 },
+        { id: 'ussr-infantry-4', side: 'ussr', nation: 'ussr', type: 'infantry', number: 4, region: 'riga', hp: 9, movesLeft: 0 },
+      ],
+      points: { germany: 4, ussr: 11 },
+      training: [{ side: 'ussr', region: 'moscow', unitType: 'infantry' }],
+      raised: { 'germany tank': 1, 'ussr infantry': 6 },
+      battle: null, winner: null,
+    },
+  };
+
+  it('go on in real time, on the same day and with the same armies', () => {
+    const { player, campaign } = readSave(JSON.stringify(old), worlds);
+    expect(player).toBe('germany');
+    expect(dayOf(world, campaign.tick)).toBe('1941-09-20');
+    expect(campaign.owners.kaunas).toBe('germany');
+    expect(campaign.units[0]).toEqual({
+      id: 'germany-tank-1', side: 'germany', nation: 'germany', type: 'tank', number: 1, region: 'kaunas', hp: 7,
+      org: 100, path: [], covered: 0, dug: 0,
+    });
+    expect(pass(world, campaign, 20).state.units.map(({ id }) => id)).toContain('ussr-infantry-7');
+  });
+
+  it('are still checked', () => {
+    const bad = { ...old, campaign: { ...old.campaign, points: { germany: -1, ussr: 0 } } };
+    expect(() => readSave(JSON.stringify(bad), worlds)).toThrow(BadSaveError);
   });
 });
