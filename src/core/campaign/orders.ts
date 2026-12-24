@@ -7,6 +7,7 @@ import { attackersOf, wingsNear } from './combat';
 import { groupOf, isFront, makePlan, newGroup, organize } from './groups';
 import { boost, pickFocus } from './focus';
 import { needsOf, setLines, take } from './industry';
+import { declareWar, joinFaction, joinProblem, warProblem } from './politics';
 import { findRoute } from './route';
 import type { ArmyGroup, CampaignEvent, CampaignResult, CampaignState, CampaignUnit, Industry, Order, World } from './types';
 import {
@@ -33,6 +34,16 @@ export function applyOrder(state: CampaignState, world: World, side: string, ord
     }
     case 'focus':
       return { state: pickFocus(state, world, side, order.focus), events: [] };
+    case 'join': {
+      if (joinProblem(state, world, side, order.faction)) throw new IllegalActionError('It cannot join them now');
+      const events: CampaignEvent[] = [];
+      return { state: joinFaction(state, world, side, order.faction, events), events };
+    }
+    case 'declare': {
+      if (warProblem(state, world, side, order.on)) throw new IllegalActionError('It cannot attack them now');
+      const events: CampaignEvent[] = [];
+      return { state: declareWar(state, world, side, order.on, events), events };
+    }
     case 'organize':
       return { state: organize(state, world, side), events: [] };
     case 'assign':

@@ -14,7 +14,7 @@ export interface SavedCampaign {
 }
 
 const GAME = 'eastern-front';
-const SCHEMA = 6;
+const SCHEMA = 7;
 
 export class BadSaveError extends Error {
   override name = 'BadSaveError';
@@ -86,6 +86,8 @@ function checkCampaign(state: CampaignState, world: World): void {
   need(regions.every((id) => has(state.owners, id) && isSide(state.owners[id])), 'owners');
   need(Object.entries(state.factions).every(([side, name]) => isSide(side) && typeof name === 'string'), 'factions');
   need(regions.every((id) => isSide(state.homes[id])), 'homes');
+  need(list(state.fallen) && state.fallen.every(isSide), 'fallen countries');
+  need(typeof state.caught === 'object' && state.caught !== null && Object.entries(state.caught).every(([side, day]) => isSide(side) && /^\d{4}-\d\d-\d\d$/.test(String(day))), 'surprised sides');
   need(list(state.guarantees) && state.guarantees.every((pair) => pair.split('|').length === 2 && pair.split('|').every(isSide)), 'guarantees');
   need(scenario.sides.every((side) => {
     const { done, current, days } = state.focus[side]!;

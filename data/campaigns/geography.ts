@@ -169,3 +169,6 @@ export const islands: readonly (readonly LonLat[])[] = [
   [[23.6, 35.55], [24.9, 35.4], [26.3, 35.25], [25, 34.95], [23.6, 35.2]],
   [[32.4, 35], [34.4, 35.6], [33.7, 34.8], [32.6, 34.6]],
 ];
+
+export const base = 'land';
+export const layers = [{ is: 'water', shapes: waters }, { is: 'land', shapes: islands }] as const;

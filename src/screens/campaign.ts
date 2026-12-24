@@ -214,7 +214,7 @@ function togglePause(paused = !clock.paused): void {
 }
 
 function finish(): void {
-  const won = player !== null && sharesVictory(campaign, player);
+  const won = player !== null && sharesVictory(campaign, world, player);
   play(won ? 'won' : 'lost');
   if (player !== null) {
     const days = Math.round(campaign.tick / ticksPerDay(world));
@@ -660,6 +660,8 @@ function describeEvent(event: CampaignEvent): News[] {
       return line('guaranteed', null, { side: side(event.side), other: side(event.other) });
     case 'annexed':
       return line('annexed', null, { side: side(event.side), other: side(event.other) });
+    case 'capitulated':
+      return line('capitulated', null, { side: side(event.side) });
     case 'handedOver':
       return line('handedOver', event.region, { side: side(event.side) });
     case 'hexBattle':

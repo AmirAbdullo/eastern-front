@@ -333,7 +333,7 @@ export function createCampaignPanel(
       region, units: countUnits(defenders.length), hp: totalHp(defenders), org: meanOrg(defenders),
     }))];
     if (isSurprised(state, world, side)) {
-      lines.push(element('p', 'order', t('attack.surprised', { date: longDate(world.scenario.surprised!.until) })));
+      lines.push(element('p', 'order', t('attack.surprised', { date: longDate(state.caught[side]!) })));
     } else {
       const { balance, days: long } = forecast(state, world, chosen, defenders, focus);
       lines.push(element('p', 'order', t(path.length > 1 ? 'attack.oddsLater' : 'attack.odds', {
@@ -652,7 +652,7 @@ export function createCampaignPanel(
     if (!show || (!wasHidden && sides.childElementCount > 0)) return;
     if (state.winner) {
       const byGoal = hasWon(state, world, state.winner);
-      const won = player !== null && sharesVictory(state, player);
+      const won = player !== null && sharesVictory(state, world, player);
       bannerTitle.textContent = t(won ? 'victory.won' : 'victory.lost');
       part(screen, 'banner-text').textContent = `${t(byGoal ? 'campaign.wonBy' : 'campaign.heldOut', {
         side: t(`side.${state.winner}`),

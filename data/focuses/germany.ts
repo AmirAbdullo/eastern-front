@@ -1,6 +1,6 @@
 import type { FocusTree } from '../../src/core/campaign/types';
 import {
-  annex, atWar, boost, equipment, factories, fallen, industry, invite, military, political, resources, units, war,
+  annex, atWar, boost, equipment, factories, fallen, industry, invite, military, political, resources, ships, units, war,
 } from './effects';
 
 export const germany: FocusTree = {
@@ -11,14 +11,16 @@ export const germany: FocusTree = {
   'ger.austria': political([0, 1], 70, [annex('austria')], { needs: ['ger.rhineland'], ai: '1938-01-02' }),
   'ger.sudeten': political([0, 2], 70, [annex('czechoslovakia')], { needs: ['ger.austria'], ai: '1939-01-04' }),
   'ger.moscow': political([1, 3], 35, [resources({ steel: 2, oil: 3 })], { needs: ['ger.sudeten'], ai: '1939-07-01' }),
-  'ger.danzig': political([0, 3], 28, [war('poland')], { needs: ['ger.sudeten'], ai: '1939-08-04' }),
-  'ger.north': political([1, 4], 35, [war('denmark'), war('norway')], { needs: ['ger.danzig'], ai: '1940-03-05' }),
-  'ger.west': political([0, 4], 28, [war('netherlands'), war('belgium'), war('france')], { needs: ['ger.danzig'], ai: '1940-04-12' }),
+  'ger.danzig': political([0, 3], 28, [war('poland', 30)], { needs: ['ger.sudeten'], ai: '1939-08-04' }),
+  'ger.north': political([1, 4], 35, [war('denmark', 20), war('norway', 40)], { needs: ['ger.danzig'], ai: '1940-03-05' }),
+  'ger.west': political([0, 4], 28, [war('netherlands', 30), war('belgium', 30), war('france', 40)], { needs: ['ger.danzig'], ai: '1940-04-12' }),
+  // A road not taken: with it, an invasion of Britain is possible.
+  'ger.ships': political([1, 5], 70, [ships], { needs: ['ger.west'], when: [fallen('france')], ai: 'never' }),
   'ger.partners': political([2, 4], 35, [invite('hungary', 'axis', true), invite('romania', 'axis', true), invite('bulgaria', 'axis', true)], {
     needs: ['ger.danzig'], ai: '1940-10-15',
   }),
-  'ger.balkans': political([2, 5], 28, [war('yugoslavia'), war('greece')], { needs: ['ger.partners'], ai: '1941-03-09' }),
-  'ger.east': political([0, 5], 35, [war('ussr')], { needs: ['ger.danzig'], when: [fallen('france')], ai: '1941-05-18' }),
+  'ger.balkans': political([2, 5], 28, [war('yugoslavia', 30), war('greece')], { needs: ['ger.partners'], ai: '1941-03-09' }),
+  'ger.east': political([0, 5], 35, [war('ussr', 100)], { needs: ['ger.danzig'], when: [fallen('france')], ai: '1941-05-18' }),
   'ger.synthetics': industry([4, 1], 70, [resources({ oil: 4, rubber: 3 })], { needs: ['ger.fourYears'] }),
   'ger.armored': military([6, 1], 70, [boost('attack', 10, 'tank'), equipment({ tanks: 30 })], { needs: ['ger.officers'] }),
   'ger.roads': industry([5, 1], 70, [boost('building', 20)], { needs: ['ger.fourYears'] }),

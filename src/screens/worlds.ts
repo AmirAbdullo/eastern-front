@@ -1,6 +1,5 @@
 import { campaigns } from '../../data/campaigns';
 import { campaignRules } from '../../data/campaigns/campaignRules';
-import * as geography from '../../data/campaigns/geography';
 import type { World } from '../core/campaign/types';
 import { buildShapes, type WorldShapes } from '../render/regionShapes';
 
@@ -19,7 +18,7 @@ const known = new Map<string, WorldShapes>();
 export function shapesOf(id: string): WorldShapes {
   let shapes = known.get(id);
   if (!shapes) {
-    const { scenario, view } = campaigns.find((choice) => choice.scenario.id === id)!;
+    const { scenario, view, geography } = campaigns.find((choice) => choice.scenario.id === id)!;
     known.set(id, (shapes = buildShapes(geography, view, (region) => region in scenario.regions)));
   }
   return shapes;

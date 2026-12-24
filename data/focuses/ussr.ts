@@ -26,8 +26,8 @@ export const ussr: FocusTree = {
   'sov.eastward': industry([4, 2], 70, [factories(4, 'gorky'), boost('production', 10)], {
     needs: ['sov.urals'], when: [atWar('germany')], ai: '1941-07-01',
   }),
-  'sov.winter': military([6, 2], 70, [boost('defense', 8, 'infantry')], { needs: ['sov.tanks'] }),
+  'sov.winter': military([6, 2], 70, [boost('defense', 8, 'infantry')], { needs: ['sov.tanks'], when: [atWar()], ai: '1941-10-01' }),
   'sov.tankCity': industry([4, 3], 70, [boost('production', 10), equipment({ tanks: 40 })], { needs: ['sov.eastward'], when: [atWar()] }),
-  'sov.deep': military([6, 3], 70, [boost('attack', 7), boost('speed', 10)], { needs: ['sov.winter'] }),
+  'sov.deep': military([6, 3], 70, [boost('attack', 7), boost('speed', 10)], { needs: ['sov.winter'], when: [atWar()], ai: '1942-09-01' }),
   'sov.guards': military([7, 3], 70, [boost('attack', 7, 'infantry'), boost('organization', 10)], { needs: ['sov.airfields'], when: [atWar()] }),
 };

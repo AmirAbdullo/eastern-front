@@ -9,10 +9,10 @@ export const japan: FocusTree = {
   'jap.china': political([1, 0], 35, [war('china')], { ai: '1937-06-02' }),
   'jap.zaibatsu': industry([3, 1], 70, [factories(4)], { needs: ['jap.manchuria'] }),
   'jap.pact': political([0, 1], 35, [join('axis', true)], { needs: ['jap.china'], ai: '1940-08-20' }),
-  'jap.indochina': political([1, 1], 35, [take(['france'], 'hanoi', 'saigon')], {
+  'jap.indochina': political([1, 1], 35, [take(['france'], 'hanoi', 'hue', 'saigon')], {
     needs: ['jap.china'], when: [fallen('france')], ai: '1940-08-18',
   }),
-  'jap.south': political([0, 2], 35, [war('usa'), war('uk'), war('netherlands')], {
+  'jap.south': political([0, 2], 35, [war('usa', 90), war('uk', 60), war('netherlands', 60)], {
     needs: ['jap.indochina'], excludes: ['jap.north'], ai: '1941-11-02',
   }),
   'jap.north': political([2, 2], 35, [war('ussr')], { needs: ['jap.china'], excludes: ['jap.south'], ai: 'never' }),

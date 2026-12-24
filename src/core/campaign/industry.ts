@@ -4,7 +4,7 @@ import { addTo } from './politics';
 import type {
   Amounts, CampaignEvent, CampaignState, CampaignUnit, Industry, ProductionLine, World,
 } from './types';
-import { areEnemies, areFriends, dayOf, neighborsOf, ticksPerDay } from './world';
+import { areEnemies, areFriends, dayOf, isAtWar, neighborsOf, ticksPerDay } from './world';
 
 /*
  * Factories stand in regions and work on production lines: one for each kind of equipment, and one that builds
@@ -120,8 +120,9 @@ export function supplyOf(state: CampaignState, world: World, side: string, line:
 /** What a line makes in a month: pieces of equipment, or months of work on a new factory. */
 export function outputOf(state: CampaignState, world: World, side: string, line: string): number {
   const { factories, efficiency } = state.industry[side]!.lines[line]!;
-  const work = factories * efficiency * supplyOf(state, world, side, line).share;
+  let work = factories * efficiency * supplyOf(state, world, side, line).share;
   if (line === BUILDING) return work * boost(state, world, side, 'building');
+  if (!isAtWar(state, world, side)) work *= world.rules.peaceOutput;
   return (work * boost(state, world, side, 'production')) / world.rules.industry.equipment[line]!.cost;
 }
 

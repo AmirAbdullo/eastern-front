@@ -14,6 +14,7 @@ export function createCampaign(world: World, seed = 1): CampaignState {
     if (!(region.sea ?? []).every((other) => region.neighbors[other])) {
       throw problem(`${id} has a sea lane to a region that is not its neighbor`);
     }
+    if (!(region.strait ?? []).every((other) => region.sea?.includes(other))) throw problem(`${id} has a strait that is no sea lane`);
     if (!(region.trains ?? []).every((type) => rules.battle.unitTypes[type])) {
       throw problem(`${id} trains an unknown unit type`);
     }
@@ -27,11 +28,13 @@ export function createCampaign(world: World, seed = 1): CampaignState {
       }
     }
   }
-  if (!Object.values(goals).flat().every((id) => regions[id])) throw problem('a goal is not on the map');
+  const { victory = {}, capitals = {} } = scenario;
+  if (![...Object.values(goals).flat(), ...Object.values(victory).flat(), ...Object.values(capitals)].every((id) => regions[id])) throw problem('a goal is not on the map');
   const named = [
     ...Object.keys(goals), ...Object.keys(factions), ...wars.flat(), ...aid.map(({ side }) => side),
-    ...Object.keys(scenario.focuses ?? {}), ...Object.keys(scenario.capitals ?? {}), ...(scenario.followers ?? []),
-    ...(scenario.guarantees ?? []).flat(), ...(deadline ? [deadline.winner] : []), ...(surprised ? [surprised.side] : []),
+    ...Object.keys(scenario.focuses ?? {}), ...Object.keys(scenario.capitals ?? {}), ...Object.entries(scenario.followers ?? {}).flat(),
+    ...(scenario.guarantees ?? []).flat(), ...(deadline?.winner ? [deadline.winner] : []), ...(scenario.majors ?? []),
+    ...Object.keys(scenario.ideologies ?? {}), ...Object.keys(scenario.men ?? {}), ...(scenario.landings ?? []), ...(surprised ? [surprised.side] : []),
   ];
   if (!named.every((side) => sides.includes(side))) throw problem('it names a side that is not in it');
 
@@ -63,10 +66,15 @@ export function createCampaign(world: World, seed = 1): CampaignState {
     factions,
     guarantees: (scenario.guarantees ?? []).map(([a, b]) => `${a}|${b}`),
     wars: wars.map(([a, b]) => pairOf(a, b)),
+    fallen: scenario.surrender ? sides.filter((side) => {
+      const { home, holder = home } = regions[capitals[side] ?? ''] ?? { home: side };
+      return holder !== side && wars.some((pair) => pair.includes(side) && pair.includes(holder));
+    }) : [],
+    caught: surprised ? { [surprised.side]: surprised.until } : {},
     focus: Object.fromEntries(sides.map((side) => [side, { done: [...(scenario.focuses?.[side]?.done ?? [])], current: null, days: 0 }])),
   };
   return {
-    schema: 6,
+    schema: 7,
     scenarioId: scenario.id,
     seed,
     tick: 0,
@@ -125,19 +133,65 @@ export function areFriends({ factions }: Relations, a: string, b: string): boole
 }
 
 /** Whether a side has won the campaign, by itself or through a friend. */
-export function sharesVictory(state: CampaignState, side: string): boolean {
-  return state.winner !== null && areFriends(state, side, state.winner);
+export function sharesVictory(state: CampaignState, world: World, side: string): boolean {
+  if (state.winner === null) return false;
+  return areFriends(state, side, state.winner) || (world.scenario.victory !== undefined && hasWon(state, world, side));
+}
+
+const fleets = new WeakMap<World, WeakMap<readonly string[], boolean>>();
+
+/** Whether a side has ships to land on an enemy coast: from the start, or because of a focus. */
+function hasShips({ focus }: Pick<CampaignState, 'focus'>, world: World, side: string): boolean {
+  const { scenario, rules } = world;
+  if (!scenario.landings || scenario.landings.includes(side)) return true;
+  const done = focus[side]?.done ?? [];
+  if (done.length === 0) return false;
+  let known = fleets.get(world);
+  if (!known) fleets.set(world, (known = new WeakMap()));
+  let ships = known.get(done);
+  if (ships === undefined) {
+    const tree = rules.focuses[scenario.focuses?.[side]?.tree ?? ''] ?? {};
+    known.set(done, (ships = done.some((id) => tree[id]?.effects.some(({ type }) => type === 'ships'))));
+  }
+  return ships;
 }
 
 /** Whether a side can go from one region to its neighbor when an enemy holds that. */
-export function canInvade({ scenario: { regions, landings } }: World, side: string, from: string, to: string): boolean {
-  return !landings || landings.includes(side) || !regions[from]!.sea?.includes(to);
+export function canInvade(state: Pick<CampaignState, 'focus'>, world: World, side: string, from: string, to: string): boolean {
+  const { sea, strait } = world.scenario.regions[from]!;
+  return !sea?.includes(to) || Boolean(strait?.includes(to)) || hasShips(state, world, side);
 }
 
 /** Whether a side holds all its goals, with the help of its friends. */
 export function hasWon(state: Pick<CampaignState, 'owners' | 'factions' | 'wars'>, world: World, side: string): boolean {
-  const goals = world.scenario.goals[side] ?? [];
-  return goals.length > 0 && goals.every((id) => areFriends(state, side, state.owners[id]!));
+  const { victory } = world.scenario;
+  if (!victory) {
+    const goals = world.scenario.goals[side] ?? [];
+    return goals.length > 0 && goals.every((id) => areFriends(state, side, state.owners[id]!));
+  }
+  const cities = victory[state.factions[side] ?? ''] ?? [];
+  return cities.length > 0 && cities.every((id) => {
+    const owner = state.owners[id]!;
+    return areFriends(state, side, owner) || (owner !== world.scenario.regions[id]!.home && !areEnemies(state, side, owner));
+  });
+}
+
+const known = new WeakMap<object, ReadonlySet<string>>();
+
+/** Whether a side is part of this campaign and still has land. */
+export function isThere({ owners }: Pick<CampaignState, 'owners'>, world: World, side: string): boolean {
+  let sides = known.get(owners);
+  if (!sides) known.set(owners, (sides = new Set(Object.values(owners))));
+  return sides.has(side) && world.scenario.sides.includes(side);
+}
+
+/** Whether a side is at war with another one that still has land, or with a certain one. */
+export function isAtWar(state: Pick<CampaignState, 'owners' | 'wars' | 'factions'>, world: World, side: string, on?: string): boolean {
+  if (on !== undefined) return areEnemies(state, side, on) && isThere(state, world, on);
+  return state.wars.some((pair) => {
+    const [a, b] = pair.split('|') as [string, string];
+    return (a === side && isThere(state, world, b)) || (b === side && isThere(state, world, a));
+  });
 }
 
 /* ---------- Regions and units ---------- */
@@ -192,6 +246,26 @@ export function hourOf(world: World, tick: number): number {
 
 /* ---------- Training ---------- */
 
+const sizes = new WeakMap<object, Map<string, number>>();
+
+/** How many units a side has, with those in training. */
+export function sizeOf({ units, training }: Pick<CampaignState, 'units' | 'training'>, side: string): number {
+  let counts = sizes.get(units);
+  if (!counts) {
+    sizes.set(units, (counts = new Map()));
+    for (const unit of units) counts.set(unit.side, (counts.get(unit.side) ?? 0) + 1);
+  }
+  return training.reduce((sum, order) => sum + (order.side === side ? 1 : 0), counts.get(side) ?? 0);
+}
+
+/** The most units a side can have now. In peace, most men stay at home. */
+export function menFor(state: Pick<CampaignState, 'owners' | 'wars' | 'factions'>, world: World, side: string): number {
+  const { men, ideologies = {} } = world.scenario;
+  const most = men?.[side];
+  if (most === undefined) return Infinity;
+  return isAtWar(state, world, side) ? most : Math.ceil(most * world.rules.mobilized[ideologies[side] ?? 'neutral']);
+}
+
 /** Why a side cannot train this unit here now, or null when it can. */
 export function trainingProblem(
   state: CampaignState,
@@ -199,12 +273,13 @@ export function trainingProblem(
   side: string,
   region: string,
   unitType: string,
-): 'notHome' | 'type' | 'busy' | 'equipment' | null {
+): 'notHome' | 'type' | 'busy' | 'men' | 'equipment' | null {
   const def = regionDef(world, region);
   if (state.owners[region] !== side || state.homes[region] !== side || !def.factories) return 'notHome';
   if (def.trains && !def.trains.includes(unitType)) return 'type';
   const busy = state.training.filter((order) => order.region === region).length;
   if (busy >= world.rules.trainLimit) return 'busy';
+  if (sizeOf(state, side) >= menFor(state, world, side)) return 'men';
   if (!hasFor(state.industry[side]!.pool, needsOf(world, unitType))) return 'equipment';
   return null;
 }

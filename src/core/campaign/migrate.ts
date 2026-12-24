@@ -16,12 +16,18 @@ const READY_DAYS = 15;
  */
 export function migrate(schema: unknown, campaign: Unchecked, worlds: readonly World[]): Unchecked | null {
   switch (schema) {
-    case 6:
+    case 7:
       return campaign;
-    case 5:
-      return withFocuses(campaign, worlds);
-    case 4:
-      return withFocuses(withFactories(campaign, worlds), worlds);
+    case 6:
+      return withFallen(campaign, worlds);
+    case 5: {
+      const focused = withFocuses(campaign, worlds);
+      return focused && migrate(6, focused, worlds);
+    }
+    case 4: {
+      const equipped = withFactories(campaign, worlds);
+      return equipped && migrate(5, equipped, worlds);
+    }
     case 3:
       return migrate(4, withArmies(campaign), worlds);
     case 2: {
@@ -33,9 +39,15 @@ export function migrate(schema: unknown, campaign: Unchecked, worlds: readonly W
   }
 }
 
+/** Until then no country could give up, and only the scenario caught anybody off guard. */
+function withFallen(old: Unchecked, worlds: readonly World[]): Unchecked | null {
+  const world = worlds.find(({ scenario }) => scenario.id === old.scenarioId);
+  return world ? { ...old, schema: 7, fallen: [], caught: createCampaign(world).caught } : null;
+}
+
 /** Focus trees start where they do in a new campaign, and every region belongs where the scenario says. */
-function withFocuses(old: Unchecked | null, worlds: readonly World[]): Unchecked | null {
-  const world = old && worlds.find(({ scenario }) => scenario.id === old.scenarioId);
+function withFocuses(old: Unchecked, worlds: readonly World[]): Unchecked | null {
+  const world = worlds.find(({ scenario }) => scenario.id === old.scenarioId);
   if (!world) return null;
   const { homes, focus, guarantees } = createCampaign(world);
   const industry = Object.fromEntries(Object.entries(old.industry as Record<string, Unchecked>).map(

@@ -10,13 +10,15 @@ export const equipment = (amounts: Amounts): FocusEffect => ({ type: 'equipment'
 export const units = (unitType: string, count: number, region?: string): FocusEffect =>
   ({ type: 'units', unitType, count, ...(region && { region }) });
 export const send = (to: readonly string[], amounts: Amounts): FocusEffect => ({ type: 'send', to, equipment: amounts });
-export const war = (on: string): FocusEffect => ({ type: 'war', on });
+export const war = (on: string, surprise = 0): FocusEffect => ({ type: 'war', on, ...(surprise > 0 && { surprise }) });
 export const annex = (side: string): FocusEffect => ({ type: 'annex', side });
 export const take = (from: readonly string[], ...regions: string[]): FocusEffect => ({ type: 'take', from, regions });
 export const invite = (side: string, faction: string, onPaper = false): FocusEffect => ({ type: 'invite', side, faction, onPaper });
 export const join = (faction: string, onPaper = false): FocusEffect => ({ type: 'join', faction, onPaper });
 export const enterWars = (side: string): FocusEffect => ({ type: 'enterWars', with: side });
 export const guarantee = (side: string): FocusEffect => ({ type: 'guarantee', side });
+
+export const ships: FocusEffect = { type: 'ships' };
 
 export const atWar = (on?: string): FocusCondition => ({ type: 'atWar', ...(on && { on }) });
 export const atPeace = (on?: string): FocusCondition => ({ type: 'atPeace', ...(on && { on }) });

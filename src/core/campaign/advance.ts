@@ -2,14 +2,15 @@ import { nextRandom } from '../random';
 import { hitOn, isSurprised, lineUp } from './combat';
 import { boost, focusADay } from './focus';
 import { groupForNew, shiftFronts } from './groups';
-import { needsOf, trimLines, workADay } from './industry';
+import { factoriesOf, needsOf, trimLines, workADay } from './industry';
+import { backHome, capitulate, mustGiveUp } from './politics';
 import { canEnter, daysTo } from './route';
 import {
   FULL_ORG, type CampaignEvent, type CampaignResult, type CampaignState, type CampaignUnit, type RegionBattle,
   type World,
 } from './types';
 import {
-  areEnemies, areFriends, dayOf, hasWon, isWing, neighborsOf, newUnit, regionDef, suppliedRegions,
+  areEnemies, areFriends, dayOf, hasWon, isThere, isWing, neighborsOf, newUnit, regionDef, suppliedRegions,
   ticksPerDay,
 } from './world';
 
@@ -35,7 +36,20 @@ export function advance(state: CampaignState, world: World): CampaignResult {
   draft.units = draft.units.filter((unit) => unit.hp > 0);
   if (!draft.winner) checkEnd(draft, world, events);
   if (!newDay || draft.winner) return { state: draft, events };
-  return { state: focusADay(draft, world, events), events };
+  let next = focusADay(draft, world, events);
+  if (world.scenario.surrender) {
+    next = backHome(next, world);
+    for (const side of world.scenario.sides) {
+      if (isThere(next, world, side) && mustGiveUp(next, world, side)) next = refit(capitulate(next, world, side, events), world);
+    }
+  }
+  return { state: next, events };
+}
+
+/** After land has changed hands without a fight: nobody keeps factories on their lines that are gone. */
+function refit(state: CampaignState, world: World): CampaignState {
+  const industry = Object.fromEntries(world.scenario.sides.map((side) => [side, trimLines(state, world, side)]));
+  return { ...state, industry };
 }
 
 type Armies = Map<string, MovingUnit[]>;
@@ -288,6 +302,7 @@ function capture(
   const left = (armies.get(region) ?? []).filter(({ side: other }) => !areFriends(draft, other, unit.side));
   fallBack(draft, world, armies, region, left, events);
   shiftFronts(draft, world, region, events);
+  if (world.scenario.victory) return;
   for (const [winner] of Object.entries(world.scenario.goals)) {
     if (draft.winner || !areFriends(draft, winner, side) || !hasWon(draft, world, winner)) continue;
     draft.winner = winner;
@@ -346,9 +361,20 @@ function startDay(draft: Draft, world: World, events: CampaignEvent[]): void {
   draft.training = draft.training.filter((order) => order.ready > draft.tick);
 }
 
+/** The first side of the faction that has the most factories, wherever they are. */
+function strongest(state: CampaignState, world: World): string {
+  const { victory = {}, sides } = world.scenario;
+  const of = (faction: string) => sides.filter((side) => state.factions[side] === faction);
+  const worth = (faction: string) => of(faction).reduce((sum, side) => sum + factoriesOf(state, world, side), 0);
+  const [best] = Object.keys(victory).filter((faction) => of(faction).length > 0).toSorted((a, b) => worth(b) - worth(a));
+  return best === undefined ? sides[0]! : of(best)[0]!;
+}
+
 function checkEnd(draft: Draft, world: World, events: CampaignEvent[]): void {
-  const { deadline } = world.scenario;
-  if (!deadline || dayOf(world, draft.tick) < deadline.date) return;
-  draft.winner = deadline.winner;
-  events.push({ type: 'won', side: deadline.winner });
+  const { deadline, victory, sides } = world.scenario;
+  const done = victory && sides.find((side) => isThere(draft, world, side) && hasWon(draft, world, side));
+  if (!done && (!deadline || dayOf(world, draft.tick) < deadline.date)) return;
+  const winner = done ?? deadline!.winner ?? strongest(draft, world);
+  draft.winner = winner;
+  events.push({ type: 'won', side: winner });
 }

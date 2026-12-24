@@ -13,8 +13,19 @@ export interface Geography {
   readonly mapEdges: Edges;
   readonly regionCenters: Readonly<Record<string, LonLat>>;
   readonly outsideCenters: readonly LonLat[];
-  readonly waters: readonly (readonly LonLat[])[];
-  readonly islands: readonly (readonly LonLat[])[];
+  /** What is there before the first layer, and the layers from the bottom up. */
+  readonly base: 'land' | 'water';
+  readonly layers: readonly Layer[];
+  /** From coordinates to the map, where it is not simply flat. */
+  readonly project?: (at: LonLat) => readonly [x: number, y: number];
+  /** Whether the left edge and the right edge are the same place. */
+  readonly wraps?: boolean;
+}
+
+/** Shapes that cover what is below them. */
+export interface Layer {
+  readonly is: 'land' | 'water';
+  readonly shapes: readonly (readonly LonLat[])[];
 }
 
 /** One stretch of border, from the point before to the point after a neighbor's side. */
@@ -37,8 +48,10 @@ export interface WorldShapes {
   readonly height: number;
   readonly regions: ReadonlyMap<string, RegionShape>;
   readonly outside: readonly (readonly Point[])[];
-  readonly waters: readonly (readonly Point[])[];
-  readonly islands: readonly (readonly Point[])[];
+  readonly base: 'land' | 'water';
+  readonly layers: readonly { readonly is: 'land' | 'water'; readonly shapes: readonly (readonly Point[])[] }[];
+  /** How far it is once around the map, when lines may leave it on one side and come back on the other. */
+  readonly around: number | null;
 }
 
 /** Map units per degree of latitude. */
@@ -61,18 +74,22 @@ export function buildShapes(
   view: Edges = geo.mapEdges,
   played: (id: string) => boolean = () => true,
 ): WorldShapes {
-  const project = ([lon, lat]: LonLat): Point => ({
-    x: (lon - view.west) * SQUEEZE * SCALE,
-    y: (view.north - lat) * SCALE,
+  const flat = ([lon, lat]: LonLat): Point => ({ x: (lon - view.west) * SQUEEZE * SCALE, y: (view.north - lat) * SCALE });
+  /** From the flat map, on which distances are compared, to the one that shows. */
+  const bend = geo.project && ((at: Point): Point => {
+    const [x, y] = geo.project!([at.x / SQUEEZE / SCALE + view.west, view.north - at.y / SCALE]);
+    const [left, top] = geo.project!([view.west, view.north]);
+    return { x: x - left, y: y - top };
   });
+  const project = (at: LonLat): Point => (bend ? bend(flat(at)) : flat(at));
   const { x: width, y: height } = project([view.east, view.south]);
 
   const entries = Object.entries(geo.regionCenters);
   const ids = entries.map(([id]) => (played(id) ? id : null));
-  const centers = [...entries.map(([, center]) => center), ...geo.outsideCenters].map(project);
+  const centers = [...entries.map(([, center]) => center), ...geo.outsideCenters].map(flat);
   const { west, east, south, north } = geo.mapEdges;
   const frame = ([[west, north], [east, north], [east, south], [west, south]] as const)
-    .map((corner): Corner => ({ ...project(corner), side: -1 }));
+    .map((corner): Corner => ({ ...flat(corner), side: -1 }));
   const cells = centers.map((center, i) =>
     centers.reduce((cell, other, j) => (i === j ? cell : cutCloserTo(cell, center, other, j)), frame),
   );
@@ -80,20 +97,21 @@ export function buildShapes(
   const regions = new Map<string, RegionShape>();
   const outside: Point[][] = [];
   cells.forEach((cell, i) => {
+    if (bend) cell = cell.map((corner) => ({ ...bend(corner), side: corner.side }));
     const borders = cell.map((from, n): Border => {
       const to = cell[(n + 1) % cell.length]!;
       return { to: ids[from.side] ?? null, line: from.side < 0 ? [from, to] : roughen(from, to) };
     });
     const outline = borders.flatMap(({ line }) => line.slice(0, -1));
     const id = ids[i];
-    if (id) regions.set(id, { center: centers[i]!, borders, outline });
+    if (id) regions.set(id, { center: bend ? bend(centers[i]!) : centers[i]!, borders, outline });
     else outside.push(outline);
   });
-  const projectAll = (shapes: readonly (readonly LonLat[])[]) => shapes.map((s) => s.map(project));
   return {
     width, height, regions, outside,
-    waters: projectAll(geo.waters),
-    islands: projectAll(geo.islands),
+    base: geo.base,
+    layers: geo.layers.map(({ is, shapes }) => ({ is, shapes: shapes.map((shape) => shape.map(project)) })),
+    around: geo.wraps ? width : null,
   };
 }
 
@@ -147,8 +165,15 @@ export function isInside(shape: readonly Point[], { x, y }: Point): boolean {
   return inside;
 }
 
-export function isWater(shapes: WorldShapes, point: Point): boolean {
-  return shapes.waters.some((w) => isInside(w, point)) && !shapes.islands.some((i) => isInside(i, point));
+export function isWater({ base, layers }: WorldShapes, point: Point): boolean {
+  const top = layers.findLast(({ shapes }) => shapes.some((shape) => isInside(shape, point)));
+  return (top?.is ?? base) === 'water';
+}
+
+/** Where a point is as seen from another one: on a map that goes around, that may be past its edge. */
+export function seenFrom({ around }: WorldShapes, from: Point, to: Point): Point {
+  if (around === null || Math.abs(to.x - from.x) <= around / 2) return to;
+  return { x: to.x + (to.x < from.x ? around : -around), y: to.y };
 }
 
 /** Pairs of regions that share enough dry border to march across. */

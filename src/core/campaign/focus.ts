@@ -1,11 +1,11 @@
 import { IllegalActionError } from '../actions';
 import {
-  addTo, annex, declareWar, enterWars, isAtWar, isThere, joinFaction, mainRegion, takeRegions,
+  addTo, annex, catchOffGuard, declareWar, enterWars, joinFaction, mainRegion, takeRegions,
 } from './politics';
 import type {
   Amounts, CampaignEvent, CampaignState, FocusCondition, FocusDef, FocusEffect, FocusTree, Stat, World,
 } from './types';
-import { areEnemies, areFriends, dayOf, newUnit, ticksPerDay } from './world';
+import { areEnemies, areFriends, dayOf, isAtWar, isThere, newUnit, ticksPerDay } from './world';
 
 /*
  * National focuses. A side works on one at a time. When it is done, its effects happen: some once, like new
@@ -61,7 +61,7 @@ export function helpFor(state: CampaignState, world: World, side: string): Amoun
     for (const id of state.focus[from]?.done ?? []) {
       for (const effect of tree[id]?.effects ?? []) {
         if (effect.type !== 'send' || !effect.to.includes(side)) continue;
-        if (isAtWar(state, side) && !areEnemies(state, from, side)) sum = addTo(sum, effect.equipment);
+        if (isAtWar(state, world, side) && !areEnemies(state, from, side)) sum = addTo(sum, effect.equipment);
       }
     }
   }
@@ -75,9 +75,9 @@ export function isMet(state: CampaignState, world: World, side: string, conditio
     case 'date':
       return dayOf(world, state.tick) >= condition.from;
     case 'atWar':
-      return isAtWar(state, side, condition.on);
+      return isAtWar(state, world, side, condition.on);
     case 'atPeace':
-      return !isAtWar(state, side, condition.on);
+      return !isAtWar(state, world, side, condition.on);
     case 'fallen': {
       const capital = world.scenario.capitals?.[condition.side];
       return capital === undefined || state.owners[capital] !== condition.side;
@@ -172,7 +172,7 @@ function daysBetween(a: string, b: string): number {
 export function focusADay(state: CampaignState, world: World, events: CampaignEvent[]): CampaignState {
   for (const side of world.scenario.sides) {
     const own = state.focus[side]!;
-    if (own.current === null) continue;
+    if (own.current === null || (own.days === 0 && !isThere(state, world, side))) continue;
     const def = treeOf(world, side)[own.current];
     if (!def || !isThere(state, world, side)) {
       state = { ...state, focus: { ...state.focus, [side]: { ...own, current: null, days: 0 } } };
@@ -218,6 +218,10 @@ function apply(state: CampaignState, world: World, side: string, effect: FocusEf
       return { ...state, raised, units: [...state.units, ...units] };
     }
     case 'war':
+      if (effect.surprise) {
+        const until = dayOf(world, state.tick + effect.surprise * ticksPerDay(world));
+        state = catchOffGuard(state, world, effect.on, until);
+      }
       return declareWar(state, world, side, effect.on, events);
     case 'annex':
       return annex(state, world, side, effect.side, events);
@@ -241,9 +245,17 @@ function apply(state: CampaignState, world: World, side: string, effect: FocusEf
     // These count for as long as the focus is done.
     case 'boost':
     case 'resources':
+    case 'ships':
     case 'send':
       return state;
   }
+}
+
+/** Countries a side's current focus will attack. Its army gets ready for that. */
+export function plannedWars(state: Doing, world: World, side: string): string[] {
+  const { current } = state.focus[side]!;
+  const def = current === null ? undefined : treeOf(world, side)[current];
+  return def?.effects.flatMap((effect) => (effect.type === 'war' ? [effect.on] : [])) ?? [];
 }
 
 /** Days until a side's current focus is done. */

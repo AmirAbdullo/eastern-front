@@ -18,11 +18,11 @@ export function frontRegions(state: CampaignState, world: World, side: string): 
 }
 
 export function isFront(
-  state: Pick<CampaignState, 'owners' | 'factions' | 'wars'>, world: World, side: string, id: string,
+  state: Pick<CampaignState, 'owners' | 'factions' | 'wars' | 'focus'>, world: World, side: string, id: string,
 ): boolean {
   return areFriends(state, side, state.owners[id]!) && neighborsOf(world, id).some((other) => {
     const owner = state.owners[other]!;
-    return areEnemies(state, side, owner) && (canInvade(world, owner, other, id) || canInvade(world, side, id, other));
+    return areEnemies(state, side, owner) && (canInvade(state, world, owner, other, id) || canInvade(state, world, side, id, other));
   });
 }
 

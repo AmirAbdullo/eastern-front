@@ -6,13 +6,13 @@ import { areEnemies, areFriends, canInvade, neighborsOf, regionDef } from './wor
 const ENEMY_DETOUR = 2.5;
 const GUARDED_DETOUR = 4;
 
-type Holdings = Pick<CampaignState, 'owners' | 'factions' | 'wars'>;
+type Holdings = Pick<CampaignState, 'owners' | 'factions' | 'wars' | 'focus'>;
 
 /** Whether units of a side can go from a region into the next one, fighting if need be. */
 export function canEnter(state: Holdings, world: World, side: string, from: string, to: string): boolean {
   const owner = state.owners[to]!;
   if (areFriends(state, side, owner)) return true;
-  return areEnemies(state, side, owner) && canInvade(world, side, from, to);
+  return areEnemies(state, side, owner) && canInvade(state, world, side, from, to);
 }
 
 /**
@@ -78,7 +78,7 @@ export function stepsTo(world: World, goals: readonly string[]): ReadonlyMap<str
 }
 
 /** The time from the middle of a region to the next one, in days, at a speed in kilometers a day. */
-export function daysTo(state: Holdings & Pick<CampaignState, 'focus'>, world: World, side: string, type: string, from: string, to: string): number {
+export function daysTo(state: Holdings, world: World, side: string, type: string, from: string, to: string): number {
   const { neighbors, sea } = regionDef(world, from);
   const { rules } = world;
   let speed = rules.speed[type]! * boost(state, world, side, 'speed', type);

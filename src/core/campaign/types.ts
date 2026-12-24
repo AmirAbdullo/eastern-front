@@ -27,7 +27,14 @@ export interface RegionDef {
   readonly neighbors: Readonly<Record<string, number>>;
   /** Those of its neighbors that are across the water. */
   readonly sea?: readonly string[];
+  /** What fortresses add to the defense of the side it belongs to: 1 doubles it. */
+  readonly fort?: number;
+  /** Those across water so narrow that it takes no ships to land there. */
+  readonly strait?: readonly string[];
 }
+
+/** How a country is governed. It decides whom it may stand with, and whom it may attack. */
+export type Ideology = 'democratic' | 'fascist' | 'communist' | 'neutral';
 
 export interface CampaignScenario {
   readonly id: string;
@@ -44,11 +51,32 @@ export interface CampaignScenario {
   readonly landings?: readonly string[];
   /** A side wins as soon as it and its friends hold all of these. */
   readonly goals: Readonly<Record<string, readonly string[]>>;
-  /** If nobody has won by this day, this side has. It can do without goals. */
-  readonly deadline?: { readonly date: string; readonly winner: string };
+  /**
+   * Cities that decide a world war, per faction. It wins when all of them have fallen: to one of its own, or to
+   * somebody else who is not its enemy. Then `goals` only say what each side is after.
+   */
+  readonly victory?: Readonly<Record<string, readonly string[]>>;
+  /** If nobody has won by this day, this side has. Without a name, it is the faction with the most factories. */
+  readonly deadline?: { readonly date: string; readonly winner?: string };
+  /** Countries that act all over the map. The others look after their own borders. */
+  readonly majors?: readonly string[];
+  readonly ideologies?: Readonly<Record<string, Ideology>>;
+  /** What the members of each faction have in common. */
+  readonly blocs?: Readonly<Record<string, Ideology>>;
+  /** With this, countries give up when they have lost too much. */
+  readonly surrender?: {
+    /** Countries whose land overseas fights on when they fall. */
+    readonly exiles: readonly string[];
+    /** Share of a country's own factories and land that it can lose, for those that are unlike the others. */
+    readonly limits: Readonly<Record<string, number>>;
+  };
+  /** Share of its attack a unit keeps when it lands, where that differs from the rules. */
+  readonly landing?: number;
+  /** Most units a side has the men for. */
+  readonly men?: Readonly<Record<string, number>>;
   /** Equipment a side gets every month from a date on, whatever it holds. More than one adds up. */
   readonly aid?: readonly { readonly side: string; readonly from: string; readonly equipment: Amounts }[];
-  /** Resources a side gets from outside the map, all the time. */
+  /** Resources a side gets from outside the map or by trade, all the time. */
   readonly imports?: Readonly<Record<string, Amounts>>;
   /** Equipment in store at the start. Without it, a side has what its lines make in a while. */
   readonly stock?: Readonly<Record<string, Amounts>>;
@@ -56,8 +84,8 @@ export interface CampaignScenario {
   readonly focuses?: Readonly<Record<string, { readonly tree: string; readonly done?: readonly string[] }>>;
   /** The region each country is run from. */
   readonly capitals?: Readonly<Record<string, string>>;
-  /** Countries that go along when a friend attacks somebody. */
-  readonly followers?: readonly string[];
+  /** Countries that go along when a certain friend attacks somebody. */
+  readonly followers?: Readonly<Record<string, string>>;
   /** Who has promised to help whom. */
   readonly guarantees?: readonly (readonly [string, string])[];
   readonly regions: Readonly<Record<string, RegionDef>>;
@@ -89,6 +117,12 @@ export interface CampaignRules {
   readonly trainLimit: number;
   /** Share of its factories and resources that a region gives to a side it does not belong to. */
   readonly capturedOutput: number;
+  /** Share of its output that a side at peace puts into its army. */
+  readonly peaceOutput: number;
+  /** Share of its men that a country at peace has under arms, by how it is governed. */
+  readonly mobilized: Readonly<Record<Ideology, number>>;
+  /** Share of its own factories and land that a country can lose along with its capital, and without that. */
+  readonly giveUp: readonly [withCapital: number, without: number];
   readonly industry: IndustryRules;
   /** Share of the rest below that a unit gets on ground its side has no home on. */
   readonly farFromHome: number;
@@ -147,7 +181,8 @@ export type FocusEffect =
   | { readonly type: 'units'; readonly unitType: string; readonly count: number; readonly region?: string }
   /** Equipment every month for others, while they are at war. */
   | { readonly type: 'send'; readonly to: readonly string[]; readonly equipment: Amounts }
-  | { readonly type: 'war'; readonly on: string }
+  /** Declares war. Whoever does not see it coming is caught off guard for some days. */
+  | { readonly type: 'war'; readonly on: string; readonly surprise?: number }
   /** Takes over a country, or some regions, without a fight. */
   | { readonly type: 'annex'; readonly side: string }
   | { readonly type: 'take'; readonly regions: readonly string[]; readonly from: readonly string[] }
@@ -155,7 +190,9 @@ export type FocusEffect =
   | { readonly type: 'invite'; readonly side: string; readonly faction: string; readonly onPaper?: boolean }
   | { readonly type: 'join'; readonly faction: string; readonly onPaper?: boolean }
   | { readonly type: 'enterWars'; readonly with: string }
-  | { readonly type: 'guarantee'; readonly side: string };
+  | { readonly type: 'guarantee'; readonly side: string }
+  /** The ships it takes to land on an enemy coast. */
+  | { readonly type: 'ships' };
 
 export interface IndustryRules {
   readonly resources: readonly string[];
@@ -337,7 +374,7 @@ export interface FocusState {
 }
 
 export interface CampaignState {
-  readonly schema: 6;
+  readonly schema: 7;
   readonly scenarioId: string;
   readonly seed: number;
   /** How many ticks have passed. */
@@ -350,6 +387,10 @@ export interface CampaignState {
   readonly factions: Readonly<Record<string, string>>;
   /** Promises to help, as "helper|helped". */
   readonly guarantees: readonly string[];
+  /** Countries that have given up and do not have their capital back. */
+  readonly fallen: readonly string[];
+  /** Sides that were caught off guard, and the day on which they have got over it. */
+  readonly caught: Readonly<Record<string, string>>;
   readonly focus: Readonly<Record<string, FocusState>>;
   /** Pairs of sides at war, as "a|b" with the two in alphabetical order. */
   readonly wars: readonly string[];
@@ -391,6 +432,9 @@ export type Order =
   | { readonly type: 'staff'; readonly lines?: boolean; readonly training?: boolean; readonly focuses?: boolean }
   /** Start on a focus, or stop. Work on one that is left is lost. */
   | { readonly type: 'focus'; readonly focus: string | null }
+  /** Stand with a faction in its wars, or attack a country. */
+  | { readonly type: 'join'; readonly faction: string }
+  | { readonly type: 'declare'; readonly on: string }
   /** Set up armies along the whole front, in place of those there are. */
   | { readonly type: 'organize' }
   /** Put units into an army, into a new one, or into none. */
@@ -436,6 +480,8 @@ export type CampaignEvent =
   | { readonly type: 'joined'; readonly side: string; readonly faction: string }
   | { readonly type: 'guaranteed'; readonly side: string; readonly other: string }
   | { readonly type: 'annexed'; readonly side: string; readonly other: string }
+  /** A country gives up. What it had overseas may go on. */
+  | { readonly type: 'capitulated'; readonly side: string }
   | { readonly type: 'handedOver'; readonly side: string; readonly region: string }
   | { readonly type: 'built'; readonly side: string; readonly region: string }
   | { readonly type: 'won'; readonly side: string };

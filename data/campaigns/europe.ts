@@ -7,9 +7,9 @@ import { minorNations } from './nations';
  * neighbors over land. A campaign takes the part it needs. The neighbors have to match the map
  * in geography.ts; a test checks.
  */
-type Row = readonly [nation: string, terrain: string, factories: number, neighbors: string];
+export type Row = readonly [nation: string, terrain: string, factories: number, neighbors: string];
 
-const regions: Readonly<Record<string, Row>> = {
+export const europeRegions: Readonly<Record<string, Row>> = {
   // Germany and its allies to the southeast
   berlin: ['germany', 'city', 4, 'breslau danzig hamburg hannover leipzig posen prague'],
   posen: ['poland', 'plains', 0, 'berlin breslau danzig warsaw'],
@@ -130,7 +130,7 @@ const regions: Readonly<Record<string, Row>> = {
 };
 
 /** What the ground gives, and plants that make oil and rubber out of coal. */
-const resources: Readonly<Record<string, Amounts>> = {
+export const europeResources: Readonly<Record<string, Amounts>> = {
   breslau: { steel: 7 }, cologne: { steel: 9, rubber: 2 }, leipzig: { oil: 4, rubber: 4 }, vienna: { steel: 3, oil: 1 },
   prague: { steel: 4 }, budapest: { steel: 1, oil: 1 }, bucharest: { oil: 9 }, moldavia: { oil: 1 }, belgrade: { steel: 1 },
   brussels: { steel: 3 }, calais: { steel: 2 }, metz: { steel: 5 }, lyon: { steel: 2 }, milan: { steel: 2 },
@@ -141,7 +141,7 @@ const resources: Readonly<Record<string, Amounts>> = {
 };
 
 /** Where troops can go by sea. */
-const seaLanes: readonly (readonly [string, string])[] = [
+export const europeLanes: readonly (readonly [string, string])[] = [
   ['london', 'calais'], ['southampton', 'caen'], ['plymouth', 'brest'],
   ['algiers', 'sardinia'], ['tunis', 'sardinia'], ['tunis', 'sicily'], ['tripoli', 'sicily'],
   ['sicily', 'calabria'], ['sardinia', 'corsica'], ['corsica', 'marseille'], ['corsica', 'florence'],
@@ -161,8 +161,8 @@ export interface Setup {
 }
 
 /** Kilometers between the middles of two regions, as the crow flies. */
-function distance(a: string, b: string): number {
-  const [[lonA, latA], [lonB, latB]] = [regionCenters[a]!, regionCenters[b]!];
+export function distance(a: string, b: string, centers = regionCenters): number {
+  const [[lonA, latA], [lonB, latB]] = [centers[a]!, centers[b]!];
   const rad = Math.PI / 180;
   const h = Math.sin(((latB - latA) * rad) / 2) ** 2 +
     Math.cos(latA * rad) * Math.cos(latB * rad) * Math.sin(((lonB - lonA) * rad) / 2) ** 2;
@@ -171,7 +171,7 @@ function distance(a: string, b: string): number {
 
 /** The regions of a campaign, and whose troops defend those that are not held by their own country. */
 export function takePart({ nations, only = {}, heldBy = {}, factories: changed = {} }: Setup): Pick<CampaignScenario, 'regions' | 'troops'> {
-  const taken = Object.entries(regions).filter(
+  const taken = Object.entries(europeRegions).filter(
     ([id, [nation]]) => nations[nation] !== undefined && (only[nation]?.includes(id) ?? true),
   );
   const ids = new Set(taken.map(([id]) => id));
@@ -182,14 +182,14 @@ export function takePart({ nations, only = {}, heldBy = {}, factories: changed =
         const home = nations[nation]!;
         const holder = nations[heldBy[id] ?? nation]!;
         const factories = changed[id] ?? normal;
-        const sea = seaLanes.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : [])).filter((other) => ids.has(other));
+        const sea = europeLanes.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : [])).filter((other) => ids.has(other));
         return [id, {
           home,
           ...(holder !== home && { holder }),
           nation,
           terrain,
           ...(factories > 0 && { factories }),
-          ...(resources[id] && { resources: resources[id] }),
+          ...(europeResources[id] && { resources: europeResources[id] }),
           ...(factories > 0 && minorNations[nation] && { trains: minorNations[nation] }),
           neighbors: Object.fromEntries(
             [...near.split(' ').filter((other) => ids.has(other)), ...sea].map((other) => [other, distance(id, other)]),

@@ -3,5 +3,5 @@
   "extends": "./tsconfig.json",
   "compilerOptions": { "lib": ["ES2023"], "types": [] },
   "include": ["src/core", "src/ai", "data"],
-  "exclude": ["**/*.test.ts"]
+  "exclude": ["**/*.test.ts", "**/playTests.ts"]
 }

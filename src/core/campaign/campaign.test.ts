@@ -210,8 +210,8 @@ describe('friends', () => {
     expect(areFriends(mixed, 'red', 'green') && !areEnemies(mixed, 'red', 'green')).toBe(true);
     expect(suppliedRegions(mixed, w, 'red').has('blueWood')).toBe(true);
     expect(idsIn(pass(w, go(w, mixed, 'redField', 'middle'), 4).state, 'middle')).toHaveLength(1);
-    expect(sharesVictory({ ...mixed, winner: 'red' }, 'green')).toBe(true);
-    expect(sharesVictory({ ...mixed, winner: 'red' }, 'blue')).toBe(false);
+    expect(sharesVictory({ ...mixed, winner: 'red' }, w, 'green')).toBe(true);
+    expect(sharesVictory({ ...mixed, winner: 'red' }, w, 'blue')).toBe(false);
   });
 
   it('give liberated land back', () => {

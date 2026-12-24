@@ -12,6 +12,9 @@ export const campaignRules: CampaignRules = {
   trainDays: { infantry: 30, tank: 50, artillery: 40, air: 50 },
   trainLimit: 2,
   capturedOutput: 0.5,
+  peaceOutput: 0.25,
+  giveUp: [0.4, 0.8],
+  mobilized: { democratic: 0.45, neutral: 0.65, communist: 0.75, fascist: 0.9 },
   industry: {
     resources: ['steel', 'oil', 'rubber'],
     equipment: {

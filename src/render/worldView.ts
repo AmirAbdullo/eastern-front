@@ -8,7 +8,7 @@ import { COUNTER, FONT, drawCounter, drawWings } from './counters';
 import { createLayer } from './layer';
 import { COLOR, strokePencil } from './mapView';
 import { drawPattern, stampPattern } from './terrain';
-import { isInside, type RegionShape, type WorldShapes } from './regionShapes';
+import { isInside, seenFrom, type RegionShape, type WorldShapes } from './regionShapes';
 import { drawGoalLine, drawPlan, drawSectors } from './plans';
 import type { Stand } from './stands';
 
@@ -221,83 +221,93 @@ function drawFrontLine(ctx: CanvasRenderingContext2D, state: CampaignState, { re
   }
 }
 
-/** The seas go over the land, except where an island sticks out. */
-function drawWater(ctx: CanvasRenderingContext2D, { shapes, world }: WorldScene, pixels: number): void {
-  const { width, height, waters, islands, regions } = shapes;
-  const path = (outlines: readonly (readonly Point[])[]) => {
-    ctx.beginPath();
+/** A canvas as big as the one of a context, that draws at the same place. */
+function sheetLike(ctx: CanvasRenderingContext2D, scale = 1): CanvasRenderingContext2D {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(ctx.canvas.width * scale);
+  canvas.height = Math.ceil(ctx.canvas.height * scale);
+  const sheet = canvas.getContext('2d')!;
+  sheet.setTransform(new DOMMatrix().scale(scale).multiply(ctx.getTransform()));
+  return sheet;
+}
+
+/** Leaves only what is water, or only what is land, of a sheet that is full of it. */
+function cutOut(sheet: CanvasRenderingContext2D, { base, layers, width, height }: WorldShapes, keep: 'land' | 'water'): void {
+  sheet.save();
+  if (base !== keep) sheet.clearRect(-width, -height, 3 * width, 3 * height);
+  for (const { is, shapes } of layers) {
+    sheet.globalCompositeOperation = is === keep ? 'source-over' : 'destination-out';
+    sheet.beginPath();
+    for (const shape of shapes) {
+      trace(sheet, shape);
+      sheet.closePath();
+    }
+    sheet.fill();
+  }
+  sheet.restore();
+}
+
+/** The seas go over the land. */
+function drawWater(ctx: CanvasRenderingContext2D, { shapes, world, camera }: WorldScene, pixels: number): void {
+  const { width, height, layers, regions } = shapes;
+  // The coast line first: the water covers its wet half, and the seams between two seas.
+  ctx.beginPath();
+  for (const { shapes: outlines } of layers) {
     for (const shape of outlines) {
       trace(ctx, shape);
       ctx.closePath();
     }
-  };
-  ctx.save();
-  path(islands);
-  ctx.rect(0, 0, width, height);
-  ctx.clip('evenodd');
-  path(waters);
-  // The coast line first: the water covers its wet half, and the seams between two seas.
-  ctx.strokeStyle = COAST;
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  ctx.fillStyle = SEA;
-  ctx.fill();
-
-  // Sea lanes are only drawn on the water, from one region's middle to the other's.
-  ctx.clip();
-  drawShallows(ctx, shapes, pixels);
-  ctx.beginPath();
-  for (const [id, { sea = [] }] of Object.entries(world.scenario.regions)) {
-    for (const to of sea) if (id < to) trace(ctx, [regions.get(id)!.center, regions.get(to)!.center]);
   }
-  ctx.setLineDash([3, 11]);
-  ctx.strokeStyle = SEA_LANE;
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  ctx.restore();
-  path(islands);
   ctx.strokeStyle = COAST;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = Math.max(4, 1.6 / camera.scale);
   ctx.stroke();
+
+  const sea = sheetLike(ctx);
+  sea.lineCap = 'round';
+  sea.fillStyle = SEA;
+  sea.fillRect(0, 0, width, height);
+  cutOut(sea, shapes, 'water');
+  sea.globalCompositeOperation = 'source-atop';
+  drawShallows(sea, shapes, pixels);
+  // Sea lanes are only drawn on the water, from one region's middle to the other's.
+  sea.beginPath();
+  for (const [id, { sea: lanes = [] }] of Object.entries(world.scenario.regions)) {
+    for (const to of lanes) {
+      const [a, b] = [regions.get(id)!.center, regions.get(to)!.center];
+      // One that leaves the map is drawn from both ends.
+      const seen = seenFrom(shapes, a, b);
+      if (id < to || seen !== b) trace(sea, [a, seen]);
+    }
+  }
+  sea.setLineDash([3, 11]);
+  sea.strokeStyle = SEA_LANE;
+  sea.lineWidth = camera.scale < 0.3 ? 2.5 : 4;
+  sea.stroke();
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(sea.canvas, 0, 0);
+  ctx.restore();
 }
 
 /** The sea gets lighter toward the land: a glow around the shape of everything that is not water. */
-function drawShallows(ctx: CanvasRenderingContext2D, { waters, islands }: WorldShapes, pixels: number): void {
+function drawShallows(ctx: CanvasRenderingContext2D, shapes: WorldShapes, pixels: number): void {
   // A glow has no fine detail, so a small picture of it will do, and that is much faster.
   const small = Math.min(0.5 / pixels, 1);
-  const mask = document.createElement('canvas');
-  mask.width = Math.ceil(ctx.canvas.width * small);
-  mask.height = Math.ceil(ctx.canvas.height * small);
-  const glow = document.createElement('canvas');
-  glow.width = mask.width;
-  glow.height = mask.height;
-  const dry = mask.getContext('2d')!;
-  dry.fillRect(0, 0, mask.width, mask.height);
-  dry.setTransform(new DOMMatrix().scale(small).multiply(ctx.getTransform()));
-  const fill = (outlines: readonly (readonly Point[])[]) => {
-    dry.beginPath();
-    for (const shape of outlines) {
-      trace(dry, shape);
-      dry.closePath();
-    }
-    dry.fill();
-  };
-  dry.globalCompositeOperation = 'destination-out';
-  fill(waters);
-  dry.globalCompositeOperation = 'source-over';
-  fill(islands);
-
-  const soft = glow.getContext('2d')!;
+  const dry = sheetLike(ctx, small);
+  dry.fillRect(0, 0, shapes.width, shapes.height);
+  cutOut(dry, shapes, 'land');
+  const soft = sheetLike(ctx, small);
+  soft.setTransform(1, 0, 0, 1, 0, 0);
   soft.shadowColor = SHALLOWS;
   soft.globalAlpha = 0.75;
   for (const width of [34, 12]) {
     soft.shadowBlur = width * pixels * small;
-    soft.drawImage(mask, 0, 0);
+    soft.drawImage(dry.canvas, 0, 0);
   }
-  // Only the glow counts: the land itself is outside the clip.
+  // Only the glow counts: there is no sea to draw on where the land is.
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(glow, 0, 0, glow.width / small, glow.height / small);
+  ctx.drawImage(soft.canvas, 0, 0, soft.canvas.width / small, soft.canvas.height / small);
   ctx.restore();
 }
 

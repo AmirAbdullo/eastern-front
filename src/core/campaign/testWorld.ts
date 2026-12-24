@@ -29,6 +29,9 @@ export const testRules: CampaignRules = {
   trainDays: { foot: 10, fast: 20, gun: 10, wing: 10 },
   trainLimit: 2,
   capturedOutput: 0.5,
+  peaceOutput: 1,
+  giveUp: [0.5, 0.9],
+  mobilized: { democratic: 0.5, neutral: 0.5, fascist: 1, communist: 1 },
   industry: {
     resources: ['iron', 'fuel'],
     equipment: { arms: { cost: 1, needs: { iron: 1 } }, engines: { cost: 2, needs: { iron: 1, fuel: 1 } } },

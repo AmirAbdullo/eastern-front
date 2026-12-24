@@ -1,6 +1,6 @@
 import { boost } from './focus';
 import type { CampaignState, CampaignUnit, World } from './types';
-import { dayOf, isWing, neighborsOf, onGround, regionDef, suppliedRegions } from './world';
+import { areFriends, dayOf, isWing, neighborsOf, onGround, regionDef, suppliedRegions } from './world';
 
 /** Who takes part in a battle for a region at one moment. */
 export interface Line {
@@ -42,14 +42,15 @@ export function hitOn(
   const { battle, combat } = world.rules;
   const def = battle.unitTypes[shooter.type]!;
   const aim = battle.unitTypes[target.type]!;
-  const { terrain, sea } = regionDef(world, region);
+  const { terrain, sea, fort } = regionDef(world, region);
   const ground = battle.terrain[attacking ? terrain : combat.openGround]!;
   let attack = def.attack * (0.4 + (0.6 * shooter.hp) / def.hp) * boost(state, world, shooter.side, 'attack', shooter.type);
   let defense = Math.max(aim.defense, 1) * boost(state, world, target.side, 'defense', target.type) * (1 + (ground.cover[aim.moveClass] ?? 0));
   if (attacking) {
     attack *= 1 + (def.air ? 0 : (ground.assault[def.moveClass] ?? 0));
-    if (!def.air && sea?.includes(shooter.region)) attack *= Math.min(combat.landing * boost(state, world, shooter.side, 'landing'), 1);
+    if (!def.air && sea?.includes(shooter.region)) attack *= Math.min((world.scenario.landing ?? combat.landing) * boost(state, world, shooter.side, 'landing'), 1);
     defense *= 1 + (combat.digIn * target.dug) / combat.digDays;
+    if (fort && areFriends(state, state.homes[region]!, target.side)) defense *= 1 + fort;
     if (isSurprised(state, world, target.side)) defense *= combat.surprised;
   }
   if (!suppliedRegions(state, world, shooter.side).has(shooter.region)) attack *= combat.hungry;
@@ -57,9 +58,9 @@ export function hitOn(
 }
 
 /** Whether a side is still too stunned to attack. */
-export function isSurprised(state: Pick<CampaignState, 'tick'>, world: World, side: string): boolean {
-  const { surprised } = world.scenario;
-  return surprised?.side === side && dayOf(world, state.tick) < surprised.until;
+export function isSurprised({ caught, tick }: Pick<CampaignState, 'tick' | 'caught'>, world: World, side: string): boolean {
+  const until = caught[side];
+  return until !== undefined && dayOf(world, tick) < until;
 }
 
 export interface Forecast {

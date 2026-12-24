@@ -25,7 +25,7 @@ export const usa: FocusTree = {
   }),
   'usa.fullEconomy': industry([3, 3], 70, [boost('production', 20), factories(8)], { needs: ['usa.arsenal'], when: [atWar()] }),
   'usa.standards': industry([4, 3], 70, [boost('learning', 50)], { needs: ['usa.rubber'] }),
-  'usa.marines': military([6, 2], 70, [boost('landing', 25), units('infantry', 3)], { needs: ['usa.airfields'] }),
+  'usa.marines': military([6, 2], 70, [boost('landing', 25), units('infantry', 3)], { needs: ['usa.airfields'], ai: '1942-06-01' }),
   'usa.guns': military([5, 2], 70, [boost('attack', 15, 'artillery')], { needs: ['usa.tanks'] }),
   'usa.motors': military([5, 3], 70, [boost('speed', 10), boost('wear', -15)], { needs: ['usa.guns'] }),
   'usa.armies': military([6, 3], 70, [units('infantry', 5), units('tank', 2)], { needs: ['usa.marines'], when: [atWar()] }),

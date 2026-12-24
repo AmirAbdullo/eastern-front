@@ -106,7 +106,7 @@ describe('wars', () => {
     const factions = { red: 'club', pink: 'club' };
     const alone = begin({}, { wars: [], factions });
     expect(enemies(declareWar(alone.s, alone.w, 'red', 'blue', none()), 'pink', 'blue')).toBe(false);
-    const both = begin({}, { wars: [], factions, followers: ['pink'] });
+    const both = begin({}, { wars: [], factions, followers: { pink: 'red' } });
     expect(enemies(declareWar(both.s, both.w, 'red', 'blue', none()), 'pink', 'blue')).toBe(true);
   });
 

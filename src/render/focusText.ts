@@ -38,6 +38,8 @@ export function effectText(effect: FocusEffect): string {
       return t('effect.join', { faction: t(`faction.${effect.faction}`) });
     case 'enterWars':
       return t('effect.enterWars', { side: t(`side.${effect.with}`) });
+    case 'ships':
+      return t('effect.ships');
     case 'guarantee':
       return t('effect.guarantee', { side: t(`side.${effect.side}`) });
   }
