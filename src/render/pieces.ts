@@ -49,14 +49,32 @@ function symbolOf(unitType: string): Path2D {
   return path;
 }
 
+/** Baked pictures with a gray wash, for units that are done. */
+const washed = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+function wash(image: HTMLCanvasElement): HTMLCanvasElement {
+  let gray = washed.get(image);
+  if (!gray) {
+    gray = document.createElement('canvas');
+    gray.width = image.width;
+    gray.height = image.height;
+    const ctx = gray.getContext('2d')!;
+    ctx.drawImage(image, 0, 0);
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = 'rgba(128, 130, 118, 0.62)';
+    ctx.fillRect(0, 0, gray.width, gray.height);
+    washed.set(image, gray);
+  }
+  return gray;
+}
+
 /** Draws a model with its feet on a spot. `pixels` is how many pixels of the canvas make one unit of the context. */
 export function drawModel(
-  ctx: CanvasRenderingContext2D, { x, y }: Point, what: string, nation: string, pose: Job['pose'], heading: number, pixels: number, size = 1,
+  ctx: CanvasRenderingContext2D, { x, y }: Point, what: string, nation: string, pose: Job['pose'], heading: number, pixels: number, size = 1, spent = false,
 ): boolean {
   const sprite = spriteOf(what, nation, pose, heading, METER * size * pixels);
   if (!sprite) return false;
   const unit = (METER * size) / sprite.scale;
-  ctx.drawImage(sprite.image, x - sprite.x * unit, y - sprite.y * unit, sprite.image.width * unit, sprite.image.height * unit);
+  ctx.drawImage(spent ? wash(sprite.image) : sprite.image, x - sprite.x * unit, y - sprite.y * unit, sprite.image.width * unit, sprite.image.height * unit);
   return true;
 }
 
@@ -106,15 +124,14 @@ export function drawPiece(ctx: CanvasRenderingContext2D, center: Point, piece: P
   disc(0);
   ctx.fillStyle = color;
   ctx.fill();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+  ctx.fillStyle = spent ? 'rgba(128, 130, 118, 0.55)' : 'rgba(255, 255, 255, 0.27)';
   ctx.fill();
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
   ctx.lineWidth = 1.2;
   ctx.stroke();
 
-  if (spent) ctx.globalAlpha = 0.6;
   const spot = { x: x + (shift?.x ?? 0), y: y + (shift?.y ?? 0) };
-  if (!drawModel(ctx, spot, model, nation, pose, heading ?? AT_EASE, pixels)) {
+  if (!drawModel(ctx, spot, model, nation, pose, heading ?? AT_EASE, pixels, 1, spent)) {
     // Its picture is still being made.
     ctx.save();
     ctx.translate(x - 13, y - 13);
@@ -123,7 +140,6 @@ export function drawPiece(ctx: CanvasRenderingContext2D, center: Point, piece: P
     ctx.fill(symbolOf(model));
     ctx.restore();
   }
-  ctx.globalAlpha = 1;
   drawPlate(ctx, x, y + thick + 5, piece, nation);
   // Too thin to be seen from further away
   if (order !== undefined && pixels > 0.9) drawBar(ctx, x - 17, y + thick + 19, 34, 2, order, '#cfe3ee');

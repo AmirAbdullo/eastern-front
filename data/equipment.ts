@@ -33,7 +33,7 @@ const soviet: Kit = {
 };
 const german: Kit = {
   rifle: 'kar98', tank: 'panzer4', helmet: 'stahlhelm', gun: 'lefh18', plane: 'ju87', ship: 'tall',
-  armor: '#7b858c', uniform: '#6d7a6c', wings: '#5f6f62', wingPatches: '#414f49', hull: '#8b9499',
+  armor: '#8b959b', uniform: '#94a28d', wings: '#5f6f62', wingPatches: '#414f49', hull: '#8b9499',
 };
 const british: Kit = {
   rifle: 'enfield', tank: 'churchill', helmet: 'brodie', gun: 'pounder25', plane: 'spitfire', ship: 'tall',
