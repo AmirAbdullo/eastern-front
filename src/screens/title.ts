@@ -1,6 +1,7 @@
 import { BadSaveError, readSave, type SavedCampaign } from '../core/campaign/save';
 import { createCampaign, dayOf } from '../core/campaign/world';
 import { countriesOf, countryList, dateOf, longDate, regionList, taskText } from '../render/campaignPanel';
+import { whenBaked } from '../render/models/sprites';
 import { element, part, sideButton } from '../render/parts';
 import { ask } from '../render/question';
 import { drawWorld } from '../render/worldView';
@@ -128,6 +129,7 @@ function draw(): void {
 }
 
 new ResizeObserver(draw).observe(canvas);
+whenBaked(draw);
 void document.fonts.load('700 13px "Sofia Sans Condensed Variable"').then(draw);
 
 /* ---------- What the player can do ---------- */

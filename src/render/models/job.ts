@@ -12,9 +12,13 @@ export interface Job {
   readonly scale: number;
 }
 
+/** Below so many pixels for a meter, details only make a mess. */
+const SMALL = 8.5;
+
 export function bakeJob({ what, nation, pose, heading, scale }: Job): Picture {
   const model = pose === 'product' ? null : modelOf(what, nation);
-  const mesh = model ? (pose === 'wreck' ? model.wreck : model.poses[(pose as number) % model.poses.length]!) : productMesh(what, nation);
+  const poses = model && ((scale < SMALL && model.small) || model.poses);
+  const mesh = model && poses ? (pose === 'wreck' ? model.wreck : poses[(pose as number) % poses.length]!) : productMesh(what, nation);
   // Ships throw no shadow on the water, and large pictures need fewer points for each pixel.
-  return bake(mesh, { heading, scale, shadow: what !== 'ship', fine: scale > 26 ? 2 : 3, ink: Math.min(Math.max(scale * 0.09, 0.7), 1.8) });
+  return bake(mesh, { heading, scale, shadow: what !== 'ship', fine: scale > 26 ? 2 : 3, ink: Math.min(Math.max(scale * 0.09, 0.55), 1.8), light: scale < SMALL ? 1.18 : 1 });
 }

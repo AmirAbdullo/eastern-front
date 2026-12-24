@@ -33,6 +33,8 @@ export interface BakeOptions {
   readonly shadow?: boolean;
   /** Width of the outline in pixels. */
   readonly ink?: number;
+  /** Makes all colors lighter, above 1. */
+  readonly light?: number;
 }
 
 interface Buffer {
@@ -102,11 +104,20 @@ function blobs(x: number, y: number, z: number): number {
   return Math.sin(x * 2.1 + Math.sin(y * 1.7 + z) * 1.3) + Math.sin(y * 2.6 + z * 1.9 + Math.sin(x * 1.3) * 1.6);
 }
 
-export function bake(model: Mesh, { heading, scale, fine = 3, shadow = true, ink = 1 }: BakeOptions): Picture {
+/** How far a model has to be turned so that it points a way on the screen, in radians. */
+const turnFor = (heading: number): number => Math.atan2(Math.sin((heading * Math.PI) / 180) / SIN, Math.cos((heading * Math.PI) / 180));
+
+/** Where a point of a model is on the screen, in meters from where it stands. */
+export function onScreen([x, y, z]: Vec, heading: number): readonly [number, number] {
+  const angle = turnFor(heading);
+  const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+  return [x * cos - y * sin, (x * sin + y * cos) * SIN - z * COS];
+}
+
+export function bake(model: Mesh, { heading, scale, fine = 3, shadow = true, ink = 1, light: gain = 1 }: BakeOptions): Picture {
   // The map does not get shorter toward the top as the models do. So that a tank points the way it goes on
   // the screen, it has to turn a little further.
-  const wish = (heading * Math.PI) / 180;
-  const angle = Math.atan2(Math.sin(wish) / SIN, Math.cos(wish));
+  const angle = turnFor(heading);
   const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
   const turn = ([x, y, z]: Vec): Vec => [x * cos - y * sin, x * sin + y * cos, z];
   const faces: Face[] = model.map(({ points, normal, paint }) => ({ paint, normal: turn(normal), points: points.map(turn) }));
@@ -163,7 +174,7 @@ export function bake(model: Mesh, { heading, scale, fine = 3, shadow = true, ink
       let bright = 1;
       if (!glow) {
         const { plain, sun } = light[n - 1]!;
-        bright = plain + (sun > 0 && !inShade(x, y, z, 0.09) ? sun : 0);
+        bright = gain * plain + (sun > 0 && !inShade(x, y, z, 0.09) ? sun : 0);
         // Dirt and dark near the ground
         bright *= 0.86 + 0.14 * Math.min(Math.max(z, 0) / 0.9, 1);
         bright *= line(front, at, col, row, normal, faces);

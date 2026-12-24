@@ -4,7 +4,8 @@ import { areEnemies } from '../core/campaign/world';
 import type { Hex, Point } from '../core/hex';
 import { t } from '../text';
 import type { Camera, Rect, Size } from './camera';
-import { COUNTER, FONT, drawCounter, drawWings } from './counters';
+import { drawFlash } from './effects';
+import { AT_EASE, FONT, PIECE, drawPiece, drawWings, muzzlesOf, type Piece } from './pieces';
 import { createLayer, meet } from './layer';
 import { COLOR, strokePencil } from './mapView';
 import { drawPattern, stampPattern } from './terrain';
@@ -38,6 +39,8 @@ export interface WorldScene {
   readonly hungry: ReadonlySet<string>;
   /** How each battle leans, from 0 to 1 for the attackers. */
   readonly balances: ReadonlyMap<string, number>;
+  /** Milliseconds that flicker the fire of battles, or null when nothing should move. */
+  readonly fire?: number | null;
 }
 
 const LAND_OUTSIDE = '#aaa78f';
@@ -90,7 +93,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
   water.draw(ctx, scene, pixelRatio, bounds, [shapes], (layer, pixels) => drawWater(layer, scene, pixels));
   ctx.restore();
 
-  if (far) drawCountries(ctx, state, shapes, scene.world, camera);
+  const names = far ? drawCountries(ctx, state, shapes, scene.world, camera) : [];
   // Seen from far away, lines and arrows would be too thin.
   const zoom = far ? 0.5 / camera.scale : 1;
   for (const group of state.groups) {
@@ -103,13 +106,16 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
   if (scene.drawn.length > 0) drawGoalLine(ctx, wayThrough(shapes, scene.drawn), COLOR.pencil, true, zoom);
   if (scene.path.length > 1) drawMarch(ctx, wayThrough(shapes, scene.path), zoom);
   if (far) {
-    drawDots(ctx, scene);
+    drawDots(ctx, scene, names, pixelRatio);
     return;
   }
   const crowded = new Set(scene.stands.filter(({ next }) => next === null).map(({ region }) => region));
   const goals = goalCities(scene.world);
   for (const [id, { center }] of regionsIn(shapes, seen)) drawPlace(ctx, scene, id, center, crowded.has(id), goals.has(id));
-  for (const stand of shown) drawArmy(ctx, scene, stand);
+  // Whoever is further down stands in front, and the picked ones before all others.
+  const picked = ({ units }: Stand) => units.some(({ id }) => scene.chosen.has(id));
+  const pixels = camera.scale * pixelRatio;
+  for (const stand of shown.toSorted((a, b) => Number(picked(a)) - Number(picked(b)) || a.at.y - b.at.y)) drawArmy(ctx, scene, stand, pixels);
   for (const id of Object.keys(state.battles)) drawBattle(ctx, scene, id);
 }
 
@@ -422,13 +428,13 @@ function drawPlace(ctx: CanvasRenderingContext2D, scene: WorldScene, id: string,
   ctx.font = `${factories > 0 ? 750 : 550} ${isGoal ? size * 1.15 : size}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  const y = center.y - (crowded ? COUNTER / 2 + 9 : factories > 0 ? 17 : -size / 3);
+  const y = center.y - (crowded ? PIECE / 2 + 7 : factories > 0 ? 17 : -size / 3);
   ctx.strokeStyle = LABEL_HALO;
   ctx.lineWidth = 4;
   ctx.strokeText(name, center.x, y);
   ctx.fillStyle = LABEL;
   ctx.fillText(name, center.x, y);
-  drawFactories(ctx, center, crowded ? COUNTER / 2 + 8 : 19, factories);
+  drawFactories(ctx, center, crowded ? PIECE / 2 + 15 : 19, factories);
   const coming = state.training.filter((order) => order.region === id).length;
   if (coming > 0) drawBadge(ctx, { x: center.x + 25, y: center.y + 12 }, `+${coming}`, COLOR.focus);
 }
@@ -447,28 +453,56 @@ function drawFactories(ctx: CanvasRenderingContext2D, center: Point, below: numb
   }
 }
 
-function drawArmy(ctx: CanvasRenderingContext2D, { world, chosen, hungry }: WorldScene, { key, side, units, at }: Stand): void {
+/** How much larger pieces are drawn than the map would have them, so that they can still be told apart. */
+export const pieceSize = (scale: number): number => Math.min(Math.max((0.9 / scale) ** 0.65, 1), 1.55);
+
+/** An army as a piece: the model of the type that makes up most of its worth, and how strong all of it is. */
+export function pieceOf({ world, chosen }: Pick<WorldScene, 'world' | 'chosen'>, { units, side, atSea, heading, step }: Stand): Piece {
   const { unitTypes } = world.rules.battle;
   const ground = units.filter(({ type }) => !unitTypes[type]!.air);
-  const wings = units.length - ground.length;
-  // The symbol of the type that makes up most of the army's worth.
   const worth = new Map<string, number>();
   for (const { type } of ground.length > 0 ? ground : units) worth.set(type, (worth.get(type) ?? 0) + unitTypes[type]!.cost);
   const [main] = [...worth].toSorted((a, b) => b[1] - a[1])[0]!;
   const sum = (list: readonly CampaignUnit[], pick: (unit: CampaignUnit) => number) => list.reduce((total, unit) => total + pick(unit), 0);
-  drawCounter(ctx, at, {
+  return {
     side,
-    nation: (ground[0] ?? units[0]!).nation,
-    unitType: main,
+    // The country that the model is from
+    nation: (units.find(({ type }) => type === main) ?? units[0]!).nation,
+    model: atSea ? 'ship' : main,
+    pose: step,
+    heading,
     text: String(units.length),
     health: sum(units, ({ hp }) => hp) / sum(units, ({ type }) => unitTypes[type]!.hp),
     order: sum(units, ({ org }) => org) / (100 * units.length),
     pile: units.length,
     selected: units.some(({ id }) => chosen.has(id)),
-    spent: false,
-  });
-  if (ground.length > 0 && wings > 0) drawWings(ctx, at, side, wings);
-  if (hungry.has(key)) drawBadge(ctx, { x: at.x + 20, y: at.y - 17 }, '!', COLOR.pencil);
+  };
+}
+
+function drawArmy(ctx: CanvasRenderingContext2D, scene: WorldScene, stand: Stand, pixels: number): void {
+  const { key, side, units, at } = stand;
+  const { unitTypes } = scene.world.rules.battle;
+  const wings = units.filter(({ type }) => unitTypes[type]!.air);
+  const size = pieceSize(scene.camera.scale);
+  ctx.save();
+  ctx.translate(at.x, at.y);
+  ctx.scale(size, size);
+  const middle = { x: 0, y: 0 };
+  const piece = pieceOf(scene, stand);
+  drawPiece(ctx, middle, piece, pixels * size);
+  if (stand.fighting && scene.fire != null && !stand.atSea) drawFire(ctx, piece, key, scene.fire);
+  if (wings.length > 0 && wings.length < units.length) drawWings(ctx, middle, side, wings[0]!.nation, wings.length, pixels * size);
+  if (scene.hungry.has(key)) drawBadge(ctx, { x: 20, y: -13 }, '!', COLOR.pencil);
+  ctx.restore();
+}
+
+/** Now and then the muzzles of an army that attacks flash. */
+function drawFire(ctx: CanvasRenderingContext2D, { model, nation, side, heading }: Piece, key: string, now: number): void {
+  const beat = 520 + (key.length % 5) * 90;
+  const age = (now + key.charCodeAt(0) * 37) % beat;
+  if (age > 90) return;
+  const muzzles = muzzlesOf(model, nation ?? side, heading ?? AT_EASE);
+  drawFlash(ctx, muzzles[Math.floor((now / beat) % muzzles.length)]!, heading ?? AT_EASE, 5.5, 1 - age / 90);
 }
 
 /** Where the mark of a battle is: between the attackers and the region they attack. */

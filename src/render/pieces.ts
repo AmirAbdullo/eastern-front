@@ -1,0 +1,217 @@
+import { nationLook, sideLook, unitLook } from '../../data/look';
+import type { Point } from '../core/hex';
+import { onScreen } from './models/bake';
+import { modelOf } from './models';
+import type { Job } from './models/job';
+import { spriteOf } from './models/sprites';
+
+/*
+ * What stands for a unit or an army: a painted miniature on a round base in the color of its side, and in front of
+ * it a plate with a flag, a number and a bar for its strength. STYLE.md says how it all goes together.
+ */
+
+/** Width and height of a piece in map units. */
+export const PIECE = 38;
+export const FONT = '"Sofia Sans Condensed Variable", sans-serif';
+/** Map units for each meter of a model. */
+const METER = 5;
+/** The way a model looks that has nowhere to go: at the viewer's right. */
+export const AT_EASE = 22;
+const DARK = 'rgba(20, 24, 16, 0.9)';
+
+export interface Piece {
+  readonly side: string;
+  readonly nation?: string | undefined;
+  /** A type of unit, or a ship. */
+  readonly model: string;
+  readonly pose?: Job['pose'];
+  /** Degrees on the screen, with 0 to the right and 90 down. */
+  readonly heading?: number | null;
+  /** HP for a unit, the number of units for an army. */
+  readonly text: string;
+  /** Part of its strength that is left, from 0 to 1. */
+  readonly health: number;
+  /** Part of its organization that is left. Only armies on the campaign map have it. */
+  readonly order?: number;
+  readonly selected: boolean;
+  /** Nothing left to do this turn. */
+  readonly spent?: boolean;
+  /** How many units it stands for. */
+  readonly pile?: number;
+  /** Where the model is, away from the middle of its base: a kick, or a shiver. */
+  readonly shift?: Point;
+}
+
+const symbols = new Map<string, Path2D>();
+function symbolOf(unitType: string): Path2D {
+  let path = symbols.get(unitType);
+  if (!path) symbols.set(unitType, (path = new Path2D(unitLook[unitType]?.symbol ?? '')));
+  return path;
+}
+
+/** Draws a model with its feet on a spot. `pixels` is how many pixels of the canvas make one unit of the context. */
+export function drawModel(
+  ctx: CanvasRenderingContext2D, { x, y }: Point, what: string, nation: string, pose: Job['pose'], heading: number, pixels: number, size = 1,
+): boolean {
+  const sprite = spriteOf(what, nation, pose, heading, METER * size * pixels);
+  if (!sprite) return false;
+  const unit = (METER * size) / sprite.scale;
+  ctx.drawImage(sprite.image, x - sprite.x * unit, y - sprite.y * unit, sprite.image.width * unit, sprite.image.height * unit);
+  return true;
+}
+
+/** Where the fire of a piece comes out, from its middle. */
+export const muzzlesOf = (what: string, nation: string, heading: number): Point[] => modelOf(what, nation).muzzles.map((muzzle) => {
+  const [x, y] = onScreen(muzzle, heading);
+  return { x: x * METER, y: y * METER + BASE };
+});
+
+/** Green, then yellow, then red. The length says the same. */
+export const healthColor = (health: number): string => (health > 0.6 ? '#9bd35f' : health > 0.3 ? '#ffce3d' : '#ff7a55');
+
+/** Where the middle of the base is, below the middle of the piece. */
+const BASE = 5;
+const [WIDE, HIGH] = [18.5, 10.5];
+
+export function drawPiece(ctx: CanvasRenderingContext2D, center: Point, piece: Piece, pixels: number): void {
+  const { side, nation = side, model, pose = 0, heading, health, order, selected, spent = false, pile = 1, shift } = piece;
+  const { color } = sideLook[side]!;
+  const { x } = center;
+  const y = center.y + BASE;
+  const disc = (down: number, grow = 0): void => {
+    ctx.beginPath();
+    ctx.ellipse(x, y + down, WIDE + grow, HIGH + grow, 0, 0, Math.PI * 2);
+  };
+
+  // The more units, the thicker the base
+  const thick = pile > 5 ? 6 : pile > 1 ? 4.5 : 3;
+  disc(thick + 1, 1.2);
+  ctx.fillStyle = 'rgba(25, 28, 18, 0.45)';
+  ctx.fill();
+  if (selected) {
+    disc(thick / 2, 5);
+    ctx.fillStyle = 'rgba(38, 36, 10, 0.8)';
+    ctx.fill();
+    disc(thick / 2, 3.6);
+    ctx.fillStyle = '#ffe14d';
+    ctx.fill();
+  }
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(x, y + thick, WIDE, HIGH, 0, 0, Math.PI);
+  ctx.ellipse(x, y, WIDE, HIGH, 0, Math.PI, 0);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+  ctx.fill();
+  disc(0);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  if (spent) ctx.globalAlpha = 0.6;
+  const spot = { x: x + (shift?.x ?? 0), y: y + (shift?.y ?? 0) };
+  if (!drawModel(ctx, spot, model, nation, pose, heading ?? AT_EASE, pixels)) {
+    // Its picture is still being made.
+    ctx.save();
+    ctx.translate(x - 13, y - 13);
+    ctx.scale(0.82, 0.82);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill(symbolOf(model));
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+  drawPlate(ctx, x, y + thick + 5, piece, nation);
+  // Too thin to be seen from further away
+  if (order !== undefined && pixels > 0.9) drawBar(ctx, x - 17, y + thick + 19, 34, 2, order, '#cfe3ee');
+  drawBar(ctx, x - 17, y + thick + 14.6, 34, 4, health, healthColor(health));
+}
+
+function drawBar(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, part: number, color: string): void {
+  ctx.fillStyle = DARK;
+  ctx.fillRect(x - 0.8, y - 0.8, width + 1.6, height + 1.6);
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, width * Math.min(Math.max(part, 0), 1), height);
+}
+
+function drawPlate(ctx: CanvasRenderingContext2D, x: number, top: number, { side, text, spent }: Piece, nation: string): void {
+  ctx.beginPath();
+  ctx.roundRect(x - 17.4, top - 0.8, 34.8, 11, [2.5, 2.5, 0, 0]);
+  ctx.fillStyle = sideLook[side]!.color;
+  ctx.fill();
+  ctx.strokeStyle = DARK;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  if (spent) ctx.globalAlpha = 0.6;
+  drawFlag(ctx, nation, x - 16, top + 0.8, 12, 7.8);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `800 11.5px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(text, x + 7, top + 8.9);
+  ctx.globalAlpha = 1;
+}
+
+/** Armies seen from far away: the model, larger than the map would have it, on its base with only the bar. */
+export function drawSmallPiece(ctx: CanvasRenderingContext2D, center: Point, piece: Piece, pixels: number): void {
+  const { side, nation = side, model, heading, health, selected } = piece;
+  ctx.beginPath();
+  ctx.ellipse(center.x, center.y + 4, WIDE, HIGH, 0, 0, Math.PI * 2);
+  ctx.fillStyle = sideLook[side]!.color;
+  ctx.fill();
+  ctx.strokeStyle = selected ? '#ffe14d' : '#ffffff';
+  ctx.lineWidth = selected ? 4.5 : 1.8;
+  ctx.stroke();
+  drawModel(ctx, { x: center.x, y: center.y + 4 }, model, nation, 0, heading ?? AT_EASE, pixels);
+  drawBar(ctx, center.x - 15, center.y + 17, 30, 4.5, health, healthColor(health));
+}
+
+/** A tiny flag in the country's colors. */
+function drawFlag(ctx: CanvasRenderingContext2D, nation: string, x: number, y: number, width: number, height: number): void {
+  const look = nationLook[nation];
+  if (!look) return;
+  const [kind, ...colors] = look;
+  if (kind === 'cross') {
+    ctx.fillStyle = colors[0]!;
+    ctx.fillRect(x, y, width, height);
+    colors.slice(1).forEach((color, i) => {
+      const thick = i === 0 ? 2.8 : 1.2;
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y + (height - thick) / 2, width, thick);
+      ctx.fillRect(x + (width - thick) / 2, y, thick, height);
+    });
+  } else {
+    colors.forEach((color, i) => {
+      const part = i / colors.length;
+      ctx.fillStyle = color;
+      if (kind === 'down') ctx.fillRect(x, y + height * part, width, height * (1 - part));
+      else ctx.fillRect(x + width * part, y, width * (1 - part), height);
+    });
+  }
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.lineWidth = 0.7;
+  ctx.strokeRect(x, y, width, height);
+}
+
+
+/** A plane over the shoulder of an army that has air wings, with how many there are. */
+export function drawWings(ctx: CanvasRenderingContext2D, center: Point, side: string, nation: string, count: number, pixels: number): void {
+  const at = { x: center.x - 17, y: center.y - 9 };
+  if (!drawModel(ctx, { x: at.x, y: at.y + 8 }, 'air', nation, 0, AT_EASE, pixels, 0.62)) return;
+  if (count === 1) return;
+  ctx.beginPath();
+  ctx.roundRect(at.x - 14, at.y - 13, 13, 10, 3);
+  ctx.fillStyle = sideLook[side]!.color;
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `800 9.5px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(count), at.x - 7.5, at.y - 7.6);
+}

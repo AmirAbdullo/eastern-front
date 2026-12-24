@@ -7,7 +7,7 @@ import type { Reach } from '../core/movement';
 import type { BattleState } from '../core/types';
 import { ruleset } from '../../data/ruleset';
 import { HEX_SIZE, mapBounds, type Camera, type Size } from './camera';
-import { COUNTER, FONT, drawCounter } from './counters';
+import { PIECE, FONT, drawPiece } from './pieces';
 import { createLayer } from './layer';
 import { drawPattern, noise } from './terrain';
 
@@ -76,15 +76,15 @@ export function drawMap(ctx: CanvasRenderingContext2D, scene: MapScene, pixelRat
   const ordered = state.units.toSorted((a, b) => Number(a.id === top) - Number(b.id === top));
   for (const unit of ordered) {
     const at = scene.sliding?.unitId === unit.id ? scene.sliding.at : hexToPoint(unit.hex, HEX_SIZE);
-    drawCounter(ctx, at, {
+    drawPiece(ctx, at, {
       side: unit.side,
       nation: unit.nation,
-      unitType: unit.type,
+      model: unit.type,
       text: String(unit.hp),
       health: unit.hp / ruleset.unitTypes[unit.type as keyof typeof ruleset.unitTypes].hp,
       selected: unit.id === scene.selectedId,
       spent: scene.spent.has(unit.id),
-    });
+    }, camera.scale * pixelRatio);
   }
   for (const hex of scene.targets) drawTarget(ctx, hexToPoint(hex, HEX_SIZE));
   for (const float of scene.floats) drawFloat(ctx, float);
@@ -243,7 +243,7 @@ function drawFlag(ctx: CanvasRenderingContext2D, center: Point, owner: string | 
 
 /** Corner brackets around an enemy that can be attacked. */
 export function drawTarget(ctx: CanvasRenderingContext2D, center: Point): void {
-  const outer = COUNTER / 2 + 4;
+  const outer = PIECE / 2 + 4;
   const length = 10;
   ctx.beginPath();
   for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {

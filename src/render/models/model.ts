@@ -3,6 +3,8 @@ import { place, rgb, shade, type Mesh, type Move, type Paint, type Rgb, type Vec
 /** A unit ready to be drawn. Poses are steps while it moves; the first one is how it stands. */
 export interface Model {
   readonly poses: readonly Mesh[];
+  /** The same with fewer and larger parts, for pictures the size of a fingernail. */
+  readonly small?: readonly Mesh[];
   readonly wreck: Mesh;
   /** Where the fire comes out. */
   readonly muzzles: readonly Vec[];

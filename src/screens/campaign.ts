@@ -16,10 +16,12 @@ import type { Point } from '../core/hex';
 import {
   countDays, countUnits, createCampaignPanel, dateOf, groupName, leanPercent, regionName, totalHp, type News, type Tool,
 } from '../render/campaignPanel';
-import { COUNTER } from '../render/counters';
 import { listenToMap } from '../render/input';
+import { whenBaked } from '../render/models/sprites';
 import { reducedMotion } from '../render/motion';
+import { createMover } from '../render/mover';
 import { DOT_REACH, isFar } from '../render/overview';
+import { PIECE } from '../render/pieces';
 import { badgeSpot } from '../render/plans';
 import { createFocusBoard } from '../render/focusBoard';
 import { createProductionBoard } from '../render/productionBoard';
@@ -27,7 +29,7 @@ import { ask } from '../render/question';
 import { isInside, isWater } from '../render/regionShapes';
 import { standsOf, type Stand } from '../render/stands';
 import { createViewport } from '../render/viewport';
-import { battleSpot, drawWorld } from '../render/worldView';
+import { battleSpot, drawWorld, pieceSize } from '../render/worldView';
 import { play } from '../sound';
 import { t } from '../text';
 import { dropMatch, openMatch } from './battle';
@@ -251,11 +253,18 @@ const viewport = createViewport(
   redraw,
 );
 
+/** Moves the pieces to where they belong, and remembers where they are seen. */
+const mover = createMover();
+let seenStands: readonly Stand[] = [];
+whenBaked(() => redraw());
+
 function redraw(): void {
-  frame ||= requestAnimationFrame(() => {
+  frame ||= requestAnimationFrame((now) => {
     frame = 0;
     if (!viewport.open) return;
-    const stands = standsNow();
+    if (reducedMotion()) mover.reset();
+    const { stands, settled } = mover.update(standsNow(), shapes, now);
+    seenStands = stands;
     const path = pathNow();
     drawWorld(
       viewport.ctx,
@@ -275,9 +284,11 @@ function redraw(): void {
         focus,
         hungry: new Set(stands.filter(({ units }) => hungryUnits().has(units[0]!.id)).map(({ key }) => key)),
         balances: balances(),
+        fire: clock.paused || reducedMotion() ? null : now,
       },
       viewport.pixelRatio,
     );
+    if (!settled) redraw();
   });
 }
 
@@ -756,6 +767,7 @@ function open(next: SavedCampaign): void {
   shapes = shapesOf(campaign.scenarioId);
   report = [];
   part = 0;
+  mover.reset();
   focus = null;
   planned = null;
   const capital = world.scenario.capitals?.[player ?? ''];
@@ -811,7 +823,7 @@ const near = (a: Point, b: Point, reach: number) => Math.abs(a.x - b.x) <= reach
 /** The mark of a battle, or a piece on the map. The one drawn last lies on top. */
 function pieceUnder(at: Point): { battle: string } | { stand: Stand } | null {
   const point = viewport.toMap(at);
-  const stands = standsNow();
+  const stands = seenStands;
   if (isFar(viewport.camera)) {
     const reach = DOT_REACH / viewport.camera.scale;
     const away = (piece: Stand) => Math.hypot(piece.at.x - point.x, piece.at.y - point.y);
@@ -822,7 +834,7 @@ function pieceUnder(at: Point): { battle: string } | { stand: Stand } | null {
   }
   const battle = Object.keys(campaign.battles).find((id) => near(point, battleSpot({ stands, shapes }, id), 14));
   if (battle !== undefined) return { battle };
-  const stand = stands.findLast((piece) => near(point, piece.at, COUNTER / 2 + 2));
+  const stand = stands.findLast((piece) => near(point, piece.at, (PIECE / 2 + 2) * pieceSize(viewport.camera.scale)));
   return stand ? { stand } : null;
 }
 

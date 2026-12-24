@@ -124,9 +124,12 @@ export function squadModel(clothes: Clothes): Model {
     { at: [-1.35, -0.75], weapon: 'rifle', turn: 4 },
     { at: [-1.6, 1.1], weapon: 'rifle', turn: -4 },
   ];
-  const squad = (moving: number): Mesh => places.flatMap(({ at: [x, y], weapon, turn }, i) => {
-    const pose: Pose = moving === 0 ? (weapon === 'machineGun' ? 'kneel' : i % 3 === 1 ? 'kneel' : 'stand') : (i + moving) % 2 === 0 ? 'left' : 'right';
-    return place(man(clothes, pose, weapon), { to: [x, y, 0], turn, scale: MAN });
+  const few: typeof places = [
+    { at: [1.5, 0.3], weapon: 'rifle', turn: 0 }, { at: [-0.7, -1.55], weapon: 'rifle', turn: -6 }, { at: [-1.1, 1.75], weapon: 'rifle', turn: 6 },
+  ];
+  const squad = (moving: number, men = places, size = MAN): Mesh => men.flatMap(({ at: [x, y], weapon, turn }, i) => {
+    const pose: Pose = moving === 0 ? (weapon === 'machineGun' ? 'kneel' : i % 3 === 1 && men === places ? 'kneel' : 'stand') : (i + moving) % 2 === 0 ? 'left' : 'right';
+    return place(man(clothes, pose, weapon), { to: [x, y, 0], turn, scale: size });
   });
   // What stays behind: sandbags, a helmet on a rifle, a crate. No people.
   const bag: Paint = { color: [150, 132, 92] };
@@ -137,7 +140,7 @@ export function squadModel(clothes: Clothes): Model {
     ...place(helmets[clothes.helmet](clothes.helmetPaint), { to: [-0.4, -0.7, 0.2], scale: 1.17 }),
     ...box([-1.1, 0.9, 0], [0.9, 0.6, 0.5], WOOD),
   ];
-  return { poses: [squad(0), squad(1), squad(2)], wreck: left, muzzles: [[1.75 + 1.05 * MAN, 0.12, 1.42 * MAN], [0.35 + 1.3 * MAN, 2.1, 0.86 * MAN]] };
+  return { poses: [squad(0), squad(1), squad(2)], small: [0, 1, 2].map((step) => squad(step, few, MAN * 1.32)), wreck: left, muzzles: [[1.75 + 1.05 * MAN, 0.12, 1.42 * MAN], [0.35 + 1.3 * MAN, 2.1, 0.86 * MAN]] };
 }
 
 interface Gun {
@@ -213,7 +216,10 @@ export function gunModel(design: GunDesign, paint: Paint, clothes: Clothes): Mod
     ...place(man(clothes, pose, 'shell'), { to: [-2.2, 1.25, 0], turn: -24, scale: MAN * 0.95 }),
     ...place(man(clothes, pose === 'left' ? 'right' : pose === 'right' ? 'left' : pose, 'none'), { to: [-3.4, -0.35, 0], turn: 0, scale: MAN * 0.95 }),
   ];
+  const larger = place(mesh, { scale: 1.15 });
+  const one = (pose: Pose): Mesh => [...larger, ...place(man(clothes, pose, 'none'), { to: [-2.3, -1.15, 0], turn: 8, scale: MAN * 1.25 })];
   return {
+    small: [one('stand'), one('left'), one('right')],
     poses: [[...mesh, ...crew('stand')], [...mesh, ...crew('left')], [...mesh, ...crew('right')]],
     wreck: [...burn(gunMesh(design, paint, true).mesh), ...burn(box([-2.3, 1.2, 0], [0.9, 0.6, 0.5], WOOD))],
     muzzles: [muzzle],

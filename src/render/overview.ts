@@ -3,14 +3,15 @@ import type { CampaignState, World } from '../core/campaign/types';
 import type { Point } from '../core/hex';
 import { t } from '../text';
 import type { Camera, Rect } from './camera';
-import { FONT } from './counters';
+import { drawSmallPiece, FONT, PIECE } from './pieces';
 import { meet } from './layer';
 import { COLOR } from './mapView';
 import type { WorldShapes } from './regionShapes';
-import type { WorldScene } from './worldView';
+import type { Stand } from './stands';
+import { pieceOf, type WorldScene } from './worldView';
 
 /*
- * The map from far away: names of countries in place of regions, and dots in place of armies. Everything here has
+ * The map from far away: names of countries in place of regions, and small models or dots in place of armies. Everything here has
  * the same size on the screen at every zoom.
  */
 
@@ -62,8 +63,8 @@ function landsOf({ owners }: CampaignState, { regions }: WorldShapes, { scenario
   return found;
 }
 
-/** The names of the countries, as many as there is room for, and the cities that decide the campaign. */
-export function drawCountries(ctx: CanvasRenderingContext2D, state: CampaignState, shapes: WorldShapes, world: World, { scale }: Camera): void {
+/** The names of the countries, as many as there is room for, and the cities that decide the campaign. Says where they are. */
+export function drawCountries(ctx: CanvasRenderingContext2D, state: CampaignState, shapes: WorldShapes, world: World, { scale }: Camera): Rect[] {
   const taken: Rect[] = [];
   const write = (text: string, at: Point, pixels: number, weight: number): void => {
     const size = pixels / scale;
@@ -88,20 +89,46 @@ export function drawCountries(ctx: CanvasRenderingContext2D, state: CampaignStat
   for (const { side, at, regions } of landsOf(state, shapes, world)) {
     write(t(`side.${side}`), at, Math.min(11 + 1.6 * Math.sqrt(regions - 1), 22), regions > 3 ? 700 : 600);
   }
+  return taken;
 }
 
 /** How far from its middle a dot can be picked, on the screen. */
-export const DOT_REACH = 10;
+export const DOT_REACH = 11;
+/** Below this zoom there is only room for dots. */
+const DOTS_ONLY = 0.13;
+/** Width of a small model on the screen. */
+const SMALL = 27;
 
-/** A dot for every army, bigger for more units, and a ring where they fight. */
-export function drawDots(ctx: CanvasRenderingContext2D, { camera: { scale }, stands, chosen, state, shapes, balances }: WorldScene): void {
+/** The armies that show as models: the picked ones first, then those that fight, then the largest, as long as there is room. */
+function modelsFor({ camera: { scale }, stands, chosen, player }: WorldScene, taken: readonly Rect[]): Set<Stand> {
+  const found = new Set<Stand>();
+  if (scale < DOTS_ONLY) return found;
+  const boxes = [...taken];
+  const rank = ({ units, fighting, side }: Stand) =>
+    (units.some(({ id }) => chosen.has(id)) ? 1000 : 0) + (fighting ? 12 : 0) + (side === player ? 4 : 0) + units.length;
+  const size = SMALL / scale;
+  for (const stand of stands.toSorted((a, b) => rank(b) - rank(a))) {
+    const box = { x: stand.at.x - size * 0.5, y: stand.at.y - size * 0.45, width: size, height: size };
+    if (boxes.some((other) => meet(other, box))) continue;
+    boxes.push(box);
+    found.add(stand);
+  }
+  return found;
+}
+
+/** A small model for the larger armies, a dot for every other one, and a ring where they fight. */
+export function drawDots(ctx: CanvasRenderingContext2D, scene: WorldScene, taken: readonly Rect[], pixelRatio: number): void {
+  const { camera: { scale }, stands, chosen, state, shapes, balances } = scene;
+  const models = modelsFor(scene, taken);
   const circle = (at: Point, pixels: number): void => {
     ctx.beginPath();
     ctx.arc(at.x, at.y, pixels / scale, 0, Math.PI * 2);
   };
   // Smaller when all of Europe is only a finger wide
   const small = Math.min(Math.max(scale / 0.12, 0.55), 1);
-  for (const { at, side, units } of stands) {
+  for (const stand of stands) {
+    if (models.has(stand)) continue;
+    const { at, side, units } = stand;
     circle(at, (1.8 + Math.min(units.length, 12) * 0.22) * small);
     ctx.fillStyle = sideLook[side]!.color;
     ctx.fill();
@@ -113,6 +140,14 @@ export function drawDots(ctx: CanvasRenderingContext2D, { camera: { scale }, sta
     ctx.strokeStyle = COLOR.pencil;
     ctx.lineWidth = 2.5 / scale;
     ctx.stroke();
+  }
+  const size = SMALL / PIECE / scale;
+  for (const stand of [...models].toSorted((a, b) => a.at.y - b.at.y)) {
+    ctx.save();
+    ctx.translate(stand.at.x, stand.at.y);
+    ctx.scale(size, size);
+    drawSmallPiece(ctx, { x: 0, y: 0 }, pieceOf(scene, stand), scale * size * pixelRatio);
+    ctx.restore();
   }
   for (const region of Object.keys(state.battles)) {
     if (!balances.has(region)) continue;

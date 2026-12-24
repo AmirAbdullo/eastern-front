@@ -1,6 +1,6 @@
 import type { CampaignState, CampaignUnit, World } from '../core/campaign/types';
 import { daysTo } from '../core/campaign/route';
-import { areEnemies, isWing, regionDef, ticksPerDay } from '../core/campaign/world';
+import { areEnemies, isWing, neighborsOf, regionDef, ticksPerDay } from '../core/campaign/world';
 import type { Point } from '../core/hex';
 import { seenFrom, type WorldShapes } from './regionShapes';
 
@@ -14,12 +14,43 @@ export interface Stand {
   readonly units: readonly CampaignUnit[];
   readonly at: Point;
   readonly fighting: boolean;
+  /** On its way over water, with troops that cannot fly. */
+  readonly atSea: boolean;
+  /** The way it faces, in degrees with 0 to the right and 90 down: where it goes, or where the enemy is. */
+  readonly heading: number | null;
+  /** The step of its march, or 0 when it stands. */
+  readonly step: number;
 }
 
 /** How far toward the enemy an attacking army is drawn, as a share of the way. */
 const ATTACKING = 0.3;
 /** A second army in the same region stands next to the first one. */
 const ASIDE: Point = { x: 30, y: 17 };
+
+const headingOf = (from: Point, to: Point): number => (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI;
+
+const fronts = new WeakMap<CampaignState['owners'], { wars: CampaignState['wars']; found: Map<string, number | null> }>();
+
+/** Which way the enemy is from a region, if one is next to it. */
+function enemyWay(state: CampaignState, world: World, shapes: WorldShapes, region: string, side: string): number | null {
+  let known = fronts.get(state.owners);
+  if (known?.wars !== state.wars) fronts.set(state.owners, (known = { wars: state.wars, found: new Map() }));
+  const key = `${region} ${side}`;
+  const before = known.found.get(key);
+  if (before !== undefined) return before;
+  const from = shapes.regions.get(region)!.center;
+  const sum = { x: 0, y: 0 };
+  for (const id of neighborsOf(world, region)) {
+    if (!areEnemies(state, side, state.owners[id]!)) continue;
+    const to = seenFrom(shapes, from, shapes.regions.get(id)!.center);
+    const away = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+    sum.x += (to.x - from.x) / away;
+    sum.y += (to.y - from.y) / away;
+  }
+  const way = Math.hypot(sum.x, sum.y) < 0.1 ? null : headingOf({ x: 0, y: 0 }, sum);
+  known.found.set(key, way);
+  return way;
+}
 
 /** Where every army is drawn. `part` is how much of the next tick has passed, so that marches look smooth. */
 export function standsOf(state: CampaignState, world: World, shapes: WorldShapes, part = 0): Stand[] {
@@ -40,7 +71,8 @@ export function standsOf(state: CampaignState, world: World, shapes: WorldShapes
     if (next === null) {
       const before = waiting.get(region) ?? 0;
       waiting.set(region, before + 1);
-      return { key, side, region, next, units, fighting, at: { x: from.x + ASIDE.x * before, y: from.y + ASIDE.y * before } };
+      const heading = enemyWay(state, world, shapes, region, side);
+      return { key, side, region, next, units, fighting, atSea: false, heading, step: 0, at: { x: from.x + ASIDE.x * before, y: from.y + ASIDE.y * before } };
     }
     const to = seenFrom(shapes, from, shapes.regions.get(next)!.center);
     // The slowest one sets the pace of the piece. Wings do not count while there are others.
@@ -55,6 +87,7 @@ export function standsOf(state: CampaignState, world: World, shapes: WorldShapes
     // Whoever leaves the map on one side comes in on the other.
     const { around, width } = shapes;
     const inside = around === null ? x : x < 0 ? x + around : x > width ? x - around : x;
-    return { key, side, region, next, units, fighting, at: { x: inside, y: from.y + (to.y - from.y) * share } };
+    const atSea = slow.length > 0 && (regionDef(world, region).sea ?? []).includes(next) && (fighting || (covered > 0.12 && covered < 0.9));
+    return { key, side, region, next, units, fighting, atSea, heading: headingOf(from, to), step: 0, at: { x: inside, y: from.y + (to.y - from.y) * share } };
   });
 }

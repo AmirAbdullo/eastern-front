@@ -2,7 +2,7 @@ import { groupColors } from '../../data/look';
 import type { ArmyGroup, CampaignState } from '../core/campaign/types';
 import { areEnemies, areFriends } from '../core/campaign/world';
 import type { Point } from '../core/hex';
-import { FONT } from './counters';
+import { FONT } from './pieces';
 import { COLOR } from './mapView';
 import { wayThrough, type WorldShapes } from './regionShapes';
 
