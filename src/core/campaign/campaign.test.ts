@@ -6,8 +6,7 @@ import { findRoute } from './route';
 import { give, idsIn, pass, testWorld } from './testWorld';
 import { FULL_ORG, type CampaignState, type World } from './types';
 import {
-  areEnemies, areFriends, armyIn, createCampaign, dayOf, grossIncome, hourOf, income, sharesVictory, suppliedRegions,
-  trainingProblem, upkeep,
+  areEnemies, areFriends, armyIn, createCampaign, dayOf, hourOf, sharesVictory, suppliedRegions, trainingProblem,
 } from './world';
 
 const begin = (...args: Parameters<typeof testWorld>): { w: World; s: CampaignState } => {
@@ -245,20 +244,11 @@ describe('supply', () => {
   });
 });
 
-describe('production', () => {
-  it('pays every day, less for captured cities and for a big army', () => {
-    const { w, s } = begin({ redCity: { foot: 2 } }, { upkeep: 0.5 });
-    expect([grossIncome(s, w, 'red'), upkeep(s, w, 'red'), income(s, w, 'red')]).toEqual([30, 3, 27]);
-    expect(pass(w, s, 10).state.points.red).toBeCloseTo(9);
-    expect(grossIncome({ ...s, owners: { ...s.owners, middle: 'red' } }, w, 'red')).toBe(33);
-    expect(income({ ...s, owners: { ...s.owners, redCity: 'blue' } }, w, 'red')).toBe(0);
-  });
-
+describe('training', () => {
   it('trains units at home, which are ready after some days', () => {
     const { w, s } = begin({});
-    const rich = { ...s, points: { red: 10, blue: 0 } };
-    const training = give(w, rich, 'red', { type: 'train', region: 'redCity', unitType: 'foot' });
-    expect(training.points.red).toBe(7);
+    const training = give(w, s, 'red', { type: 'train', region: 'redCity', unitType: 'foot' });
+    expect(training.industry.red!.pool).toEqual({ ...s.industry.red!.pool, arms: s.industry.red!.pool.arms! - 3 });
     expect(idsIn(pass(w, training, 9).state, 'redCity')).toEqual([]);
     const { state, events } = pass(w, training, 10);
     expect(events).toContainEqual({ type: 'arrived', side: 'red', region: 'redCity', unitType: 'foot' });
@@ -268,10 +258,10 @@ describe('production', () => {
 
   it('says why a city cannot train', () => {
     const { w, s } = begin({});
-    const rich = { ...s, points: { red: 100, blue: 2 }, owners: { ...s.owners, middle: 'red' } };
+    const rich = { ...s, industry: { ...s.industry, blue: { ...s.industry.blue!, pool: { arms: 2, engines: 9 } } }, owners: { ...s.owners, middle: 'red' } };
     expect(trainingProblem(rich, w, 'red', 'redField', 'foot')).toBe('notHome');
     expect(trainingProblem(rich, w, 'red', 'middle', 'foot')).toBe('notHome');
-    expect(trainingProblem(rich, w, 'blue', 'blueCity', 'foot')).toBe('points');
+    expect(trainingProblem(rich, w, 'blue', 'blueCity', 'foot')).toBe('equipment');
     const order = { type: 'train', region: 'redCity', unitType: 'foot' } as const;
     const full = give(w, rich, 'red', order, order);
     expect(trainingProblem(full, w, 'red', 'redCity', 'foot')).toBe('busy');
@@ -282,15 +272,8 @@ describe('production', () => {
     const { w, s } = begin({ redField: { fast: 1 } });
     const regions = { ...w.scenario.regions, middle: { ...w.scenario.regions.middle! } };
     const world2 = { ...w, scenario: { ...w.scenario, regions } };
-    const training = give(world2, { ...s, points: { red: 0, blue: 10 } }, 'blue', { type: 'train', region: 'middle', unitType: 'fast' });
+    const training = give(world2, s, 'blue', { type: 'train', region: 'middle', unitType: 'fast' });
     expect(pass(world2, go(world2, training, 'redField', 'middle'), 5).state.training).toEqual([]);
-  });
-
-  it('gets aid from a date on, and tells once', () => {
-    const { w, s } = begin({}, {}, { aid: [{ side: 'blue', from: '1941-01-05', points: 30 }] });
-    const { state, events } = pass(w, s, 10);
-    expect(events).toEqual([{ type: 'aid', side: 'blue', points: 30 }]);
-    expect(state.points.blue).toBeCloseTo((66 * 10) / 30 + 7);
   });
 });
 

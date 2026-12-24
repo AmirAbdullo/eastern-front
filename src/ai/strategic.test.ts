@@ -8,7 +8,7 @@ import { planOrders, playTick } from './strategic';
 
 /** A row of regions: home, a, b, c, d, enemyHome. "me" starts with the first `mine` of them. */
 const NAMES = ['home', 'a', 'b', 'c', 'd', 'enemyHome'] as const;
-function row(mine: number, armies: CampaignScenario['armies'], points = 0): { w: World; state: CampaignState } {
+function row(mine: number, armies: CampaignScenario['armies'], stock = 0): { w: World; state: CampaignState } {
   const w: World = {
     rules: campaignRules,
     scenario: {
@@ -18,7 +18,7 @@ function row(mine: number, armies: CampaignScenario['armies'], points = 0): { w:
         NAMES.map((name, i) => [name, {
           home: i < mine ? 'me' : 'foe',
           terrain: 'plains',
-          output: i === 0 || i === NAMES.length - 1 ? 8 : 0,
+          factories: i === 0 || i === NAMES.length - 1 ? 8 : 0,
           neighbors: Object.fromEntries(
             [NAMES[i - 1], NAMES[i + 1]].filter((id) => id !== undefined).map((id) => [id, 200]),
           ),
@@ -27,7 +27,9 @@ function row(mine: number, armies: CampaignScenario['armies'], points = 0): { w:
       armies,
     },
   };
-  return { w, state: { ...createCampaign(w), points: { me: points, foe: 0 } } };
+  const state = createCampaign(w);
+  const pool = Object.fromEntries(Object.keys(campaignRules.industry.equipment).map((kind) => [kind, stock]));
+  return { w, state: { ...state, industry: { ...state.industry, me: { ...state.industry.me!, pool } } } };
 }
 
 const plan = (w: World, state: CampaignState): Order[] => planOrders(state, w, 'me', strategicWeights);

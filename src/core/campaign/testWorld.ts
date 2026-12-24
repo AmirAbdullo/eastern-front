@@ -29,7 +29,18 @@ export const testRules: CampaignRules = {
   trainDays: { foot: 10, fast: 20, gun: 10, wing: 10 },
   trainLimit: 2,
   capturedOutput: 0.5,
-  upkeep: 0,
+  industry: {
+    resources: ['iron', 'fuel'],
+    equipment: { arms: { cost: 1, needs: { iron: 1 } }, engines: { cost: 2, needs: { iron: 1, fuel: 1 } } },
+    unitNeeds: { foot: { arms: 3 }, fast: { engines: 3 }, gun: { arms: 5 }, wing: { engines: 2 } },
+    wear: 0,
+    startEfficiency: 0.5,
+    learnDays: 10,
+    shortage: 0.25,
+    buildCost: 30,
+    startShares: { arms: 1, engines: 1 },
+    startMonths: 1,
+  },
   farFromHome: 0.5,
   restHp: 0.5,
   restOrg: 10,
@@ -57,8 +68,8 @@ export function testWorld(
   rules: Partial<CampaignRules> = {},
   scenario: Partial<CampaignScenario> = {},
 ): World {
-  const region = (home: string, neighbors: string, output = 0, terrain = 'open') => ({
-    home, terrain, output, neighbors: Object.fromEntries(neighbors.split(' ').map((id) => [id, 100])),
+  const region = (home: string, neighbors: string, factories = 0, terrain = 'open') => ({
+    home, terrain, factories, ...(factories > 9 && { resources: { iron: 100, fuel: 100 } }), neighbors: Object.fromEntries(neighbors.split(' ').map((id) => [id, 100])),
   });
   return {
     rules: { ...testRules, ...rules },

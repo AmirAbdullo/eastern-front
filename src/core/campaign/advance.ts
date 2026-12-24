@@ -1,13 +1,14 @@
 import { nextRandom } from '../random';
 import { hitOn, isSurprised, lineUp } from './combat';
-import { shiftFronts } from './groups';
+import { groupForNew, shiftFronts } from './groups';
+import { needsOf, trimLines, workADay } from './industry';
 import { canEnter, daysTo } from './route';
 import {
   FULL_ORG, type CampaignEvent, type CampaignResult, type CampaignState, type CampaignUnit, type RegionBattle,
   type World,
 } from './types';
 import {
-  aidFor, areEnemies, areFriends, dayOf, hasWon, income, isWing, neighborsOf, newUnit, regionDef, suppliedRegions,
+  areEnemies, areFriends, dayOf, hasWon, isWing, neighborsOf, newUnit, regionDef, suppliedRegions,
   ticksPerDay,
 } from './world';
 
@@ -277,8 +278,10 @@ function capture(
   const { home } = regionDef(world, region);
   // A country that is on our side gets its land back.
   const side = areFriends(draft, home, unit.side) ? home : unit.side;
+  const loser = draft.owners[region]!;
   draft.owners = { ...draft.owners, [region]: side };
   draft.training = draft.training.filter((order) => order.region !== region);
+  draft.industry = { ...draft.industry, [loser]: trimLines(draft as CampaignState, world, loser) };
   events.push({ type: 'captured', side, from, region });
   const left = (armies.get(region) ?? []).filter(({ side: other }) => !areFriends(draft, other, unit.side));
   fallBack(draft, world, armies, region, left, events);
@@ -295,6 +298,8 @@ function capture(
 function recover(draft: Draft, world: World, busy: ReadonlySet<MovingUnit>): void {
   const { rules } = world;
   const part = 1 / ticksPerDay(world);
+  // Copies of the pools that repairs take from
+  const pools = new Map<string, Record<string, number>>();
   for (const unit of draft.units) {
     if (busy.has(unit)) continue;
     const full = rules.battle.unitTypes[unit.type]!.hp;
@@ -306,30 +311,32 @@ function recover(draft: Draft, world: World, busy: ReadonlySet<MovingUnit>): voi
     const still = unit.path.length === 0;
     const rest = part * (areFriends(draft, regionDef(world, unit.region).home, unit.side) ? 1 : rules.farFromHome);
     if (unit.org < FULL_ORG) unit.org = Math.min(unit.org + (still ? rules.restOrg : rules.marchOrg) * rest, FULL_ORG);
-    if (still) {
-      if (unit.hp < full) unit.hp = Math.min(unit.hp + rules.restHp * rest, full);
-      if (unit.dug < rules.combat.digDays) unit.dug = Math.min(unit.dug + part, rules.combat.digDays);
-    }
+    if (!still) continue;
+    if (unit.dug < rules.combat.digDays) unit.dug = Math.min(unit.dug + part, rules.combat.digDays);
+    const gain = Math.min(rules.restHp * rest, full - unit.hp);
+    if (gain <= 0) continue;
+    let pool = pools.get(unit.side);
+    if (!pool) pools.set(unit.side, (pool = { ...draft.industry[unit.side]!.pool }));
+    const needs = needsOf(world, unit.type);
+    // Only as far as there is equipment for it
+    let share = 1;
+    for (const kind in needs) share = Math.min(share, pool[kind]! / ((needs[kind]! * gain) / full));
+    for (const kind in needs) pool[kind] = Math.max(pool[kind]! - ((needs[kind]! * gain) / full) * share, 0);
+    unit.hp = Math.min(unit.hp + gain * share, full);
   }
+  if (pools.size === 0) return;
+  draft.industry = { ...draft.industry };
+  for (const [side, pool] of pools) draft.industry = { ...draft.industry, [side]: { ...draft.industry[side]!, pool } };
 }
 
 function startDay(draft: Draft, world: World, events: CampaignEvent[]): void {
-  const { sides } = world.scenario;
-  const today = dayOf(world, draft.tick);
-  const yesterday = dayOf(world, draft.tick - ticksPerDay(world));
-  draft.points = Object.fromEntries(
-    sides.map((side) => [side, draft.points[side]! + income(draft as CampaignState, world, side) / 30]),
-  );
-  for (const side of sides) {
-    const aid = aidFor(world, side, today);
-    if (aid > aidFor(world, side, yesterday)) events.push({ type: 'aid', side, points: aid });
-  }
+  workADay(draft, draft.units, world, events);
   const ready = draft.training.filter((order) => order.ready <= draft.tick);
   if (ready.length === 0) return;
   const raised = { ...draft.raised };
   for (const { side, region, unitType } of ready) {
     const { nation = side } = regionDef(world, region);
-    const group = draft.groups.find((one) => one.side === side && one.recruits)?.id ?? null;
+    const group = groupForNew(draft, world, side, region);
     draft.units.push({ ...newUnit(world, raised, side, nation, unitType, region), group });
     events.push({ type: 'arrived', side, region, unitType });
   }

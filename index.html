@@ -90,7 +90,7 @@
           <span class="pips" role="img"></span>
           <button type="button" class="faster" data-action="faster" data-label="clock.faster">+</button>
         </div>
-        <p class="purse"></p>
+        <button type="button" class="purse" data-action="open-production"></button>
       </header>
       <main>
         <canvas class="map" id="campaign-map" tabindex="0" role="application" data-label="campaignMap.label" aria-describedby="campaign-help"></canvas>
@@ -172,6 +172,20 @@
       </aside>
       <p class="live for-readers" aria-live="polite"></p>
     </div>
+    <dialog class="help board" id="production" aria-labelledby="production-title">
+      <header>
+        <h2 id="production-title" tabindex="-1" autofocus data-text="production.title"></h2>
+        <button type="button" class="close" data-action="close-production" data-text="help.close"></button>
+      </header>
+      <p class="summary" role="status"></p>
+      <div class="staff">
+        <button type="button" role="switch" class="staff-lines" data-action="staff-lines"><span data-text="production.staffLines"></span> <span class="state"></span></button>
+        <button type="button" role="switch" class="staff-training" data-action="staff-training"><span data-text="production.staffTraining"></span> <span class="state"></span></button>
+      </div>
+      <ul class="resources"></ul>
+      <ul class="lines"></ul>
+      <p class="note" data-text="production.note"></p>
+    </dialog>
     <dialog class="help" id="help" aria-labelledby="help-title">
       <h2 id="help-title" tabindex="-1" autofocus data-text="help.title"></h2>
       <h3 data-text="help.campaign"></h3>
@@ -182,6 +196,7 @@
         <li data-text="help.armies"></li>
         <li data-text="help.plans"></li>
         <li data-text="help.clash"></li>
+        <li data-text="help.production"></li>
         <li data-text="help.train"></li>
         <li data-text="help.minor"></li>
         <li data-text="help.supply"></li>

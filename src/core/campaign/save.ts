@@ -1,5 +1,6 @@
 import { hexKey, inGrid, type Hex } from '../hex';
 import type { Unit, Wing } from '../types';
+import { factoriesOf, lineIds } from './industry';
 import { migrate } from './migrate';
 import { FULL_ORG, type ArmyGroup, type CampaignState, type HexBattle, type World } from './types';
 import { armyIn, areEnemies, isWing, ticksPerDay } from './world';
@@ -12,7 +13,7 @@ export interface SavedCampaign {
 }
 
 const GAME = 'eastern-front';
-const SCHEMA = 4;
+const SCHEMA = 5;
 
 export class BadSaveError extends Error {
   override name = 'BadSaveError';
@@ -87,7 +88,15 @@ function checkCampaign(state: CampaignState, world: World): void {
     const [a, b, ...rest] = pair.split('|');
     return isSide(a) && isSide(b) && a! < b! && rest.length === 0;
   }), 'wars');
-  need(scenario.sides.every((side) => between(state.points[side], 0, 1e9)), 'points');
+  need(regions.every((id) => (scenario.regions[id]!.factories ? whole(state.factories[id], 0, 999) : !has(state.factories, id))), 'factories');
+  need(scenario.sides.every((side) => {
+    const { pool, lines, built, staff } = state.industry[side]!;
+    const ids = lineIds(world);
+    return Object.keys(rules.industry.equipment).every((kind) => between(pool[kind], 0, 1e9)) &&
+      Object.keys(lines).length === ids.length && ids.every((id) => whole(lines[id]!.factories, 0) && between(lines[id]!.efficiency, 0, 1)) &&
+      ids.reduce((sum, id) => sum + lines[id]!.factories, 0) <= factoriesOf(state, world, side) &&
+      between(built, 0, 1e6) && typeof staff.lines === 'boolean' && typeof staff.training === 'boolean';
+  }), 'industry');
   need(Object.values(state.raised).every((count) => whole(count, 0)), 'numbers');
 
   need(list(state.units) && list(state.training), 'units');

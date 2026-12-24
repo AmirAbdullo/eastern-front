@@ -15,6 +15,12 @@ export const grandCampaign: CampaignScenario = {
   deadline: { date: '1945-05-08', winner: 'germany' },
   surprised: { ...barbarossa.surprised!, until: '1941-10-01' },
   aid: barbarossa.aid!,
+  // Swedish ore; the Urals and Baku; America and the Empire
+  imports: {
+    germany: { steel: 5 },
+    ussr: { steel: 14, oil: 8, rubber: 2 },
+    allies: { steel: 6, oil: 6, rubber: 8 },
+  },
   ...takePart({
     nations: {
       germany: 'germany', italy: 'germany', hungary: 'germany', romania: 'germany', bulgaria: 'germany',

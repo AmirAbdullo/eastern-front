@@ -1,4 +1,6 @@
-import { armyIn, dayOf, income, ticksPerDay } from '../src/core/campaign/world';
+import { factoriesOf } from '../src/core/campaign/industry';
+import type { CampaignState } from '../src/core/campaign/types';
+import { dayOf, ticksPerDay } from '../src/core/campaign/world';
 import { playCampaign, worldOf } from './campaigns';
 
 /** The course of one campaign, a line per month: for tuning. Run with `node scripts/run-watch.mjs <id> <seed>`. */
@@ -8,11 +10,13 @@ export function watch(id: string, seed: number): string[] {
   let battles = 0;
   let trapped = 0;
   let news: string[] = [];
-  const line = (state: Parameters<typeof armyIn>[0] & Parameters<typeof income>[0]) => {
+  const line = (state: CampaignState) => {
     const parts = world.scenario.sides.map((side) => {
       const units = state.units.filter((unit) => unit.side === side);
       const land = Object.values(state.owners).filter((owner) => owner === side).length;
-      return `${side} ${land}r ${units.length}u ${Math.round(units.reduce((sum, { hp }) => sum + hp, 0))}hp ${Math.round(state.points[side]!)}+${income(state, world, side).toFixed(1)}`;
+      const { pool, lines: running } = state.industry[side]!;
+      const stock = `${factoriesOf(state, world, side)}f [${Object.entries(running).map(([id, { factories }]) => `${id[0]}${factories}/${Math.round(pool[id] ?? 0)}`).join(' ')}]`;
+      return `${side} ${land}r ${units.length}u ${Math.round(units.reduce((sum, { hp }) => sum + hp, 0))}hp ${stock}`;
     });
     lines.push(`${dayOf(world, state.tick)} ${parts.join(' | ')} | battles ${battles} trapped ${trapped} | ${news.join(' ')}`);
     battles = trapped = 0;

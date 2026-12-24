@@ -108,7 +108,7 @@ export function organize(state: CampaignState, world: World, side: string): Camp
     if (members[i]!.length === 0) return;
     const number = groups.length + 1;
     const group: ArmyGroup = {
-      id: `${side}-${number}`, side, number, front: sector, plan: null, running: false, stance: 'balanced', recruits: number === 1,
+      id: `${side}-${number}`, side, number, front: sector, plan: null, running: false, stance: 'balanced', recruits: true,
     };
     groups.push(group);
     for (const id of members[i]!) groupFor.set(id, group.id);
@@ -118,6 +118,19 @@ export function organize(state: CampaignState, world: World, side: string): Camp
     groups: [...state.groups.filter((group) => group.side !== side), ...groups],
     units: state.units.map((unit) => (unit.side === side ? { ...unit, group: groupFor.get(unit.id) ?? null } : unit)),
   };
+}
+
+/** The army for a new unit: one that takes any, whose front is close and which is not too big already. */
+export function groupForNew(state: Pick<CampaignState, 'groups' | 'units'>, world: World, side: string, region: string): string | null {
+  let best: string | null = null;
+  let least = Infinity;
+  for (const { id, side: owner, recruits, front } of state.groups) {
+    if (owner !== side || !recruits || front.length === 0) continue;
+    const size = state.units.reduce((sum, { group }) => sum + (group === id ? 1 : 0), 0);
+    const score = (stepsTo(world, front).get(region) ?? 99) + (3 * size) / (UNITS * Math.max(front.length / SECTOR, 0.5));
+    if (score < least) [best, least] = [id, score];
+  }
+  return best;
 }
 
 /** The regions of a set that hang together with one of them, the farthest last. */

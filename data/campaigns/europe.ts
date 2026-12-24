@@ -1,13 +1,13 @@
-import type { CampaignScenario, RegionDef } from '../../src/core/campaign/types';
+import type { Amounts, CampaignScenario, RegionDef } from '../../src/core/campaign/types';
 import { regionCenters } from './geography';
 import { minorNations } from './nations';
 
 /**
- * Every region of the map: its country, the ground it is fought on, the points its city makes, and
- * its neighbors over land. A campaign takes the part it needs. The neighbors have to match the map
+ * Every region of the map: its country, the ground it is fought on, its factories, and its
+ * neighbors over land. A campaign takes the part it needs. The neighbors have to match the map
  * in geography.ts; a test checks.
  */
-type Row = readonly [nation: string, terrain: string, output: number, neighbors: string];
+type Row = readonly [nation: string, terrain: string, factories: number, neighbors: string];
 
 const regions: Readonly<Record<string, Row>> = {
   // Germany and its allies to the southeast
@@ -129,6 +129,17 @@ const regions: Readonly<Record<string, Row>> = {
   benghazi: ['italy', 'plains', 0, 'tobruk tripoli'],
 };
 
+/** What the ground gives, and plants that make oil and rubber out of coal. */
+const resources: Readonly<Record<string, Amounts>> = {
+  breslau: { steel: 7 }, cologne: { steel: 9, rubber: 2 }, leipzig: { oil: 4, rubber: 4 }, vienna: { steel: 3, oil: 1 },
+  prague: { steel: 4 }, budapest: { steel: 1, oil: 1 }, bucharest: { oil: 9 }, moldavia: { oil: 1 }, belgrade: { steel: 1 },
+  brussels: { steel: 3 }, calais: { steel: 2 }, metz: { steel: 5 }, lyon: { steel: 2 }, milan: { steel: 2 },
+  stalino: { steel: 7 }, dnepropetrovsk: { steel: 5 }, kharkov: { steel: 2 }, tula: { steel: 3 }, leningrad: { steel: 2 },
+  gorky: { steel: 3 }, lvov: { oil: 2 }, krasnodar: { oil: 4 }, stavropol: { oil: 6 }, saratov: { oil: 3 },
+  yaroslavl: { rubber: 4 }, voronezh: { rubber: 3 },
+  birmingham: { steel: 7 }, scotland: { steel: 3 }, york: { steel: 3 }, alexandria: { oil: 4 },
+};
+
 /** Where troops can go by sea. */
 const seaLanes: readonly (readonly [string, string])[] = [
   ['london', 'calais'], ['southampton', 'caen'], ['plymouth', 'brest'],
@@ -145,8 +156,8 @@ export interface Setup {
   readonly only?: Readonly<Record<string, readonly string[]>>;
   /** Regions that another country holds at the start. */
   readonly heldBy?: Readonly<Record<string, string>>;
-  /** Points a city makes, where that differs from the table. */
-  readonly output?: Readonly<Record<string, number>>;
+  /** Factories in a region, where that differs from the table. */
+  readonly factories?: Readonly<Record<string, number>>;
 }
 
 /** Kilometers between the middles of two regions, as the crow flies. */
@@ -159,7 +170,7 @@ function distance(a: string, b: string): number {
 }
 
 /** The regions of a campaign, and whose troops defend those that are not held by their own country. */
-export function takePart({ nations, only = {}, heldBy = {}, output: changed = {} }: Setup): Pick<CampaignScenario, 'regions' | 'troops'> {
+export function takePart({ nations, only = {}, heldBy = {}, factories: changed = {} }: Setup): Pick<CampaignScenario, 'regions' | 'troops'> {
   const taken = Object.entries(regions).filter(
     ([id, [nation]]) => nations[nation] !== undefined && (only[nation]?.includes(id) ?? true),
   );
@@ -170,15 +181,16 @@ export function takePart({ nations, only = {}, heldBy = {}, output: changed = {}
       taken.map(([id, [nation, terrain, normal, near]]): [string, RegionDef] => {
         const home = nations[nation]!;
         const holder = nations[heldBy[id] ?? nation]!;
-        const output = changed[id] ?? normal;
+        const factories = changed[id] ?? normal;
         const sea = seaLanes.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : [])).filter((other) => ids.has(other));
         return [id, {
           home,
           ...(holder !== home && { holder }),
           nation,
           terrain,
-          ...(output > 0 && { output }),
-          ...(output > 0 && minorNations[nation] && { trains: minorNations[nation] }),
+          ...(factories > 0 && { factories }),
+          ...(resources[id] && { resources: resources[id] }),
+          ...(factories > 0 && minorNations[nation] && { trains: minorNations[nation] }),
           neighbors: Object.fromEntries(
             [...near.split(' ').filter((other) => ids.has(other)), ...sea].map((other) => [other, distance(id, other)]),
           ),

@@ -1,5 +1,6 @@
+import { startIndustry } from './industry';
 import { FULL_ORG, type World } from './types';
-import { pairOf, ticksPerDay } from './world';
+import { createCampaign, pairOf, ticksPerDay } from './world';
 
 /** Something read from a file. Nothing about it is certain until it has been checked. */
 type Unchecked = any;
@@ -15,17 +16,34 @@ const READY_DAYS = 15;
  */
 export function migrate(schema: unknown, campaign: Unchecked, worlds: readonly World[]): Unchecked | null {
   switch (schema) {
-    case 4:
+    case 5:
       return campaign;
+    case 4:
+      return withFactories(campaign, worlds);
     case 3:
-      return withArmies(campaign);
+      return withFactories(withArmies(campaign), worlds);
     case 2: {
       const inTime = fromTurns(campaign, worlds);
-      return inTime && withArmies(inTime);
+      return inTime && withFactories(withArmies(inTime), worlds);
     }
     default:
       return null;
   }
+}
+
+/** Points a city made could be spent on anything. They become equipment for infantry. */
+function withFactories({ points, ...old }: Unchecked, worlds: readonly World[]): Unchecked | null {
+  const world = worlds.find(({ scenario }) => scenario.id === old.scenarioId);
+  if (!world) return null;
+  const { factories } = createCampaign(world);
+  const industry = Object.fromEntries(world.scenario.sides.map((side) => {
+    const start = startIndustry({ ...old, factories }, world, side);
+    const pool: Record<string, number> = { ...start.pool };
+    const [kind] = Object.keys(pool);
+    if (kind && points[side] > 0) pool[kind]! += Math.round(points[side] / world.rules.industry.equipment[kind]!.cost);
+    return [side, { ...start, pool }];
+  }));
+  return { ...old, schema: 5, factories, industry };
 }
 
 /** Units had no armies to belong to. */

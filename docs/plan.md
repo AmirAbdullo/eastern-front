@@ -8,7 +8,7 @@ The game must build and be playable at every tag.
 
 - [x] **phase-1. Real time**: ticks of 6 hours, pause and five speeds, orders at any time, battles over days, AI that acts all the time, saves with migration.
 - [x] **phase-2. Fronts and orders**: armies with a part of the front each, lines and arrows drawn on the map, plans that armies carry out by themselves.
-- [ ] **phase-3. Production**: factories, production lines, equipment pools, resources.
+- [x] **phase-3. Production**: factories in regions, production lines for guns, artillery, tanks, planes and new factories, equipment in store that repairs and new units take from, and steel, oil and rubber.
 - [ ] **phase-4. National focus trees**.
 - [ ] **phase-5. World map**: all majors, 1936, 1939 and 1941, alliances and war declarations.
 - [ ] **phase-6. Balance and report**.
@@ -52,6 +52,6 @@ After the sprints, also done: menu, About page, statistics (off), offline instal
 
 - The campaign runs in ticks; on the hex map the sides take turns.
 - **Tactical**: hex map about 20 x 15. Infantry is cheap and strong on defense in forests and cities; tanks are fast and strong on open ground; artillery attacks at 2-3 hexes and is weak if reached. Terrain (plains, forest, hills, city, river) gives defense bonuses and movement costs. Units have HP; damage is attack against defense with terrain modifiers and a small random part. A battle ends when one side holds the objective hexes or is destroyed.
-- **Strategic**: cities make production points, spent on units. An army with no path of friendly regions to a home city is out of supply and wastes away.
+- **Strategic**: factories make equipment, which new units, repairs and wear use up. An army with no path of friendly regions to a home city is out of supply and wastes away.
 - **The clock settles battles** unless the player fights them, and results roughly match.
 - **Victory**: Germany takes Moscow, or the USSR takes Berlin.

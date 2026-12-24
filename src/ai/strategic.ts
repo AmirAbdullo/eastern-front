@@ -2,12 +2,15 @@ import { forecast } from '../core/campaign/combat';
 import { advance } from '../core/campaign/advance';
 import { applyOrder } from '../core/campaign/orders';
 import { frontRegions, planZone } from '../core/campaign/groups';
+import {
+  BUILDING, factoriesFor, factoriesOf, hasFor, missingOf, needsOf, resourcesOf, splitFactories, take, wearOf,
+} from '../core/campaign/industry';
 import { canEnter, stepsTo } from '../core/campaign/route';
 import type {
   ArmyGroup, CampaignResult, CampaignState, CampaignUnit, Order, Stance, World,
 } from '../core/campaign/types';
 import {
-  areEnemies, areFriends, canInvade, isWing, neighborsOf, outputFor, suppliedRegions, trainingProblem,
+  areEnemies, areFriends, canInvade, isWing, neighborsOf, suppliedRegions, trainingProblem,
 } from '../core/campaign/world';
 
 /** What the AI cares about on the campaign map. The numbers live in data/strategicAi.ts. */
@@ -16,9 +19,11 @@ export interface StrategicWeights {
   readonly every: number;
   /** Wanted share of each unit type. */
   readonly mix: Readonly<Record<string, number>>;
-  /** Worth of any region, of each production point its city makes, and of one that decides the campaign. */
+  /** Worth of any region, of each factory in it (a resource counts for a third), and of one that decides the campaign. */
   readonly land: number;
-  readonly output: number;
+  readonly industry: number;
+  /** Share of the factories that build new ones. */
+  readonly building: number;
   readonly goal: number;
   /** Each step closer to a goal. */
   readonly advance: number;
@@ -57,7 +62,7 @@ export function playTick(
       if ((state.tick + i * 3) % weights.every !== 0) return;
       const orders = isComputer(side)
         ? planOrders(state, world, side, weights)
-        : state.groups.filter((group) => group.side === side).flatMap((group) => planGroup(state, world, group, weights));
+        : state.groups.filter((group) => group.side === side).flatMap((group) => planGroup(state, world, group, weights)).concat(staffOrders(state, world, side, weights));
       for (const order of orders) state = applyOrder(state, world, side, order).state;
     });
   }
@@ -103,11 +108,19 @@ export function planGroup(state: CampaignState, world: World, group: ArmyGroup, 
 /** Everything a side wants to do now. It sees what a player sees and keeps no memory. */
 export function planOrders(state: CampaignState, world: World, side: string, weights: StrategicWeights): Order[] {
   const survey = lookAround(state, world, side, weights);
-  const orders = recruit(survey);
+  const orders = [...manageLines(survey), ...recruit(survey)];
   if (survey.front.length === 0) return orders;
   const busy = new Set<string>();
   orders.push(...breakOff(survey, busy), ...strike(survey, busy), ...deploy(survey, busy));
   return orders;
+}
+
+/** What the staff of a person's side does, as far as it has been told to. */
+function staffOrders(state: CampaignState, world: World, side: string, weights: StrategicWeights): Order[] {
+  const { lines, training } = state.industry[side]!.staff;
+  if (!lines && !training) return [];
+  const survey = lookAround(state, world, side, weights);
+  return [...(lines ? manageLines(survey) : []), ...(training ? recruit(survey) : [])];
 }
 
 function lookAround(state: CampaignState, world: World, side: string, weights: StrategicWeights): Survey {
@@ -140,6 +153,61 @@ const ground = (survey: Survey, id: string): CampaignUnit[] =>
 
 /* ---------- Production ---------- */
 
+/**
+ * Shares the factories out: first to replace what wears out and is lost, the rest to what new units need.
+ * Only now and then, because factories have to learn after every change.
+ */
+function manageLines({ state, world, weights, side }: Survey): Order[] {
+  const { equipment, unitNeeds } = world.rules.industry;
+  const { lines, pool } = state.industry[side]!;
+  const total = factoriesOf(state, world, side);
+  const idle = total - Object.values(lines).reduce((sum, { factories }) => sum + factories, 0);
+  if (total === 0 || (idle === 0 && Math.floor(state.tick / weights.every) % 8 !== 0)) return [];
+  const wear = wearOf(state, world, side);
+  const missing = missingOf(state, world, side);
+  const kinds = Object.keys(equipment);
+  // Factories it takes to replace losses within two months, and what new units ask for
+  const urgent = new Map(kinds.map((kind) => [
+    kind, Math.max((wear[kind] ?? 0) + (missing[kind] ?? 0) / 2 - pool[kind]! / 3, 0) * equipment[kind]!.cost,
+  ]));
+  const fresh = new Map(kinds.map((kind) => {
+    let wanted = 0;
+    let unit = 1;
+    for (const type in weights.mix) {
+      const need = unitNeeds[type]?.[kind] ?? 0;
+      wanted += weights.mix[type]! * need;
+      unit = Math.max(unit, need);
+    }
+    // A full store needs no more of it.
+    return [kind, (wanted * equipment[kind]!.cost) / (1 + pool[kind]! / (4 * unit))];
+  }));
+  const sum = (map: ReadonlyMap<string, number>) => [...map.values()].reduce((a, b) => a + b, 0);
+  const building = total * weights.building;
+  const left = Math.max(total - building - sum(urgent), 0);
+  const shares: Record<string, number> = { [BUILDING]: building };
+  for (const kind of kinds) shares[kind] = urgent.get(kind)! + (left * fresh.get(kind)!) / Math.max(sum(fresh), 1e-9);
+
+  // No more factories than there are resources for
+  const flow = resourcesOf(state, world, side);
+  for (const resource in flow) {
+    const { own, need, got } = flow[resource]!;
+    const there = Math.max(own, need > own ? got : own);
+    const users = kinds.filter((kind) => equipment[kind]!.needs[resource]);
+    const asked = users.reduce((all, kind) => all + shares[kind]! * equipment[kind]!.needs[resource]!, 0);
+    if (asked <= there) continue;
+    const others = kinds.filter((kind) => !users.includes(kind));
+    const cut = Math.max(there / asked, 0.3);
+    for (const kind of users) {
+      const less = shares[kind]! * (1 - cut);
+      shares[kind]! -= less;
+      for (const other of others.length > 0 ? others : [BUILDING]) shares[other]! += less / Math.max(others.length, 1);
+    }
+  }
+  const wanted = splitFactories(total, shares);
+  const moved = Object.keys(wanted).reduce((all, id) => all + Math.max(wanted[id]! - lines[id]!.factories, 0), 0);
+  return moved > idle && moved < Math.max(total * 0.12, 2) && idle === 0 ? [] : [{ type: 'lines', factories: wanted }];
+}
+
 /** Trains what the army is shortest of, in the free cities closest to the front. */
 function recruit({ state, world, weights, side, front }: Survey): Order[] {
   const { unitTypes } = world.rules.battle;
@@ -155,14 +223,19 @@ function recruit({ state, world, weights, side, front }: Survey): Order[] {
   const toFront = stepsTo(world, front);
   const near = cities.toSorted((a, b) => (toFront.get(a) ?? 0) - (toFront.get(b) ?? 0));
   const orders: Order[] = [];
+  // Some of what the army is missing stays in store: as much as repairs can use in two weeks or so.
+  const missing = missingOf(state, world, side);
+  const reserve = Object.fromEntries(Object.entries(missing).map(([kind, amount]) => [kind, amount * 0.15]));
   // Works on a copy with the orders so far in it, so the checks count them too.
   let now = state;
   for (let i = 0; i < 8; i++) {
-    const [wanted] = Object.keys(weights.mix)
-      .filter((type) => unitTypes[type])
+    const spare = take(now.industry[side]!.pool, reserve);
+    const types = Object.keys(weights.mix)
+      .filter((type) => unitTypes[type] && hasFor(spare, needsOf(world, type)))
       .toSorted((a, b) => (counts.get(a) ?? 0) / weights.mix[a]! - (counts.get(b) ?? 0) / weights.mix[b]!);
-    const city = wanted && near.find((id) => trainingProblem(now, world, side, id, wanted) === null);
-    if (!city) break;
+    let city: string | undefined;
+    const wanted = types.find((type) => (city = near.find((id) => trainingProblem(now, world, side, id, type) === null)));
+    if (!city || !wanted) break;
     const order: Order = { type: 'train', region: city, unitType: wanted };
     now = applyOrder(now, world, side, order).state;
     counts.set(wanted, (counts.get(wanted) ?? 0) + 1);
@@ -278,7 +351,7 @@ function worth(survey: Survey, id: string, from: string): number {
   const { state, world, weights, side, goals } = survey;
   const { home } = world.scenario.regions[id]!;
   const liberated = areFriends(state, home, side) ? 2 : 1;
-  let value = weights.land + weights.output * outputFor(state, world, id) * liberated;
+  let value = weights.land + weights.industry * industryIn(state, world, id) * liberated;
   if (goals.includes(id)) value += weights.goal;
   const closest = Math.max(0, ...goals.map((goal) => {
     const steps = stepsTo(world, [goal]);
@@ -289,6 +362,11 @@ function worth(survey: Survey, id: string, from: string): number {
   const ours = around.filter(Boolean).length;
   const alone = Math.max(around.length - 2 * ours, 0);
   return (value + weights.advance * closest + weights.cutOff * cutOff(survey, id)) / (1 + weights.exposed * alone);
+}
+
+function industryIn(state: CampaignState, world: World, id: string): number {
+  const { resources = {} } = world.scenario.regions[id]!;
+  return factoriesFor(state, world, id) + Object.values(resources).reduce((sum, amount) => sum + amount, 0) / 3;
 }
 
 /** Power of the enemies that lose their supply when we take a region. */

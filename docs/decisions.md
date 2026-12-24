@@ -64,8 +64,8 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 
 ## Three campaigns
 
-- **`data/campaigns/europe.ts` is the one table of all regions,** each with its country, ground, output and neighbors. A campaign file says which countries take part, on which side, who occupies what, the armies, the goals and the dates. `data/campaigns/index.ts` lists the campaigns with the part of the map each one shows. The picker, tests and simulations follow that list.
-- **A region has a country, and a country has a side.** An occupied region is held by the enemy but its home side stays the same. So France under German rule gives Germany half its points and no units, and once freed it is an Allied home again: full output, new French units, and supply.
+- **`data/campaigns/europe.ts` is the one table of all regions,** each with its country, ground, factories and neighbors. A campaign file says which countries take part, on which side, who occupies what, the armies, the goals and the dates. `data/campaigns/index.ts` lists the campaigns with the part of the map each one shows. The picker, tests and simulations follow that list.
+- **A region has a country, and a country has a side.** An occupied region is held by the enemy but its home side stays the same. So France under German rule gives Germany half its factories and no units, and once freed it is an Allied home again: all its factories, new French units, and supply.
 - **Units are named and numbered by country,** for example British Infantry 3. The rules only look at the side.
 - **Two sides or three.** In the Grand Campaign the USSR and the Allies share a faction: they win together and count each other's goals as held. They may use each other's land and supply, and land that one frees goes back to the side it belongs to.
 - **Sea lanes are links between regions, not ships.** Beaten armies cannot retreat over water. `landings` lists the sides that can go ashore on an enemy coast: only the Allies. Without it, Germany took London in the first month of 1944.
@@ -76,7 +76,7 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 
 - **Alignments are fixed data:** each campaign's setup says which side a country is on (`nations` in `takePart`). Nobody changes sides and there is no negotiating. The start screen lists the countries on each side, and those under occupation.
 - **Minor nations** (`data/campaigns/nations.ts`) have no industry for tanks or aircraft, so their cities only train infantry and artillery. In the rules this is `trains` on a region, which knows nothing about countries.
-- **Lend-lease** is `aid` in a campaign: points a side gets every month from a date on. The amount is in the tooltip of the points, and the report says when it starts or grows.
+- **Lend-lease** is `aid` in a campaign: equipment a side gets every month from a date on. The report says when it starts or grows.
 - The aid is not taken from the Allies in the Grand Campaign. That would ask the Allied player for a decision, and the brief wants no negotiation.
 
 ## Air power
@@ -112,6 +112,17 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - **Drawing:** with a tool picked, one finger draws and two still move the map. A stroke over one region counts as a tap, which adds to a line or a front. The keyboard does the same with the cursor and Enter.
 - **Beaten units with no supplied region around them give up.** Before, the remains of a pocket fled back and forth for months.
 
+## Production
+
+- **Factories stand in regions and work on lines.** There is a line for each kind of equipment and one that builds factories. The numbers are in `campaignRules.industry`, the factories and resources of each region in `data/campaigns/europe.ts`.
+- **Everything flows through the store.** Lines fill it. New units, repairs and wear empty it. Without equipment, hurt units stay hurt and all units slowly melt to 40% of their strength.
+- **Resources are flows, not stocks.** One unit of steel keeps one factory busy. A line that is short works slower, but never below 35%. What a side has left over goes to friends who are short.
+- **`imports` stand for what lies off the map,** such as Swedish ore or the oil of Baku.
+- **A factory that changes lines starts at 40% and learns for four months.** So it pays to decide early, and the staff only rearranges when a lot would change.
+- **The staff** (`manageLines` and `recruit` in `src/ai/strategic.ts`) is the AI's own code. It runs both jobs for the player until they are switched off. Moving a factory by hand switches off the first.
+- **New units join the closest army that takes any,** and rather a small one.
+- **Points are gone.** Old saves turn theirs into guns.
+
 ## From campaign to battle and back
 
 - **The player can take over any battle of theirs:** `fight` sets up the hex battle, `battle` passes on the moves in it, and `settle` carries the result over. The clock decides all others.
@@ -132,7 +143,7 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 
 ## June 1941 and balance
 
-- **The shape we want:** Germany surges first, and the Soviet cities, which make more points, turn the tide if they hold.
+- **The shape we want:** Germany surges first, and the Soviet cities, which have more factories, turn the tide if they hold.
 - **`surprised` in the scenario** gives one side a bad start: less organization, weaker fire, and no attacks before a date. That date is the strongest lever. It is data, so another scenario can surprise the other side or nobody.
 
 ### Balance of the three campaigns

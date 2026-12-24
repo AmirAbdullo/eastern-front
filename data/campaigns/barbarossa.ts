@@ -12,9 +12,15 @@ export const barbarossa: CampaignScenario = {
   surprised: { side: 'ussr', hp: 9, org: 60, until: '1941-09-01' },
   // Lend-lease: a trickle at first, more once the routes are open
   aid: [
-    { side: 'ussr', from: '1942-01-01', points: 3 },
-    { side: 'ussr', from: '1943-01-01', points: 3 },
+    { side: 'ussr', from: '1942-01-01', equipment: { guns: 3, tanks: 2, planes: 2 } },
+    { side: 'ussr', from: '1943-01-01', equipment: { guns: 3, tanks: 2, planes: 2 } },
   ],
+  // Germany's west and Swedish ore; the Urals and Baku
+  imports: {
+    germany: { steel: 16, oil: 5, rubber: 5 },
+    ussr: { steel: 14, oil: 8, rubber: 2 },
+  },
+  stock: { germany: { guns: 40, artillery: 12, tanks: 24, planes: 13 } },
   ...takePart({
     nations: {
       germany: 'germany', hungary: 'germany', romania: 'germany', finland: 'germany',

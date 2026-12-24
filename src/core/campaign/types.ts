@@ -5,6 +5,9 @@ import type { BattleAction, BattleEvent, BattleState, Ruleset } from '../types';
  * A side is whoever acts as one: a country, or a bloc like the Allies in the smaller campaigns.
  */
 
+/** So much of each thing, such as equipment or resources. */
+export type Amounts = Readonly<Record<string, number>>;
+
 export interface RegionDef {
   /** The side its people are on. That side can train units here, others cannot. */
   readonly home: string;
@@ -16,8 +19,10 @@ export interface RegionDef {
   readonly terrain: string;
   /** The only unit types its city can train. Without this, all of them. */
   readonly trains?: readonly string[];
-  /** Production points a month. A region with output has a city, which is also a source of supply. */
-  readonly output?: number;
+  /** Factories at the start. A region that has some has a city, which is also a source of supply. */
+  readonly factories?: number;
+  /** Resources it gives, as a flow: one unit keeps one factory busy. */
+  readonly resources?: Amounts;
   /** Neighboring regions, and how many kilometers it is to the middle of each. */
   readonly neighbors: Readonly<Record<string, number>>;
   /** Those of its neighbors that are across the water. */
@@ -41,8 +46,12 @@ export interface CampaignScenario {
   readonly goals: Readonly<Record<string, readonly string[]>>;
   /** If nobody has won by this day, this side has. It can do without goals. */
   readonly deadline?: { readonly date: string; readonly winner: string };
-  /** Points a side gets every month from a date on, whatever it holds. More than one adds up. */
-  readonly aid?: readonly { readonly side: string; readonly from: string; readonly points: number }[];
+  /** Equipment a side gets every month from a date on, whatever it holds. More than one adds up. */
+  readonly aid?: readonly { readonly side: string; readonly from: string; readonly equipment: Amounts }[];
+  /** Resources a side gets from outside the map, all the time. */
+  readonly imports?: Readonly<Record<string, Amounts>>;
+  /** Equipment in store at the start. Without it, a side has what its lines make in a while. */
+  readonly stock?: Readonly<Record<string, Amounts>>;
   readonly regions: Readonly<Record<string, RegionDef>>;
   /** Units at the start: how many of each type stand in a region, for the side that holds it. */
   readonly armies: Readonly<Record<string, Readonly<Record<string, number>>>>;
@@ -70,10 +79,9 @@ export interface CampaignRules {
   /** Days it takes to raise a unit, per type, and most that a city raises at a time. */
   readonly trainDays: Readonly<Record<string, number>>;
   readonly trainLimit: number;
-  /** Share of its output a city gives to a side it does not belong to. */
+  /** Share of its factories and resources that a region gives to a side it does not belong to. */
   readonly capturedOutput: number;
-  /** What a unit costs its side every month, as a share of its price. */
-  readonly upkeep: number;
+  readonly industry: IndustryRules;
   /** Share of the rest below that a unit gets on ground its side has no home on. */
   readonly farFromHome: number;
   /** What a supplied unit wins back in a day: strength, and organization when it stands or marches. */
@@ -85,6 +93,26 @@ export interface CampaignRules {
   readonly hungerOrg: number;
   readonly combat: RegionCombatRules;
   readonly battlefield: BattlefieldRules;
+}
+
+export interface IndustryRules {
+  readonly resources: readonly string[];
+  /** What factories can make: months of work of one factory for one piece, and resources each factory needs. */
+  readonly equipment: Readonly<Record<string, { readonly cost: number; readonly needs: Amounts }>>;
+  /** What it takes to set up a unit of each type. */
+  readonly unitNeeds: Readonly<Record<string, Amounts>>;
+  /** Share of a unit's equipment that wears out in a month. */
+  readonly wear: number;
+  /** How well a factory works on its first day on a line, and how long it takes to do it well. */
+  readonly startEfficiency: number;
+  readonly learnDays: number;
+  /** Share of its work a line still does without any resources. */
+  readonly shortage: number;
+  /** Months of work of one factory that a new factory takes. */
+  readonly buildCost: number;
+  /** How the factories are divided at the start, and months of output that are in store. */
+  readonly startShares: Amounts;
+  readonly startMonths: number;
 }
 
 export interface RegionCombatRules {
@@ -222,8 +250,24 @@ export interface RegionBattle {
   readonly defenderLoss: number;
 }
 
+export interface ProductionLine {
+  readonly factories: number;
+  /** From 0 to 1. It grows while the line runs. */
+  readonly efficiency: number;
+}
+
+/** What a side makes and has in store. */
+export interface Industry {
+  readonly pool: Amounts;
+  readonly lines: Readonly<Record<string, ProductionLine>>;
+  /** Months of work that have gone into the next factory. */
+  readonly built: number;
+  /** What the staff looks after for a person who plays this side. */
+  readonly staff: { readonly lines: boolean; readonly training: boolean };
+}
+
 export interface CampaignState {
-  readonly schema: 4;
+  readonly schema: 5;
   readonly scenarioId: string;
   readonly seed: number;
   /** How many ticks have passed. */
@@ -236,8 +280,9 @@ export interface CampaignState {
   readonly wars: readonly string[];
   readonly units: readonly CampaignUnit[];
   readonly groups: readonly ArmyGroup[];
-  /** Unspent production points per side. */
-  readonly points: Readonly<Record<string, number>>;
+  /** Factories in each region that has any. */
+  readonly factories: Amounts;
+  readonly industry: Readonly<Record<string, Industry>>;
   readonly training: readonly TrainingOrder[];
   /** How many units of each type a country has had, for their numbers. Keys are "nation type". */
   readonly raised: Readonly<Record<string, number>>;
@@ -266,6 +311,9 @@ export type Order =
   /** Stop marching or attacking. */
   | { readonly type: 'halt'; readonly unitIds: readonly string[] }
   | { readonly type: 'train'; readonly region: string; readonly unitType: string }
+  /** Put so many factories on each of these production lines. */
+  | { readonly type: 'lines'; readonly factories: Amounts }
+  | { readonly type: 'staff'; readonly lines?: boolean; readonly training?: boolean }
   /** Set up armies along the whole front, in place of those there are. */
   | { readonly type: 'organize' }
   /** Put units into an army, into a new one, or into none. */
@@ -304,8 +352,9 @@ export type CampaignEvent =
   | { readonly type: 'arrived'; readonly side: string; readonly region: string; readonly unitType: string }
   /** An army has taken all that its plan was about. */
   | { readonly type: 'planDone'; readonly side: string; readonly group: string; readonly region: string }
-  /** A side starts to get aid, or gets more than before: this much every month. */
-  | { readonly type: 'aid'; readonly side: string; readonly points: number }
+  /** A side starts to get aid, or gets more than before. */
+  | { readonly type: 'aid'; readonly side: string }
+  | { readonly type: 'built'; readonly side: string; readonly region: string }
   | { readonly type: 'won'; readonly side: string };
 
 export interface CampaignResult {

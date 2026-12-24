@@ -20,6 +20,7 @@ import { COUNTER } from '../render/counters';
 import { listenToMap } from '../render/input';
 import { reducedMotion } from '../render/motion';
 import { badgeSpot } from '../render/plans';
+import { createProductionBoard } from '../render/productionBoard';
 import { isInside, isWater } from '../render/regionShapes';
 import { standsOf, type Stand } from '../render/stands';
 import { createViewport } from '../render/viewport';
@@ -162,6 +163,11 @@ const panel = createCampaignPanel(screen, campaignRules, {
       region: regionName(selected), type: t(`unit.${unitType}`), days: countDays(world.rules.trainDays[unitType]!),
     }));
   },
+  openProduction() {
+    if (player === null) return;
+    production.update(world, campaign, player);
+    production.open();
+  },
   halt: haltChosen,
   fight() {
     const { region } = screen.querySelector<HTMLElement>('.fight')!.dataset;
@@ -170,6 +176,15 @@ const panel = createCampaignPanel(screen, campaignRules, {
   togglePause: () => togglePause(),
   setSpeed: (speed) => clock.setSpeed(speed),
   newCampaign: (side) => newCampaign(world.scenario.id, side),
+});
+
+const production = createProductionBoard(document.querySelector<HTMLDialogElement>('#production')!, {
+  setLine(line, factories) {
+    // Whoever changes a line wants it to stay that way.
+    order({ type: 'staff', lines: false });
+    order({ type: 'lines', factories: { [line]: factories } });
+  },
+  setStaff: (what, on) => order({ type: 'staff', [what]: on }),
 });
 
 /* ---------- Time ---------- */
@@ -272,6 +287,7 @@ function refresh(): void {
     speed: clock.speed,
     speeds: clock.speeds,
   });
+  if (player !== null) production.update(world, campaign, player);
   toBattle.hidden = campaign.hexBattle === null;
   redraw();
 }
@@ -602,8 +618,8 @@ function describeEvent(event: CampaignEvent): News[] {
         hp: Math.round(event.attackerLoss), enemyHp: Math.round(event.defenderLoss),
       });
     case 'captured': {
-      const { output = 0, home } = regionDef(world, event.region);
-      if (output === 0 && !isOurs(event.side, home)) return [];
+      const { home } = regionDef(world, event.region);
+      if (!campaign.factories[event.region] && !isOurs(event.side, home)) return [];
       return line('captured', event.region, { side: side(event.side) });
     }
     case 'planDone': {
@@ -613,7 +629,9 @@ function describeEvent(event: CampaignEvent): News[] {
     case 'trapped':
       return line('trapped', event.region, { side: side(event.side), units: countUnits(event.units) });
     case 'aid':
-      return line('aid', null, { side: side(event.side), points: event.points });
+      return line('aid', null, { side: side(event.side) });
+    case 'built':
+      return isOurs(event.side) ? line('built', event.region) : [];
     case 'arrived':
       // What the others train shows on the map. In the report it would only be noise.
       if (!isOurs(event.side)) return [];
@@ -818,6 +836,7 @@ canvas.addEventListener('keydown', (event) => {
   else if (event.key.toLowerCase() === 'n') selectNext();
   else if (event.key.toLowerCase() === 'a') selectNextGroup();
   else if (event.key.toLowerCase() === 'm') sendTo(cursor);
+  else if (event.key.toLowerCase() === 'p') screen.querySelector<HTMLElement>('.purse')!.click();
   else if (event.key.toLowerCase() === 'h') haltChosen();
   else return;
   event.preventDefault();

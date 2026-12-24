@@ -12,6 +12,12 @@ export const overlord: CampaignScenario = {
   // Nobody in Germany expects them in Normandy.
   surprised: { side: 'germany', hp: 9, org: 60, until: '1944-06-20' },
   deadline: { date: '1945-05-08', winner: 'germany' },
+  // America, and what is left of Germany's east
+  imports: {
+    allies: { steel: 12, oil: 14, rubber: 10 },
+    germany: { steel: 12, oil: 8, rubber: 4 },
+  },
+  stock: { germany: { guns: 75, artillery: 25, tanks: 38, planes: 18 } },
   ...takePart({
     nations: {
       uk: 'allies', usa: 'allies', france: 'allies', belgium: 'allies', netherlands: 'allies',

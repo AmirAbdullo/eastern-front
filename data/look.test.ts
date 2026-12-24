@@ -26,7 +26,7 @@ describe('looks', () => {
       const { units } = createCampaign({ scenario, rules: campaignRules });
       for (const { nation } of units) expect(nationLook).toHaveProperty(nation);
       // A city trains units of the country it is in.
-      const homes = Object.values(scenario.regions).filter(({ output }) => output).map((region) => region.nation ?? region.home);
+      const homes = Object.values(scenario.regions).filter(({ factories }) => factories).map((region) => region.nation ?? region.home);
       for (const nation of homes) expect(nationLook).toHaveProperty(nation!);
     }
   });

@@ -1,6 +1,6 @@
 import { sideLook, terrainLook } from '../../data/look';
 import type { CampaignState, CampaignUnit, World } from '../core/campaign/types';
-import { areEnemies, regionDef } from '../core/campaign/world';
+import { areEnemies } from '../core/campaign/world';
 import type { Hex, Point } from '../core/hex';
 import { t } from '../text';
 import type { Camera, Size } from './camera';
@@ -361,8 +361,8 @@ function drawArrow(ctx: CanvasRenderingContext2D, points: readonly Point[], colo
 
 function drawPlace(ctx: CanvasRenderingContext2D, scene: WorldScene, id: string, center: Point, crowded: boolean): void {
   const { state, world, camera } = scene;
-  const { output = 0 } = regionDef(world, id);
-  if (!crowded && output > 0) {
+  const factories = state.factories[id] ?? 0;
+  if (!crowded && factories > 0) {
     ctx.save();
     ctx.translate(center.x, center.y);
     ctx.scale(0.62, 0.62);
@@ -378,29 +378,31 @@ function drawPlace(ctx: CanvasRenderingContext2D, scene: WorldScene, id: string,
   const size = Math.min(Math.max(LABEL_PIXELS / camera.scale, 12), 19);
   const isGoal = Object.values(world.scenario.goals).flat().includes(id);
   const name = `${isGoal ? '★ ' : ''}${t(`region.${id}`)}`;
-  ctx.font = `${output > 0 ? 750 : 550} ${isGoal ? size * 1.15 : size}px ${FONT}`;
+  ctx.font = `${factories > 0 ? 750 : 550} ${isGoal ? size * 1.15 : size}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  const y = center.y - (crowded ? COUNTER / 2 + 9 : output > 0 ? 17 : -size / 3);
+  const y = center.y - (crowded ? COUNTER / 2 + 9 : factories > 0 ? 17 : -size / 3);
   ctx.strokeStyle = LABEL_HALO;
   ctx.lineWidth = 4;
   ctx.strokeText(name, center.x, y);
   ctx.fillStyle = LABEL;
   ctx.fillText(name, center.x, y);
-  drawOutput(ctx, center, crowded ? COUNTER / 2 + 8 : 19, output);
+  drawFactories(ctx, center, crowded ? COUNTER / 2 + 8 : 19, factories);
   const coming = state.training.filter((order) => order.region === id).length;
   if (coming > 0) drawBadge(ctx, { x: center.x + 25, y: center.y + 12 }, `+${coming}`, COLOR.focus);
 }
 
-/** One small square for each production point a city makes. */
-function drawOutput(ctx: CanvasRenderingContext2D, center: Point, below: number, output: number): void {
+/** One small square for each factory, in rows of six. */
+function drawFactories(ctx: CanvasRenderingContext2D, center: Point, below: number, factories: number): void {
   ctx.strokeStyle = LABEL_HALO;
   ctx.fillStyle = LABEL;
   ctx.lineWidth = 2.5;
-  for (let i = 0; i < output; i++) {
-    const x = center.x + (i - (output - 1) / 2) * 9 - 3;
-    ctx.strokeRect(x, center.y + below - 3, 6, 6);
-    ctx.fillRect(x, center.y + below - 3, 6, 6);
+  for (let i = 0; i < Math.min(factories, 18); i++) {
+    const row = Math.floor(i / 6);
+    const x = center.x + ((i % 6) - (Math.min(factories - row * 6, 6) - 1) / 2) * 9 - 3;
+    const y = center.y + below - 3 + row * 9;
+    ctx.strokeRect(x, y, 6, 6);
+    ctx.fillRect(x, y, 6, 6);
   }
 }
 

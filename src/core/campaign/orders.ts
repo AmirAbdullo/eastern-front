@@ -5,8 +5,9 @@ import { fallBackFrom } from './advance';
 import { buildBattlefield } from './battlefield';
 import { attackersOf, wingsNear } from './combat';
 import { groupOf, isFront, makePlan, newGroup, organize } from './groups';
+import { needsOf, setLines, take } from './industry';
 import { findRoute } from './route';
-import type { ArmyGroup, CampaignEvent, CampaignResult, CampaignState, CampaignUnit, Order, World } from './types';
+import type { ArmyGroup, CampaignEvent, CampaignResult, CampaignState, CampaignUnit, Industry, Order, World } from './types';
 import {
   areEnemies, areFriends, armyIn, isWing, onGround, ticksPerDay, trainingProblem,
 } from './world';
@@ -22,6 +23,13 @@ export function applyOrder(state: CampaignState, world: World, side: string, ord
       return move(state, world, side, order);
     case 'halt':
       return { state: withPaths(state, unitsOf(state, side, order.unitIds), () => [], false), events: [] };
+    case 'lines':
+      return { state: withIndustry(state, side, setLines(state, world, side, order.factories)), events: [] };
+    case 'staff': {
+      const industry = state.industry[side]!;
+      const { lines = industry.staff.lines, training = industry.staff.training } = order;
+      return { state: withIndustry(state, side, { ...industry, staff: { lines, training } }), events: [] };
+    }
     case 'organize':
       return { state: organize(state, world, side), events: [] };
     case 'assign':
@@ -41,6 +49,10 @@ export function applyOrder(state: CampaignState, world: World, side: string, ord
     case 'settle':
       return settle(state, world);
   }
+}
+
+function withIndustry(state: CampaignState, side: string, industry: Industry): CampaignState {
+  return { ...state, industry: { ...state.industry, [side]: industry } };
 }
 
 function unitsOf(state: CampaignState, side: string, ids: readonly string[]): CampaignUnit[] {
@@ -159,25 +171,21 @@ function changeGroup(
     }
     case 'manage': {
       const { running = group.running, stance = group.stance, recruits = group.recruits } = order;
-      return update((one) => {
-        if (one.id === group.id) return { ...one, running: running && one.plan !== null, stance, recruits };
-        // New units go to one place.
-        return one.side === side && recruits && one.recruits ? { ...one, recruits: false } : one;
-      });
+      return update((one) => (one.id === group.id ? { ...one, running: running && one.plan !== null, stance, recruits } : one));
     }
   }
 }
 
 function train(state: CampaignState, world: World, side: string, region: string, unitType: string): CampaignResult {
-  const def = world.rules.battle.unitTypes[unitType];
-  if (!def) throw new IllegalActionError(`Unknown unit type "${unitType}"`);
+  if (!world.rules.battle.unitTypes[unitType]) throw new IllegalActionError(`Unknown unit type "${unitType}"`);
   const problem = trainingProblem(state, world, side, region, unitType);
   if (problem) throw new IllegalActionError(`${region} cannot train ${unitType}: ${problem}`);
+  const industry = state.industry[side]!;
   const ready = state.tick + world.rules.trainDays[unitType]! * ticksPerDay(world);
   return {
     state: {
       ...state,
-      points: { ...state.points, [side]: state.points[side]! - def.cost },
+      industry: { ...state.industry, [side]: { ...industry, pool: take(industry.pool, needsOf(world, unitType)) } },
       training: [...state.training, { side, region, unitType, ready }],
     },
     events: [],

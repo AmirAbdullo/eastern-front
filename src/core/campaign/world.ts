@@ -1,3 +1,4 @@
+import { hasFor, needsOf, startIndustry } from './industry';
 import { FULL_ORG, type CampaignState, type CampaignUnit, type RegionDef, type World } from './types';
 
 /** Checks the scenario and sets up the first tick. Throws when the data makes no sense. */
@@ -17,6 +18,9 @@ export function createCampaign(world: World, seed = 1): CampaignState {
       throw problem(`${id} trains an unknown unit type`);
     }
     if (!rules.battle.terrain[region.terrain]) throw problem(`${id} has unknown terrain "${region.terrain}"`);
+    if (!Object.keys(region.resources ?? {}).every((kind) => rules.industry.resources.includes(kind))) {
+      throw problem(`${id} has an unknown resource`);
+    }
     for (const [other, km] of Object.entries(region.neighbors)) {
       if (!(km > 0) || regions[other]?.neighbors[id] !== km) {
         throw problem(`${id} and ${other} disagree on being neighbors`);
@@ -47,17 +51,21 @@ export function createCampaign(world: World, seed = 1): CampaignState {
     );
   });
 
+  const base = {
+    owners: Object.fromEntries(Object.entries(regions).map(([id, { home, holder }]) => [id, holder ?? home])),
+    factories: Object.fromEntries(Object.entries(regions).flatMap(([id, def]) => (def.factories ? [[id, def.factories]] : []))),
+    factions,
+    wars: wars.map(([a, b]) => pairOf(a, b)),
+  };
   return {
-    schema: 4,
+    schema: 5,
     scenarioId: scenario.id,
     seed,
     tick: 0,
-    owners: Object.fromEntries(Object.entries(regions).map(([id, { home, holder }]) => [id, holder ?? home])),
-    factions,
-    wars: wars.map(([a, b]) => pairOf(a, b)),
+    ...base,
     units,
     groups: [],
-    points: Object.fromEntries(sides.map((side) => [side, 0])),
+    industry: Object.fromEntries(sides.map((side) => [side, startIndustry(base, world, side)])),
     training: [],
     raised,
     battles: {},
@@ -174,38 +182,7 @@ export function hourOf(world: World, tick: number): number {
   return timeOf(world, tick).getUTCHours();
 }
 
-/* ---------- Production ---------- */
-
-/** How much a city gives its present owner in a month. */
-export function outputFor(state: Pick<CampaignState, 'owners'>, { scenario, rules }: World, id: string): number {
-  const { home, output = 0 } = scenario.regions[id]!;
-  return state.owners[id] === home ? output : output * rules.capturedOutput;
-}
-
-/** Points a side gets from outside in a month, on this day. */
-export function aidFor(world: World, side: string, day: string): number {
-  return (world.scenario.aid ?? [])
-    .filter((aid) => aid.side === side && aid.from <= day)
-    .reduce((sum, { points }) => sum + points, 0);
-}
-
-/** What a side gets in a month: from its cities as they are now, and as aid, before upkeep. */
-export function grossIncome(state: CampaignState, world: World, side: string): number {
-  let sum = aidFor(world, side, dayOf(world, state.tick));
-  for (const id in state.owners) if (state.owners[id] === side) sum += outputFor(state, world, id);
-  return sum;
-}
-
-/** What the army of a side costs in a month. */
-export function upkeep(state: CampaignState, { rules }: World, side: string): number {
-  const price = state.units.reduce((sum, unit) => sum + (unit.side === side ? rules.battle.unitTypes[unit.type]!.cost : 0), 0);
-  return price * rules.upkeep;
-}
-
-/** What is left in a month for new units. Never less than nothing: an army is not sent home. */
-export function income(state: CampaignState, world: World, side: string): number {
-  return Math.max(grossIncome(state, world, side) - upkeep(state, world, side), 0);
-}
+/* ---------- Training ---------- */
 
 /** Why a side cannot train this unit here now, or null when it can. */
 export function trainingProblem(
@@ -214,13 +191,13 @@ export function trainingProblem(
   side: string,
   region: string,
   unitType: string,
-): 'notHome' | 'type' | 'busy' | 'points' | null {
+): 'notHome' | 'type' | 'busy' | 'equipment' | null {
   const def = regionDef(world, region);
-  if (state.owners[region] !== side || def.home !== side || !def.output) return 'notHome';
+  if (state.owners[region] !== side || def.home !== side || !def.factories) return 'notHome';
   if (def.trains && !def.trains.includes(unitType)) return 'type';
   const busy = state.training.filter((order) => order.region === region).length;
   if (busy >= world.rules.trainLimit) return 'busy';
-  if (state.points[side]! < world.rules.battle.unitTypes[unitType]!.cost) return 'points';
+  if (!hasFor(state.industry[side]!.pool, needsOf(world, unitType))) return 'equipment';
   return null;
 }
 
@@ -248,8 +225,8 @@ export function suppliedRegions(
   const friends = { factions, wars };
   const { regions } = world.scenario;
   const queue = Object.keys(owners).filter((id) => {
-    const { home, output = 0 } = regions[id]!;
-    return output > 0 && areFriends(friends, owners[id]!, side) && areFriends(friends, home, side);
+    const { home, factories = 0 } = regions[id]!;
+    return factories > 0 && areFriends(friends, owners[id]!, side) && areFriends(friends, home, side);
   });
   const found = new Set(queue);
   for (const id of queue) {

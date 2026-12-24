@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planZone } from './groups';
+import { groupForNew, planZone } from './groups';
 import { give, idsIn, pass, testWorld } from './testWorld';
 import type { CampaignState, World } from './types';
 import { createCampaign } from './world';
@@ -53,8 +53,16 @@ describe('armies', () => {
 
   it('get the new units, if they are told to', () => {
     const { w, s } = organized({ redField: { foot: 1 } });
-    const trained = pass(w, give(w, { ...s, points: { red: 9, blue: 0 } }, 'red', { type: 'train', region: 'redCity', unitType: 'foot' }), 10);
+    const trained = pass(w, give(w, s, 'red', { type: 'train', region: 'redCity', unitType: 'foot' }), 10);
     expect(trained.state.units.map(({ group }) => group)).toEqual(['red-1', 'red-1']);
+    const alone = give(w, s, 'red', { type: 'manage', group: 'red-1', recruits: false });
+    expect(groupForNew(alone, w, 'red', 'redCity')).toBeNull();
+    const two = give(w, organized({ redField: { foot: 8 }, redWood: { foot: 1 } }).s, 'red',
+      { type: 'assign', unitIds: ['red-foot-9'], group: 'new' },
+      { type: 'front', group: 'red-2', regions: ['redWood'] },
+      { type: 'manage', group: 'red-2', recruits: true });
+    expect(two.groups.map(({ recruits }) => recruits)).toEqual([true, true]);
+    expect(groupForNew(two, w, 'red', 'redWood')).toBe('red-2');
   });
 });
 

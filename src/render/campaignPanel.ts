@@ -1,11 +1,12 @@
 import { sideLook } from '../../data/look';
 import { attackersOf, forecast, isSurprised } from '../core/campaign/combat';
+import { factoriesFor, factoriesOf, needsOf, supplyOf } from '../core/campaign/industry';
 import { canFight } from '../core/campaign/orders';
 import { daysTo } from '../core/campaign/route';
 import type { ArmyGroup, CampaignRules, CampaignState, CampaignUnit, Stance, World } from '../core/campaign/types';
 import {
-  aidFor, areEnemies, areFriends, armyIn, dayOf, grossIncome, hasWon, hourOf, income, isWing, onGround, outputFor,
-  regionDef, sharesVictory, ticksPerDay, trainingProblem, upkeep,
+  areEnemies, areFriends, armyIn, dayOf, hasWon, hourOf, isWing, onGround, regionDef, sharesVictory, ticksPerDay,
+  trainingProblem,
 } from '../core/campaign/world';
 import { t } from '../text';
 import { colorOf } from './plans';
@@ -55,6 +56,7 @@ export interface CampaignPanelActions {
   toggleRecruits(): void;
   disband(): void;
   train(unitType: string): void;
+  openProduction(): void;
   halt(): void;
   fight(): void;
   togglePause(): void;
@@ -199,34 +201,56 @@ export function createCampaignPanel(
 
     const badge = part(screen, 'side');
     badge.hidden = player === null;
-    const purse = part(screen, 'purse');
     purse.hidden = player === null;
     if (player === null) return;
     badge.textContent = t(`side.${player}`);
     badge.style.setProperty('--side', sideLook[player]!.color);
-    const aid = aidFor(world, player, dayOf(world, state.tick));
-    const line = t('campaign.points', {
-      points: Math.floor(state.points[player]!), income: NUMBER.format(income(state, world, player)),
-    });
-    if (purse.textContent !== line) purse.textContent = line;
-    purse.title = t(aid > 0 ? 'campaign.pointsAid' : 'campaign.pointsFrom', {
-      gross: NUMBER.format(grossIncome(state, world, player)), upkeep: NUMBER.format(upkeep(state, world, player)), aid,
-    });
+    updatePurse(world, state, player);
+  }
+
+  const purse = part(screen, 'purse');
+  purse.addEventListener('click', actions.openProduction);
+
+  /** The factories, and what is in store. */
+  function updatePurse(world: World, state: CampaignState, player: string): void {
+    const { pool } = state.industry[player]!;
+    const facts = [
+      { id: 'building', text: String(factoriesOf(state, world, player)), short: false },
+      ...Object.keys(rules.industry.equipment).map((id) => ({
+        id, text: String(Math.floor(pool[id]!)), short: pool[id]! < 1 || supplyOf(state, world, player, id).short !== null,
+      })),
+    ];
+    const now = facts.map(({ text, short }) => text + short).join();
+    if (purse.dataset.now === now) return;
+    purse.dataset.now = now;
+    purse.setAttribute('aria-label', t('production.open', {
+      factories: facts[0]!.text,
+      stock: new Intl.ListFormat('en-GB').format(facts.slice(1).map(({ id, text }) => `${t(`line.${id}`)} ${text}`)),
+    }));
+    purse.replaceChildren(...facts.map(({ id, text, short }) => {
+      const fact = element('span', short ? 'short' : '');
+      fact.append(symbolIcon(id), text);
+      return fact;
+    }));
   }
 
   /* ---------- Details ---------- */
 
   function describeRegion({ world, state, hungry, player }: CampaignView, id: string): HTMLElement[] {
-    const { terrain, output = 0, nation, home } = regionDef(world, id);
+    const { terrain, resources = {}, nation, home } = regionDef(world, id);
+    const factories = state.factories[id] ?? 0;
+    const gives = Object.keys(resources).map((kind) => `${t(`resource.${kind}`)} ${resources[kind]}`);
     const lines = [
       element('h2', '', regionName(id)),
-      element('p', 'stats', t(output > 0 ? 'region.groundCity' : 'region.ground', {
+      element('p', 'stats', t('region.ground', {
         nation: t(`nation.${nation ?? home}`),
         terrain: t(`terrain.${terrain}`),
         side: t(`side.${state.owners[id]}`),
-        output: NUMBER.format(outputFor(state, world, id)),
       })),
     ];
+    const working = factoriesFor(state, world, id);
+    if (factories > 0) gives.unshift(t(working < factories ? 'region.factoriesTaken' : 'region.factories', { factories, working: NUMBER.format(working) }));
+    if (gives.length > 0) lines.push(element('p', 'stats', gives.join(', ')));
     const army = armyIn(state, id);
     for (const side of new Set(army.map((unit) => unit.side))) {
       const units = army.filter((unit) => unit.side === side);
@@ -407,7 +431,8 @@ export function createCampaignPanel(
 
   /* ---------- Training ---------- */
 
-  const trainButtons = Object.entries(unitTypes).map(([type, { cost }]) => {
+  const trainButtons = Object.keys(unitTypes).map((type) => {
+    const ready = element('span', '');
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.action = 'train';
@@ -415,12 +440,12 @@ export function createCampaignPanel(
     button.append(
       symbolIcon(type),
       element('span', '', t(`unit.${type}`)),
-      element('span', '', t('train.cost', { cost })),
+      ready,
     );
     button.addEventListener('click', () => {
       if (button.getAttribute('aria-disabled') !== 'true') actions.train(type);
     });
-    return { type, cost, button };
+    return { type, ready, button };
   });
   const trainNote = element('p', '');
   train.append(...trainButtons.map(({ button }) => button), trainNote);
@@ -432,16 +457,21 @@ export function createCampaignPanel(
     );
     train.hidden = problems.includes('notHome');
     if (train.hidden) return;
-    trainButtons.forEach(({ type, cost, button }, i) => {
+    const { pool } = state.industry[player!]!;
+    trainButtons.forEach(({ type, ready, button }, i) => {
+      const needs = Object.entries(needsOf(world, type));
+      const count = Math.floor(Math.min(...needs.map(([kind, amount]) => pool[kind]! / amount)));
+      ready.textContent = t('train.ready', { count });
       // Not `disabled`, which would drop the keyboard focus after the last unit.
       button.setAttribute('aria-disabled', String(problems[i] !== null));
       button.setAttribute('aria-label', t('train.button', {
-        type: t(`unit.${type}`), region: regionName(selected!), cost, days: rules.trainDays[type]!,
+        type: t(`unit.${type}`), region: regionName(selected!),
+        needs: new Intl.ListFormat('en-GB').format(needs.map(([kind, amount]) => `${t(`line.${kind}`)} ${amount}`)), days: rules.trainDays[type]!,
       }));
     });
     const coming = state.training.filter((order) => order.region === selected);
     const problem = problems.includes('busy') ? 'busy'
-      : problems.every((why) => why === 'points' || why === 'type') ? 'points' : null;
+      : problems.every((why) => why === 'equipment' || why === 'type') ? 'equipment' : null;
     const { nation, trains } = regionDef(world, selected!);
     const note = [
       trains && nation ? t('train.minor', {

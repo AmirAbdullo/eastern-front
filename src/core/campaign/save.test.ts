@@ -12,7 +12,7 @@ const other: World = { ...world, scenario: { ...barbarossa, id: 'other', regions
 const worlds = [other, world];
 const start = createCampaign(world, 5);
 const attacking = give(
-  world, { ...start, points: { germany: 10, ussr: 0 } }, 'germany',
+  world, start, 'germany',
   { type: 'train', region: 'breslau', unitType: 'infantry' },
   { type: 'move', unitIds: idsIn(start, 'warsaw'), to: 'bialystok' },
 );
@@ -66,8 +66,12 @@ describe('saves', () => {
     ['campaign.owners.atlantis', 'ussr'],
     ['campaign.factions', { atlantis: 'x' }],
     ['campaign.wars', ['ussr|germany']],
-    ['campaign.points.germany', -5],
-    ['campaign.points.germany', null],
+    ['campaign.industry.germany.pool.guns', -5],
+    ['campaign.industry.germany.pool.guns', null],
+    ['campaign.industry.germany.lines.tanks.factories', 1.5],
+    ['campaign.industry.germany.lines.tanks', null],
+    ['campaign.industry.ussr.staff.lines', 'yes'],
+    ['campaign.factories.moscow', -1],
     ['campaign.units', null],
     ['campaign.units.0.hp', 11],
     ['campaign.units.0.hp', 0],
@@ -127,11 +131,12 @@ describe('saves from the version with turns', () => {
       id: 'germany-tank-1', side: 'germany', nation: 'germany', type: 'tank', number: 1, region: 'kaunas', hp: 7,
       org: 100, path: [], covered: 0, dug: 0, group: null, byHand: false,
     });
+    expect(campaign.industry.germany!.pool.guns).toBeGreaterThan(10);
     expect(pass(world, campaign, 20).state.units.map(({ id }) => id)).toContain('ussr-infantry-7');
   });
 
   it('are still checked', () => {
-    const bad = { ...old, campaign: { ...old.campaign, points: { germany: -1, ussr: 0 } } };
+    const bad = { ...old, campaign: { ...old.campaign, seed: 'none' } };
     expect(() => readSave(JSON.stringify(bad), worlds)).toThrow(BadSaveError);
   });
 });

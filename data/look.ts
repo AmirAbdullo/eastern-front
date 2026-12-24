@@ -44,6 +44,14 @@ const circle = (x: number, y: number, r: number, clockwise = 1) =>
   `M${x - r} ${y}a${r} ${r} 0 0 ${clockwise} ${2 * r} 0a${r} ${r} 0 0 ${clockwise} ${-2 * r} 0Z`;
 const hole = (x: number, y: number, r: number) => circle(x, y, r, 0);
 
+/** What production lines make. Equipment looks like the units that use it. */
+export const lineLook: Readonly<Record<string, string>> = {
+  guns: 'infantry', artillery: 'artillery', tanks: 'tank', planes: 'air', building: 'factory',
+};
+
+/** Two sheds with slanted roofs and a chimney */
+export const factorySymbol = 'M3 20V9L11 4V9L19 4V9H22L23 1H27L28 9V20Z';
+
 export const unitLook: Readonly<Record<string, UnitLook>> = {
   // Helmet, shoulders, and a rifle over one of them
   infantry: {

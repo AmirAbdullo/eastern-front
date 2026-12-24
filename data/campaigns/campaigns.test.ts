@@ -3,7 +3,8 @@ import { playCampaign, worldOf } from '../../scripts/campaigns';
 import { advance } from '../../src/core/campaign/advance';
 import { applyOrder } from '../../src/core/campaign/orders';
 import type { CampaignState, Order, World } from '../../src/core/campaign/types';
-import { aidFor, areEnemies, armyIn, createCampaign, isWing, suppliedRegions, trainingProblem } from '../../src/core/campaign/world';
+import { aidFor, factoriesOf, lineIds, resourcesOf } from '../../src/core/campaign/industry';
+import { areEnemies, armyIn, createCampaign, isWing, suppliedRegions, trainingProblem } from '../../src/core/campaign/world';
 import { readSave, writeSave } from '../../src/core/campaign/save';
 import { nextRandom } from '../../src/core/random';
 import { buildShapes, isWater, landNeighbors } from '../../src/render/regionShapes';
@@ -68,7 +69,7 @@ describe.each(all)('the map of %s', (_, { scenario, view, world }) => {
       expect(text).toHaveProperty([`nation.${nation}`]);
       expect(types).toContain('infantry');
     }
-    const minor = Object.values(scenario.regions).filter(({ nation, output }) => output && minorNations[nation!]);
+    const minor = Object.values(scenario.regions).filter(({ nation, factories }) => factories && minorNations[nation!]);
     expect(minor.length).toBeGreaterThan(0);
     for (const { trains } of minor) expect(trains).toEqual(['infantry', 'artillery']);
   });
@@ -87,9 +88,20 @@ describe.each(all)('the map of %s', (_, { scenario, view, world }) => {
   it('sends lend-lease to the USSR alone, from 1942 on', () => {
     for (const day of ['1941-06-22', '1941-12-31', '1942-01-01', '1944-08-01']) {
       for (const side of scenario.sides) {
-        if (side === 'ussr' && day >= '1942') expect(aidFor(world, side, day)).toBeGreaterThan(0);
-        else expect(aidFor(world, side, day)).toBe(0);
+        if (side === 'ussr' && day >= '1942') expect(aidFor(world, side, day).guns).toBeGreaterThan(0);
+        else expect(aidFor(world, side, day)).toEqual({});
       }
+    }
+  });
+
+  it('gives every side work for its factories, and names for what they make', () => {
+    const state = createCampaign(world);
+    for (const id of lineIds(world)) expect(text).toHaveProperty([`line.${id}`]);
+    for (const id of campaignRules.industry.resources) expect(text).toHaveProperty([`resource.${id}`]);
+    for (const side of scenario.sides) {
+      const lines = Object.values(state.industry[side]!.lines);
+      expect(lines.reduce((sum, { factories }) => sum + factories, 0)).toBe(factoriesOf(state, world, side));
+      for (const { own, need } of Object.values(resourcesOf(state, world, side))) expect(own).toBeGreaterThan(need / 3);
     }
   });
 
@@ -147,7 +159,12 @@ describe.each(all)('random play of %s', (_, { scenario, world }) => {
       if (!(hp > 0 && hp <= 10 && org >= 0 && org <= 100 && dug >= 0 && covered >= 0)) fail(`${unit.id} is broken`);
     }
     if (new Set(state.units.map((unit) => unit.id)).size !== state.units.length) fail('Two units share an id');
-    if (Object.values(state.points).some((points) => !(points >= 0))) fail('Points below zero');
+    for (const side of scenario.sides) {
+      const { pool, lines } = state.industry[side]!;
+      if (Object.values(pool).some((amount) => !(amount >= 0))) fail('Equipment below zero');
+      const used = Object.values(lines).reduce((sum, { factories }) => sum + factories, 0);
+      if (used > factoriesOf(state, world, side)) fail(`${side} uses factories it does not have`);
+    }
   }
 
   it('never breaks the rules, and can always be saved', () => {

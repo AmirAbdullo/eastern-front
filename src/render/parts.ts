@@ -1,4 +1,4 @@
-import { sideLook, unitLook } from '../../data/look';
+import { factorySymbol, lineLook, sideLook, unitLook } from '../../data/look';
 import { t } from '../text';
 
 /** What to call a unit: "Infantry 3", with its country in front when it is not its side's own. */
@@ -33,15 +33,16 @@ export function element(tag: string, className: string, text = ''): HTMLElement 
   return node;
 }
 
-export function symbolIcon(unitType: string): SVGSVGElement {
-  const look = unitLook[unitType]!;
+/** The symbol of a unit type, or of what a production line makes. */
+export function symbolIcon(id: string): SVGSVGElement {
+  const symbol = unitLook[lineLook[id] ?? id]?.symbol ?? factorySymbol;
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 32 20');
   svg.setAttribute('class', 'symbol');
   svg.setAttribute('aria-hidden', 'true');
   const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', look.symbol);
+  path.setAttribute('d', symbol);
   path.setAttribute('fill', 'currentColor');
   svg.append(path);
   return svg;
