@@ -14,7 +14,7 @@ export const campaignRules: CampaignRules = {
   capturedOutput: 0.5,
   restHp: 2,
   hungerHp: 3,
-  clash: { giveWay: 0.35, inCover: 0.4, confusion: 0.5, openGround: 'plains' },
+  clash: { giveWay: 0.35, inCover: 0.4, confusion: 0.5, flak: 3, openGround: 'plains' },
   battlefield: {
     smallest: [13, 9],
     largest: [19, 13],

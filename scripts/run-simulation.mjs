@@ -9,6 +9,9 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { runnerImport } from 'vite';
 
+/** No side should win more of its games than this, in percent. */
+const MOST_WINS = 65;
+
 if (process.send) {
   const { module } = await runnerImport(process.argv[2]);
   process.send(module.simulate(Number(process.argv[3]), Number(process.argv[4]), process.argv[5]), () => process.exit());
@@ -48,7 +51,11 @@ function printGames(outcomes, kind) {
   };
   const turns = outcomes.map((o) => o.turns).sort((a, b) => a - b);
   console.log(`${outcomes.length} ${kind}s, the AI on both sides`);
+  const [most, wins] = Object.entries(Object.groupBy(outcomes, (o) => o.winner ?? 'nobody'))
+    .map(([name, list]) => [name, list.length]).sort((a, b) => b[1] - a[1])[0];
+  const share = Math.round((wins / outcomes.length) * 100);
   console.log(`  won by: ${tally('winner')}`);
+  console.log(`  balance: ${most} wins ${share}%${share > MOST_WINS ? `, more than ${MOST_WINS}%: too much` : ''}`);
   console.log(`  how: ${tally('by')}`);
   console.log(`  turns: ${turns[0]} to ${turns.at(-1)}, middle ${turns[turns.length >> 1]}`);
   console.log(`  slowest decision: ${Math.max(...outcomes.map((o) => o.slowest)).toFixed(0)} ms`);

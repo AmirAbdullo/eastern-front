@@ -53,11 +53,11 @@ export const barbarossa: CampaignScenario = {
     vinnitsa: { infantry: 1 },
     odessa: { infantry: 1 },
     kiev: { infantry: 2, artillery: 1, air: 1 },
-    smolensk: { infantry: 3, artillery: 1, air: 1 },
+    smolensk: { infantry: 4, tank: 1, artillery: 1, air: 1 },
     vitebsk: { infantry: 2 },
     gomel: { infantry: 1 },
     leningrad: { infantry: 2, artillery: 1, air: 1 },
     kharkov: { infantry: 1 },
-    moscow: { infantry: 4, artillery: 2, air: 1 },
+    moscow: { infantry: 5, tank: 1, artillery: 2, air: 1 },
   },
 };

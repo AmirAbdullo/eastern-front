@@ -64,12 +64,12 @@ export function clash<F extends Fighter>(
           if ((air || isGun(unit)) !== guns) continue;
           const within = air ? enemies : exposed;
           const target = within[Math.floor(random() * within.length)]!;
-          if (random() < misses[side]) continue;
+          const missed = random() < misses[side];
           const inCover = side === 0 && random() < rules.clash.inCover;
           const ground = inCover ? terrain : rules.clash.openGround;
-          const hit = hitSize(rules.battle, unit, target.type, ground, random());
-          lose(target.id, hit);
-          if (air) lose(unit.id, flakSize(rules.battle, ground, random()));
+          // The ground shoots at a wing whether it hits anything or not.
+          if (air) lose(unit.id, Math.round(flakSize(rules.battle, ground, random()) * rules.clash.flak));
+          if (!missed) lose(target.id, hitSize(rules.battle, unit, target.type, ground, random()));
         }
       }
       const survive = (units: F[]) =>

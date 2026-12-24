@@ -83,6 +83,11 @@ export interface CampaignRules {
     readonly inCover: number;
     /** Up to this share of an army's shots go wide. How many is drawn per clash, so upsets happen. */
     readonly confusion: number;
+    /**
+     * How much harder the ground hits wings than in one strike. A battle that is played takes more
+     * turns than a clash has rounds, and wings are shot at in every one.
+     */
+    readonly flak: number;
     /** Terrain the attackers stand on, and whatever a battle map has nothing else for. */
     readonly openGround: string;
   };

@@ -3,7 +3,7 @@ import { playCampaign, worldOf } from '../../scripts/campaigns';
 import { applyCampaignAction } from '../../src/core/campaign/actions';
 import { attackTargets, marchReach } from '../../src/core/campaign/march';
 import type { CampaignAction, CampaignState, World } from '../../src/core/campaign/types';
-import { armyIn, createCampaign, fitsIn, suppliedRegions, trainingProblem } from '../../src/core/campaign/world';
+import { aidFor, armyIn, createCampaign, dayOf, fitsIn, isWing, suppliedRegions, trainingProblem } from '../../src/core/campaign/world';
 import { nextRandom } from '../../src/core/random';
 import { buildShapes, isWater, landNeighbors } from '../../src/render/regionShapes';
 import { sideLook } from '../look';
@@ -70,6 +70,27 @@ describe.each(all)('the map of %s', (_, { scenario, view, world }) => {
     const minor = Object.values(scenario.regions).filter(({ nation, output }) => output && minorNations[nation!]);
     expect(minor.length).toBeGreaterThan(0);
     for (const { trains } of minor) expect(trains).toEqual(['infantry', 'artillery']);
+  });
+
+  it('gives every side air wings, each next to an army that holds the ground', () => {
+    const state = createCampaign(world);
+    for (const side of scenario.sides) {
+      const wings = state.units.filter((unit) => unit.side === side && isWing(world, unit));
+      expect(wings.length).toBeGreaterThan(0);
+      for (const { region } of wings) {
+        expect(armyIn(state, region).some((unit) => !isWing(world, unit))).toBe(true);
+      }
+    }
+  });
+
+  it('sends lend-lease to the USSR alone, from 1942 on', () => {
+    for (let turn = 1; turn <= 50; turn++) {
+      const year = new Date(dayOf(world, turn)).getUTCFullYear();
+      for (const side of scenario.sides) {
+        if (side === 'ussr' && year >= 1942) expect(aidFor(world, side, turn)).toBeGreaterThan(0);
+        else expect(aidFor(world, side, turn)).toBe(0);
+      }
+    }
   });
 
   it('puts troops only where armies are, and holders only on enemy ground', () => {

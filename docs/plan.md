@@ -20,7 +20,7 @@ Then the expansion, one commit per item:
 - [x] **3. Diplomacy lite**: minor nations with fixed alignments, lend-lease for the USSR from 1942.
 - [x] **4. Sound**: synthesized, with a mute toggle.
 - [x] **5. Art pass**: unit icons, terrain, colors.
-- [ ] **6. Balance and QA**: no side above about 65% in any campaign.
+- [x] **6. Balance and QA**: no side above about 65% in any campaign.
 
 Out of scope: multiplayer, tech trees, navies as units.
 

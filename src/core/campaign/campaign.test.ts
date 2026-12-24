@@ -28,7 +28,7 @@ const rules: CampaignRules = {
   movement: { foot: 2, fast: 4, gun: 2, wing: 3 },
   enterOwn: 1, enterEnemy: 2, enterSea: 2, stackLimit: 4, wingLimit: 2, trainLimit: 2, capturedOutput: 0.5,
   restHp: 2, hungerHp: 3,
-  clash: { giveWay: 0.5, inCover: 1, confusion: 0, openGround: 'open' },
+  clash: { giveWay: 0.5, inCover: 1, confusion: 0, flak: 1, openGround: 'open' },
   battlefield: {
     smallest: [9, 7], largest: [13, 9], turns: 6, giveWay: 0.5, flagGround: 'fort',
     ground: { fort: [{ terrain: 'fort', share: 0.3, size: 4 }] },

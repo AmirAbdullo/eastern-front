@@ -51,7 +51,7 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - **Danger** is the damage the enemy could do on that hex next turn, terrain included.
 - **Caution fades** every turn, and faster for the stronger side. Without this, two careful sides sat on their flags forever (31 of 40 battles never ended).
 - **Fairness:** it sees what a player sees. It reads the seed only for small whims, so that battles open differently, and never looks up the luck of an attack.
-- `npm run simulate -- 200` plays the AI against itself. At the end of sprint 3, over 240 battles: Germany won 100, the USSR 140, in 6 to 25 turns. Run it after every change to units, weights or the map.
+- `npm run simulate -- 200` plays the AI against itself. At the end of sprint 3, over 240 battles: Germany won 100, the USSR 140, in 6 to 25 turns. With air wings, over 200: Germany 87, the USSR 112, and one battle that never ended. Run it after every change to units, weights or the map.
 - In duels of 80 battles, no single changed weight was clearly better than the current ones, and the AI beat a plain "rush and attack" script in 94%.
 
 ## Campaign map
@@ -101,7 +101,7 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - **The units are the real ones,** with their names and wounds. No copies come back, only HP.
 - **Maps come from `buildBattlefield()`:** the region's terrain picks a recipe in `campaignRules.ts`, the campaign's seed does the rest. Smaller armies get smaller maps. Germany always stands on the left, whoever attacks.
 - **Campaign battles have limits that the practice battle has not:** an army breaks after losing half its HP, and attackers have 10 turns. Without the first, winners would come back as wrecks and auto-resolve could never match. Without the second, a defender could never win by holding out.
-- **Auto-resolve is fitted to played battles.** `npm run simulate -- link 300` settles attacks from real campaigns both ways. At the end of sprint 6 attackers won 35% auto-resolved and 41% played, and both sides lost the same HP within 1 on average. The first version was off: ground decided nearly everything and there were no upsets. So hits now find cover only part of the time (`inCover`), and each army has good and bad days (`confusion`).
+- **Auto-resolve is fitted to played battles.** `npm run simulate -- link 300` settles attacks from real campaigns both ways. At the end of sprint 6 attackers won 35% auto-resolved and 41% played, and both sides lost the same HP within 1 on average. The first version was off: ground decided nearly everything and there were no upsets. So hits now find cover only part of the time (`inCover`), and each army has good and bad days (`confusion`). With air wings it drifted again, because wings are shot at every turn of a played battle, and a clash has fewer rounds. `flak` makes up for that. Over 300 attacks: 32% won auto-resolved, 34% played, and HP losses within 2.
 - It still differs most for weak attacks: at 10-40% odds they win 20% auto-resolved and 40% played by the AI.
 - That change made attacks succeed more often, so the USSR got a few reserves on the road to Moscow and both capitals stronger garrisons.
 - The player is asked for every attack they make or face. "Auto-resolve all this turn" stops the questions until the player's next turn.
@@ -115,7 +115,7 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - Two units always stay in the capital. Before that, the USSR emptied Moscow on turn 1. A bigger guard made campaigns longer but lost duels against the small one.
 - **Bolder weights won.** In duels of 64 campaigns, minding danger and far threats less (`danger` 0.4, `farThreat` 0.3, `loss` 0.7) beat the sprint 5 weights 52 to 12.
 - **Caution drops the further a side is ahead.** Without that, 8 of 80 campaigns never ended: the winner surrounded the last city and would not storm it.
-- `npm run simulate -- campaign 100` plays the AI against itself. At the end of sprint 6, over 160 campaigns: Germany won 81, the USSR 79, in 5 to 35 turns (middle 10), and all campaigns ended.
+- `npm run simulate -- campaign 100` plays the AI against itself. It says so when a side wins more than 65%. The latest numbers are under "Balance of the three campaigns".
 
 ## June 1941 and balance
 
@@ -123,7 +123,21 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - **The AI goes for the goal its front is closest to,** so in the Grand Campaign Germany fights for Moscow and Alexandria at the same time.
 - **`surprised` in the scenario** gives one side a bad start: its units begin with 9 of 10 HP and 1 march point in their first turn, so they can shift but not attack. It is data, so another scenario can surprise the other side or nobody.
 - **Starting HP is the strongest lever.** With 8 HP Germany won three in four, with 10 one in three. Change that first when the balance is off.
-- Both capitals start with 6 units, so there is room to train there on turn 1.
+- Moscow starts full, with 8 units, because it is what decides this campaign. Units can be trained there once some have marched off.
+
+### Balance of the three campaigns
+
+The AI on all sides, 200 campaigns each, with different seeds than those used for tuning:
+
+| Campaign | Won by | Turns (middle) |
+|---|---|---|
+| Eastern Front, 1941 | USSR 54%, Germany 46% | 5 to 31 (9) |
+| Western Front, 1944 | Allies 57%, Germany 43% | 7 to 24 (15) |
+| Grand Campaign, 1941 | USSR and Allies 60%, Germany 40% | 5 to 21 (9) |
+
+- Air wings and lend-lease had tipped the balance: Germany won 83% in the east, and the Allies 95% in the west. Two things brought it back: ground fire in auto-resolved attacks that costs wings as much as in played battles, and larger reserves at Smolensk and Moscow in 1941 and in France and western Germany in 1944.
+- One infantry unit more or less near a capital moves a result by up to 10 points, so measure at least 200 campaigns after a change.
+- The Grand Campaign is short. Berlin, Moscow and Alexandria are all within reach of someone early, so the first to break through wins.
 
 ## Saves
 
@@ -179,6 +193,6 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - The tactical AI does not know about the breaking point. As a defender with a turn limit it stays on its flags, unless it is much stronger or time runs on.
 - Unit numbers, city outputs and dates are set for play, not taken from records.
 - There is one difficulty level.
-- The USSR is somewhat favored in the practice battle: it won 117 of 200. The balance pass was about the campaign.
+- The USSR is somewhat favored in the practice battle: it won 112 of 200.
 - Balance was measured with the AI on both sides. Nobody has yet tuned it for how people play.
 - `riverCrossing` is a practice map, not a historical place.
