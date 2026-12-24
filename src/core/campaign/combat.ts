@@ -1,6 +1,6 @@
 import { boost } from './focus';
 import type { CampaignState, CampaignUnit, World } from './types';
-import { areFriends, dayOf, isWing, neighborsOf, onGround, regionDef, suppliedRegions } from './world';
+import { areEnemies, areFriends, dayOf, isWing, neighborsOf, onGround, regionDef, suppliedRegions } from './world';
 
 /** Who takes part in a battle for a region at one moment. */
 export interface Line {
@@ -110,8 +110,9 @@ export function forecast(
 
 /** The units attacking a region right now, from next door. */
 export function attackersOf(state: CampaignState, world: World, region: string): CampaignUnit[] {
+  // Friends of whoever holds it are on their way to help.
   return state.units.filter((unit) => unit.path[0] === region && !isWing(world, unit) && state.battles[region] !== undefined &&
-    unit.side !== state.owners[region]);
+    areEnemies(state, unit.side, state.owners[region]!));
 }
 
 /** Air wings close enough to help in a battle for a region: based there or next door. */

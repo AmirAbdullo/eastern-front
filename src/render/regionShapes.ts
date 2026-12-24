@@ -176,6 +176,31 @@ export function seenFrom({ around }: WorldShapes, from: Point, to: Point): Point
   return { x: to.x + (to.x < from.x ? around : -around), y: to.y };
 }
 
+/** The middles of some regions one after the other, each as seen from the one before. */
+export function wayThrough(shapes: WorldShapes, ids: readonly string[], start?: Point): Point[] {
+  const points = start ? [start] : [];
+  for (const id of ids) {
+    const { center } = shapes.regions.get(id)!;
+    const before = points.at(-1);
+    points.push(before ? seenFrom(shapes, before, center) : center);
+  }
+  return points;
+}
+
+const boxes = new WeakMap<RegionShape, { x: number; y: number; width: number; height: number }>();
+
+/** The rectangle around a region. */
+export function boxOf(shape: RegionShape): { x: number; y: number; width: number; height: number } {
+  let box = boxes.get(shape);
+  if (!box) {
+    const xs = shape.outline.map(({ x }) => x);
+    const ys = shape.outline.map(({ y }) => y);
+    const [x, y] = [Math.min(...xs), Math.min(...ys)];
+    boxes.set(shape, (box = { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y }));
+  }
+  return box;
+}
+
 /** Pairs of regions that share enough dry border to march across. */
 export function landNeighbors(shapes: WorldShapes): Map<string, string[]> {
   const SAMPLES = 40;

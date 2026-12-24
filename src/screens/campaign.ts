@@ -6,10 +6,10 @@ import { count } from '../analytics';
 import { attackersOf, forecast } from '../core/campaign/combat';
 import { applyOrder, canFight, routeFor } from '../core/campaign/orders';
 import type { SavedCampaign } from '../core/campaign/save';
-import { frontRegions } from '../core/campaign/groups';
+import { canGuard, frontRegions } from '../core/campaign/groups';
 import type { ArmyGroup, CampaignEvent, CampaignState, CampaignUnit, Order, World } from '../core/campaign/types';
 import {
-  areEnemies, areFriends, armyIn, createCampaign, neighborsOf, onGround, regionDef, sharesVictory, suppliedRegions,
+  areEnemies, areFriends, armyIn, createCampaign, isThere, neighborsOf, onGround, regionDef, sharesVictory, suppliedRegions,
   ticksPerDay,
 } from '../core/campaign/world';
 import type { Point } from '../core/hex';
@@ -19,9 +19,11 @@ import {
 import { COUNTER } from '../render/counters';
 import { listenToMap } from '../render/input';
 import { reducedMotion } from '../render/motion';
+import { DOT_REACH, isFar } from '../render/overview';
 import { badgeSpot } from '../render/plans';
 import { createFocusBoard } from '../render/focusBoard';
 import { createProductionBoard } from '../render/productionBoard';
+import { ask } from '../render/question';
 import { isInside, isWater } from '../render/regionShapes';
 import { standsOf, type Stand } from '../render/stands';
 import { createViewport } from '../render/viewport';
@@ -43,6 +45,8 @@ const SAVE_MS = 6000;
 const BATTLE_SOUND_MS = 4000;
 /** Battles that cost both sides less than this together are not worth a line in the report. */
 const SKIRMISH = 5;
+/** How far the front may be from the capital for the campaign to open there, in map units. */
+const CLOSE = 700;
 /** The report keeps this many lines. */
 const MOST_NEWS = 40;
 
@@ -83,7 +87,7 @@ function newState(): CampaignState {
 }
 
 const clock = createClock(settings.ticksPerSecond, {
-  canRun: () => player !== null && !campaign.winner && !campaign.hexBattle && !screen.hidden && !document.querySelector('dialog[open]'),
+  canRun: () => player !== null && !campaign.winner && !isGone() && !campaign.hexBattle && !screen.hidden && !document.querySelector('dialog[open]'),
   tick,
   frame(next, ticked) {
     part = reducedMotion() ? 0 : next;
@@ -175,6 +179,8 @@ const panel = createCampaignPanel(screen, campaignRules, {
     focuses.open();
   },
   halt: haltChosen,
+  declareWar: (on) => void declareWar(on),
+  joinFaction: (faction) => tell(order({ type: 'join', faction })),
   fight() {
     const { region } = screen.querySelector<HTMLElement>('.fight')!.dataset;
     if (region) fight(region);
@@ -204,7 +210,7 @@ function tick(): void {
   const result = playTick(campaign, world, strategicWeights, (side) => side !== player);
   campaign = result.state;
   if (result.events.length > 0) tell(result.events);
-  if (campaign.winner) finish();
+  if (campaign.winner || isGone()) finish();
 }
 
 function togglePause(paused = !clock.paused): void {
@@ -431,7 +437,7 @@ function finishStroke(regions: readonly string[]): void {
       return;
     }
     case 'front': {
-      const front = new Set(frontRegions(campaign, world, group.side));
+      const front = new Set(Object.keys(world.scenario.regions).filter((id) => canGuard(campaign, world, group.side, id)));
       // Drawing along the enemy's side of the border means ours just as well.
       const meant = regions.flatMap((id) => (ours(id) ? [id] : neighborsOf(world, id))).filter((id) => front.has(id));
       const next = !tap ? meant
@@ -531,9 +537,26 @@ function order(next: Order): readonly CampaignEvent[] {
   }
 }
 
+/** Whether the player's country is off the map. */
+const isGone = (): boolean => player !== null && !isThere(campaign, world, player);
+
 /** The campaign being played, or null before the first one and after the end. */
 export function currentCampaign(): SavedCampaign | null {
-  return player === null || campaign.winner ? null : { player, campaign };
+  return player === null || campaign.winner || isGone() ? null : { player, campaign };
+}
+
+/** War cannot be taken back, so the player first sees with whom it would be. */
+async function declareWar(on: string): Promise<void> {
+  if (player === null) return;
+  const { events } = applyOrder(campaign, world, player, { type: 'declare', on });
+  const foes = events.flatMap((event) => (event.type === 'war' && event.side === player ? [t(`side.${event.on}`)] : []));
+  const answer = await ask(document.querySelector<HTMLDialogElement>('#campaign-question')!, {
+    title: t('declare.title', { side: t(`side.${on}`) }),
+    lines: [t('declare.text', { sides: new Intl.ListFormat('en-GB').format(foes) })],
+    answers: [{ id: 'peace', text: t('declare.no') }, { id: 'war', text: t('declare.yes') }],
+    dismiss: 'peace',
+  });
+  if (answer === 'war') tell(order({ type: 'declare', on }));
 }
 
 /* ---------- Battles on the hex map ---------- */
@@ -598,7 +621,7 @@ export function switchPause(on: boolean): void {
 /* ---------- News ---------- */
 
 function tell(events: readonly CampaignEvent[]): void {
-  const news = events.flatMap(describeEvent);
+  const news = [...describeWars(events), ...events.flatMap(describeEvent)];
   if (news.length > 0) {
     report = [...report, ...news].slice(-MOST_NEWS);
     panel.announce(news.map(({ text }) => text).join(' '));
@@ -612,7 +635,36 @@ function tell(events: readonly CampaignEvent[]): void {
   if (pausesForBattles() && !clock.paused) togglePause(true);
 }
 
+/** On the map of the world, only capitals matter to those who have nothing to do with it. */
+const isMinor = (region: string, ...sides: readonly string[]): boolean =>
+  world.scenario.majors !== undefined && !isOurs(...sides) && !Object.values(world.scenario.capitals ?? {}).includes(region);
+
 const isOurs = (...sides: readonly string[]): boolean => player !== null && sides.includes(player);
+
+/** A few names, and how many more there are. */
+function names(sides: readonly string[]): string {
+  const most = 4;
+  const all = sides.map((id) => t(`side.${id}`));
+  const list = all.length > most ? [...all.slice(0, most - 1), t('campaignReport.others', { count: all.length - most + 1 })] : all;
+  return new Intl.ListFormat('en-GB').format(list);
+}
+
+/** Alliances go to war together, so everybody who attacks the same countries on the same day shares a line. */
+function describeWars(events: readonly CampaignEvent[]): News[] {
+  const foes = new Map<string, string[]>();
+  for (const event of events) if (event.type === 'war') foes.set(event.side, [...(foes.get(event.side) ?? []), event.on]);
+  const wars = new Map<string, { sides: string[]; on: string[] }>();
+  for (const [side, on] of foes) {
+    const war = wars.get(on[0]!);
+    if (war) war.sides.push(side);
+    else wars.set(on[0]!, { sides: [side], on });
+  }
+  return [...wars.values()].map(({ sides, on }) => ({
+    text: sides.length === 1 && on.length === 1
+      ? t('campaignReport.war', { side: names(sides), enemy: names(on) }) : t('campaignReport.wars', { sides: names(sides), enemies: names(on) }),
+    region: null,
+  }));
+}
 
 /** What the player hears about: their own war, and cities that change hands anywhere. */
 function describeEvent(event: CampaignEvent): News[] {
@@ -634,6 +686,7 @@ function describeEvent(event: CampaignEvent): News[] {
     case 'captured': {
       const { home } = regionDef(world, event.region);
       if (!campaign.factories[event.region] && !isOurs(event.side, home)) return [];
+      if (isMinor(event.region, event.side, home)) return [];
       return line('captured', event.region, { side: side(event.side) });
     }
     case 'planDone': {
@@ -641,8 +694,10 @@ function describeEvent(event: CampaignEvent): News[] {
       return group && isOurs(event.side) ? line('planDone', event.region, { army: groupName(group) }) : [];
     }
     case 'trapped':
+      if (world.scenario.majors && !isOurs(event.side)) return [];
       return line('trapped', event.region, { side: side(event.side), units: countUnits(event.units) });
     case 'aid':
+      if (world.scenario.majors && !isOurs(event.side)) return [];
       return line('aid', null, { side: side(event.side) });
     case 'built':
       return isOurs(event.side) ? line('built', event.region) : [];
@@ -652,18 +707,19 @@ function describeEvent(event: CampaignEvent): News[] {
       return line('arrived', event.region, { type: t(`unit.${event.unitType}`) });
     case 'focusDone':
       return isOurs(event.side) ? line('focusDone', null, { focus: t(`focus.${event.focus}`) }) : [];
-    case 'war':
-      return line('war', null, { side: side(event.side), enemy: side(event.on) });
     case 'joined':
       return line('joined', null, { side: side(event.side), faction: t(`faction.${event.faction}`) });
     case 'guaranteed':
+      if (world.scenario.majors && !isOurs(event.side, event.other)) return [];
       return line('guaranteed', null, { side: side(event.side), other: side(event.other) });
     case 'annexed':
       return line('annexed', null, { side: side(event.side), other: side(event.other) });
     case 'capitulated':
       return line('capitulated', null, { side: side(event.side) });
     case 'handedOver':
+      if (isMinor(event.region, event.side, regionDef(world, event.region).home)) return [];
       return line('handedOver', event.region, { side: side(event.side) });
+    case 'war':
     case 'hexBattle':
     case 'won':
       return [];
@@ -675,7 +731,8 @@ function describeEvent(event: CampaignEvent): News[] {
 export function newCampaign(id: string, side: string): void {
   world = worldOf(id);
   open({ player: side, campaign: newState() });
-  order({ type: 'organize' });
+  // In peace the armies stay where they are until the player lines them up.
+  if (frontRegions(campaign, world, side).length > 0) order({ type: 'organize' });
   count('campaign_start', { campaign: id, side });
   location.hash = 'campaign';
   panel.announce(t('campaign.started', { date: dateOf(campaign.tick, world), side: t(`side.${side}`) }));
@@ -698,7 +755,8 @@ function open(next: SavedCampaign): void {
   part = 0;
   focus = null;
   planned = null;
-  cursor = campaign.units.find((unit) => unit.side === player)?.region ?? Object.keys(campaign.owners)[0]!;
+  const capital = world.scenario.capitals?.[player ?? ''];
+  cursor = capital ?? campaign.units.find((unit) => unit.side === player)?.region ?? Object.keys(campaign.owners)[0]!;
   select(null);
   clock.setPaused(true);
   viewport.reset();
@@ -730,7 +788,11 @@ function middleOfInterest(): Point {
   const side = player ?? world.scenario.sides[0]!;
   const front = campaign.units.filter((unit) =>
     unit.side === side && neighborsOf(world, unit.region).some((id) => areEnemies(campaign, side, campaign.owners[id]!)));
-  const points = front.map((unit) => centerOf(unit.region));
+  const capital = world.scenario.majors && world.scenario.capitals?.[side];
+  // On the map of the world that could be anywhere, so only what is not too far from home counts.
+  const home = capital ? centerOf(capital) : null;
+  const points = front.map((unit) => centerOf(unit.region)).filter((at) => !home || near(at, home, CLOSE));
+  if (points.length === 0 && home) return home;
   if (points.length === 0) return { x: shapes.width / 2, y: shapes.height / 2 };
   const sum = points.reduce((a, b) => ({ x: a.x + b.x, y: a.y + b.y }), { x: 0, y: 0 });
   return { x: sum.x / points.length, y: sum.y / points.length };
@@ -738,12 +800,23 @@ function middleOfInterest(): Point {
 
 /* ---------- Input ---------- */
 
+/** A tap this close to a small island counts, in map units. */
+const ISLAND = 30;
+
 const near = (a: Point, b: Point, reach: number) => Math.abs(a.x - b.x) <= reach && Math.abs(a.y - b.y) <= reach;
 
 /** The mark of a battle, or a piece on the map. The one drawn last lies on top. */
 function pieceUnder(at: Point): { battle: string } | { stand: Stand } | null {
   const point = viewport.toMap(at);
   const stands = standsNow();
+  if (isFar(viewport.camera)) {
+    const reach = DOT_REACH / viewport.camera.scale;
+    const away = (piece: Stand) => Math.hypot(piece.at.x - point.x, piece.at.y - point.y);
+    // Close together as the dots are, the player's own come first.
+    const [closest] = stands.filter((piece) => away(piece) < reach)
+      .toSorted((a, b) => Number(b.side === player) - Number(a.side === player) || away(a) - away(b));
+    return closest ? { stand: closest } : null;
+  }
   const battle = Object.keys(campaign.battles).find((id) => near(point, battleSpot({ stands, shapes }, id), 14));
   if (battle !== undefined) return { battle };
   const stand = stands.findLast((piece) => near(point, piece.at, COUNTER / 2 + 2));
@@ -762,15 +835,26 @@ function regionAt(at: Point): string | null {
   for (const [id, { outline }] of shapes.regions) {
     if (isInside(outline, point) && !isWater(shapes, point)) return id;
   }
+  // Small islands are hard to hit, so next to one is close enough.
+  const reach = Math.max(ISLAND, 12 / viewport.camera.scale);
+  for (const [id, shape] of shapes.regions) {
+    if (near(point, shape.center, reach) && isIsland(id)) return id;
+  }
   return null;
 }
+
+/** Whether no other region is next to one over land. */
+const isIsland = (id: string): boolean => {
+  const { neighbors, sea = [] } = regionDef(world, id);
+  return Object.keys(neighbors).length === sea.length;
+};
 
 /** The army whose number on the map is under the finger. */
 function groupUnder(at: Point): string | null {
   const point = viewport.toMap(at);
   const found = campaign.groups.find((group) => {
     const spot = group.side === player && badgeSpot(campaign, shapes, group);
-    return spot && near(point, spot, 15);
+    return spot && near(point, spot, isFar(viewport.camera) ? 8 / viewport.camera.scale : 15);
   });
   return found?.id ?? null;
 }
@@ -861,6 +945,7 @@ canvas.addEventListener('keydown', (event) => {
   }
   else if (event.key === '+' || event.key === '=') viewport.zoom(ZOOM_STEP);
   else if (event.key === '-') viewport.zoom(1 / ZOOM_STEP);
+  else if (event.key.toLowerCase() === 'o') viewport.overview(centerOf(cursor));
   else if (event.key.toLowerCase() === 'n') selectNext();
   else if (event.key.toLowerCase() === 'a') selectNextGroup();
   else if (event.key.toLowerCase() === 'm') sendTo(cursor);
@@ -898,6 +983,7 @@ function describeCursor(): string {
   return [where, ...who, ...battle, ...orders].join('. ');
 }
 
+screen.querySelector('[data-action=overview]')!.addEventListener('click', () => viewport.overview(centerOf(cursor)));
 screen.querySelector('[data-action=zoom-in]')!.addEventListener('click', () => viewport.zoom(ZOOM_STEP));
 screen.querySelector('[data-action=zoom-out]')!.addEventListener('click', () => viewport.zoom(1 / ZOOM_STEP));
 

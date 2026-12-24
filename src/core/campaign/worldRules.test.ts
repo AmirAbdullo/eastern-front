@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest';
+import { attackersOf, isSurprised } from './combat';
+import { canGuard } from './groups';
+import { joinProblem, mustGiveUp, warProblem } from './politics';
+import { canEnter } from './route';
+import { give, idsIn, pass, testWorld } from './testWorld';
+import type { CampaignRules, CampaignScenario, CampaignState, World } from './types';
+import { areFriends, createCampaign, hasWon, menFor, sharesVictory, trainingProblem } from './world';
+
+/* The rules that only the map of the world uses. Blue's capital is blueCity, and green lives in blueWood. */
+
+const world: Partial<CampaignScenario> = {
+  sides: ['red', 'blue', 'green'],
+  capitals: { red: 'redCity', blue: 'blueCity', green: 'blueWood' },
+  surrender: { exiles: [], limits: {} },
+  ideologies: { red: 'fascist', blue: 'democratic', green: 'neutral' },
+  blocs: { fists: 'fascist', votes: 'democratic' },
+};
+
+function begin(
+  scenario: Partial<CampaignScenario> = {}, armies: CampaignScenario['armies'] = {}, rules: Partial<CampaignRules> = {},
+): { w: World; s: CampaignState } {
+  const base = testWorld(armies, rules);
+  const regions = { ...base.scenario.regions, blueWood: { ...base.scenario.regions.blueWood!, home: 'green' } };
+  const w = { ...base, scenario: { ...base.scenario, regions, ...world, ...scenario } };
+  return { w, s: createCampaign(w) };
+}
+const holding = (s: CampaignState, side: string, ...regions: string[]): CampaignState =>
+  ({ ...s, owners: { ...s.owners, ...Object.fromEntries(regions.map((id) => [id, side])) } });
+
+describe('giving up', () => {
+  it('takes the capital and a good part of the country, or nearly all of it', () => {
+    const { w, s } = begin();
+    expect(mustGiveUp(holding(s, 'red', 'middle', 'blueField'), w, 'blue')).toBe(false);
+    expect(mustGiveUp(holding(s, 'red', 'blueCity'), w, 'blue')).toBe(true);
+    const tough = begin({ surrender: { exiles: [], limits: { blue: 0.95 } } });
+    expect(mustGiveUp(holding(tough.s, 'red', 'blueCity'), tough.w, 'blue')).toBe(false);
+  });
+
+  it('ends the army, shares out the land and sets occupied countries free', () => {
+    const { w, s } = begin({ wars: [['red', 'blue'], ['blue', 'green']] }, { blueField: { foot: 2 } });
+    const occupied = holding(s, 'blue', 'blueWood');
+    const { state, events } = pass(w, holding(occupied, 'red', 'blueCity'), 1);
+    expect(events).toContainEqual({ type: 'capitulated', side: 'blue' });
+    expect([state.owners.middle, state.owners.blueField, state.owners.blueWood]).toEqual(['red', 'red', 'green']);
+    expect(state.units.filter(({ side }) => side === 'blue')).toEqual([]);
+  });
+
+  it('happens once, until friends have brought the country back', () => {
+    const { w, s } = begin({ factions: { blue: 'votes', green: 'votes' } });
+    const { state } = pass(w, holding(s, 'red', 'blueCity'), 1);
+    expect(state.fallen).toEqual(['blue']);
+    expect(mustGiveUp(state, w, 'blue')).toBe(false);
+    const freed = holding(state, 'blue', 'blueCity', 'blueField', 'middle');
+    expect(pass(w, freed, 1).state.fallen).toEqual([]);
+  });
+});
+
+describe('ships', () => {
+  const sea = { landings: ['red'] };
+  function straits(narrow: boolean) {
+    const { w } = begin();
+    const regions = {
+      ...w.scenario.regions,
+      redField: { ...w.scenario.regions.redField!, sea: ['middle'], ...(narrow && { strait: ['middle'] }) },
+      middle: { ...w.scenario.regions.middle!, sea: ['redField'], ...(narrow && { strait: ['redField'] }) },
+    };
+    return begin({ ...sea, regions });
+  }
+
+  it('are what it takes to land on an enemy coast, but not to cross a strait', () => {
+    const wide = straits(false);
+    expect(canEnter(wide.s, wide.w, 'red', 'redField', 'middle')).toBe(true);
+    expect(canEnter(wide.s, wide.w, 'blue', 'middle', 'redField')).toBe(false);
+    const narrow = straits(true);
+    expect(canEnter(narrow.s, narrow.w, 'blue', 'middle', 'redField')).toBe(true);
+  });
+});
+
+describe('a surprise attack', () => {
+  it('leaves the victim in disorder for some days', () => {
+    const tree = { a: { branch: 'political' as const, at: [0, 0] as const, days: 5, effects: [{ type: 'war' as const, on: 'blue', surprise: 10 }] } };
+    const { w, s } = begin({ wars: [], focuses: { red: { tree: 'tree' } } }, { blueField: { foot: 1 } }, { focuses: { tree } });
+    const { state } = pass(w, give(w, s, 'red', { type: 'focus', focus: 'a' }), 5);
+    expect(isSurprised(state, w, 'blue')).toBe(true);
+    expect(state.units[0]!.org).toBeLessThan(80);
+    expect(isSurprised(pass(w, state, 10).state, w, 'blue')).toBe(false);
+  });
+});
+
+describe('men', () => {
+  it('are called up in war, and only in part before it', () => {
+    const { w, s } = begin({ men: { blue: 2 } }, { blueCity: { foot: 1 } });
+    expect([menFor(s, w, 'blue'), menFor({ ...s, wars: [] }, w, 'blue'), menFor(s, w, 'red')]).toEqual([2, 1, Infinity]);
+    expect(trainingProblem(s, w, 'blue', 'blueCity', 'foot')).not.toBe('men');
+    expect(trainingProblem({ ...s, wars: [] }, w, 'blue', 'blueCity', 'foot')).toBe('men');
+  });
+});
+
+describe('talks between countries', () => {
+  it('let democracies only attack those who attack others', () => {
+    const { w, s } = begin({ wars: [] });
+    expect(warProblem(s, w, 'red', 'blue')).toBeNull();
+    expect(warProblem(s, w, 'blue', 'red')).toBe('democracy');
+    const busy = give(w, s, 'red', { type: 'declare', on: 'green' });
+    expect(warProblem(busy, w, 'blue', 'red')).toBeNull();
+    expect(() => give(w, s, 'blue', { type: 'declare', on: 'red' })).toThrow();
+  });
+
+  it('open a faction to those with the same ideas or the same enemy', () => {
+    const { w, s } = begin({ factions: { blue: 'votes' } });
+    expect(joinProblem(s, w, 'red', 'votes')).toBe('ideology');
+    expect(joinProblem(s, w, 'green', 'votes')).toBe('reason');
+    const attacked = give(w, s, 'red', { type: 'declare', on: 'green' });
+    const joined = give(w, attacked, 'green', { type: 'join', faction: 'votes' });
+    expect(areFriends(joined, 'green', 'blue')).toBe(true);
+  });
+});
+
+describe('a world of alliances', () => {
+  it('is won by a faction that holds its cities, together', () => {
+    const { w, s } = begin({ factions: { blue: 'votes', green: 'votes' }, victory: { votes: ['redCity'], fists: ['blueCity'] } });
+    expect(hasWon(s, w, 'blue')).toBe(false);
+    const { state } = pass(w, holding(s, 'green', 'redCity'), 1);
+    expect(state.winner).not.toBeNull();
+    expect([sharesVictory(state, w, 'blue'), sharesVictory(state, w, 'green'), sharesVictory(state, w, 'red')]).toEqual([true, true, false]);
+  });
+
+  it('counts helpers on their way to a battle as helpers', () => {
+    const { w, s } = begin(
+      { factions: { blue: 'votes', green: 'votes' }, wars: [['red', 'blue'], ['red', 'green']] },
+      { redField: { foot: 2 }, middle: { foot: 3 }, blueWood: { foot: 1 } },
+    );
+    const go = (state: CampaignState, side: string, from: string) =>
+      give(w, state, side, { type: 'move', unitIds: idsIn(state, from), to: 'middle' });
+    const { state } = pass(w, go(go(s, 'red', 'redField'), 'green', 'blueWood'), 1);
+    expect(new Set(attackersOf(state, w, 'middle').map(({ side }) => side))).toEqual(new Set(['red']));
+  });
+
+  it('lets armies guard a border before there is a war', () => {
+    const { w, s } = begin({ wars: [] }, { redCity: { foot: 2 } });
+    expect(['redCity', 'redField', 'redWood'].map((id) => canGuard(s, w, 'red', id))).toEqual([false, true, true]);
+    const ready = give(w, s, 'red', { type: 'organize' });
+    expect(ready.groups.flatMap(({ front }) => front).toSorted()).toEqual(['redField', 'redWood']);
+  });
+});

@@ -14,6 +14,8 @@ export interface Viewport {
   zoom(factor: number, at?: Point): void;
   pan(dx: number, dy: number): void;
   center(on: Point): void;
+  /** Shows the whole map, or a close view around a point when that is what shows already. */
+  overview(on: Point): void;
   /** Starts over with the opening view, because there is another map on the canvas. */
   reset(): void;
   /** Moves the camera only if the point is closer than `edge` map units to the rim, or outside. */
@@ -64,6 +66,15 @@ export function createViewport(
     center(on) {
       if (size.width === 0) return;
       camera = centerOn(on, camera.scale, boundsNow(), size);
+      redraw();
+    },
+    overview(on) {
+      if (size.width === 0) return;
+      const bounds = boundsNow();
+      const { scale } = zoomAt(camera, 0, { x: 0, y: 0 }, bounds, size);
+      // On a tall screen a broad map would be a thin strip, so there it may be wider than the screen.
+      const whole = Math.min(Math.max(size.height / bounds.height, scale), 2 * scale);
+      camera = camera.scale > whole * 1.05 ? centerOn(on, whole, bounds, size) : openingCamera(bounds, size, on);
       redraw();
     },
     reset() {

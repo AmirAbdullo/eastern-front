@@ -134,6 +134,23 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - **`homes` in the state** says which side a region belongs to by right, since that can now change.
 - Boosts count on the campaign map, not in battles played by hand.
 
+## The world
+
+- **One more layer on the same map.** `worldMap.ts` keeps Europe's regions and adds the rest, 329 in all. Every spot still belongs to the closest center. `node scripts/run-neighbors.mjs` writes the neighbors to `worldNeighbors.ts`, since there are too many to do by hand. Run it after moving a center.
+- **Coasts are layers** of land and water on top of each other: continents, inland seas, islands. The map uses a Miller projection and is cut in the Pacific. Lanes and marches across the cut go off one edge and come in at the other.
+- **`world.ts` has the world of 1936, `worldWar.ts` the three starts.** A start says what has changed hands since, who is at war, and where the armies stand. `history()` works out which focuses each country has done by then, and gives it their factories.
+- **Every country is a side of its own.** Canada, India, Australia, New Zealand and South Africa play as part of the United Kingdom. Most of Latin America, Ireland, Arabia, Afghanistan, Tibet and the far north are land outside the war. Manchuria is home land of Japan.
+- **Factions win together** (`victory`): the Axis with London, Paris and Moscow, the others with Berlin, Rome and Tokyo. On 1 January 1948 the faction with the most factories wins.
+- **A country gives up** when it has lost its capital and 40% of its mainland, or 80% without that. Its army is gone and its enemies share the land. France, the Netherlands, Belgium and the UK fight on overseas. Friends who take the land back bring the country back.
+- **In peace** factories give a quarter of their output, and only part of the men are under arms: less in democracies.
+- **War comes from three places:** focuses, a person's own declaration, and small countries that are far stronger than a neighbor nobody protects. Democracies only declare war on somebody who is attacking others.
+- **Attacks by focus can be a surprise,** which leaves the victim in disorder for some weeks. `caught` in the state has the date.
+- **Forts** (`fort`) stand for the Maginot Line, Gibraltar, Singapore and the like. They only help the country they belong to.
+- **Straits** can be crossed without ships of one's own. A focus can give a country ships (`ships`).
+- **From far away the map changes:** names of countries, dots for armies, no trees. Close up it only draws what is in view. That keeps the world as fast as one front.
+- **The report only has what matters to the player:** their own war, and capitals. Alliances that go to war share one line.
+- **The Spanish Civil War is left out,** and Karelia is a demand rather than the Winter War.
+
 ## From campaign to battle and back
 
 - **The player can take over any battle of theirs:** `fight` sets up the hex battle, `battle` passes on the moves in it, and `settle` carries the result over. The clock decides all others.
@@ -173,6 +190,7 @@ The AI on all sides, 32 campaigns each. Phase 6 will tune them again.
 - **There is one save, written every 6 seconds while time runs,** on pause, in a battle after every move, and when the page is closed or hidden. The seed is saved too, so reloading does not change your luck.
 - The save goes away when the campaign ends. Starting or loading another one asks first.
 - When storage is blocked or full the game still works, and the title screen says to save to a file.
+- **Older saves are brought up to date** step by step in `migrate.ts`, since the days of turns. The state is at version 7.
 - Changing the map, the unit types or the shape of the state can make old saves unreadable. The title screen then says so. Raise `SCHEMA` when the shape changes.
 - **A new campaign drops whatever the old one was waiting for:** its battle (`dropMatch()`).
 

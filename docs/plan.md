@@ -10,7 +10,7 @@ The game must build and be playable at every tag.
 - [x] **phase-2. Fronts and orders**: armies with a part of the front each, lines and arrows drawn on the map, plans that armies carry out by themselves.
 - [x] **phase-3. Production**: factories in regions, production lines for guns, artillery, tanks, planes and new factories, equipment in store that repairs and new units take from, and steel, oil and rubber.
 - [x] **phase-4. Focus trees**: a tree each for Germany, the USSR, the UK, the USA, France, Italy and Japan with 17 to 24 focuses, and a small one for everybody else.
-- [ ] **phase-5. World map**: all majors, 1936, 1939 and 1941, alliances and war declarations.
+- [x] **phase-5. World map**: 329 regions and 34 countries, starts in 1936, 1939 and 1941, three factions, war declarations by focus, by hand and by small bullies, and countries that give up and come back.
 - [ ] **phase-6. Balance and report**.
 
 Out of scope: multiplayer, 3D, naval combat, and air combat beyond the wings.

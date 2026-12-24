@@ -96,6 +96,9 @@
       <main>
         <canvas class="map" id="campaign-map" tabindex="0" role="application" data-label="campaignMap.label" aria-describedby="campaign-help"></canvas>
         <div class="zoom">
+          <button type="button" data-action="overview" data-label="map.overview">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
+          </button>
           <button type="button" data-action="zoom-in" data-label="map.zoomIn">+</button>
           <button type="button" data-action="zoom-out" data-label="map.zoomOut">−</button>
         </div>
@@ -108,12 +111,15 @@
           <div class="sides"></div>
         </section>
         <p id="campaign-help" class="for-readers" data-text="campaignMap.help"></p>
+        <dialog class="question" id="campaign-question"></dialog>
       </main>
       <aside>
         <section class="details"></section>
         <div class="actions">
           <button type="button" class="fight main-button" data-action="fight-battle" data-text="battle.fight" hidden></button>
           <button type="button" class="halt" data-action="halt" data-text="army.halt" hidden></button>
+          <button type="button" class="join" data-action="join-faction" hidden></button>
+          <button type="button" class="declare" data-action="declare-war" hidden></button>
         </div>
         <div class="army" hidden>
           <div class="tools">
@@ -213,6 +219,7 @@
         <li data-text="help.plans"></li>
         <li data-text="help.clash"></li>
         <li data-text="help.focuses"></li>
+        <li data-text="help.world"></li>
         <li data-text="help.production"></li>
         <li data-text="help.train"></li>
         <li data-text="help.minor"></li>

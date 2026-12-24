@@ -26,6 +26,22 @@ export function isFront(
   });
 }
 
+/** Whether an army can look after a region: it is at the front, or on the border of a country that stands aside. */
+export function canGuard(
+  state: Pick<CampaignState, 'owners' | 'factions' | 'wars' | 'focus'>, world: World, side: string, id: string,
+): boolean {
+  if (isFront(state, world, side, id)) return true;
+  const { neighbors, sea = [] } = world.scenario.regions[id]!;
+  return areFriends(state, side, state.owners[id]!) &&
+    Object.keys(neighbors).some((other) => !sea.includes(other) && !areFriends(state, side, state.owners[other]!));
+}
+
+/** The front, or in peace the borders over land. */
+function placesToGuard(state: CampaignState, world: World, side: string): string[] {
+  const front = frontRegions(state, world, side);
+  return front.length > 0 ? front : Object.keys(world.scenario.regions).filter((id) => canGuard(state, world, side, id));
+}
+
 export function groupOf(state: CampaignState, id: string): ArmyGroup {
   const group = state.groups.find((one) => one.id === id);
   if (!group) throw new IllegalActionError('No such army');
@@ -51,7 +67,7 @@ export function newGroup(state: CampaignState, world: World, side: string, units
 
 /** The part of the front closest to some regions: the closest region of it, and the ones next to that. */
 function closestFront(state: CampaignState, world: World, side: string, from: readonly string[]): string[] {
-  const front = frontRegions(state, world, side);
+  const front = placesToGuard(state, world, side);
   const already = [...new Set(from)].filter((id) => front.includes(id));
   if (already.length > 0) return already;
   const steps = stepsTo(world, front);
@@ -65,7 +81,7 @@ function closestFront(state: CampaignState, world: World, side: string, from: re
 /** Splits the whole front between new armies and gives every unit to the closest one. */
 export function organize(state: CampaignState, world: World, side: string): CampaignState {
   const own = state.units.filter((unit) => unit.side === side);
-  const front = frontRegions(state, world, side);
+  const front = placesToGuard(state, world, side);
   const sectors: string[][] = [];
   const left = new Set(front);
   while (left.size > 0) {
@@ -209,7 +225,8 @@ export function shiftFronts(
       const others = new Set(state.groups.filter((other) => other !== group && other.side === side).flatMap((other) => other.front));
       next.push(...near.filter((id) => !next.includes(id) && !others.has(id)));
     }
-    next = next.filter((id) => isFront(state, world, side, id));
+    const atFront = next.filter((id) => isFront(state, world, side, id));
+    next = atFront.length > 0 ? atFront : next.filter((id) => canGuard(state, world, side, id));
     if (next.length === 0 && front.length > 0) next = closestFront(state as CampaignState, world, side, front);
     if (plan && isDone(state, side, plan)) {
       events.push({ type: 'planDone', side, group: group.id, region: plan.regions.at(-1)! });

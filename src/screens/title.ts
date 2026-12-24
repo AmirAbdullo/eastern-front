@@ -1,6 +1,6 @@
 import { BadSaveError, readSave, type SavedCampaign } from '../core/campaign/save';
 import { createCampaign, dayOf } from '../core/campaign/world';
-import { countriesOf, countryList, dateOf, longDate, taskText } from '../render/campaignPanel';
+import { countriesOf, countryList, dateOf, longDate, regionList, taskText } from '../render/campaignPanel';
 import { element, part, sideButton } from '../render/parts';
 import { ask } from '../render/question';
 import { drawWorld } from '../render/worldView';
@@ -71,7 +71,11 @@ function pick(id: string): void {
   for (const choice of choices) choice.input.checked = choice.id === id;
   const { sides, playable = sides, factions = {}, surprised, aid = [] } = picked.scenario;
   part(screen, 'intro').textContent = t(`campaign.${id}.intro`);
-  part(screen, 'tasks').replaceChildren(
+  const { victory, deadline } = picked.scenario;
+  if (victory) {
+    part(screen, 'tasks').replaceChildren(...Object.entries(victory).map(([faction, goal]) =>
+      element('li', '', t('campaign.goalOf.take', { side: t(`faction.${faction}`), goal: regionList(goal) }))));
+  } else part(screen, 'tasks').replaceChildren(
     ...sides.map((side) => {
       const { free, occupied } = countriesOf(picked, side);
       const item = element('li', '', taskText('campaign.goalOf', picked, side));
@@ -89,7 +93,8 @@ function pick(id: string): void {
     if (friends.length > 1) lines.push(t('campaign.partners', { sides: new Intl.ListFormat('en-GB').format(friends) }));
   }
   if (surprised) lines.push(t('campaign.surprised', { side: t(`side.${surprised.side}`), date: longDate(surprised.until) }));
-  if (aid[0]) lines.push(t('campaign.aid', { side: t(`side.${aid[0].side}`), date: longDate(aid[0].from) }));
+  if (victory && deadline) lines.push(t('campaign.byDeadline', { date: longDate(deadline.date) }));
+  if (aid[0] && !victory) lines.push(t('campaign.aid', { side: t(`side.${aid[0].side}`), date: longDate(aid[0].from) }));
   lines.push(t('campaign.choice'));
   part(screen, 'rules').textContent = lines.join(' ');
   part(screen, 'sides').replaceChildren(...playable.map((side) => sideButton(side, (chosen) => void start(chosen))));

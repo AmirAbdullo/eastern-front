@@ -1,19 +1,26 @@
 import { groupColors } from '../../data/look';
 import type { ArmyGroup, CampaignState } from '../core/campaign/types';
-import { areEnemies } from '../core/campaign/world';
+import { areEnemies, areFriends } from '../core/campaign/world';
 import type { Point } from '../core/hex';
 import { FONT } from './counters';
 import { COLOR } from './mapView';
-import type { WorldShapes } from './regionShapes';
+import { wayThrough, type WorldShapes } from './regionShapes';
 
 export const colorOf = ({ number }: Pick<ArmyGroup, 'number'>): string => groupColors[(number - 1) % groupColors.length]!;
 
 /** The stretches of border where an army faces the enemy. */
-function frontLines(state: CampaignState, { regions }: WorldShapes, { side, front }: ArmyGroup): Point[][] {
-  return front.flatMap((id) =>
-    (regions.get(id)?.borders ?? [])
-      .filter(({ to }) => to !== null && areEnemies(state, side, state.owners[to]!))
-      .map(({ line }) => [...line]));
+function frontLines(state: CampaignState, { regions }: WorldShapes, group: ArmyGroup): Point[][] {
+  const faced = facedBy(state, regions, group);
+  return group.front.flatMap((id) => (regions.get(id)?.borders ?? []).filter(({ to }) => faced(to)).map(({ line }) => [...line]));
+}
+
+/** What an army looks out for: its enemies, or in peace everybody across the border. */
+function facedBy(
+  state: CampaignState, regions: WorldShapes['regions'], { side, front }: ArmyGroup,
+): (to: string | null) => boolean {
+  const enemy = (to: string | null) => to !== null && areEnemies(state, side, state.owners[to]!);
+  if (front.some((id) => regions.get(id)?.borders.some(({ to }) => enemy(to)))) return enemy;
+  return (to) => to !== null && !areFriends(state, side, state.owners[to]!);
 }
 
 /** A band behind the front line in the color of the army that holds it. */
@@ -23,6 +30,7 @@ export function drawSectors(
 ): void {
   for (const group of state.groups) {
     if (group.side !== player) continue;
+    const faced = facedBy(state, shapes.regions, group);
     for (const id of group.front) {
       const { outline, borders } = shapes.regions.get(id)!;
       ctx.save();
@@ -32,7 +40,7 @@ export function drawSectors(
       ctx.clip();
       ctx.beginPath();
       for (const { to, line } of borders) {
-        if (to !== null && areEnemies(state, group.side, state.owners[to]!)) trace(ctx, line);
+        if (faced(to)) trace(ctx, line);
       }
       ctx.strokeStyle = colorOf(group);
       ctx.lineWidth = 27;
@@ -44,7 +52,7 @@ export function drawSectors(
 
 /** The plan of an army: a broad arrow, and the line it is to reach. Pale until it is carried out. */
 export function drawPlan(
-  ctx: CanvasRenderingContext2D, state: CampaignState, shapes: WorldShapes, group: ArmyGroup, picked: boolean,
+  ctx: CanvasRenderingContext2D, state: CampaignState, shapes: WorldShapes, group: ArmyGroup, picked: boolean, zoom = 1,
 ): void {
   const { plan, running } = group;
   const lines = frontLines(state, shapes, group);
@@ -53,54 +61,54 @@ export function drawPlan(
   ctx.save();
   if (plan) {
     ctx.globalAlpha = running ? 0.95 : 0.7;
-    const points = plan.regions.map((id) => shapes.regions.get(id)!.center);
+    const points = wayThrough(shapes, plan.regions);
     if (plan.type === 'line') {
-      drawGoalLine(ctx, points, color, running);
-      if (middle) drawBroadArrow(ctx, [middle, meanOf(points)], color, running);
+      drawGoalLine(ctx, points, color, running, zoom);
+      if (middle) drawBroadArrow(ctx, [middle, meanOf(points)], color, running, zoom);
     } else {
       const start = lines.map((line) => line[Math.floor(line.length / 2)]!)
         .toSorted((a, b) => distance(a, points[0]!) - distance(b, points[0]!))[0] ?? middle;
-      if (start) drawBroadArrow(ctx, [start, ...points], color, running);
+      if (start) drawBroadArrow(ctx, [start, ...points], color, running, zoom);
     }
   }
   ctx.restore();
-  if (middle) drawBadge(ctx, middle, String(group.number), color, picked);
+  if (middle) drawBadge(ctx, middle, String(group.number), color, picked, zoom);
 }
 
-export function drawGoalLine(ctx: CanvasRenderingContext2D, points: readonly Point[], color: string, solid: boolean): void {
+export function drawGoalLine(ctx: CanvasRenderingContext2D, points: readonly Point[], color: string, solid: boolean, zoom = 1): void {
   const line = points.length > 1 ? points : [{ x: points[0]!.x, y: points[0]!.y - 26 }, { x: points[0]!.x, y: points[0]!.y + 26 }];
   for (const [stroke, width] of [[COLOR.focus, 11], [color, 7]] as const) {
     ctx.beginPath();
     curve(ctx, line);
-    ctx.setLineDash(solid ? [] : [16, 13]);
+    ctx.setLineDash(solid ? [] : [16 * zoom, 13 * zoom]);
     ctx.strokeStyle = stroke;
-    ctx.lineWidth = width;
+    ctx.lineWidth = width * zoom;
     ctx.stroke();
   }
   ctx.setLineDash([]);
 }
 
-function drawBroadArrow(ctx: CanvasRenderingContext2D, points: readonly Point[], color: string, solid: boolean): void {
+function drawBroadArrow(ctx: CanvasRenderingContext2D, points: readonly Point[], color: string, solid: boolean, zoom: number): void {
   const end = points.at(-1)!;
   const before = points.at(-2)!;
   const length = Math.max(distance(end, before), 1);
   const [dx, dy] = [(end.x - before.x) / length, (end.y - before.y) / length];
-  const head = Math.min(34, length * 0.6);
+  const head = Math.min(34 * zoom, length * 0.6);
   const neck = { x: end.x - dx * head, y: end.y - dy * head };
   for (const [stroke, extra] of [[COLOR.focus, 5], [color, 0]] as const) {
     ctx.beginPath();
     curve(ctx, [...points.slice(0, -1), neck]);
-    ctx.setLineDash(solid ? [] : [18, 14]);
+    ctx.setLineDash(solid ? [] : [18 * zoom, 14 * zoom]);
     ctx.strokeStyle = stroke;
-    ctx.lineWidth = 13 + extra;
+    ctx.lineWidth = (13 + extra) * zoom;
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.beginPath();
     ctx.moveTo(end.x, end.y);
-    ctx.lineTo(neck.x - dy * 21, neck.y + dx * 21);
-    ctx.lineTo(neck.x + dy * 21, neck.y - dx * 21);
+    ctx.lineTo(neck.x - dy * 21 * zoom, neck.y + dx * 21 * zoom);
+    ctx.lineTo(neck.x + dy * 21 * zoom, neck.y - dx * 21 * zoom);
     ctx.closePath();
-    ctx.lineWidth = 1 + extra;
+    ctx.lineWidth = (1 + extra) * zoom;
     ctx.stroke();
     ctx.fillStyle = stroke;
     ctx.fill();
@@ -116,19 +124,21 @@ function curve(ctx: CanvasRenderingContext2D, points: readonly Point[]): void {
   }
 }
 
-function drawBadge(ctx: CanvasRenderingContext2D, { x, y }: Point, text: string, color: string, picked: boolean): void {
+function drawBadge(ctx: CanvasRenderingContext2D, { x, y }: Point, text: string, color: string, picked: boolean, zoom: number): void {
+  // Never bigger on the screen than close up
+  const size = 26 * zoom;
   ctx.beginPath();
-  ctx.roundRect(x - 13, y - 13, 26, 26, 5);
+  ctx.roundRect(x - size / 2, y - size / 2, size, size, 5 * zoom);
   ctx.fillStyle = '#1d231b';
   ctx.fill();
   ctx.strokeStyle = picked ? COLOR.pencil : color;
-  ctx.lineWidth = picked ? 5 : 3.5;
+  ctx.lineWidth = (picked ? 5 : 3.5) * zoom;
   ctx.stroke();
   ctx.fillStyle = COLOR.focus;
-  ctx.font = `800 17px ${FONT}`;
+  ctx.font = `800 ${17 * zoom}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, x, y + 1);
+  ctx.fillText(text, x, y + zoom);
 }
 
 /** Where the number of an army is on the map, for taps on it. */

@@ -3,13 +3,14 @@ import type { CampaignState, CampaignUnit, World } from '../core/campaign/types'
 import { areEnemies } from '../core/campaign/world';
 import type { Hex, Point } from '../core/hex';
 import { t } from '../text';
-import type { Camera, Size } from './camera';
+import type { Camera, Rect, Size } from './camera';
 import { COUNTER, FONT, drawCounter, drawWings } from './counters';
-import { createLayer } from './layer';
+import { createLayer, meet } from './layer';
 import { COLOR, strokePencil } from './mapView';
 import { drawPattern, stampPattern } from './terrain';
-import { isInside, seenFrom, type RegionShape, type WorldShapes } from './regionShapes';
+import { boxOf, isInside, seenFrom, wayThrough, type RegionShape, type WorldShapes } from './regionShapes';
 import { drawGoalLine, drawPlan, drawSectors } from './plans';
+import { drawCountries, drawDots, goalCities, isFar } from './overview';
 import type { Stand } from './stands';
 
 /** Everything one frame of the campaign map needs. Drawing never changes any of it. */
@@ -55,6 +56,8 @@ const LABEL_PIXELS = 13;
 
 export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixelRatio: number): void {
   const { state, shapes, camera, view } = scene;
+  const far = isFar(camera);
+  const seen = { x: -camera.x / camera.scale, y: -camera.y / camera.scale, width: view.width / camera.scale, height: view.height / camera.scale };
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   ctx.fillStyle = COLOR.table;
   ctx.fillRect(0, 0, view.width, view.height);
@@ -68,34 +71,51 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
   ctx.rect(0, 0, shapes.width, shapes.height);
   ctx.clip();
   const bounds = { x: 0, y: 0, width: shapes.width, height: shapes.height };
-  land.draw(ctx, scene, pixelRatio, bounds, [shapes, scene.world], (layer, pixels) => {
+  land.draw(ctx, scene, pixelRatio, bounds, [shapes, scene.world, far], (layer, pixels, area) => {
     layer.fillStyle = LAND_OUTSIDE;
     layer.fillRect(0, 0, shapes.width, shapes.height);
-    for (const [id, shape] of shapes.regions) drawRegion(layer, scene, id, shape, pixels);
+    for (const [id, shape] of regionsIn(shapes, area)) drawRegion(layer, scene, id, shape, pixels, far);
   });
-  politics.draw(ctx, scene, pixelRatio, bounds, [shapes, state.owners, state.wars, state.groups, scene.player], (layer) => {
-    drawOwners(layer, state, shapes);
+  politics.draw(ctx, scene, pixelRatio, bounds, [shapes, state.owners, state.wars, state.groups, scene.player, far], (layer, _, area) => {
+    const regions = regionsIn(shapes, area);
+    drawOwners(layer, state, regions, far);
     drawSectors(layer, state, shapes, scene.player, trace);
-    drawFrontLine(layer, state, shapes);
+    drawFrontLine(layer, state, regions, camera.scale);
   });
   outlineRegion(ctx, shapes, scene.focus, () => {
     ctx.strokeStyle = COLOR.focus;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = far ? 1.5 / camera.scale : 3;
     ctx.stroke();
   });
   water.draw(ctx, scene, pixelRatio, bounds, [shapes], (layer, pixels) => drawWater(layer, scene, pixels));
   ctx.restore();
 
+  if (far) drawCountries(ctx, state, shapes, scene.world, camera);
+  // Seen from far away, lines and arrows would be too thin.
+  const zoom = far ? 0.5 / camera.scale : 1;
   for (const group of state.groups) {
-    if (group.side === scene.player) drawPlan(ctx, state, shapes, group, group.id === scene.group);
+    if (group.side === scene.player) drawPlan(ctx, state, shapes, group, group.id === scene.group, zoom);
   }
-  for (const stand of scene.stands) drawOrders(ctx, scene, stand);
-  if (scene.drawn.length > 0) drawGoalLine(ctx, scene.drawn.map((id) => shapes.regions.get(id)!.center), COLOR.pencil, true);
-  if (scene.path.length > 1) drawMarch(ctx, scene.path.map((id) => shapes.regions.get(id)!.center));
+  const shown = scene.stands.filter(({ at }) => meet(seen, { x: at.x - 60, y: at.y - 60, width: 120, height: 120 }));
+  for (const stand of far ? scene.stands : [...new Set([...shown, ...scene.stands.filter(({ side }) => side === scene.player)])]) {
+    drawOrders(ctx, scene, stand, zoom);
+  }
+  if (scene.drawn.length > 0) drawGoalLine(ctx, wayThrough(shapes, scene.drawn), COLOR.pencil, true, zoom);
+  if (scene.path.length > 1) drawMarch(ctx, wayThrough(shapes, scene.path), zoom);
+  if (far) {
+    drawDots(ctx, scene);
+    return;
+  }
   const crowded = new Set(scene.stands.filter(({ next }) => next === null).map(({ region }) => region));
-  for (const [id, { center }] of shapes.regions) drawPlace(ctx, scene, id, center, crowded.has(id));
-  for (const stand of scene.stands) drawArmy(ctx, scene, stand);
+  const goals = goalCities(scene.world);
+  for (const [id, { center }] of regionsIn(shapes, seen)) drawPlace(ctx, scene, id, center, crowded.has(id), goals.has(id));
+  for (const stand of shown) drawArmy(ctx, scene, stand);
   for (const id of Object.keys(state.battles)) drawBattle(ctx, scene, id);
+}
+
+/** The regions of which something is in an area. */
+function regionsIn(shapes: WorldShapes, area: Rect): [string, RegionShape][] {
+  return [...shapes.regions].filter(([, shape]) => meet(boxOf(shape), area));
 }
 
 function trace(ctx: CanvasRenderingContext2D, points: readonly Point[]): void {
@@ -123,6 +143,7 @@ function drawRegion(
   id: string,
   shape: RegionShape,
   pixels: number,
+  far: boolean,
 ): void {
   const look = terrainLook[world.scenario.regions[id]!.terrain]!;
   // A city is one spot in a region this big, so the land around it stays open ground.
@@ -133,6 +154,10 @@ function drawRegion(
   ctx.closePath();
   ctx.fillStyle = ground.ground;
   ctx.fill();
+  if (far) {
+    ctx.restore();
+    return;
+  }
   ctx.clip();
   if (ground.pattern === 'fields') ctx.globalAlpha = 0.45;
   for (const spot of decorOf(shapes, id, shape)) {
@@ -181,8 +206,10 @@ function decorOf(shapes: WorldShapes, id: string, shape: RegionShape): readonly 
 }
 
 /** Every side's land in its color, over the ground. */
-function drawOwners(ctx: CanvasRenderingContext2D, { owners }: CampaignState, { regions }: WorldShapes): void {
-  ctx.globalAlpha = 0.45;
+function drawOwners(
+  ctx: CanvasRenderingContext2D, { owners }: CampaignState, regions: readonly (readonly [string, RegionShape])[], far: boolean,
+): void {
+  ctx.globalAlpha = far ? 0.85 : 0.45;
   for (const [id, { outline }] of regions) {
     ctx.beginPath();
     trace(ctx, outline);
@@ -194,7 +221,9 @@ function drawOwners(ctx: CanvasRenderingContext2D, { owners }: CampaignState, { 
 }
 
 /** Where enemies meet: a white line, edged in each side's color. Other borders only get the color. */
-function drawFrontLine(ctx: CanvasRenderingContext2D, state: CampaignState, { regions }: WorldShapes): void {
+function drawFrontLine(
+  ctx: CanvasRenderingContext2D, state: CampaignState, regions: readonly (readonly [string, RegionShape])[], scale: number,
+): void {
   const { owners } = state;
   for (const [id, { borders, outline }] of regions) {
     const abroad = borders.filter(({ to }) => to !== null && owners[to] !== owners[id]);
@@ -208,14 +237,14 @@ function drawFrontLine(ctx: CanvasRenderingContext2D, state: CampaignState, { re
     ctx.strokeStyle = sideLook[owners[id]!]!.color;
     ctx.beginPath();
     for (const { line } of abroad) trace(ctx, line);
-    ctx.lineWidth = 5;
+    ctx.lineWidth = Math.max(5, 1.2 / scale);
     ctx.stroke();
     ctx.beginPath();
     for (const { line } of front) trace(ctx, line);
-    ctx.lineWidth = 14;
+    ctx.lineWidth = Math.max(14, 4 / scale);
     ctx.stroke();
     ctx.strokeStyle = COLOR.focus;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = Math.max(3, 1.2 / scale);
     ctx.stroke();
     ctx.restore();
   }
@@ -282,6 +311,8 @@ function drawWater(ctx: CanvasRenderingContext2D, { shapes, world, camera }: Wor
   sea.setLineDash([3, 11]);
   sea.strokeStyle = SEA_LANE;
   sea.lineWidth = camera.scale < 0.3 ? 2.5 : 4;
+  // From far away the lanes would only be a haze.
+  if (isFar(camera)) sea.globalAlpha = 0.35;
   sea.stroke();
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -311,27 +342,28 @@ function drawShallows(ctx: CanvasRenderingContext2D, shapes: WorldShapes, pixels
   ctx.restore();
 }
 
-function drawMarch(ctx: CanvasRenderingContext2D, points: readonly Point[]): void {
+function drawMarch(ctx: CanvasRenderingContext2D, points: readonly Point[], zoom: number): void {
   ctx.beginPath();
   trace(ctx, points);
-  strokePencil(ctx, 5);
+  strokePencil(ctx, 5 * zoom);
   const end = points.at(-1)!;
   ctx.beginPath();
-  ctx.arc(end.x, end.y, 9, 0, Math.PI * 2);
-  strokePencil(ctx, 2);
+  ctx.arc(end.x, end.y, 9 * zoom, 0, Math.PI * 2);
+  strokePencil(ctx, 2 * zoom);
   ctx.fillStyle = COLOR.pencil;
   ctx.fill();
 }
 
 /** Where a stand is going: every attack, and the marches of the player's own side. */
-function drawOrders(ctx: CanvasRenderingContext2D, scene: WorldScene, stand: Stand): void {
+function drawOrders(ctx: CanvasRenderingContext2D, scene: WorldScene, stand: Stand, zoom: number): void {
   const { shapes, player, chosen } = scene;
   if (stand.next === null || !(stand.fighting || stand.side === player)) return;
   const picked = stand.units.some(({ id }) => chosen.has(id));
+  if (zoom > 1 && !picked) return;
   const longest = stand.units.reduce((a, b) => (b.path.length > a.path.length ? b : a));
   const steps = stand.fighting ? [stand.next] : longest.path;
-  const points = [stand.at, ...steps.map((id) => shapes.regions.get(id)!.center)];
-  drawArrow(ctx, points, picked ? COLOR.pencil : sideLook[stand.side]!.color, stand.fighting ? 9 : 5, !stand.fighting);
+  const points = wayThrough(shapes, steps, stand.at);
+  drawArrow(ctx, points, picked ? COLOR.pencil : sideLook[stand.side]!.color, (stand.fighting ? 9 : 5) * zoom, !stand.fighting);
 }
 
 function drawArrow(ctx: CanvasRenderingContext2D, points: readonly Point[], color: string, width: number, dashed: boolean): void {
@@ -369,8 +401,8 @@ function drawArrow(ctx: CanvasRenderingContext2D, points: readonly Point[], colo
 
 /* ---------- Names, cities, armies ---------- */
 
-function drawPlace(ctx: CanvasRenderingContext2D, scene: WorldScene, id: string, center: Point, crowded: boolean): void {
-  const { state, world, camera } = scene;
+function drawPlace(ctx: CanvasRenderingContext2D, scene: WorldScene, id: string, center: Point, crowded: boolean, isGoal: boolean): void {
+  const { state, camera } = scene;
   const factories = state.factories[id] ?? 0;
   if (!crowded && factories > 0) {
     ctx.save();
@@ -386,7 +418,6 @@ function drawPlace(ctx: CanvasRenderingContext2D, scene: WorldScene, id: string,
   }
 
   const size = Math.min(Math.max(LABEL_PIXELS / camera.scale, 12), 19);
-  const isGoal = Object.values(world.scenario.goals).flat().includes(id);
   const name = `${isGoal ? '★ ' : ''}${t(`region.${id}`)}`;
   ctx.font = `${factories > 0 ? 750 : 550} ${isGoal ? size * 1.15 : size}px ${FONT}`;
   ctx.textAlign = 'center';
@@ -443,7 +474,7 @@ function drawArmy(ctx: CanvasRenderingContext2D, { world, chosen, hungry }: Worl
 /** Where the mark of a battle is: between the attackers and the region they attack. */
 export function battleSpot({ stands, shapes }: Pick<WorldScene, 'stands' | 'shapes'>, region: string): Point {
   const { center } = shapes.regions.get(region)!;
-  const from = stands.filter(({ next, fighting }) => fighting && next === region).map(({ at }) => at);
+  const from = stands.filter(({ next, fighting }) => fighting && next === region).map(({ at }) => seenFrom(shapes, center, at));
   if (from.length === 0) return { x: center.x + 26, y: center.y - 26 };
   const x = from.reduce((sum, at) => sum + at.x, 0) / from.length - center.x;
   const y = from.reduce((sum, at) => sum + at.y, 0) / from.length - center.y;

@@ -4,7 +4,7 @@ import { nextRandom } from '../random';
 import { fallBackFrom } from './advance';
 import { buildBattlefield } from './battlefield';
 import { attackersOf, wingsNear } from './combat';
-import { groupOf, isFront, makePlan, newGroup, organize } from './groups';
+import { canGuard, groupOf, makePlan, newGroup, organize } from './groups';
 import { boost, pickFocus } from './focus';
 import { needsOf, setLines, take } from './industry';
 import { declareWar, joinFaction, joinProblem, warProblem } from './politics';
@@ -173,7 +173,7 @@ function changeGroup(
   const update = (change: (one: ArmyGroup) => ArmyGroup) => ({ ...state, groups: state.groups.map(change) });
   switch (order.type) {
     case 'front': {
-      const front = [...new Set(order.regions)].filter((id) => state.owners[id] && isFront(state, world, side, id));
+      const front = [...new Set(order.regions)].filter((id) => state.owners[id] && canGuard(state, world, side, id));
       if (front.length === 0) throw new IllegalActionError('There is no front there');
       // Every region has one army to look after it.
       return update((one) => (one.id === group.id ? { ...one, front }
@@ -213,8 +213,8 @@ function train(state: CampaignState, world: World, side: string, region: string,
 export function canFight(state: CampaignState, world: World, side: string, region: string): boolean {
   if (!state.battles[region] || state.hexBattle || state.winner) return false;
   const attackers = attackersOf(state, world, region);
-  if (attackers.length === 0 || onGround(world, armyIn(state, region)).length === 0) return false;
-  return [...attackers, ...onGround(world, armyIn(state, region))].some((unit) => unit.side === side);
+  const defenders = onGround(world, armyIn(state, region)).filter((unit) => attackers[0] && areEnemies(state, unit.side, attackers[0].side));
+  return defenders.length > 0 && [...attackers, ...defenders].some((unit) => unit.side === side);
 }
 
 /** The strongest units of an army, as many as fit on the battle map, on at least a little strength. */

@@ -1,7 +1,7 @@
 import type { Camera, Rect, Size } from './camera';
 
-/** Paints one part of the map in map units, as if there were no camera. */
-export type Paint = (ctx: CanvasRenderingContext2D, pixelsPerUnit: number) => void;
+/** Paints one part of the map in map units, as if there were no camera. Only what is in the area will show. */
+export type Paint = (ctx: CanvasRenderingContext2D, pixelsPerUnit: number, area: Rect) => void;
 
 export interface Layer {
   draw(
@@ -52,13 +52,18 @@ export function createLayer(): Layer {
         inside.setTransform(pixels, 0, 0, pixels, -area.x * pixels, -area.y * pixels);
         inside.lineCap = 'round';
         inside.lineJoin = 'round';
-        paint(inside, pixels);
+        paint(inside, pixels, area);
         kept = { canvas, from, pixels, area };
       }
       const { canvas, area, pixels: sharpness } = kept!;
       ctx.drawImage(canvas, area.x, area.y, canvas.width / sharpness, canvas.height / sharpness);
     },
   };
+}
+
+/** Whether two rectangles have anything in common. */
+export function meet(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
 function overlap(a: Rect, b: Rect): Rect {

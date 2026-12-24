@@ -2,7 +2,7 @@ import type { CampaignState, CampaignUnit, World } from '../core/campaign/types'
 import { daysTo } from '../core/campaign/route';
 import { areEnemies, isWing, regionDef, ticksPerDay } from '../core/campaign/world';
 import type { Point } from '../core/hex';
-import type { WorldShapes } from './regionShapes';
+import { seenFrom, type WorldShapes } from './regionShapes';
 
 /** Units that show as one piece on the map: those of one side in one region that go the same way. */
 export interface Stand {
@@ -42,7 +42,7 @@ export function standsOf(state: CampaignState, world: World, shapes: WorldShapes
       waiting.set(region, before + 1);
       return { key, side, region, next, units, fighting, at: { x: from.x + ASIDE.x * before, y: from.y + ASIDE.y * before } };
     }
-    const to = shapes.regions.get(next)!.center;
+    const to = seenFrom(shapes, from, shapes.regions.get(next)!.center);
     // The slowest one sets the pace of the piece. Wings do not count while there are others.
     const slow = units.filter((unit) => !isWing(world, unit));
     const covered = Math.min(...(slow.length > 0 ? slow : units).map((unit) => {
@@ -51,9 +51,10 @@ export function standsOf(state: CampaignState, world: World, shapes: WorldShapes
       return Math.min(unit.covered / way + (fighting ? 0 : step), 1);
     }));
     const share = fighting ? ATTACKING : 0.1 + 0.85 * covered;
-    return {
-      key, side, region, next, units, fighting,
-      at: { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share },
-    };
+    const x = from.x + (to.x - from.x) * share;
+    // Whoever leaves the map on one side comes in on the other.
+    const { around, width } = shapes;
+    const inside = around === null ? x : x < 0 ? x + around : x > width ? x - around : x;
+    return { key, side, region, next, units, fighting, at: { x: inside, y: from.y + (to.y - from.y) * share } };
   });
 }
