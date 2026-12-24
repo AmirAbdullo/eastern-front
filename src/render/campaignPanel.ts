@@ -3,7 +3,7 @@ import { forecastClash } from '../core/campaign/clash';
 import type { MarchTarget } from '../core/campaign/march';
 import type { CampaignRules, CampaignState, CampaignUnit, World } from '../core/campaign/types';
 import {
-  areEnemies, armyIn, canInvade, hasWon, income, onGround, outputFor, regionDef, sharesVictory,
+  aidFor, areEnemies, armyIn, canInvade, dayOf, hasWon, income, onGround, outputFor, regionDef, sharesVictory,
   trainingProblem,
 } from '../core/campaign/world';
 import { t } from '../text';
@@ -61,12 +61,31 @@ export function regionList(ids: readonly string[]): string {
   return new Intl.ListFormat('en-GB').format(ids.map(regionName));
 }
 
-export function dateOf(turn: number, { scenario }: World): string {
-  const date = new Date(`${scenario.startDate}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + (turn - 1) * scenario.daysPerTurn);
-  return date.toLocaleDateString('en-GB', {
+export function dateOf(turn: number, world: World): string {
+  return longDate(dayOf(world, turn));
+}
+
+/** "1 January 1942" for 1942-01-01 */
+export function longDate(day: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', {
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
   });
+}
+
+export function countryList(nations: Iterable<string>): string {
+  return new Intl.ListFormat('en-GB').format([...nations].map((id) => t(`nation.${id}`)).sort());
+}
+
+/** The countries on a side besides the one it is named after: those that fight, and those under occupation. */
+export function countriesOf({ scenario: { regions, troops = {} } }: World, side: string): { free: Set<string>; occupied: Set<string> } {
+  const free = new Set<string>();
+  const occupied = new Set<string>();
+  for (const [id, { home, holder = home, nation = home }] of Object.entries(regions)) {
+    if (holder === side) free.add(holder === home ? nation : (troops[id] ?? side));
+    else if (home === side) occupied.add(nation);
+  }
+  free.delete(side);
+  return { free, occupied: new Set([...occupied].filter((nation) => !free.has(nation) && nation !== side)) };
 }
 
 /** What a side has to do to win, in the words for one of the texts that start with `key`. */
@@ -212,12 +231,16 @@ export function createCampaignPanel(
       }));
     });
     const coming = state.training.filter((order) => order.region === selected).length;
-    const problem = problems.find((why) => why !== null && why !== 'points') ??
-      (problems.every((why) => why === 'points') ? 'points' : null);
+    const problem = problems.find((why) => why === 'busy' || why === 'full') ??
+      (problems.every((why) => why === 'points' || why === 'type') ? 'points' : null);
+    const { nation, trains } = regionDef(world, selected!);
     trainNote.textContent = [
+      trains && nation ? t('train.minor', {
+        nation: t(`nation.${nation}`), types: new Intl.ListFormat('en-GB').format(trains.map((type) => t(`unit.${type}`).toLowerCase())),
+      }) : '',
       coming > 0 ? `${t('train.coming', { units: countUnits(coming) })}.` : '',
       problem ? t(`train.problem.${problem}`, { limit: rules.trainLimit }) : '',
-    ].join(' ').trim();
+    ].filter(Boolean).join(' ');
   }
 
   /* ---------- List: all armies, or the units of the selected one ---------- */
@@ -313,8 +336,11 @@ export function createCampaignPanel(
       const flags = part(screen, 'flags');
       flags.hidden = player === null;
       if (player !== null) {
-        const points = element('li', '', t('campaign.points', {
-          points: state.points[player]!, income: income(state, world, player),
+        // Aid can start next turn, so this looks at that one.
+        const next = state.turn + 1;
+        const aid = aidFor(world, player, next);
+        const points = element('li', '', t(aid > 0 ? 'campaign.pointsAid' : 'campaign.points', {
+          points: state.points[player]!, income: income(state, world, player, next), aid,
         }));
         points.style.setProperty('--side', sideLook[player]!.color);
         flags.replaceChildren(points);

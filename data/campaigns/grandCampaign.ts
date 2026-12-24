@@ -15,6 +15,7 @@ export const grandCampaign: CampaignScenario = {
   // Until the end of April 1945
   deadline: { turn: 47, winner: 'germany' },
   surprised: barbarossa.surprised!,
+  aid: barbarossa.aid!,
   ...takePart({
     nations: {
       germany: 'germany', italy: 'germany', hungary: 'germany', romania: 'germany', bulgaria: 'germany',

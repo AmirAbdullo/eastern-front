@@ -455,6 +455,8 @@ function tell(events: readonly CampaignEvent[]): string[] {
       case 'captured':
         if (stormed.has(event.region)) return [];
         return [t('campaignReport.captured', { side: side(event.side), region: regionName(event.region) })];
+      case 'aid':
+        return [t('campaignReport.aid', { side: side(event.side), points: event.points })];
       case 'starved':
         return [t('campaignReport.starved', {
           region: regionName(event.region), side: side(event.side), hp: event.hp,

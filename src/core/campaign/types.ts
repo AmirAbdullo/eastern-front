@@ -13,6 +13,8 @@ export interface RegionDef {
   readonly nation?: string;
   /** Terrain id from the ruleset: the ground a clash here is fought on. */
   readonly terrain: string;
+  /** The only unit types its city can train. Without this, all of them. */
+  readonly trains?: readonly string[];
   /** Production points a turn. A region with output has a city, which is also a source of supply. */
   readonly output?: number;
   readonly neighbors: readonly string[];
@@ -26,7 +28,7 @@ export interface CampaignScenario {
   readonly sides: readonly string[];
   /** Sides that fight together. They win together, but each keeps to its own regions. */
   readonly partners?: readonly string[];
-  /** First day, as year-month-day, and how far each turn moves the calendar. Only for show. */
+  /** First day, as year-month-day, and how far each turn moves the calendar. */
   readonly startDate: string;
   readonly daysPerTurn: number;
   /** Sides with the ships to land on an enemy coast. Without this, everybody can. */
@@ -35,6 +37,8 @@ export interface CampaignScenario {
   readonly goals: Readonly<Record<string, readonly string[]>>;
   /** If nobody has won when this turn is over, this side has. It can do without goals. */
   readonly deadline?: { readonly turn: number; readonly winner: string };
+  /** Points a side gets every turn from a date on, whatever it holds. More than one adds up. */
+  readonly aid?: readonly { readonly side: string; readonly from: string; readonly points: number }[];
   readonly regions: Readonly<Record<string, RegionDef>>;
   /** Units at the start: how many of each type stand in a region, for the side that holds it. */
   readonly armies: Readonly<Record<string, Readonly<Record<string, number>>>>;
@@ -217,6 +221,8 @@ export type CampaignEvent =
       readonly region: string;
       readonly unitType: string;
     }
+  /** A side starts to get aid, or gets more than before: this much every turn. */
+  | { readonly type: 'aid'; readonly side: string; readonly points: number }
   | { readonly type: 'turnStarted'; readonly side: string; readonly income: number }
   | { readonly type: 'won'; readonly side: string };
 

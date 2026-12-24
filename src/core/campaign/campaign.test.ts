@@ -482,6 +482,45 @@ describe('air wings', () => {
   });
 });
 
+describe('minor nations', () => {
+  it('train only the units they can make', () => {
+    const w = withRegion(world({}), 'redCity', { nation: 'redland', trains: ['foot', 'gun'] });
+    const state = { ...createCampaign(w), points: { red: 99, blue: 99 } };
+    expect(['foot', 'fast', 'gun', 'wing'].map((type) => trainingProblem(state, w, 'red', 'redCity', type)))
+      .toEqual([null, 'type', null, 'type']);
+    expect(() => play(w, state, { type: 'train', region: 'redCity', unitType: 'fast' })).toThrow(/cannot train/);
+    expect(() => createCampaign(withRegion(world({}), 'redCity', { trains: ['ship'] }))).toThrow(/unknown unit/);
+  });
+});
+
+describe('aid', () => {
+  // Turns start on 1, 8, 15 and 22 January 1941.
+  const w = withScenario(world({}), {
+    aid: [{ side: 'red', from: '1941-01-10', points: 2 }, { side: 'red', from: '1941-01-22', points: 1 }],
+  });
+
+  it('comes every turn from its date on, and says when it starts or grows', () => {
+    let state = createCampaign(w);
+    const turns = [state.points.red!];
+    const news: unknown[] = [];
+    for (let i = 0; i < 4; i++) {
+      state = play(w, state, end);
+      const { state: next, events } = applyCampaignAction(state, w, end);
+      turns.push(next.points.red! - state.points.red!);
+      news.push(events.find(({ type }) => type === 'aid'));
+      state = next;
+    }
+    expect(turns).toEqual([5, 5, 7, 8, 8]);
+    expect(news).toEqual([undefined, { type: 'aid', side: 'red', points: 2 }, { type: 'aid', side: 'red', points: 3 }, undefined]);
+    expect(state.points.blue).toBe(4 * 10);
+  });
+
+  it('is only for sides that take part', () => {
+    const wrong = withScenario(world({}), { aid: [{ side: 'green', from: '1941-01-10', points: 2 }] });
+    expect(() => createCampaign(wrong)).toThrow(/not in it/);
+  });
+});
+
 describe('occupied countries', () => {
   const w = withScenario(
     withRegion(withRegion(world({ middle: { foot: 1 }, redCity: { foot: 1 }, redField: { foot: 4 } }), 'middle', { holder: 'blue', home: 'red', nation: 'redland' }), 'redCity', { nation: 'redland' }),

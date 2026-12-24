@@ -1,6 +1,6 @@
 import { BadSaveError, readSave, type SavedCampaign } from '../core/campaign/save';
-import { createCampaign } from '../core/campaign/world';
-import { dateOf, taskText } from '../render/campaignPanel';
+import { createCampaign, dayOf } from '../core/campaign/world';
+import { countriesOf, countryList, dateOf, longDate, taskText } from '../render/campaignPanel';
 import { element, part, sideButton } from '../render/parts';
 import { ask } from '../render/question';
 import { drawWorld } from '../render/worldView';
@@ -68,10 +68,19 @@ pick(picked.scenario.id);
 function pick(id: string): void {
   picked = worldOf(id);
   for (const choice of choices) choice.input.checked = choice.id === id;
-  const { sides, partners, surprised, daysPerTurn } = picked.scenario;
+  const { sides, partners, surprised, daysPerTurn, aid = [] } = picked.scenario;
   part(screen, 'intro').textContent = t(`campaign.${id}.intro`);
   part(screen, 'tasks').replaceChildren(
-    ...sides.map((side) => element('li', '', taskText('campaign.goalOf', picked, side))),
+    ...sides.map((side) => {
+      const { free, occupied } = countriesOf(picked, side);
+      const item = element('li', '', taskText('campaign.goalOf', picked, side));
+      const countries = [
+        ...(free.size > 0 ? [t('title.with', { countries: countryList(free) })] : []),
+        ...(occupied.size > 0 ? [t('title.occupied', { countries: countryList(occupied) })] : []),
+      ];
+      if (countries.length > 0) item.append(element('span', 'countries', countries.join(' ')));
+      return item;
+    }),
   );
   const lines: string[] = [];
   if (partners) {
@@ -79,6 +88,7 @@ function pick(id: string): void {
     lines.push(t('campaign.partners', { sides: names }));
   }
   if (surprised) lines.push(t('campaign.surprised', { side: t(`side.${surprised.side}`) }));
+  if (aid[0]) lines.push(t('campaign.aid', { side: t(`side.${aid[0].side}`), date: longDate(aid[0].from) }));
   lines.push(t('campaign.choice', { first: t(`side.${sides[0]}`), days: daysPerTurn }));
   part(screen, 'rules').textContent = lines.join(' ');
   part(screen, 'sides').replaceChildren(...sides.map((side) => sideButton(side, (chosen) => void start(chosen))));
@@ -142,10 +152,8 @@ go.addEventListener('click', () => {
 
 saveFile.addEventListener('click', () => {
   if (!unfinished) return;
-  const { scenario } = worldOf(unfinished.campaign.scenarioId);
-  const date = new Date(`${scenario.startDate}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + (unfinished.campaign.turn - 1) * scenario.daysPerTurn);
-  download(unfinished, `eastern-front-${date.toISOString().slice(0, 10)}.json`);
+  const { scenarioId, turn } = unfinished.campaign;
+  download(unfinished, `eastern-front-${dayOf(worldOf(scenarioId), turn)}.json`);
   note.textContent = t('title.saved');
 });
 

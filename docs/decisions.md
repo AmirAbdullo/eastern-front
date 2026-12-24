@@ -77,6 +77,13 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - A turn is 30 days in the campaigns from 1941 and 14 days in 1944. Before, a turn was a week and the war was over by the autumn of 1941.
 - The western map is coarse. Britain has 7 regions, France 13 with Corsica. Ireland, Spain, Switzerland, Turkey, Norway and Sweden stay out of it.
 
+## Minor nations and lend-lease
+
+- **Alignments are fixed data:** each campaign's setup says which side a country is on (`nations` in `takePart`). Nobody changes sides and there is no negotiating. The start screen lists the countries on each side, and those under occupation.
+- **Minor nations** (`data/campaigns/nations.ts`) have no industry for tanks or aircraft, so their cities only train infantry and artillery. In the rules this is `trains` on a region, which knows nothing about countries.
+- **Lend-lease** is `aid` in a campaign: points a side gets every turn from a date on. The USSR gets 3 from January 1942 and 6 from January 1943, against about 40 from its cities. The amount shows next to the points, and the report says when it starts or grows.
+- The aid is not taken from the Allies in the Grand Campaign. That would ask the Allied player for a decision, and the brief wants no negotiation.
+
 ## Air power
 
 - **One air unit type, `air`.** Any unit type with `air: true` in the ruleset follows these rules, so more would only need data.

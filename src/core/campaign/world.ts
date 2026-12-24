@@ -3,7 +3,7 @@ import type { CampaignState, CampaignUnit, RegionDef, World } from './types';
 /** Checks the scenario and sets up the first turn. Throws when the data makes no sense. */
 export function createCampaign(world: World, seed = 1): CampaignState {
   const { scenario, rules } = world;
-  const { regions, sides, goals, armies, surprised, partners = [], deadline, troops = {} } = scenario;
+  const { regions, sides, goals, armies, surprised, partners = [], deadline, troops = {}, aid = [] } = scenario;
   const problem = (text: string) => new Error(`Campaign "${scenario.id}": ${text}`);
 
   for (const [id, region] of Object.entries(regions)) {
@@ -12,6 +12,9 @@ export function createCampaign(world: World, seed = 1): CampaignState {
     }
     if (!(region.sea ?? []).every((other) => region.neighbors.includes(other))) {
       throw problem(`${id} has a sea lane to a region that is not its neighbor`);
+    }
+    if (!(region.trains ?? []).every((type) => rules.battle.unitTypes[type])) {
+      throw problem(`${id} trains an unknown unit type`);
     }
     if (!rules.battle.terrain[region.terrain]) throw problem(`${id} has unknown terrain "${region.terrain}"`);
     for (const other of region.neighbors) {
@@ -23,7 +26,7 @@ export function createCampaign(world: World, seed = 1): CampaignState {
     const canWin = wanted.length > 0 || deadline?.winner === side;
     if (!canWin || !wanted.every((id) => regions[id])) throw problem(`${side} has no goal on the map`);
   }
-  if (![...partners, ...(deadline ? [deadline.winner] : [])].every((side) => sides.includes(side))) {
+  if (![...partners, ...aid.map(({ side }) => side), ...(deadline ? [deadline.winner] : [])].every((side) => sides.includes(side))) {
     throw problem('it names a side that is not in it');
   }
 
@@ -148,10 +151,26 @@ export function outputFor(state: CampaignState, { scenario, rules }: World, id: 
   return state.owners[id] === home ? output : Math.floor(output * rules.capturedOutput);
 }
 
-export function income(state: CampaignState, world: World, side: string): number {
+/** The first day of a turn, as year-month-day. */
+export function dayOf({ scenario: { startDate, daysPerTurn } }: World, turn: number): string {
+  const day = new Date(`${startDate}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + (turn - 1) * daysPerTurn);
+  return day.toISOString().slice(0, 10);
+}
+
+/** Points a side gets from outside in this turn. */
+export function aidFor(world: World, side: string, turn: number): number {
+  const today = dayOf(world, turn);
+  return (world.scenario.aid ?? [])
+    .filter((aid) => aid.side === side && aid.from <= today)
+    .reduce((sum, { points }) => sum + points, 0);
+}
+
+/** What a side gets at the start of a turn: from its cities as they are now, and as aid. */
+export function income(state: CampaignState, world: World, side: string, turn = state.turn): number {
   return Object.keys(state.owners)
     .filter((id) => state.owners[id] === side)
-    .reduce((sum, id) => sum + outputFor(state, world, id), 0);
+    .reduce((sum, id) => sum + outputFor(state, world, id), aidFor(world, side, turn));
 }
 
 /** Regions a side can supply: its own, joined through its own regions to a home city. */
@@ -192,9 +211,10 @@ export function trainingProblem(
   side: string,
   region: string,
   unitType: string,
-): 'notHome' | 'busy' | 'full' | 'points' | null {
+): 'notHome' | 'type' | 'busy' | 'full' | 'points' | null {
   const def = regionDef(world, region);
   if (state.owners[region] !== side || def.home !== side || !def.output) return 'notHome';
+  if (def.trains && !def.trains.includes(unitType)) return 'type';
   const busy = state.training.filter((order) => order.region === region).length;
   if (busy >= world.rules.trainLimit) return 'busy';
   if (roomIn(state, world, region, unitType) <= 0) return 'full';

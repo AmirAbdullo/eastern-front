@@ -10,6 +10,11 @@ export const barbarossa: CampaignScenario = {
   goals: { germany: ['moscow'], ussr: ['berlin'] },
   // Germany surges first, and the Soviet cities, which make more, turn the tide if they hold.
   surprised: { side: 'ussr', hp: 9, movement: 1, turns: 1 },
+  // Lend-lease: a trickle at first, more once the routes are open
+  aid: [
+    { side: 'ussr', from: '1942-01-01', points: 3 },
+    { side: 'ussr', from: '1943-01-01', points: 3 },
+  ],
   ...takePart({
     nations: {
       germany: 'germany', hungary: 'germany', romania: 'germany', finland: 'germany',

@@ -11,6 +11,7 @@ import text from '../textEnglish.json';
 import { campaigns } from './index';
 import { campaignRules } from './campaignRules';
 import * as geography from './geography';
+import { minorNations } from './nations';
 
 const all = campaigns.map(({ scenario, view }) => {
   const world: World = { scenario, rules: campaignRules };
@@ -59,6 +60,16 @@ describe.each(all)('the map of %s', (_, { scenario, view, world }) => {
       const cut = state.units.filter((unit) => unit.side === side && !supplied.has(unit.region));
       expect(cut.map((unit) => unit.region)).toEqual([]);
     }
+  });
+
+  it('has minor nations that are named and still train something to hold the line with', () => {
+    for (const [nation, types] of Object.entries(minorNations)) {
+      expect(text).toHaveProperty([`nation.${nation}`]);
+      expect(types).toContain('infantry');
+    }
+    const minor = Object.values(scenario.regions).filter(({ nation, output }) => output && minorNations[nation!]);
+    expect(minor.length).toBeGreaterThan(0);
+    for (const { trains } of minor) expect(trains).toEqual(['infantry', 'artillery']);
   });
 
   it('puts troops only where armies are, and holders only on enemy ground', () => {

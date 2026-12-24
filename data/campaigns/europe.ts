@@ -1,4 +1,5 @@
 import type { CampaignScenario, RegionDef } from '../../src/core/campaign/types';
+import { minorNations } from './nations';
 
 /**
  * Every region of the map: its country, the ground it is fought on, the points its city makes, and
@@ -167,6 +168,7 @@ export function takePart({ nations, only = {}, heldBy = {}, output: changed = {}
           nation,
           terrain,
           ...(output > 0 && { output }),
+          ...(output > 0 && minorNations[nation] && { trains: minorNations[nation] }),
           neighbors: [...near.split(' ').filter((other) => ids.has(other)), ...sea],
           ...(sea.length > 0 && { sea }),
         }];

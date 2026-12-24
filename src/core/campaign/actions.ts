@@ -10,7 +10,7 @@ import type {
   TrainingOrder, World,
 } from './types';
 import {
-  armyIn, fitsIn, hasWon, income, isWing, marchPoints, newUnit, regionDef, roomIn, suppliedRegions,
+  aidFor, armyIn, fitsIn, hasWon, income, isWing, marchPoints, newUnit, regionDef, roomIn, suppliedRegions,
   trainingProblem,
 } from './world';
 
@@ -333,7 +333,9 @@ function endTurn(state: CampaignState, world: World): CampaignResult {
     events.push({ type: 'arrived', side, region: order.region, unitType: order.unitType });
   }
 
-  const earned = income(state, world, side);
+  const earned = income(state, world, side, turn);
+  const aid = aidFor(world, side, turn);
+  if (aid > aidFor(world, side, turn - 1)) events.push({ type: 'aid', side, points: aid });
   events.push({ type: 'turnStarted', side, income: earned });
   return {
     state: {
