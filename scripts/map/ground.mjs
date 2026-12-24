@@ -9,6 +9,9 @@ const enlarged = { malta: 0.5, bermuda: 0.45, iwojima: 0.4, saipan: 0.6, truk: 0
 /** The Rock and its harbor, as a circle: on its true scale it is one cell. */
 const rock = { at: [-5.35, 36.17], size: 0.17 };
 
+/** The source draws Tibet as large as it saw itself. North of the Tanggula mountains a Chinese province ruled: Qinghai, east and north of this line. */
+const qinghai = [[89.4, 36.4], [90, 34], [92, 32.8], [95.4, 32.5], [97.2, 32.3], [98.6, 31.8], [104, 31.8], [104, 40], [89.4, 40], [89.4, 36.4]];
+
 const inEurope = ([lon, lat]) => lon > -25 && lon < 62 && lat > 29 && lat < 72;
 
 /** Coasts and lakes as rings on the map, from the ground up. An outline that is cut at 180° is made whole again. */
@@ -188,6 +191,8 @@ export function readCountries(land) {
       const at = placeOf(cell);
       if (land[cell] && Math.hypot((at[0] - lon) * 0.8, at[1] - lat) < rock.size) grid[cell] = numbers.get('gibraltar') ?? grid[cell];
     }
+    const [tibet, china] = [numbers.get('tibet'), numbers.get('china')];
+    fill([qinghai], (cell) => { if (grid[cell] === tibet) grid[cell] = china; });
     spread(grid, land);
     return grid;
   });

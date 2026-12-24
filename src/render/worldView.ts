@@ -97,7 +97,6 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
   water.draw(ctx, scene, pixelRatio, bounds, [shapes, far], (layer, pixels, area) => drawWater(layer, scene, pixels, area));
   ctx.restore();
 
-  const names = far ? drawCountries(ctx, state, shapes, scene.world, camera) : [];
   // Seen from far away, lines and arrows would be too thin.
   const zoom = far ? 0.5 / camera.scale : 1;
   for (const group of state.groups) {
@@ -110,7 +109,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
   if (scene.drawn.length > 0) drawGoalLine(ctx, wayThrough(shapes, scene.drawn), COLOR.pencil, true, zoom);
   if (scene.path.length > 1) drawMarch(ctx, wayThrough(shapes, scene.path), zoom);
   if (far) {
-    drawDots(ctx, scene, names, pixelRatio);
+    // The names stand on top of the dots, and the models beside the names.
+    drawDots(ctx, scene, drawCountries(ctx, scene, false), pixelRatio);
+    drawCountries(ctx, scene);
     return;
   }
   const crowded = new Set(scene.stands.filter(({ next }) => next === null).map(({ region }) => region));
@@ -239,9 +240,9 @@ function drawFrontLine(
 ): void {
   const { owners } = state;
   for (const [id, { borders, outline }] of regions) {
-    const abroad = borders.filter(({ to, dry }) => dry && to !== null && owners[to] !== owners[id]);
+    const abroad = borders.filter(({ to, dry }) => dry && (to === null || owners[to] !== owners[id]));
     if (abroad.length === 0) continue;
-    const front = abroad.filter(({ to }) => areEnemies(state, owners[id]!, owners[to!]!));
+    const front = abroad.filter(({ to }) => to !== null && areEnemies(state, owners[id]!, owners[to]!));
     ctx.save();
     ctx.beginPath();
     traceRings(ctx, outline);

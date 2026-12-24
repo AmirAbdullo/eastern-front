@@ -63,8 +63,8 @@ function landsOf({ owners }: CampaignState, { regions }: WorldShapes, { scenario
   return found;
 }
 
-/** The names of the countries, as many as there is room for, and the cities that decide the campaign. Says where they are. */
-export function drawCountries(ctx: CanvasRenderingContext2D, state: CampaignState, shapes: WorldShapes, world: World, { scale }: Camera): Rect[] {
+/** The names of the countries, as many as there is room for, and the cities that decide the campaign. Says where they are, also without writing them. */
+export function drawCountries(ctx: CanvasRenderingContext2D, { state, shapes, world, camera: { scale } }: WorldScene, visible = true): Rect[] {
   const taken: Rect[] = [];
   const write = (text: string, at: Point, pixels: number, weight: number): void => {
     const size = pixels / scale;
@@ -73,6 +73,7 @@ export function drawCountries(ctx: CanvasRenderingContext2D, state: CampaignStat
     const box = { x: at.x - width / 2, y: at.y - size * 0.6, width, height: size * 1.2 };
     if (taken.some((other) => meet(other, box))) return;
     taken.push(box);
+    if (!visible) return;
     ctx.strokeStyle = 'rgba(236, 235, 205, 0.8)';
     ctx.lineWidth = 3 / scale;
     ctx.strokeText(text, at.x, at.y);
