@@ -1,4 +1,6 @@
 import '@fontsource-variable/sofia-sans-condensed/wght.css';
+// Right away: Chrome makes its offer to install once, often before the screens have loaded.
+import './pwa';
 import './style.css';
 import { t } from './text';
 
