@@ -8,8 +8,8 @@ All six phases are done. Play it at https://amirabdullo.github.io/eastern-front/
 - **Armies and fronts.** Armies hold a colored part of the front by themselves. You draw a line or an arrow and choose hold or advance, and careful, balanced or bold. In peace they can line up along a border.
 - **Production.** Factories in regions, production lines for guns, artillery, tanks, planes and new factories, stores that repairs and new units draw from, and steel, oil and rubber as limits. Your staff can run it for you.
 - **Focus trees.** Germany, the USSR, the UK, the USA, France, Italy and Japan have 17 to 25 focuses each, China has 15, and all other countries share a small tree. Each tree is one data file.
-- **The world.** 329 regions, 34 countries, and starts in 1936, 1939 and 1941. Axis, Allies and Comintern win together. Wars start by focus, by your own declaration, or because a much stronger neighbor sees a chance. Countries give up, and come back when friends free them.
-- **The three older campaigns** in Europe are still there. Saves from the turn-based version still open.
+- **The world.** 329 regions, 34 countries (345 and 38 since the new map below), and starts in 1936, 1939 and 1941. Axis, Allies and Comintern win together. Wars start by focus, by your own declaration, or because a much stronger neighbor sees a chance. Countries give up, and come back when friends free them.
+- **The three older campaigns** in Europe are still there. Saves from the turn-based version opened until the new map came.
 
 ## Does history rhyme?
 
@@ -128,3 +128,93 @@ These numbers come from slowing down a fast computer. I had no real mid-range ma
 - **Wrecks disappear when the page is reloaded** in the middle of a battle. They are not part of the save.
 - **Eight sets of equipment for 34 countries.** Smaller countries use what they bought or were given at the time, in their own colors.
 - **Each country has one tank, gun and plane for the whole war.** A T-34 shows up in 1936 too.
+
+## Real geography (tag `map-1`)
+
+The whole map is new. A script builds it from open geodata: coasts, islands, lakes, rivers, mountains, forests, city positions and the borders of each start date. Before is on the left, after on the right.
+
+![Old and new world map](docs/map/before-after.jpg)
+
+**Saves from before this version no longer open.** Regions and borders changed too much. The title says so and leaves an old save alone until you start a new campaign.
+
+### Next to the real thing
+
+On the left the game, on the right a satellite picture of the same area in the same projection (NASA Blue Marble, brightened).
+
+![Europe in September 1939](docs/map/europe-1939.jpg)
+
+![The Eastern Front in June 1941](docs/map/east-1941.jpg)
+
+![The Pacific in December 1941](docs/map/pacific-1941.jpg)
+
+### What is in
+
+- **345 regions and 38 countries** (329 and 34 before). Estonia, Latvia and Lithuania are countries of their own now, and so are Slovakia and Luxembourg.
+- **Borders of the day.** 1936 has Austria and Czechoslovakia. September 1939 has Germany with Austria and Bohemia, a separate Slovakia, and Poland with its corridor. June 1941 has the German-Soviet border through Poland, and the Baltic states, Bessarabia and Karelia in Soviet hands. A test compares every region with the source and lists the exceptions.
+- **Regions follow the land.** They grow from their cities and tend to meet at rivers and ridges.
+- **A Miller projection,** cut in the Pacific. North is up everywhere, and Europe is not blown up as much as in Mercator.
+- **Battles on the real ground.** Each city has a hex map for every side an attack can come from. Kiev has the Dnieper in it, and Calais the Channel.
+- **About 65 more towns** as landmarks, such as Prokhorovka, Bastogne and Dunkirk.
+
+![Battle of Kiev, with the Dnieper](docs/map/battle-kiev.jpg)
+
+![Battle of Calais, after the landing](docs/map/battle-calais.jpg)
+
+![The front in April 1942](docs/map/front-1942.jpg)
+
+![Phone](docs/map/phone.jpg)
+
+### Does history still rhyme?
+
+8 games from each start, the computer on all sides. The table has the middle date, with the range or how often it happened.
+
+| Event | Really | From 1936 | From 1939 | From 1941 |
+|---|---|---|---|---|
+| Japan attacks China | July 1937 | Aug 1937, always | | |
+| Austria joins Germany | March 1938 | March 1938, always | | |
+| Czechoslovakia falls | March 1939 | March 1939, always | | |
+| Poland falls | Oct 1939 | Oct 1939, always | Oct 1939, always | |
+| Norway falls | June 1940 | May 1940, in 6 of 8 | May 1940, always | |
+| France falls | June 1940 | March 1940 (Feb to June) | April 1940 (March to June) | |
+| Germany attacks the USSR | June 1941 | June 1941, always | June 1941, always | at the start |
+| Japan attacks the USA | Dec 1941 | Dec 1941, always | Dec 1941, always | Dec 1941, always |
+| Italy falls | Sept 1943 | Jan 1944, always | Oct 1943, always | Nov 1943, in 6 of 8 |
+| Paris is freed | Aug 1944 | Feb 1942, in 6 of 8 | Aug 1942, always | Sept 1943, always |
+| Germany gives up | May 1945 | Nov 1943, always | Jan 1944, in 6 of 8 | May 1944, in 7 of 8 |
+| The war ends | Aug 1945 | June 1945 (April 1945 to 1948) | Nov 1945 (Nov 1943 to 1948) | March 1945 (April 1944 to 1948) |
+
+- The Allies won all 24, as before. London never fell (5 of 24 before), and 7 games ran until the deadline of 1948 (9 before).
+- **Paris is freed too early,** by about two years in games from 1936 and 1939. That is worse than on the old map. Making landings harder delayed it a little, but then the war against Japan stalled until 1948 in most games, so I left it.
+- Kiev falls in 9 of 24 games, Singapore in 8. Greece fell in 2 of the 16 games from 1936 and 1939.
+- The campaigns in Europe, 32 games each: Germany wins 14 of Eastern Front 1941, 18 of Western Front 1944 and 15 of the Grand Campaign.
+- Battles on the real ground: attackers win 68% by the clock and 62% on the hex map, over 200 attacks.
+
+### Fixed on the way
+
+- **Your campaign could disappear.** Whoever opened the title and left without pressing Continue lost the campaign kept in the browser. This has been so since the game went to real time. It is fixed.
+- The title text shows after 3.4 seconds on a slowed-down phone connection, not 6.6. The map now loads after it. Drawing that map still stops a slow phone for about a second, once.
+
+### Speed and size
+
+On the world map of May 1942 with 530 units, at 1440 x 900: 75 fps at speed 3 with the processor slowed to a half, 62 fps slowed to a quarter, and 30 fps slowed to a quarter at speed 5. The whole game is now 1.1 MB for playing offline, from 0.5 MB. Almost all of that is the map.
+
+### Sources
+
+| What | From | License |
+|---|---|---|
+| Coasts, islands, lakes, rivers, cities | Natural Earth | Public domain |
+| Heights | ETOPO1, NOAA | Free to use and redistribute |
+| Forest, desert, marsh | MODIS land cover through NASA GIBS | Free NASA data |
+| Borders | OpenHistoricalMap contributors | CC0; some lines CC BY 4.0 (CNIG in Spain, GURS in Slovenia, Kartverket in Norway) |
+| Satellite pictures above | NASA Blue Marble | Free NASA data |
+
+I left out CShapes 2.0, historical-basemaps and Euratlas because of their licenses. The credits are also in the README and on the About page, and [docs/map.md](docs/map.md) has the details.
+
+### Limits
+
+- **Memel** stays with Lithuania in 1939. It is too small for a region of its own.
+- **Tiny islands** such as Malta and Midway are drawn larger than they are, so that you can tap them.
+- **Qinghai** is corrected by hand: the source gives it to Tibet, but a Chinese government ruled it.
+- **Forests and deserts** are from 2003 satellite data, so about right, not exact.
+- On coasts with little room, the city sits near the edge of its battle map.
+- Luxembourg, Metz and Nancy are close together, and their signs overlap at medium zoom.

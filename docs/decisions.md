@@ -158,7 +158,7 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - **Maps come from `data/map/battles.json`:** the real ground around the city, 19 by 13 hexes, seen from the side the attack comes from. `buildBattlefield()` puts the armies on it. If the file did not arrive, the region's terrain picks a recipe in `campaignRules.ts` and the seed does the rest.
 - **The map and the battle maps are fetched apart from the code,** `drawing.json` right after the title shows and `battles.json` when a campaign opens.
 - **Campaign battles have limits that the practice battle has not:** an army breaks after losing half its HP, and attackers have 10 turns.
-- **The clock is fitted to played battles.** `npm run simulate -- link 200` settles attacks from real campaigns both ways: attackers win 69% by the clock and 61% on the hex map. Losses are about double on the hex map, which is the price of deciding in one afternoon what otherwise takes a week.
+- **The clock is fitted to played battles.** `npm run simulate -- link 200` settles attacks from real campaigns both ways: attackers win 68% by the clock and 62% on the hex map. Losses are about double on the hex map, which is the price of deciding in one afternoon what otherwise takes a week.
 - "Finish it for me" lets the AI play both sides to the end of a battle.
 
 ## Strategic AI

@@ -39,6 +39,7 @@ export function showTitle(): void {
     go.textContent = t('title.continue', aboutUnfinished(unfinished));
   }
   note.textContent = !savesWork() ? t('title.noStorage') : saveUnreadable() ? t(`title.${saveUnreadable()!}`) : '';
+  askForMap();
   draw();
 }
 
@@ -104,6 +105,15 @@ function pick(id: string): void {
 
 /* ---------- The map in the background: the campaign as it stands ---------- */
 
+let asked = false;
+
+/** Fetches the map once the title is on the screen. If it fails, that shows when someone wants to play. */
+function askForMap(): void {
+  if (asked) return;
+  asked = true;
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => loadMap().then(draw, () => {}))));
+}
+
 function draw(): void {
   if (!map) return;
   const { id } = picked.scenario;
@@ -131,8 +141,6 @@ function draw(): void {
 }
 
 new ResizeObserver(draw).observe(canvas);
-// A failure shows once someone wants to play.
-loadMap().then(draw, () => {});
 whenBaked(draw);
 void document.fonts.load('700 13px "Sofia Sans Condensed Variable"').then(draw);
 

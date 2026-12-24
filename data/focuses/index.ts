@@ -18,7 +18,17 @@ const DAY = 86_400_000;
  * What the computer would have done of a tree by a date, one focus after the other from 1936 on. Some focuses
  * have to wait for a war, so it takes the day on which the country was in one.
  */
-export function history(name: string, until: string, atWarSince = '9999'): string[] {
+export function history(name: string, until: string, atWarSince = '9999'): readonly string[] {
+  const key = [name, until, atWarSince].join();
+  const known = histories.get(key) ?? workOut(name, until, atWarSince);
+  histories.set(key, known);
+  return known;
+}
+
+/** Most countries share a tree, so many ask for the same. */
+const histories = new Map<string, readonly string[]>();
+
+function workOut(name: string, until: string, atWarSince: string): string[] {
   const tree = focuses[name]!;
   const done: string[] = [];
   const end = Date.parse(until);

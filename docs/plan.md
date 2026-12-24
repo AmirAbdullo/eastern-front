@@ -16,6 +16,7 @@ The game must build and be playable at every tag.
 Later, with the rules unchanged:
 
 - [x] **graphics-1. Miniatures**: models of tanks, infantry, guns, planes and ships by country, on both maps, on the production screen and in tips, animated battles with wrecks, and [STYLE.md](../STYLE.md).
+- [x] **map-1. Real geography**: the whole map built by a script from open geodata, borders of 1936, 1939 and 1941, and battle maps with the real rivers, woods and coasts. See [map.md](map.md).
 
 Out of scope: multiplayer, a 3D map, naval combat, and air combat beyond the wings.
 

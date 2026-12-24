@@ -154,19 +154,27 @@ const STEP = 30;
 
 const washes = new WeakMap<WorldShapes, HTMLCanvasElement>();
 
+/** A color like #aabbcc the way pictures keep it: opaque, then blue, green and red. */
+function pixelOf(color: string): number {
+  const rgb = parseInt(color.slice(1), 16);
+  return (0xff000000 | ((rgb & 0xff) << 16) | (rgb & 0xff00) | (rgb >> 16)) >>> 0;
+}
+
 /** A small picture of the whole map, green where there are forests and yellow in the desert. Drawn large, its colors run into each other. */
 function washOf({ width, height, groundAt }: WorldShapes): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(width / WASH);
   canvas.height = Math.ceil(height / WASH);
   const ctx = canvas.getContext('2d')!;
+  const picture = ctx.createImageData(canvas.width, canvas.height);
+  const colors = new Uint32Array(picture.data.buffer);
   for (let y = 0; y < canvas.height; y++) {
     for (let x = 0; x < canvas.width; x++) {
       const ground = groundAt({ x: (x + 0.5) * WASH, y: (y + 0.5) * WASH });
-      ctx.fillStyle = groundLook[ground === 'water' ? 'plains' : ground].ground;
-      ctx.fillRect(x, y, 1, 1);
+      colors[y * canvas.width + x] = pixelOf(groundLook[ground === 'water' ? 'plains' : ground].ground);
     }
   }
+  ctx.putImageData(picture, 0, 0);
   return canvas;
 }
 
@@ -350,7 +358,7 @@ function drawShallows(ctx: CanvasRenderingContext2D, shapes: WorldShapes, pixels
   // A glow has no fine detail, so a small picture of it will do, and that is much faster.
   const small = Math.min(0.5 / pixels, 1);
   const dry = sheetLike(ctx, small);
-    cutOut(dry, shapes, 'land', area);
+  cutOut(dry, shapes, 'land', area);
   const soft = sheetLike(ctx, small);
   soft.setTransform(1, 0, 0, 1, 0, 0);
   soft.shadowColor = SHALLOWS;

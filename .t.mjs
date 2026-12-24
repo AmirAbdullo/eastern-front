@@ -1,3 +1,0 @@
-import { readFileSync } from 'node:fs'; import { decodeRuns } from './data/map/lines.ts'; const b = JSON.parse(readFileSync('data/map/battles.json')); const ch = '~.f^#=';
-for (const a of process.argv.slice(2)) { const [id, w] = a.split(':'); if (!b[id][w]) { console.log(a, 'none', Object.keys(b[id])); continue; } const m = decodeRuns(b[id][w], 247); console.log(a); for (let r = 0; r < 13; r++) console.log((r & 1 ? ' ' : '') + [...m.slice(r * 19, r * 19 + 19)].map((x) => ch[x]).join(' ')); }
-const c = [0, 0, 0, 0, 0, 0]; let n = 0; for (const r of Object.values(b)) for (const t of Object.values(r)) { decodeRuns(t, 247).forEach((x) => c[x]++); n += 247; } console.log(c.map((x) => (x / n * 100).toFixed(1)).join(' '));

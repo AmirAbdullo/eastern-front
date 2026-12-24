@@ -152,7 +152,7 @@ function isFit(map, isLeft) {
   return true;
 }
 
-/** Around the city, or as close to it as there is land for a battle. */
+/** Around the city, moved along or drawn closer until there is land for a battle. The city itself always stays on the map. */
 function find(source, near, city, way, isBig) {
   const isLeft = way === 'west' || way === 'north';
   const isSide = way === 'north' || way === 'south';
@@ -165,9 +165,13 @@ function find(source, near, city, way, isBig) {
     for (const [back, aside] of moves) {
       const column = FRONT[0] - back;
       const draw = (coastOnly) => survey(source, near, city, isSide, across, isLeft ? column : COLUMNS - 1 - column, FRONT[1] + aside, isBig, coastOnly);
-      if (!isFit(draw(true), isLeft)) continue;
+      // Without the city it might be the wrong side of a strait.
+      const spot = [isLeft ? column : COLUMNS - 1 - column, FRONT[1] + aside];
+      if (column < 1 || column > COLUMNS - 2) continue;
+      const suits = (map) => isFit(map, isLeft) && map[indexOf(...spot)] !== SEA;
+      if (!suits(draw(true))) continue;
       const map = draw(false);
-      if (isFit(map, isLeft)) return map;
+      if (suits(map)) return map;
     }
   }
   // Some atolls are too small for any battle. There the reef around the middle counts as land, as wide as it has to be.
