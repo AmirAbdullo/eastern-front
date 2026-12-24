@@ -3,7 +3,8 @@ import {
 } from '../core/campaign/industry';
 import type { CampaignState, World } from '../core/campaign/types';
 import { t } from '../text';
-import { element, part, symbolIcon } from './parts';
+import { element, part } from './parts';
+import { equipmentName, productPicture } from './pictures';
 
 export interface ProductionActions {
   /** Puts so many factories on a line. */
@@ -33,7 +34,7 @@ export function createProductionBoard(dialog: HTMLDialogElement, actions: Produc
     staff[what].addEventListener('click', () => actions.setStaff(what, staff[what].getAttribute('aria-checked') !== 'true'));
   }
 
-  function createRow(line: string) {
+  function createRow(line: string, nation: string) {
     const name = t(`line.${line}`);
     const row = element('li', 'line');
     const stock = element('strong', 'stock');
@@ -54,7 +55,10 @@ export function createProductionBoard(dialog: HTMLDialogElement, actions: Produc
     const steps = element('div', 'steps');
     steps.append(less, number, more);
     const head = element('h3', '');
-    head.append(symbolIcon(line), element('span', '', name));
+    const label = element('span', 'label', name);
+    const model = equipmentName(line, nation);
+    if (model) label.append(element('small', '', model));
+    head.append(productPicture(line, nation), label);
     row.append(head, stock, facts, steps);
     return { row, stock, facts, number, less, more };
   }
@@ -84,9 +88,10 @@ export function createProductionBoard(dialog: HTMLDialogElement, actions: Produc
       }));
 
       const ids = lineIds(world);
-      if (rows.size !== ids.length) {
+      if (rows.size !== ids.length || table.dataset.nation !== player) {
+        table.dataset.nation = player;
         rows.clear();
-        for (const id of ids) rows.set(id, createRow(id));
+        for (const id of ids) rows.set(id, createRow(id, player));
         table.replaceChildren(...[...rows.values()].map(({ row }) => row));
       }
       const wear = wearOf(state, world, player);

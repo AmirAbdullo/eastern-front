@@ -13,6 +13,7 @@ import {
 import { t } from '../text';
 import { colorOf } from './plans';
 import { element, part, sideButton, symbolIcon, unitName } from './parts';
+import { equipmentRow } from './pictures';
 
 /** One line of the report, and the region it is about. */
 export interface News {
@@ -322,6 +323,7 @@ export function createCampaignPanel(
         side: t(`side.${side}`), units: countUnits(units.length), hp: totalHp(units), org: meanOrg(units),
       })));
     }
+    if (army.length > 0) lines.push(equipmentRow(army, 52, true));
     if (army.some((unit) => hungry.has(unit.id) && (player === null || unit.side === player))) {
       lines.push(element('p', 'order', t('region.hungry')));
     }
@@ -401,7 +403,7 @@ export function createCampaignPanel(
   function describeChosen({ world, state, chosen, hungry }: CampaignView): HTMLElement[] {
     const lines = [element('p', 'stats', t('army.chosen', {
       units: countUnits(chosen.length), hp: totalHp(chosen), org: meanOrg(chosen),
-    }))];
+    })), equipmentRow(chosen)];
     const goals = new Set(chosen.map((unit) => unit.path.at(-1)).filter((id) => id !== undefined));
     if (goals.size > 0) {
       const [first] = chosen.filter((unit) => unit.path.length > 0);

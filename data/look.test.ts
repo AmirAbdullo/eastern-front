@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { createCampaign } from '../src/core/campaign/world';
 import { campaigns } from './campaigns';
 import { campaignRules } from './campaigns/campaignRules';
+import { kitOf } from './equipment';
 import { nationLook, sideLook, terrainLook, unitLook } from './look';
 import { ruleset } from './ruleset';
+import texts from './textEnglish.json' with { type: 'json' };
 
 /** Contrast of white text on a color, as WCAG counts it. */
 function contrastWithWhite(color: string): number {
@@ -28,6 +30,13 @@ describe('looks', () => {
       // A city trains units of the country it is in.
       const homes = Object.values(scenario.regions).filter(({ factories }) => factories).map((region) => region.nation ?? region.home);
       for (const nation of homes) expect(nationLook).toHaveProperty(nation!);
+    }
+  });
+
+  it('has a name for the equipment of every country', () => {
+    for (const nation of [...Object.keys(nationLook), 'nowhere']) {
+      const { rifle, gun, tank, plane } = kitOf(nation);
+      for (const id of [rifle, gun, tank, plane]) expect(texts).toHaveProperty([`equipment.${id}`]);
     }
   });
 

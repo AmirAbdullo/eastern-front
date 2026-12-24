@@ -1,5 +1,5 @@
 import type { GunDesign, Helmet } from '../../../data/equipment';
-import { ball, both, box, loft, place, profile, tube, wheel, type Flat, type Mesh, type Paint, type Vec } from './mesh';
+import { ball, both, box, loft, place, tube, wheel, type Flat, type Mesh, type Paint, type Vec } from './mesh';
 import { BLACK, burn, LEATHER, RUBBER, SKIN, STEEL, tint, WOOD, type Model } from './model';
 
 type Pose = 'stand' | 'left' | 'right' | 'kneel';
@@ -226,19 +226,25 @@ export function gunModel(design: GunDesign, paint: Paint, clothes: Clothes): Mod
   };
 }
 
-/** What a line for guns makes: a rifle and a machine gun on their crate, and a helmet. */
+/** What a line for guns makes: a rifle against a crate, a machine gun on its legs, and a helmet. */
 export function armsMesh(helmet: Helmet, helmetPaint: Paint): Mesh {
-  const crate = tint(WOOD, 0.1);
+  const crate = tint(WOOD, 0.12);
+  const stock = tint(WOOD, 0.18);
   return [
-    ...box([0, 0, 0], [3.6, 1.7, 0.6], crate),
-    ...[-1.35, 1.35].flatMap((x) => box([x, 0, 0.02], [0.22, 1.78, 0.62], tint(WOOD, -0.2))),
-    ...place([...rifle([-1.5, 0, 0], [1.75, 0, 0]), ...box([-1.35, 0, -0.16], [0.75, 0.09, 0.24], WOOD), ...tube([-0.5, 0, 0.02], [-0.3, 0.16, 0.05], 0.03, STEEL)], { to: [0, 0.45, 0.8], roll: 60, scale: 1.12 }),
+    ...box([-0.2, -1.05, 0], [2.3, 1, 0.95], crate),
+    ...[-1.05, 0.65].flatMap((x) => box([x, -1.05, -0.01], [0.2, 1.08, 0.99], tint(WOOD, -0.2))),
+    ...place(helmets[helmet](helmetPaint), { to: [0.35, -1.05, -2.95], scale: 2.35 }),
+    // Leans on the crate
     ...place([
-      ...box([-1.25, 0, -0.16], [0.6, 0.1, 0.24], WOOD), ...box([-0.45, 0, -0.1], [1, 0.16, 0.22], STEEL), ...tube([0, 0, 0.02], [1.5, 0, 0.02], 0.07, BLACK, 0.06),
-      ...both((s) => tube([1.05, 0, 0], [1.2, s * 0.35, -0.42], 0.03, STEEL)), ...tube([-0.3, -0.02, 0.12], [-0.3, 0.02, 0.12], 0.26, STEEL, 0.26, 12),
-    ], { to: [0.1, -0.35, 1.05], scale: 1.12 }),
-    ...place(helmets[helmet](helmetPaint), { to: [1.9, 1.35, -4.2], scale: 2.7 }),
-    ...profile([[-0.4, 0], [0.4, 0], [0.4, 0.4], [-0.4, 0.4]], -1.35, 0.6, { color: [92, 100, 70] }),
+      ...box([-1.35, 0, -0.2], [0.8, 0.13, 0.32], stock, { top: [0.9, 1], shift: 0.1 }), ...tube([-1, 0, 0], [0.95, 0, 0.02], 0.1, stock, 0.075, 6),
+      ...tube([0.8, 0, 0.05], [1.9, 0, 0.05], 0.05, STEEL, 0.045, 6), ...box([-0.75, 0, 0.08], [0.55, 0.13, 0.12], STEEL), ...tube([-0.7, 0, 0.12], [-0.72, 0.28, 0.02], 0.045, STEEL, 0.06, 5),
+    ], { to: [-0.25, -0.1, 0.88], pitch: 25, roll: -20, scale: 1.12 }),
+    ...place([
+      ...box([-1.6, 0, -0.18], [0.75, 0.15, 0.36], stock, { top: [0.8, 1], shift: 0.08 }), ...box([-0.65, 0, -0.12], [1.25, 0.22, 0.3], STEEL),
+      ...tube([0, 0, 0.03], [1.25, 0, 0.03], 0.13, BLACK, 0.12), ...tube([1.2, 0, 0.03], [1.7, 0, 0.03], 0.06, STEEL, 0.07),
+      ...both((side) => tube([1, 0, 0], [1.15, side * 0.42, -0.75], 0.045, STEEL, 0.04, 5)), ...tube([-0.5, -0.16, 0.05], [-0.5, -0.42, 0.05], 0.3, helmetPaint, 0.3, 12),
+      ...box([-0.85, 0, -0.42], [0.16, 0.13, 0.32], BLACK),
+    ], { to: [0.05, 0.95, 0.78], scale: 1.12 }),
   ];
 }
 

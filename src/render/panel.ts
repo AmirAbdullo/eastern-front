@@ -8,6 +8,7 @@ import type { Reach } from '../core/movement';
 import type { BattleState, Ruleset, Unit, Wing } from '../core/types';
 import { t } from '../text';
 import { element, fullName, part, showReport, sideButton, symbolIcon, unitName } from './parts';
+import { equipmentRow } from './pictures';
 
 export interface PanelView {
   readonly state: BattleState;
@@ -98,6 +99,7 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
     const def = unitTypeDef(rules, unit.type);
     return [
       element('h2', '', name),
+      equipmentRow([unit]),
       element('p', '', t(unit.side === player ? 'unit.status' : 'unit.waiting', {
         hp: unit.hp,
         maxHp: def.hp,
@@ -129,6 +131,7 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
     const { state, focus, targets } = view;
     const lines = [
       element('h2', '', unitName(wing)),
+      equipmentRow([wing]),
       element('p', '', t('wing.status', { hp: wing.hp, maxHp: unitTypeDef(rules, wing.type).hp })),
     ];
     const target = focus && targets.find(({ hex }) => sameHex(hex, focus));

@@ -15,7 +15,9 @@ import { listenToMap } from '../render/input';
 import { drawMap } from '../render/mapView';
 import { whenBaked } from '../render/models/sprites';
 import { createPanel } from '../render/panel';
-import { fullName, unitName } from '../render/parts';
+import { element, fullName, unitName } from '../render/parts';
+import { equipmentRow } from '../render/pictures';
+import { createTip } from '../render/tip';
 import { reducedMotion } from '../render/motion';
 import { createStage } from '../render/stage';
 import { createViewport } from '../render/viewport';
@@ -447,6 +449,23 @@ function hexUnder(at: Point): Hex | null {
   return inGrid(battle.map, hex) ? hex : null;
 }
 
+const tip = createTip(canvas);
+
+/** What the unit under the mouse fights with. */
+function showTip(at: Point | null): void {
+  const hex = at && hexUnder(at);
+  const unit = hex && unitAt(battle, hex);
+  if (!unit) {
+    tip.hide();
+    return;
+  }
+  tip.show(at, `${unit.id} ${unit.hp}`, () => [
+    element('strong', '', fullName(unit)),
+    equipmentRow([unit], 96),
+    element('p', '', t('tip.unit', { hp: unit.hp, maxHp: unitTypeDef(ruleset, unit.type).hp })),
+  ]);
+}
+
 listenToMap(canvas, {
   tap(at, byFinger) {
     touch = byFinger;
@@ -455,12 +474,16 @@ listenToMap(canvas, {
     else select(null);
   },
   hover(at) {
+    showTip(at);
     const hex = at && hexUnder(at);
     if (hex === focus || (hex && focus && sameHex(hex, focus))) return;
     focus = hex;
     refresh();
   },
-  pan: viewport.pan,
+  pan(dx, dy) {
+    tip.hide();
+    viewport.pan(dx, dy);
+  },
   zoom: viewport.zoom,
 });
 

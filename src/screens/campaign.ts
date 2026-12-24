@@ -14,10 +14,13 @@ import {
 } from '../core/campaign/world';
 import type { Point } from '../core/hex';
 import {
-  countDays, countUnits, createCampaignPanel, dateOf, groupName, leanPercent, regionName, totalHp, type News, type Tool,
+  countDays, countUnits, createCampaignPanel, dateOf, groupName, leanPercent, meanOrg, regionName, totalHp, type News, type Tool,
 } from '../render/campaignPanel';
 import { listenToMap } from '../render/input';
 import { whenBaked } from '../render/models/sprites';
+import { element } from '../render/parts';
+import { equipmentRow } from '../render/pictures';
+import { createTip } from '../render/tip';
 import { reducedMotion } from '../render/motion';
 import { createMover } from '../render/mover';
 import { DOT_REACH, isFar } from '../render/overview';
@@ -323,7 +326,30 @@ function refresh(): void {
     focuses.update(world, campaign, player);
   }
   toBattle.hidden = campaign.hexBattle === null;
+  updateTip();
   redraw();
+}
+
+const tip = createTip(canvas);
+/** Where the mouse rests on the map. */
+let mouse: Point | null = null;
+
+/** What the army under the mouse is made of. */
+function updateTip(): void {
+  // Whoever gives orders wants to see the map.
+  const piece = mouse && player !== null && chosenIds.size === 0 && tool === null && pieceUnder(mouse);
+  if (!piece || 'battle' in piece) {
+    tip.hide();
+    return;
+  }
+  const { side, units } = piece.stand;
+  const health = Math.round((100 * totalHp(units)) / units.reduce((sum, { type }) => sum + campaignRules.battle.unitTypes[type]!.hp, 0));
+  const org = meanOrg(units);
+  tip.show(mouse!, `${side} ${units.map(({ id }) => id).join()} ${health} ${org}`, () => [
+    element('strong', '', t('tip.army', { side: t(`side.${side}`), units: countUnits(units.length) })),
+    equipmentRow(units, 64),
+    element('p', '', t('tip.strength', { health, org })),
+  ]);
 }
 
 /* ---------- What the player can do ---------- */
@@ -909,12 +935,18 @@ listenToMap(canvas, {
     else activate(id);
   },
   hover(at) {
+    mouse = at;
+    updateTip();
     const id = at && regionUnder(at);
     if (id === focus) return;
     focus = id;
     refresh();
   },
-  pan: viewport.pan,
+  pan(dx, dy) {
+    mouse = null;
+    tip.hide();
+    viewport.pan(dx, dy);
+  },
   zoom: viewport.zoom,
 });
 

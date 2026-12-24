@@ -8,7 +8,10 @@ export type GunDesign = 'zis3' | 'lefh18' | 'm2a1' | 'pounder25' | 'canon75' | '
 export type PlaneDesign = 'il2' | 'ju87' | 'p47' | 'spitfire' | 'd520' | 'c202' | 'zero' | 'pzl23';
 export type ShipDesign = 'tall' | 'long' | 'twin' | 'pagoda';
 
+export type Rifle = 'mosin' | 'kar98' | 'garand' | 'enfield' | 'mas36' | 'carcano' | 'arisaka' | 'mauser';
+
 export interface Kit {
+  readonly rifle: Rifle;
   readonly tank: TankDesign;
   readonly helmet: Helmet;
   readonly gun: GunDesign;
@@ -25,36 +28,36 @@ export interface Kit {
 }
 
 const soviet: Kit = {
-  tank: 't34', helmet: 'ssh40', gun: 'zis3', plane: 'il2', ship: 'long',
+  rifle: 'mosin', tank: 't34', helmet: 'ssh40', gun: 'zis3', plane: 'il2', ship: 'long',
   armor: '#5f7a38', uniform: '#a08c55', wings: '#6b7f45', wingPatches: '#4a5535', hull: '#7d8a90',
 };
 const german: Kit = {
-  tank: 'panzer4', helmet: 'stahlhelm', gun: 'lefh18', plane: 'ju87', ship: 'tall',
+  rifle: 'kar98', tank: 'panzer4', helmet: 'stahlhelm', gun: 'lefh18', plane: 'ju87', ship: 'tall',
   armor: '#7b858c', uniform: '#6d7a6c', wings: '#5f6f62', wingPatches: '#414f49', hull: '#8b9499',
 };
 const british: Kit = {
-  tank: 'churchill', helmet: 'brodie', gun: 'pounder25', plane: 'spitfire', ship: 'tall',
+  rifle: 'enfield', tank: 'churchill', helmet: 'brodie', gun: 'pounder25', plane: 'spitfire', ship: 'tall',
   armor: '#8a7444', patches: '#4d4a2c', uniform: '#a5865a', wings: '#6f7a4c', wingPatches: '#7d6040', hull: '#8193a0',
 };
 const american: Kit = {
-  tank: 'sherman', helmet: 'm1', gun: 'm2a1', plane: 'p47', ship: 'twin',
+  rifle: 'garand', tank: 'sherman', helmet: 'm1', gun: 'm2a1', plane: 'p47', ship: 'twin',
   armor: '#6b6a3a', uniform: '#9a9468', wings: '#75774a', hull: '#6f8296',
 };
 const french: Kit = {
-  tank: 'somua', helmet: 'adrian', gun: 'canon75', plane: 'd520', ship: 'long',
+  rifle: 'mas36', tank: 'somua', helmet: 'adrian', gun: 'canon75', plane: 'd520', ship: 'long',
   armor: '#5f8070', patches: '#947c48', uniform: '#7a8798', wings: '#6b7f88', wingPatches: '#7a6a48', hull: '#93a0a4',
 };
 const italian: Kit = {
-  tank: 'm13', helmet: 'm33', gun: 'canon75', plane: 'c202', ship: 'long',
+  rifle: 'carcano', tank: 'm13', helmet: 'm33', gun: 'canon75', plane: 'c202', ship: 'long',
   armor: '#b8a066', patches: '#75804a', uniform: '#8a9474', wings: '#ad9a68', wingPatches: '#6a7a48', hull: '#a3a8a2',
 };
 const japanese: Kit = {
-  tank: 'chiha', helmet: 'type90', gun: 'type90gun', plane: 'zero', ship: 'pagoda',
+  rifle: 'arisaka', tank: 'chiha', helmet: 'type90', gun: 'type90gun', plane: 'zero', ship: 'pagoda',
   armor: '#a88f4e', patches: '#67592e', uniform: '#b89a58', wings: '#a4a890', hull: '#76808a',
 };
 /** What was sold all over the world between the wars. */
 const bought: Kit = {
-  tank: 'vickers', helmet: 'adrian', gun: 'canon75', plane: 'pzl23', ship: 'long',
+  rifle: 'mauser', tank: 'vickers', helmet: 'adrian', gun: 'canon75', plane: 'pzl23', ship: 'long',
   armor: '#85855a', patches: '#5f5636', uniform: '#8a8562', wings: '#7f8458', hull: '#8f9a9c',
 };
 
