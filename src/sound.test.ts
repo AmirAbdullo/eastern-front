@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sounds } from '../data/sounds';
-import type { Sound } from './sound';
+import { sounds, type Sound } from '../data/sounds';
 
 const all: [string, Sound][] = Object.entries(sounds);
 

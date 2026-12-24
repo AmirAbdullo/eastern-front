@@ -1,11 +1,15 @@
-import { sideLook, terrainLook, unitLook, type TerrainLook } from '../../data/look';
+import { sideLook, terrainLook, type TerrainLook } from '../../data/look';
 import { terrainAt } from '../core/battle';
 import {
   allHexes, DIRECTIONS, hexCorners, hexKey, hexToPoint, neighbors, type Hex, type Point,
 } from '../core/hex';
 import type { Reach } from '../core/movement';
 import type { BattleState } from '../core/types';
-import { HEX_SIZE, type Camera, type Size } from './camera';
+import { ruleset } from '../../data/ruleset';
+import { HEX_SIZE, mapBounds, type Camera, type Size } from './camera';
+import { COUNTER, FONT, drawCounter } from './counters';
+import { createLayer } from './layer';
+import { drawPattern, noise } from './terrain';
 
 /** Everything one frame needs. Drawing never changes any of it. */
 export interface MapScene {
@@ -35,16 +39,14 @@ export interface FloatingText {
 
 export const COLOR = {
   table: '#30382f',
-  grid: 'rgba(48, 56, 36, 0.28)',
+  grid: 'rgba(70, 66, 40, 0.3)',
   pencil: '#ffe14d',
   pencilEdge: 'rgba(38, 36, 10, 0.75)',
   outOfReach: 'rgba(35, 42, 34, 0.34)',
   focus: '#ffffff',
   freeFlag: '#4a4d45',
-  shadow: 'rgba(25, 28, 18, 0.45)',
 } as const;
-export const FONT = '"Sofia Sans Condensed Variable", sans-serif';
-export const COUNTER = 37;
+const ground = createLayer();
 
 export function drawMap(ctx: CanvasRenderingContext2D, scene: MapScene, pixelRatio: number): void {
   const { state, camera, view, reach } = scene;
@@ -57,7 +59,9 @@ export function drawMap(ctx: CanvasRenderingContext2D, scene: MapScene, pixelRat
   ctx.lineJoin = 'round';
 
   const hexes = allHexes(state.map);
-  for (const hex of hexes) drawTerrain(ctx, state, hex);
+  ground.draw(ctx, scene, pixelRatio, mapBounds(state.map), [state.map], (layer) => {
+    for (const hex of hexes) drawTerrain(layer, state, hex);
+  });
   if (reach) drawReach(ctx, hexes, reach);
   for (const { hex, owner } of state.objectives) drawFlag(ctx, hexToPoint(hex, HEX_SIZE), owner);
   if (scene.path.length > 1) drawPath(ctx, scene.path);
@@ -74,8 +78,10 @@ export function drawMap(ctx: CanvasRenderingContext2D, scene: MapScene, pixelRat
     const at = scene.sliding?.unitId === unit.id ? scene.sliding.at : hexToPoint(unit.hex, HEX_SIZE);
     drawCounter(ctx, at, {
       side: unit.side,
+      nation: unit.nation,
       unitType: unit.type,
       text: String(unit.hp),
+      health: unit.hp / ruleset.unitTypes[unit.type as keyof typeof ruleset.unitTypes].hp,
       selected: unit.id === scene.selectedId,
       spent: scene.spent.has(unit.id),
     });
@@ -98,12 +104,13 @@ function drawTerrain(ctx: CanvasRenderingContext2D, state: BattleState, hex: Hex
   traceHex(ctx, center, HEX_SIZE);
   ctx.fillStyle = look.ground;
   ctx.fill();
+  // No two hexes in quite the same shade
+  ctx.fillStyle = `rgba(255, 250, 220, ${noise(hex, 60) * 0.13})`;
+  ctx.fill();
   ctx.save();
   ctx.clip();
   drawWater(ctx, state, hex, center, look);
-  if (look.pattern === 'trees') drawTrees(ctx, hex, center, look.ink);
-  if (look.pattern === 'ridges') drawRidges(ctx, hex, center, look.ink);
-  if (look.pattern === 'blocks') drawBlocks(ctx, center, look);
+  drawPattern(ctx, hex, center, look);
   ctx.restore();
   traceHex(ctx, center, HEX_SIZE);
   ctx.strokeStyle = COLOR.grid;
@@ -125,13 +132,13 @@ function drawWater(
   look: TerrainLook,
 ): void {
   const isWater = look.pattern === 'water';
-  if (!isWater && look.pattern !== 'blocks') return;
+  if (!isWater && look.pattern !== 'houses') return;
   const around = neighbors(hex).map((neighbor) => lookAt(state, neighbor));
   const water = around.find((other) => other?.pattern === 'water') ?? (isWater ? look : undefined);
   let sides = DIRECTIONS.flatMap((_, i) => (around[i]?.pattern === 'water' ? [i] : []));
   if (isWater) {
     // Flow on under a neighboring city, and off the edge of the map.
-    sides.push(...DIRECTIONS.flatMap((_, i) => (around[i]?.pattern === 'blocks' ? [i] : [])));
+    sides.push(...DIRECTIONS.flatMap((_, i) => (around[i]?.pattern === 'houses' ? [i] : [])));
     const only = sides.length === 1 ? sides[0]! : -1;
     const exit = [3, 2, 4].map((turn) => (only + turn) % 6).find((i) => around[i] === undefined);
     if (only >= 0 && exit !== undefined) sides.push(exit);
@@ -147,72 +154,18 @@ function drawWater(
     ctx.moveTo(from.x, from.y);
     ctx.quadraticCurveTo(center.x, center.y, to.x, to.y);
   }
-  ctx.strokeStyle = water.ink;
-  ctx.lineWidth = HEX_SIZE * 0.62;
-  ctx.stroke();
+  // The bank, the water, and the light on it
+  for (const [color, width] of [[water.light, 0.78], [water.ink, 0.6], ['rgba(255, 255, 255, 0.16)', 0.2]] as const) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = HEX_SIZE * width;
+    ctx.stroke();
+  }
 }
 
 /** A point just past the middle of edge i, so that joined strokes leave no gap. */
 function edgePoint(center: Point, i: number): Point {
   const to = hexToPoint(DIRECTIONS[i]!, HEX_SIZE);
   return { x: center.x + to.x * 0.52, y: center.y + to.y * 0.52 };
-}
-
-/** The same "random" number from 0 to 1 every time for a hex, so the map does not flicker. */
-function noise(hex: Hex, n: number): number {
-  const value = Math.sin(hex.q * 127.1 + hex.r * 311.7 + n * 74.7) * 43758.5453;
-  return value - Math.floor(value);
-}
-
-export function drawTrees(ctx: CanvasRenderingContext2D, hex: Hex, center: Point, ink: string): void {
-  ctx.fillStyle = ink;
-  // Back to front in three rows, so nearer trees overlap the ones behind them.
-  const spots = [[-9, -17], [9, -17], [-18, -4], [0, -4], [18, -4], [-9, 10], [9, 10], [0, 23]] as const;
-  spots.forEach(([dx, dy], n) => {
-    const x = center.x + dx + (noise(hex, n) - 0.5) * 7;
-    const y = center.y + dy + (noise(hex, n + 20) - 0.5) * 5;
-    const height = 12 + noise(hex, n + 40) * 4;
-    ctx.beginPath();
-    ctx.moveTo(x, y - height);
-    ctx.lineTo(x + 5.5, y);
-    ctx.lineTo(x - 5.5, y);
-    ctx.fill();
-  });
-}
-
-/** Hachures: short strokes running downhill from a crest line. */
-export function drawRidges(ctx: CanvasRenderingContext2D, hex: Hex, center: Point, ink: string): void {
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  for (const [n, dx, dy, width] of [[0, -4, -10, 34], [1, 5, 9, 32]] as const) {
-    const x = center.x + dx + (noise(hex, n) - 0.5) * 6;
-    const y = center.y + dy;
-    ctx.moveTo(x - width / 2, y + 5);
-    ctx.quadraticCurveTo(x, y - 9, x + width / 2, y + 5);
-    for (let i = 1; i < 7; i++) {
-      const along = i / 7;
-      const crest = y + 5 - 28 * along * (1 - along);
-      const px = x - width / 2 + width * along;
-      ctx.moveTo(px, crest);
-      ctx.lineTo(px + (along - 0.5) * 6, crest + 7);
-    }
-  }
-  ctx.stroke();
-}
-
-export function drawBlocks(ctx: CanvasRenderingContext2D, center: Point, look: TerrainLook): void {
-  const blocks = [
-    [-19, -14, 11, 9], [-5, -19, 10, 14], [8, -14, 11, 9], [-20, -2, 12, 13],
-    [-5, -2, 10, 9], [8, -2, 12, 13], [-13, 14, 9, 7], [-1, 10, 13, 10],
-  ] as const;
-  ctx.fillStyle = look.ink;
-  ctx.strokeStyle = look.ground;
-  ctx.lineWidth = 2;
-  for (const [x, y, w, h] of blocks) {
-    ctx.strokeRect(center.x + x, center.y + y, w, h);
-    ctx.fillRect(center.x + x, center.y + y, w, h);
-  }
 }
 
 /* ---------- Orders: range, path ---------- */
@@ -314,53 +267,5 @@ export function drawFloat(ctx: CanvasRenderingContext2D, { text, at, alpha }: Fl
   ctx.strokeText(text, at.x, at.y);
   ctx.fillStyle = COLOR.focus;
   ctx.fillText(text, at.x, at.y);
-  ctx.restore();
-}
-
-/* ---------- Counters ---------- */
-
-export interface Counter {
-  readonly side: string;
-  readonly unitType: string;
-  /** Below the symbol: HP for a unit, the number of units for an army. */
-  readonly text: string;
-  readonly selected: boolean;
-  /** Nothing left to do this turn. */
-  readonly spent: boolean;
-}
-
-export function drawCounter(
-  ctx: CanvasRenderingContext2D,
-  center: Point,
-  { side: sideId, unitType, text, selected, spent }: Counter,
-): void {
-  const side = sideLook[sideId]!;
-  const look = unitLook[unitType]!;
-  const left = center.x - COUNTER / 2;
-  const top = center.y - COUNTER / 2;
-
-  ctx.fillStyle = COLOR.shadow;
-  ctx.fillRect(left + 2, top + 3, COUNTER, COUNTER);
-  ctx.fillStyle = side.color;
-  ctx.fillRect(left, top, COUNTER, COUNTER);
-  ctx.strokeStyle = selected ? COLOR.pencil : 'rgba(255, 255, 255, 0.55)';
-  ctx.lineWidth = selected ? 4 : 1;
-  ctx.strokeRect(left, top, COUNTER, COUNTER);
-
-  ctx.save();
-  ctx.globalAlpha = spent ? 0.45 : 1;
-  ctx.strokeStyle = side.ink;
-  ctx.fillStyle = side.ink;
-  ctx.font = `700 14px ${FONT}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillText(text, center.x, top + 34);
-  ctx.translate(center.x - 12, top + 4.5);
-  ctx.lineWidth = 1.8;
-  ctx.lineCap = 'butt';
-  ctx.strokeRect(0, 0, 24, 16);
-  const symbol = new Path2D(look.symbol);
-  if (look.filled) ctx.fill(symbol);
-  else ctx.stroke(symbol);
   ctx.restore();
 }

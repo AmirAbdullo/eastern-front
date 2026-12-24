@@ -620,9 +620,7 @@ tr + tr {
 
 .symbol {
   flex: none;
-  width: 1.75rem;
-  stroke: currentColor;
-  stroke-width: 1.6;
+  width: 2rem;
 }
 
 .end-turn {

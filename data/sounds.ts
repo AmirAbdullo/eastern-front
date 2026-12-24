@@ -1,4 +1,17 @@
-import type { Sound } from '../src/sound';
+/** One tone or burst of noise. A sound is a few of them together. */
+export interface Tone {
+  /** Noise is filtered to the given pitch. */
+  readonly wave: 'sine' | 'triangle' | 'sawtooth' | 'noise';
+  /** Pitch in hertz, and what it slides to. */
+  readonly from: number;
+  readonly to?: number;
+  /** Seconds from the start of the sound, and how long it lasts. */
+  readonly at?: number;
+  readonly length: number;
+  /** From 0 to 1. */
+  readonly volume: number;
+}
+export type Sound = readonly Tone[];
 
 /**
  * Every sound in the game, as recipes for the browser's synthesizer. There are no audio files, so

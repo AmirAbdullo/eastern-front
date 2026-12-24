@@ -156,6 +156,13 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - `npm audit` lists 4 moderate findings in build tools below `vite-plugin-pwa` (glob, minimatch). None of that code reaches the site.
 - App icons come from `public/logo.svg` through `npm run icons`.
 
+## Art
+
+- **Everything is drawn in code** (`src/render/terrain.ts`, `counters.ts`), with colors and unit outlines in `data/look.ts`. No pictures are loaded and no emblems are used: the small flags on counters are plain color bands, and the Soviet one is plain red.
+- **Colors:** slate for Germany, red for the USSR, green for the Allies. Slate replaces the old blue, which was close to the sea. White text passes AA on all three, and a test keeps it so.
+- **Counters** show the unit as a silhouette, the country's colors, HP (or the number of units), and a strip for health. A pile means more than one unit, a small round plane means an air wing.
+- **The ground is painted once and copied** (`src/render/layer.ts`), a bit larger than the screen. It is painted again when a region changes hands, or after zooming or dragging far. On the Grand Campaign map that cut a frame of dragging from about 36 ms to 12.
+
 ## Sound
 
 - **No audio files.** `data/sounds.ts` describes each sound as a few tones and bursts of noise, and `src/sound.ts` plays them with Web Audio. Nothing to license or download, and the security policy stays as strict as it was.

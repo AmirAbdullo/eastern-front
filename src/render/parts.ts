@@ -37,15 +37,13 @@ export function symbolIcon(unitType: string): SVGSVGElement {
   const look = unitLook[unitType]!;
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '-1 -1 26 18');
+  svg.setAttribute('viewBox', '0 0 32 20');
   svg.setAttribute('class', 'symbol');
   svg.setAttribute('aria-hidden', 'true');
-  for (const [d, filled] of [['M0 0H24V16H0Z', false], [look.symbol, look.filled]] as const) {
-    const path = document.createElementNS(ns, 'path');
-    path.setAttribute('d', d);
-    path.setAttribute('fill', filled ? 'currentColor' : 'none');
-    svg.append(path);
-  }
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', look.symbol);
+  path.setAttribute('fill', 'currentColor');
+  svg.append(path);
   return svg;
 }
 
