@@ -1,5 +1,7 @@
 import { fromOffset, gridIndex, hexKey, inGrid, sameHex, type Hex } from './hex';
-import type { BattleScenario, BattleState, Ruleset, TerrainDef, Unit, UnitTypeDef } from './types';
+import type {
+  BattleScenario, BattleState, Ruleset, TerrainDef, Unit, UnitTypeDef, Wing, WingPlacement,
+} from './types';
 
 /**
  * Builds the opening state of a battle. Throws when the scenario data has a mistake in it.
@@ -29,26 +31,37 @@ export function createBattle(scenario: BattleScenario, rules: Ruleset, seed = 1)
 
   const taken = new Set<string>();
   const counts = new Map<string, number>();
+  /** What units and wings have in common: who they are. */
+  const enlist = (placement: WingPlacement, where: string, air: boolean) => {
+    const { side, type, nation } = placement;
+    const def = rules.unitTypes[type] ?? fail(`unknown unit type: ${where}`);
+    if (!scenario.sides.includes(side)) fail(`unknown side: ${where}`);
+    if (Boolean(def.air) !== air) fail(`${air ? 'not an air wing' : 'an air wing has no place on the map'}: ${where}`);
+    const group = `${side}-${type}`;
+    const number = placement.number ?? (counts.get(group) ?? 0) + 1;
+    counts.set(group, number);
+    const { id = `${group}-${number}`, hp = def.hp } = placement;
+    if (hp <= 0 || hp > def.hp) fail(`${hp} HP is not possible: ${where}`);
+    return { id, side, ...(nation !== undefined && { nation }), type, number, hp };
+  };
   const units = scenario.units.map((placement): Unit => {
     const { side, type, at: [col, row] } = placement;
     const where = `${side} ${type} at column ${col}, row ${row}`;
     const hex = fromOffset(col, row);
-    const def = rules.unitTypes[type] ?? fail(`unknown unit type: ${where}`);
-    if (!scenario.sides.includes(side)) fail(`unknown side: ${where}`);
+    const unit = enlist(placement, where, false);
+    const def = rules.unitTypes[type]!;
     if (!inGrid(map, hex)) fail(`off the map: ${where}`);
     if (taken.has(hexKey(hex))) fail(`two units on one hex: ${where}`);
     const ground = rules.terrain[terrain[gridIndex(map, hex)]!]!;
     if (ground.moveCost[def.moveClass] === undefined) fail(`cannot stand on this terrain: ${where}`);
     taken.add(hexKey(hex));
-
-    const group = `${side}-${type}`;
-    const number = placement.number ?? (counts.get(group) ?? 0) + 1;
-    counts.set(group, number);
-    const { id = `${group}-${number}`, hp = def.hp, nation } = placement;
-    if (hp <= 0 || hp > def.hp) fail(`${hp} HP is not possible: ${where}`);
-    return { id, side, ...(nation !== undefined && { nation }), type, number, hex, hp, movesLeft: def.movement, attacked: false };
+    return { ...unit, hex, movesLeft: def.movement, attacked: false };
   });
-  if (new Set(units.map(({ id }) => id)).size < units.length) fail('two units have the same id');
+  const wings = (scenario.wings ?? []).map((placement): Wing => ({
+    ...enlist(placement, `${placement.side} ${placement.type}`, true), struck: false,
+  }));
+  const ids = [...units, ...wings].map(({ id }) => id);
+  if (new Set(ids).size < ids.length) fail('two units have the same id');
 
   const objectives = scenario.objectives.map(({ at: [col, row], owner }) => {
     const hex = fromOffset(col, row);
@@ -65,7 +78,7 @@ export function createBattle(scenario: BattleScenario, rules: Ruleset, seed = 1)
   const startHp = Object.fromEntries(scenario.sides.map((side) => [side, armyHp(units, side)]));
 
   return {
-    schema: 1,
+    schema: 2,
     scenarioId: scenario.id,
     seed: seed >>> 0,
     turn: 1,
@@ -74,6 +87,7 @@ export function createBattle(scenario: BattleScenario, rules: Ruleset, seed = 1)
     map,
     objectives,
     units,
+    wings,
     limits: limits ? { ...limits, startHp } : null,
     victory: null,
   };
@@ -92,6 +106,10 @@ export function breakingPoint({ limits }: BattleState, side: string): number | n
 
 export function unitById(state: BattleState, id: string): Unit | undefined {
   return state.units.find((unit) => unit.id === id);
+}
+
+export function wingById(state: BattleState, id: string): Wing | undefined {
+  return state.wings.find((wing) => wing.id === id);
 }
 
 export function unitAt(state: BattleState, hex: Hex): Unit | undefined {

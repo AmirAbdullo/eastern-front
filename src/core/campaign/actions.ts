@@ -10,7 +10,8 @@ import type {
   TrainingOrder, World,
 } from './types';
 import {
-  armyIn, hasWon, income, marchPoints, newUnit, regionDef, roomIn, suppliedRegions, trainingProblem,
+  armyIn, fitsIn, hasWon, income, isWing, marchPoints, newUnit, regionDef, roomIn, suppliedRegions,
+  trainingProblem,
 } from './world';
 
 /** The only way a campaign changes: takes a state and an action, returns the next state. */
@@ -84,7 +85,7 @@ function march(
   ]);
 }
 
-/** Takes over the regions that are not the active side's yet. */
+/** Takes over the regions that are not the active side's yet. Wings that were based there get away or are lost. */
 function capture(
   state: CampaignState,
   world: World,
@@ -97,8 +98,13 @@ function capture(
   const owners = { ...state.owners, ...Object.fromEntries(taken.map((id) => [id, side])) };
   const training = state.training.filter((order) => !taken.includes(order.region));
   const winner = hasWon(owners, world, side) ? side : null;
+  let next: CampaignState = { ...state, owners, training, winner };
+  for (const region of taken) {
+    const wings = armyIn(next, region).filter((unit) => unit.side !== side);
+    next = retreatFrom(next, world, region, wings).state;
+  }
   return {
-    state: { ...state, owners, training, winner },
+    state: next,
     events: [
       ...before,
       ...taken.map((region) => ({ type: 'captured', side, region }) as const),
@@ -162,7 +168,7 @@ function settle(state: CampaignState, world: World): CampaignResult {
   if (!battle?.state.victory) throw new IllegalActionError('There is no finished battle');
   const units = state.units.filter((unit) => battle.attackerIds.includes(unit.id));
   const defenders = armyIn(state, battle.region);
-  const left = new Map(battle.state.units.map((unit) => [unit.id, unit.hp]));
+  const left = new Map([...battle.state.units, ...battle.state.wings].map((unit) => [unit.id, unit.hp]));
   const survivors = (army: readonly CampaignUnit[]) =>
     army.filter((unit) => left.has(unit.id)).map((unit) => ({ ...unit, hp: left.get(unit.id)! }));
   return conclude({ ...state, battle: null }, world, battle.region, units, defenders, {
@@ -228,7 +234,8 @@ function losses(
 
 /**
  * Beaten units fall back to neighboring regions of their own: supplied ones first, then those with
- * the most friends. Nobody gets away over the water. Whoever finds no room is lost, so an encircled army is destroyed.
+ * the biggest armies. Only wings get away over the water. Whoever finds no room is lost, so an encircled
+ * army is destroyed.
  */
 function retreatFrom(
   state: CampaignState,
@@ -241,24 +248,23 @@ function retreatFrom(
   const supplied = suppliedRegions({ ...state.owners, [region]: state.activeSide }, world, side);
   const { neighbors, sea } = regionDef(world, region);
   const places = neighbors
-    .filter((id) => state.owners[id] === side && !sea?.includes(id))
-    .map((id) => ({ id, room: roomIn(state, world, id), supplied: supplied.has(id) }))
-    .toSorted((a, b) => Number(b.supplied) - Number(a.supplied) || a.room - b.room);
+    .filter((id) => state.owners[id] === side)
+    .toSorted((a, b) =>
+      Number(supplied.has(b)) - Number(supplied.has(a)) || armyIn(state, b).length - armyIn(state, a).length);
 
   const to = new Set<string>();
   let trapped = 0;
+  let now = state;
   // The strongest get away first.
-  const moved = units.toSorted((a, b) => b.hp - a.hp).map((unit) => {
-    const place = places.find(({ room }) => room > 0);
-    if (!place) {
-      trapped++;
-      return { ...unit, hp: 0 };
-    }
-    place.room--;
-    to.add(place.id);
-    return { ...unit, region: place.id };
-  });
-  return { state: withUnits(state, moved), to: [...to], trapped };
+  for (const unit of units.toSorted((a, b) => b.hp - a.hp)) {
+    const place = places.find(
+      (id) => roomIn(now, world, id, unit.type) > 0 && (isWing(world, unit) || !sea?.includes(id)),
+    );
+    if (place) to.add(place);
+    else trapped++;
+    now = withUnits(now, [place ? { ...unit, region: place } : { ...unit, hp: 0 }]);
+  }
+  return { state: now, to: [...to], trapped };
 }
 
 function train(
@@ -316,9 +322,9 @@ function endTurn(state: CampaignState, world: World): CampaignResult {
   const raised = { ...state.raised };
   const training: TrainingOrder[] = [];
   for (const order of state.training) {
-    const standing = units.filter((unit) => unit.region === order.region).length;
+    const standing = units.filter((unit) => unit.region === order.region);
     // Another side's order, or an army has filled the city meanwhile: it waits.
-    if (order.side !== side || standing >= rules.stackLimit) {
+    if (order.side !== side || !fitsIn(world, [...standing, { type: order.unitType }])) {
       training.push(order);
       continue;
     }

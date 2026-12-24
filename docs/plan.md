@@ -16,7 +16,7 @@ One at a time. Each ends playable with `npm run dev`; stop and summarize before 
 Then the expansion, one commit per item:
 
 - [x] **1. Western Front**: France, UK, Italy and the Mediterranean, and a choice of three campaigns.
-- [ ] **2. Air power**: one air unit type per side, anti-air defense in cities.
+- [x] **2. Air power**: one air unit type per side, anti-air defense in cities.
 - [ ] **3. Diplomacy lite**: minor nations with fixed alignments, lend-lease for the USSR from 1942.
 - [ ] **4. Sound**: synthesized, with a mute toggle.
 - [ ] **5. Art pass**: unit icons, terrain, colors.

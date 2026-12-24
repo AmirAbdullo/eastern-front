@@ -5,7 +5,7 @@ import type { StrategicWeights } from '../src/ai/strategic';
  * unit. Check changes with `npm run simulate -- campaign`.
  */
 export const strategicWeights: StrategicWeights = {
-  mix: { infantry: 5, tank: 3, artillery: 1.5 },
+  mix: { infantry: 5, tank: 3, artillery: 1.5, air: 1.5 },
   land: 1,
   output: 2,
   goal: 60,

@@ -144,3 +144,23 @@ describe('tactical AI', () => {
     expect(planNextStep(copy, ruleset, tacticalWeights)).toEqual(plan);
   });
 });
+
+describe('strikes from the air', () => {
+  const withWings = (state: BattleState, hp = 10): BattleState => ({
+    ...state, wings: [{ id: 'me-air-1', side: 'me', type: 'air', number: 1, hp, struck: false }],
+  });
+
+  it('are flown once every turn, at whatever hurts the enemy most', () => {
+    const state = withWings(battle(open(7, 14), [
+      ['me', 'infantry', 1, 3], ['foe', 'infantry', 12, 2], ['foe', 'artillery', 12, 4],
+    ]));
+    const strikes = playTurn(state).actions.filter(({ type }) => type === 'strike');
+    expect(strikes).toEqual([{ type: 'strike', wingId: 'me-air-1', targetId: 'foe-artillery-1' }]);
+  });
+
+  it('stay away from the guns of a city when the wing would not come back', () => {
+    const map = open(7, 14).with(3, '............c.');
+    const state = withWings(battle(map, [['me', 'infantry', 1, 3], ['foe', 'infantry', 12, 3]]), 2);
+    expect(playTurn(state).actions.some(({ type }) => type === 'strike')).toBe(false);
+  });
+});

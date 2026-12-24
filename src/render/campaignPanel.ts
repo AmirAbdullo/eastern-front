@@ -3,7 +3,8 @@ import { forecastClash } from '../core/campaign/clash';
 import type { MarchTarget } from '../core/campaign/march';
 import type { CampaignRules, CampaignState, CampaignUnit, World } from '../core/campaign/types';
 import {
-  areEnemies, armyIn, canInvade, hasWon, income, outputFor, regionDef, sharesVictory, trainingProblem,
+  areEnemies, armyIn, canInvade, hasWon, income, onGround, outputFor, regionDef, sharesVictory,
+  trainingProblem,
 } from '../core/campaign/world';
 import { t } from '../text';
 import { element, part, showReport, sideButton, symbolIcon, unitName } from './parts';
@@ -150,12 +151,13 @@ export function createCampaignPanel(
     let why = 'outOfReach';
     if (owner !== side && !areEnemies(world, side, owner)) why = 'partner';
     else if (owner !== side && regionDef(world, from).neighbors.includes(focus) && !canInvade(world, side, from, focus)) why = 'noShips';
+    else if (owner !== side && onGround(world, chosen).length === 0) why = 'wings';
     else if (armyIn(state, focus).some((unit) => unit.side !== side)) why = 'enemy';
     let line = t(`march.${why}`, { region, side: t(`side.${owner}`) });
     if (target) {
       const taking = owner !== side;
       if (target.canStop) line = t(taking ? 'march.take' : 'march.here', { region, units });
-      else line = t('march.full', { region, units, limit: rules.stackLimit });
+      else line = t('march.full', { region, units, limit: rules.stackLimit, wings: rules.wingLimit });
     }
     return [element('p', 'order strong', line)];
   }

@@ -37,7 +37,7 @@ export const grandCampaign: CampaignScenario = {
   armies: {
     ...barbarossa.armies,
     // Germany's west and its allies around the Mediterranean
-    calais: { infantry: 3, artillery: 1 },
+    calais: { infantry: 3, artillery: 1, air: 1 },
     caen: { infantry: 2 },
     brest: { infantry: 2 },
     paris: { infantry: 2, tank: 1 },
@@ -50,20 +50,20 @@ export const grandCampaign: CampaignScenario = {
     algiers: { infantry: 1 },
     tunis: { infantry: 1 },
     rome: { infantry: 2 },
-    sicily: { infantry: 2 },
+    sicily: { infantry: 2, air: 1 },
     tripoli: { infantry: 2, tank: 1 },
     benghazi: { infantry: 2, tank: 1, artillery: 1 },
     athens: { infantry: 1 },
     crete: { infantry: 1 },
     skopje: { infantry: 1 },
     // Britain and its army in Egypt
-    london: { infantry: 4, artillery: 1 },
+    london: { infantry: 4, artillery: 1, air: 2 },
     southampton: { infantry: 3, tank: 1 },
     plymouth: { infantry: 2 },
     birmingham: { infantry: 1, tank: 1 },
     york: { infantry: 1 },
     scotland: { infantry: 1 },
     tobruk: { infantry: 3, tank: 1 },
-    alexandria: { infantry: 3, tank: 1, artillery: 1 },
+    alexandria: { infantry: 3, tank: 1, artillery: 1, air: 1 },
   },
 };

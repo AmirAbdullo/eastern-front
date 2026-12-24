@@ -1,7 +1,7 @@
 import { terrainAt, terrainDef, unitTypeDef } from './battle';
 import { hexDistance, hexKey, neighbors, type Hex } from './hex';
 import { enterCost } from './movement';
-import type { BattleState, Ruleset, Unit } from './types';
+import type { BattleState, Ruleset, Unit, Wing } from './types';
 
 /** The enemies this unit can attack from where it stands, this turn. */
 export function targetsOf(state: BattleState, rules: Ruleset, unit: Unit): Unit[] {
@@ -120,6 +120,41 @@ export function counterattacker(
   result: HitResult,
 ): Unit | null {
   return result.holds && inRange(rules, target, attacker) ? { ...target, hp: result.hpLeft } : null;
+}
+
+/* ---------- Strikes from the air ---------- */
+
+/** The enemies this wing can strike this turn: all of them, once. */
+export function strikeTargets(state: BattleState, wing: Wing): Unit[] {
+  if (state.victory || wing.struck) return [];
+  return state.units.filter((unit) => unit.side !== wing.side);
+}
+
+/** HP a wing loses when it strikes something on this ground, before looking at how much it has left. */
+export function flakSize(rules: Ruleset, terrain: string, luck: number): number {
+  const { luck: spread, groundFire } = rules.combat;
+  const guns = terrainDef(rules, terrain).antiAir;
+  // Rifles always do about the same. Guns can miss or hit well.
+  return guns === undefined ? groundFire : Math.round(guns * (1 - 2 * spread + 4 * spread * luck));
+}
+
+/** The same as `forecast`, for a strike. Nobody falls back from one. */
+export function forecastStrike(state: BattleState, rules: Ruleset, wing: Wing, target: Unit): Forecast {
+  const terrain = terrainAt(state, target.hex)!;
+  const spread = (size: (luck: number) => number, most: number): [number, number] =>
+    [Math.min(size(0), most), Math.min(size(1), most)];
+  const dealt = spread((luck) => hitSize(rules, wing, target.type, terrain, luck), target.hp);
+  const taken = spread((luck) => flakSize(rules, terrain, luck), wing.hp);
+  const low = hitSize(rules, wing, target.type, terrain, 0);
+  const high = hitSize(rules, wing, target.type, terrain, 1);
+  const deadly = Math.max(0, high - Math.max(low, target.hp) + 1) / (high - low + 1);
+  return {
+    dealt,
+    taken,
+    destroys: deadly === 0 ? 'no' : deadly === 1 ? 'yes' : 'maybe',
+    retreats: 'no',
+    average: { dealt: (dealt[0] + dealt[1]) / 2, taken: (taken[0] + taken[1]) / 2, destroys: deadly, retreats: 0 },
+  };
 }
 
 export type Chance = 'no' | 'maybe' | 'yes';

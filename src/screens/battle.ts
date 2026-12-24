@@ -3,13 +3,13 @@ import { ruleset } from '../../data/ruleset';
 import { tacticalWeights } from '../../data/tacticalAi';
 import { planNextStep } from '../ai/tactical';
 import { applyAction, holdsAllObjectives } from '../core/actions';
-import { createBattle, terrainAt, unitAt, unitById, unitTypeDef } from '../core/battle';
-import { canAct, targetsOf } from '../core/combat';
+import { createBattle, terrainAt, unitAt, unitById, unitTypeDef, wingById } from '../core/battle';
+import { canAct, strikeTargets, targetsOf } from '../core/combat';
 import {
   fromOffset, hexKey, hexToPoint, inGrid, pointToHex, sameHex, toOffset, type Hex, type Point,
 } from '../core/hex';
 import { pathTo, reachableHexes, type Reach } from '../core/movement';
-import type { ActionResult, BattleAction, BattleEvent, BattleState, Unit } from '../core/types';
+import type { ActionResult, BattleAction, BattleEvent, BattleState, Unit, Wing } from '../core/types';
 import { HEX_SIZE, HEX_WIDTH, mapBounds } from '../render/camera';
 import { listenToMap } from '../render/input';
 import { drawMap, type FloatingText } from '../render/mapView';
@@ -53,6 +53,7 @@ let practice: { battle: BattleState; player: string | null; report: string[] } |
 /** The player lets the computer play their side of the match to the end. */
 let autopilot = false;
 
+/** A unit on the map, or an air wing. */
 let selectedId: string | null = null;
 let reach: Reach | null = null;
 let focus: Hex | null = null;
@@ -70,13 +71,13 @@ const pace = createPace();
 
 const panel = createPanel(screen, ruleset, {
   selectUnit(id) {
-    const unit = unitById(battle, id)!;
+    const unit = unitById(battle, id);
     if (isPlayersTurn()) select(id);
-    else {
+    else if (unit) {
       focus = unit.hex;
       refresh();
     }
-    bringIntoView(unit.hex);
+    if (unit) bringIntoView(unit.hex);
   },
   endTurn,
   skip: pace.skip,
@@ -153,6 +154,7 @@ function refresh(): void {
     computerMoves: !isPlayersTurn(),
     player,
     selected: selectedUnit(),
+    wing: selectedWing(),
     reach,
     targets: targets(),
     spent: spentUnits(),
@@ -178,16 +180,31 @@ function selectedUnit(): Unit | null {
   return selectedId === null ? null : (unitById(battle, selectedId) ?? null);
 }
 
+function selectedWing(): Wing | null {
+  return selectedId === null ? null : (wingById(battle, selectedId) ?? null);
+}
+
 function targets(): Unit[] {
+  const wing = selectedWing();
+  if (wing) return strikeTargets(battle, wing);
   const unit = selectedUnit();
   return unit ? targetsOf(battle, ruleset, unit) : [];
 }
 
+/** Units and wings of the side to move that can still do something. */
+function readyIds(): string[] {
+  const own = <T extends { readonly side: string }>(list: readonly T[]) =>
+    list.filter(({ side }) => side === battle.activeSide);
+  return [
+    ...own(battle.units).filter((unit) => canAct(battle, ruleset, unit)),
+    ...own(battle.wings).filter((wing) => strikeTargets(battle, wing).length > 0),
+  ].map(({ id }) => id);
+}
+
 function spentUnits(): Set<string> {
-  const spent = battle.units.filter(
-    (unit) => unit.side === battle.activeSide && !canAct(battle, ruleset, unit),
-  );
-  return new Set(spent.map((unit) => unit.id));
+  const ready = new Set(readyIds());
+  const own = [...battle.units, ...battle.wings].filter(({ side }) => side === battle.activeSide);
+  return new Set(own.map(({ id }) => id).filter((id) => !ready.has(id)));
 }
 
 function select(id: string | null): void {
@@ -198,6 +215,11 @@ function select(id: string | null): void {
     cursor = unit.hex;
     focus = unit.hex;
     panel.announce(t('unit.selected', unitVars(unit)));
+  }
+  const wing = selectedWing();
+  if (wing) {
+    focus = null;
+    panel.announce(t(wing.struck ? 'wing.selectedSpent' : 'wing.selected', { unit: unitName(wing), hp: wing.hp }));
   }
   refresh();
 }
@@ -219,11 +241,13 @@ function activate(hex: Hex): void {
   focus = hex;
   cursor = hex;
   const unit = selectedUnit();
+  const wing = selectedWing();
   const here = unitAt(battle, hex);
-  if (unit && here && targets().some((target) => target.id === here.id)) {
+  if ((unit || wing) && here && targets().some((target) => target.id === here.id)) {
     // A finger cannot hover, so its first tap shows the forecast and the second one attacks.
     if (touch && !wasFocused) refresh();
-    else order({ type: 'attack', unitId: unit.id, targetId: here.id });
+    else if (wing) order({ type: 'strike', wingId: wing.id, targetId: here.id });
+    else order({ type: 'attack', unitId: unit!.id, targetId: here.id });
     return;
   }
   if (unit && !sameHex(unit.hex, hex) && reach?.get(hexKey(hex))?.canStop) {
@@ -243,10 +267,15 @@ function perform(action: BattleAction): string {
   return tell(before, result.events);
 }
 
-/** The player moves or attacks with a unit. */
+/** The player moves or attacks with a unit, or strikes with a wing. */
 function order(action: Exclude<BattleAction, { type: 'endTurn' }>): void {
   const news = perform(action);
   report = news ? [news] : [];
+  if (action.type === 'strike') {
+    select(null);
+    panel.announce(news);
+    return;
+  }
   // Keep the unit in hand only while it has something left to do.
   const actor = unitById(battle, action.unitId);
   select(actor && canAct(battle, ruleset, actor) ? actor.id : null);
@@ -276,13 +305,16 @@ function animate(events: readonly BattleEvent[]): void {
 
 /** Puts the events into words. Names come from the state before, since a unit may be gone now. */
 function tell(before: BattleState, events: readonly BattleEvent[]): string {
-  const name = (id: string) => fullName(unitById(before, id)!);
+  const name = (id: string) => fullName(unitById(before, id) ?? wingById(before, id)!);
   const lines = events.flatMap((event): string[] => {
     switch (event.type) {
       case 'hit': {
-        const key = event.counter ? 'report.counter' : 'report.hit';
+        const strike = wingById(before, event.byId) !== undefined;
+        const key = strike ? 'report.strike' : event.counter ? 'report.counter' : 'report.hit';
         return [t(key, { by: name(event.byId), unit: name(event.unitId), damage: event.damage })];
       }
+      case 'shotAt':
+        return [t('report.shotAt', { damage: event.damage })];
       case 'trapped':
         return [t('report.trapped', { damage: event.damage })];
       case 'retreated':
@@ -409,12 +441,13 @@ async function playComputer(): Promise<void> {
         panel.announce(news);
       }
       if (action.type !== 'endTurn') {
-        const actor = unitById(battle, action.unitId);
+        const actor = unitById(battle, action.type === 'strike' ? action.targetId : action.unitId);
         if (actor && !pace.skipping) bringIntoView(actor.hex);
       }
       refresh();
       const moving = slide ? (slide.path.length - 1) * SLIDE_MS_PER_HEX : 0;
-      if (!(await wait(action.type === 'attack' ? AFTER_ATTACK_MS : moving + AFTER_MOVE_MS))) return;
+      const fought = action.type === 'attack' || action.type === 'strike';
+      if (!(await wait(fought ? AFTER_ATTACK_MS : moving + AFTER_MOVE_MS))) return;
     }
   }
   pace.finish();
@@ -423,13 +456,12 @@ async function playComputer(): Promise<void> {
 
 function selectNext(): void {
   if (!isPlayersTurn()) return;
-  const ready = battle.units.filter(
-    (unit) => unit.side === battle.activeSide && canAct(battle, ruleset, unit),
-  );
-  const next = ready[(ready.findIndex((unit) => unit.id === selectedId) + 1) % ready.length];
-  if (!next) return;
-  select(next.id);
-  bringIntoView(next.hex);
+  const ready = readyIds();
+  const next = ready[(ready.indexOf(selectedId ?? '') + 1) % ready.length];
+  if (next === undefined) return;
+  select(next);
+  const unit = selectedUnit();
+  if (unit) bringIntoView(unit.hex);
 }
 
 /* ---------- Camera ---------- */

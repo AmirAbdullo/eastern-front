@@ -1,5 +1,5 @@
 import type { CampaignState, CampaignUnit, World } from './types';
-import { areEnemies, armyIn, canInvade } from './world';
+import { areEnemies, armyIn, canInvade, fitsIn, isWing, onGround } from './world';
 
 export interface MarchTarget {
   readonly region: string;
@@ -13,7 +13,7 @@ export interface MarchTarget {
 /**
  * Everywhere these units of one army can march together, start included. They go as far as the
  * slowest one. Armies march through their own regions and through empty enemy ones, which they take.
- * The regions of a partner are closed to them.
+ * The regions of a partner are closed to them. Wings without an army stay over their own regions.
  */
 export function marchReach(
   state: CampaignState,
@@ -25,8 +25,13 @@ export function marchReach(
   const first = units[0];
   if (!first) return reach;
   const allowance = Math.min(...units.map((unit) => unit.movesLeft));
-  const count = new Map<string, number>();
-  for (const { region } of state.units) count.set(region, (count.get(region) ?? 0) + 1);
+  const armies = new Map<string, CampaignUnit[]>();
+  for (const unit of state.units) {
+    const army = armies.get(unit.region);
+    if (army) army.push(unit);
+    else armies.set(unit.region, [unit]);
+  }
+  const canTake = onGround(world, units).length > 0;
 
   const queue: MarchTarget[] = [
     { region: first.region, cost: 0, path: [first.region], canStop: true },
@@ -42,10 +47,11 @@ export function marchReach(
     for (const next of neighbors) {
       const owner = state.owners[next]!;
       const own = owner === first.side;
-      const standing = count.get(next) ?? 0;
       if (reach.has(next)) continue;
+      const standing = armies.get(next) ?? [];
       const open = areEnemies(world, first.side, owner) && canInvade(world, first.side, here.region, next);
-      if (!own && (standing > 0 || !open)) continue;
+      // Wings alone do not hold a region: they leave when an army comes.
+      if (!own && (!canTake || !open || standing.some((unit) => !isWing(world, unit)))) continue;
       const land = own ? rules.enterOwn : rules.enterEnemy;
       const cost = here.cost + (sea?.includes(next) ? rules.enterSea : land);
       if (cost > allowance) continue;
@@ -53,7 +59,7 @@ export function marchReach(
         region: next,
         cost,
         path: [...here.path, next],
-        canStop: standing + units.length <= rules.stackLimit,
+        canStop: !own || fitsIn(world, [...standing, ...units]),
       });
     }
   }
@@ -68,13 +74,13 @@ export function attackTargets(
 ): string[] {
   const { scenario, rules } = world;
   const first = units[0];
-  if (!first || state.winner) return [];
+  if (!first || state.winner || onGround(world, units).length === 0) return [];
   if (units.some((unit) => unit.movesLeft < rules.enterEnemy)) return [];
   return scenario.regions[first.region]!.neighbors.filter(
     (id) =>
       areEnemies(world, first.side, state.owners[id]!) &&
       canInvade(world, first.side, first.region, id) &&
-      armyIn(state, id).length > 0,
+      onGround(world, armyIn(state, id)).length > 0,
   );
 }
 

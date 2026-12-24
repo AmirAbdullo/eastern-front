@@ -3,7 +3,7 @@ import { playCampaign, worldOf } from '../../scripts/campaigns';
 import { applyCampaignAction } from '../../src/core/campaign/actions';
 import { attackTargets, marchReach } from '../../src/core/campaign/march';
 import type { CampaignAction, CampaignState, World } from '../../src/core/campaign/types';
-import { armyIn, createCampaign, suppliedRegions, trainingProblem } from '../../src/core/campaign/world';
+import { armyIn, createCampaign, fitsIn, suppliedRegions, trainingProblem } from '../../src/core/campaign/world';
 import { nextRandom } from '../../src/core/random';
 import { buildShapes, isWater, landNeighbors } from '../../src/render/regionShapes';
 import { sideLook } from '../look';
@@ -104,13 +104,13 @@ describe.each(all)('random play of %s', (_, { scenario, world }) => {
     const fail = (problem: string) => {
       throw new Error(`${problem} after ${JSON.stringify(action)}`);
     };
-    const counts = new Map<string, number>();
     for (const unit of state.units) {
-      counts.set(unit.region, (counts.get(unit.region) ?? 0) + 1);
       if (state.owners[unit.region] !== unit.side) fail(`${unit.id} stands on enemy ground`);
       if (!(unit.hp > 0 && unit.hp <= 10 && Number.isInteger(unit.hp)) || unit.movesLeft < 0) fail(`${unit.id} is broken`);
     }
-    if (Math.max(0, ...counts.values()) > world.rules.stackLimit) fail('An army is too big');
+    for (const region of new Set(state.units.map((unit) => unit.region))) {
+      if (!fitsIn(world, armyIn(state, region))) fail(`The army in ${region} is too big`);
+    }
     if (new Set(state.units.map((unit) => unit.id)).size !== state.units.length) fail('Two units share an id');
     if (Object.values(state.points).some((points) => points < 0)) fail('Points below zero');
   }

@@ -1,9 +1,9 @@
 import { holdsAllObjectives } from '../core/actions';
 import { unitTypeDef } from '../core/battle';
-import { damage, forecast, targetsOf } from '../core/combat';
+import { damage, forecast, forecastStrike, strikeTargets, targetsOf } from '../core/combat';
 import { allHexes, gridIndex, hexDistance, hexKey, sameHex, type Hex, type HexKey } from '../core/hex';
 import { reachableHexes, travelCosts } from '../core/movement';
-import type { BattleAction, BattleState, Ruleset, Unit } from '../core/types';
+import type { BattleAction, BattleState, Ruleset, Unit, Wing } from '../core/types';
 
 /**
  * How much each thing counts, in units of UnitTypeDef.cost.
@@ -65,8 +65,8 @@ interface Plan {
 const WORTH_IT = 0.15;
 
 /**
- * The next thing the side to move should do: a move, an attack, a move followed by an attack, or
- * ending the turn. Call it again after carrying it out. It sees only what a player can see and
+ * The next thing the side to move should do: a move, an attack, a move followed by an attack, a
+ * strike from the air, or ending the turn. Call it again after carrying it out. It sees only what a player can see and
  * acts through the same rules.
  */
 export function planNextStep(
@@ -78,6 +78,11 @@ export function planNextStep(
   let best: Plan | null = null;
   for (const unit of situation.friends) {
     const plan = bestPlan(situation, unit);
+    if (plan && (!best || plan.gain > best.gain)) best = plan;
+  }
+  for (const wing of state.wings) {
+    if (wing.side !== state.activeSide) continue;
+    const plan = bestStrike(situation, wing);
     if (plan && (!best || plan.gain > best.gain)) best = plan;
   }
   return best ? best.actions : [{ type: 'endTurn' }];
@@ -201,6 +206,27 @@ function bestPlan(situation: Situation, unit: Unit): Plan | null {
         ...move,
         { type: 'attack', unitId: unit.id, targetId: target.id },
       ]);
+    }
+  }
+  return best;
+}
+
+/** The strike that gains the most. It costs nothing but the ground fire, so nearly any will do. */
+function bestStrike({ state, rules, weights, caution }: Situation, wing: Wing): Plan | null {
+  const own = unitTypeDef(rules, wing.type);
+  const price = Math.min(1, caution) * weights.damage;
+  let best: Plan | null = null;
+  for (const target of strikeTargets(state, wing)) {
+    const other = unitTypeDef(rules, target.type);
+    const { average } = forecastStrike(state, rules, wing, target);
+    const onFlag = state.objectives.some(({ hex }) => sameHex(hex, target.hex));
+    let gain = weights.damage * other.cost * (average.dealt / other.hp);
+    gain += (weights.kill * other.cost + (onFlag ? weights.driveOffFlag : 0)) * average.destroys;
+    gain += weights.weakened * (1 - target.hp / other.hp);
+    gain -= price * own.cost * (average.taken / own.hp);
+    if (average.taken >= wing.hp) gain -= price * weights.kill * own.cost;
+    if (gain > WORTH_IT && (!best || gain > best.gain)) {
+      best = { gain, actions: [{ type: 'strike', wingId: wing.id, targetId: target.id }] };
     }
   }
   return best;

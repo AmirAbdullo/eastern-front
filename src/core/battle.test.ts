@@ -16,7 +16,7 @@ const rules: Ruleset = {
     walker: { moveClass: 'walk', cost: 1, movement: 3, hp: 10, attack: 1, defense: 1, range: [1, 1] },
     roller: { moveClass: 'roll', cost: 1, movement: 4, hp: 10, attack: 1, defense: 1, range: [1, 1] },
   },
-  combat: { baseDamage: 3, luck: 0, weakest: 0.5, breakAt: 0.5, trappedLoss: 2 },
+  combat: { baseDamage: 3, luck: 0, weakest: 0.5, breakAt: 0.5, trappedLoss: 2, groundFire: 1 },
 };
 
 function battle(map: string[], units: BattleScenario['units'], sides = ['red', 'blue']): BattleState {

@@ -29,6 +29,7 @@ export const unitLook: Readonly<Record<string, UnitLook>> = {
   infantry: { symbol: 'M0 0L24 16M24 0L0 16', filled: false },
   tank: { symbol: 'M8 4H16A4 4 0 0 1 16 12H8A4 4 0 0 1 8 4Z', filled: false },
   artillery: { symbol: 'M12 5A3 3 0 0 1 12 11A3 3 0 0 1 12 5Z', filled: true },
+  air: { symbol: 'M12 8C8 3 4 4 4 8S8 13 12 8S20 4 20 8S16 13 12 8Z', filled: true },
 };
 
 /** Blue against red, as on the staff maps of both armies. */

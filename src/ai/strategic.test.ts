@@ -104,6 +104,20 @@ describe('strategic AI', () => {
     expect(actions.some((action) => action.type === 'attack' || (action.type === 'march' && action.to === 'c'))).toBe(false);
   });
 
+  it('sends its wings to the army at the front, and lets them join the attack', () => {
+    const { w, state } = row(3, { home: { infantry: 2, air: 1 }, b: { infantry: 5, tank: 3 }, c: { infantry: 8 } });
+    const moved = playTurn(w, state).state;
+    expect(moved.units.find(({ type }) => type === 'air')!.region).not.toBe('home');
+    const close = row(3, { b: { infantry: 4, tank: 2, air: 2 }, c: { infantry: 4 } });
+    const attack = playTurn(close.w, close.state).actions.find((action) => action.type === 'attack');
+    expect(attack!.unitIds.filter((id) => id.includes('air'))).toHaveLength(2);
+  });
+
+  it('never leaves its capital to the wings alone', () => {
+    const { w, state } = row(1, { home: { infantry: 2, air: 2 }, a: { infantry: 1 } });
+    expect(armyIn(playTurn(w, state).state, 'home').some(({ type }) => type === 'infantry')).toBe(true);
+  });
+
   it('gives the same order for the same state, and leaves the state alone', () => {
     const { w, state } = row(3, { b: { infantry: 4, tank: 2 }, c: { infantry: 3 } }, 9);
     const copy = JSON.parse(JSON.stringify(state)) as CampaignState;

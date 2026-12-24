@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, IllegalActionError } from './actions';
 import { createBattle, unitById } from './battle';
-import { canAct, damage, forecast, targetsOf } from './combat';
+import { canAct, damage, forecast, forecastStrike, strikeTargets, targetsOf } from './combat';
 import { fromOffset, toOffset } from './hex';
 import { nextRandom } from './random';
 import type { BattleScenario, BattleState, Ruleset, Unit } from './types';
@@ -10,7 +10,7 @@ import type { BattleScenario, BattleState, Ruleset, Unit } from './types';
 const rules: Ruleset = {
   terrain: {
     open: { moveCost: { any: 1 }, cover: {}, assault: {} },
-    fort: { moveCost: { any: 1 }, cover: { any: 1 }, assault: {} },
+    fort: { moveCost: { any: 1 }, cover: { any: 1 }, assault: {}, antiAir: 4 },
     bog: { moveCost: { any: 1 }, cover: {}, assault: { any: -0.5 } },
     wall: { moveCost: {}, cover: {}, assault: {} },
   },
@@ -18,8 +18,9 @@ const rules: Ruleset = {
     soldier: { moveClass: 'any', cost: 1, movement: 3, hp: 10, attack: 2, defense: 2, range: [1, 1] },
     brute: { moveClass: 'any', cost: 1, movement: 3, hp: 10, attack: 3, defense: 2, range: [1, 1] },
     gun: { moveClass: 'any', cost: 1, movement: 3, hp: 10, attack: 1, defense: 1, range: [2, 3] },
+    wing: { moveClass: 'air', cost: 1, movement: 0, hp: 10, attack: 3, defense: 0, range: [0, 0], air: true },
   },
-  combat: { baseDamage: 4, luck: 0, weakest: 0.5, breakAt: 0.5, trappedLoss: 2 },
+  combat: { baseDamage: 4, luck: 0, weakest: 0.5, breakAt: 0.5, trappedLoss: 2, groundFire: 1 },
 };
 
 type Placement = readonly [side: string, type: string, col: number, row: number, hp?: number];
@@ -51,6 +52,76 @@ const move = (state: BattleState, unitId: string, col: number, row: number) =>
 const endTurn = (state: BattleState) => applyAction(state, rules, { type: 'endTurn' });
 const hit = (state: BattleState, from: string, to: string) =>
   damage(state, rules, unit(state, from), unit(state, to), 0.5);
+
+describe('air wings', () => {
+  const start = (wings: BattleScenario['wings'], blueHp = 10): BattleState => {
+    const state = createBattle({
+      id: 'test', sides: ['red', 'blue'], legend: { '.': 'open', '^': 'fort' }, map: ['......^'], objectives: [],
+      units: [
+        { side: 'red', type: 'soldier', at: [0, 0] },
+        { side: 'blue', type: 'soldier', at: [5, 0], hp: blueHp },
+        { side: 'blue', type: 'gun', at: [6, 0] },
+      ],
+      wings: wings!,
+    }, rules);
+    return state;
+  };
+  const wing = (state: BattleState) => state.wings.find(({ side }) => side === 'red');
+  const strike = (state: BattleState, targetId: string, wingId = 'red-wing-1') =>
+    applyAction(state, rules, { type: 'strike', wingId, targetId });
+
+  it('strike any enemy from off the map, once a turn, and lose HP to ground fire', () => {
+    const state = start([{ side: 'red', type: 'wing' }]);
+    expect(strikeTargets(state, wing(state)!).map(({ id }) => id)).toEqual(['blue-soldier-1', 'blue-gun-1']);
+    const { state: after, events } = strike(state, 'blue-soldier-1');
+    expect(unit(after, 'blue-soldier-1').hp).toBe(4);
+    expect(wing(after)).toMatchObject({ hp: 9, struck: true });
+    expect(events.map(({ type }) => type)).toEqual(['hit', 'shotAt']);
+    expect(strikeTargets(after, wing(after)!)).toEqual([]);
+    expect(() => strike(after, 'blue-soldier-1')).toThrow(IllegalActionError);
+    expect(wing(endTurn(endTurn(after).state).state)).toMatchObject({ hp: 9, struck: false });
+  });
+
+  it('lose more where there are anti-air guns, and can be shot down', () => {
+    const state = start([{ side: 'red', type: 'wing' }]);
+    expect(wing(strike(state, 'blue-gun-1').state)!.hp).toBe(6);
+    const weak = start([{ side: 'red', type: 'wing', hp: 3 }]);
+    const { state: after, events } = strike(weak, 'blue-gun-1');
+    expect(after.wings).toEqual([]);
+    expect(events).toContainEqual({ type: 'shotAt', wingId: 'red-wing-1', hex: fromOffset(6, 0), damage: 3 });
+    expect(events).toContainEqual({ type: 'destroyed', unitId: 'red-wing-1' });
+  });
+
+  it('forecast what then happens', () => {
+    const state = start([{ side: 'red', type: 'wing' }]);
+    expect(forecastStrike(state, rules, wing(state)!, unit(state, 'blue-soldier-1')))
+      .toMatchObject({ dealt: [6, 6], taken: [1, 1], destroys: 'no', retreats: 'no' });
+    expect(forecastStrike(state, rules, wing(state)!, unit(state, 'blue-gun-1')))
+      .toMatchObject({ dealt: [6, 6], taken: [4, 4], destroys: 'no' });
+    const hurt = start([{ side: 'red', type: 'wing' }], 5);
+    expect(forecastStrike(hurt, rules, wing(hurt)!, unit(hurt, 'blue-soldier-1')).destroys).toBe('yes');
+  });
+
+  it('cannot hold on without an army, however many there are', () => {
+    const state = start([{ side: 'red', type: 'wing' }, { side: 'blue', type: 'wing' }]);
+    const last = { ...state, units: state.units.filter(({ id }) => id !== 'blue-gun-1').map((u) => ({ ...u, hp: 3 })) };
+    const { state: after } = strike(last, 'blue-soldier-1');
+    expect(after.wings).toHaveLength(2);
+    expect(after.victory).toEqual({ side: 'red', by: 'destruction' });
+  });
+
+  it('only obey their own side, and only wings strike', () => {
+    const state = start([{ side: 'red', type: 'wing' }, { side: 'blue', type: 'wing' }]);
+    expect(() => strike(state, 'red-soldier-1', 'blue-wing-1')).toThrow(/not blue's turn/);
+    expect(() => strike(state, 'red-soldier-1')).toThrow(/cannot strike/);
+    expect(() => strike(state, 'blue-soldier-1', 'red-soldier-1')).toThrow(/No wing/);
+  });
+
+  it('have no place on the map, and nothing else may be a wing', () => {
+    expect(() => start([{ side: 'red', type: 'soldier' }])).toThrow(/not an air wing/);
+    expect(() => battle(['..'], [['red', 'wing', 0, 0]])).toThrow(/no place on the map/);
+  });
+});
 
 describe('damage', () => {
   it('compares attack with defense', () => {

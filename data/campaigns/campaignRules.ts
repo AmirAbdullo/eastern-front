@@ -4,11 +4,12 @@ import { ruleset } from '../ruleset';
 export const campaignRules: CampaignRules = {
   battle: ruleset,
   // Two regions of our own or one of the enemy's. Tanks can come up from behind and still strike.
-  movement: { infantry: 2, tank: 3, artillery: 2 },
+  movement: { infantry: 2, tank: 3, artillery: 2, air: 3 },
   enterOwn: 1,
   enterEnemy: 2,
   enterSea: 2,
   stackLimit: 8,
+  wingLimit: 2,
   trainLimit: 2,
   capturedOutput: 0.5,
   restHp: 2,

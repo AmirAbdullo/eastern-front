@@ -43,7 +43,7 @@ export function createCampaign(world: World, seed = 1): CampaignState {
         };
       }),
     );
-    if (army.length > rules.stackLimit) throw problem(`the army in ${region} is too big`);
+    if (!fitsIn(world, army)) throw problem(`the army in ${region} is too big`);
     return army;
   });
 
@@ -127,6 +127,21 @@ export function armyIn(state: CampaignState, region: string): CampaignUnit[] {
   return state.units.filter((unit) => unit.region === region);
 }
 
+export function isWing({ rules }: World, { type }: Pick<CampaignUnit, 'type'>): boolean {
+  return Boolean(rules.battle.unitTypes[type]!.air);
+}
+
+/** The units that hold a region: all but the air wings. */
+export function onGround<U extends Pick<CampaignUnit, 'type'>>(world: World, units: readonly U[]): U[] {
+  return units.filter((unit) => !isWing(world, unit));
+}
+
+/** Whether one region can hold all these units. */
+export function fitsIn(world: World, units: readonly Pick<CampaignUnit, 'type'>[]): boolean {
+  const ground = onGround(world, units).length;
+  return ground <= world.rules.stackLimit && units.length - ground <= world.rules.wingLimit;
+}
+
 /** How much a city gives its present owner each turn. */
 export function outputFor(state: CampaignState, { scenario, rules }: World, id: string): number {
   const { home, output = 0 } = scenario.regions[id]!;
@@ -160,10 +175,14 @@ export function suppliedRegions(
   return supplied;
 }
 
-/** Free places in a region, counting units in training there. */
-export function roomIn(state: CampaignState, { rules }: World, region: string): number {
-  const coming = state.training.filter((order) => order.region === region).length;
-  return rules.stackLimit - armyIn(state, region).length - coming;
+/** Free places in a region for units like this one, counting those in training there. */
+export function roomIn(state: CampaignState, world: World, region: string, type: string): number {
+  const wing = isWing(world, { type });
+  const coming = state.training
+    .filter((order) => order.region === region)
+    .map(({ unitType }) => ({ type: unitType }));
+  const alike = [...armyIn(state, region), ...coming].filter((unit) => isWing(world, unit) === wing);
+  return (wing ? world.rules.wingLimit : world.rules.stackLimit) - alike.length;
 }
 
 /** Why a side cannot train this unit here now, or null when it can. */
@@ -178,7 +197,7 @@ export function trainingProblem(
   if (state.owners[region] !== side || def.home !== side || !def.output) return 'notHome';
   const busy = state.training.filter((order) => order.region === region).length;
   if (busy >= world.rules.trainLimit) return 'busy';
-  if (roomIn(state, world, region) <= 0) return 'full';
+  if (roomIn(state, world, region, unitType) <= 0) return 'full';
   if (state.points[side]! < world.rules.battle.unitTypes[unitType]!.cost) return 'points';
   return null;
 }

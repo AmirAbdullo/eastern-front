@@ -3,7 +3,9 @@ import { attackTargets, marchReach, type MarchTarget } from '../core/campaign/ma
 import type {
   CampaignAction, CampaignRules, CampaignState, CampaignUnit, World,
 } from '../core/campaign/types';
-import { areEnemies, canInvade, outputFor, suppliedRegions, trainingProblem } from '../core/campaign/world';
+import {
+  areEnemies, canInvade, isWing, onGround, outputFor, suppliedRegions, trainingProblem,
+} from '../core/campaign/world';
 
 /** What the AI cares about on the campaign map. The numbers live in data/strategicAi.ts. */
 export interface StrategicWeights {
@@ -100,7 +102,7 @@ function lookAround(state: CampaignState, world: World, weights: StrategicWeight
   const threats = new Map<string, number>();
   for (const [at, army] of armies) {
     if (!isEnemy.get(army[0]!.side)) continue;
-    const power = armyPower(world, army);
+    const power = armyStrength(world, army);
     const { side: enemy } = army[0]!;
     const comes = (to: string, from: string) =>
       state.owners[to] === enemy || canInvade(world, enemy, from, to);
@@ -144,6 +146,11 @@ function stepsFrom(
   return steps;
 }
 
+/** The power of a whole army. Wings count for nothing without units on the ground to support. */
+function armyStrength(world: World, army: readonly CampaignUnit[]): number {
+  return onGround(world, army).length > 0 ? armyPower(world, army) : 0;
+}
+
 /** What units are worth, wounds included. */
 function power({ world }: Survey, units: readonly CampaignUnit[]): number {
   return armyPower(world, units);
@@ -160,10 +167,11 @@ function costPerHp({ world }: Survey, units: readonly CampaignUnit[]): number {
   return cost / Math.max(units.length, 1);
 }
 
-/** Where units can march. Only their region, number and slowest member matter. */
+/** Where units can march. Only their region, number, slowest member and how many are wings matter. */
 function reachOf(survey: Survey, units: readonly CampaignUnit[]): readonly MarchTarget[] {
   const slowest = Math.min(...units.map((unit) => unit.movesLeft));
-  const key = `${units[0]!.region} ${units.length} ${slowest}`;
+  const ground = onGround(survey.world, units).length;
+  const key = `${units[0]!.region} ${ground} ${units.length - ground} ${slowest}`;
   let reach = survey.reaches.get(key);
   if (!reach) {
     reach = [...marchReach(survey.state, survey.world, units).values()];
@@ -250,7 +258,7 @@ function strike(survey: Survey): CampaignAction | null {
     if (army[0]!.side !== side) continue;
     for (const group of groupsOf(survey, army)) {
       const unitIds = group.map((unit) => unit.id);
-      const rest = power(survey, army.filter((unit) => !group.includes(unit)));
+      const rest = armyStrength(survey.world, army.filter((unit) => !group.includes(unit)));
       for (const region of attackTargets(survey.state, survey.world, group)) {
         consider({ type: 'attack', unitIds, region }, attackGain(survey, from, group, rest, region));
       }
@@ -264,28 +272,32 @@ function strike(survey: Survey): CampaignAction | null {
   return (best as { action: CampaignAction } | null)?.action ?? null;
 }
 
-/** The units of an army that may go, the cheapest first. In the capital some always stay. */
+/** The units of an army that may go, the cheapest first and wings last. In the capital some always stay. */
 function freeUnits({ world, weights, toHome }: Survey, army: readonly CampaignUnit[]): CampaignUnit[] {
   const { unitTypes } = world.rules.battle;
   const inCapital = toHome.get(army[0]!.region) === 0;
   return army
-    .toSorted((a, b) => unitTypes[a.type]!.cost - unitTypes[b.type]!.cost || a.hp - b.hp)
+    .toSorted((a, b) =>
+      Number(isWing(world, a)) - Number(isWing(world, b)) ||
+      unitTypes[a.type]!.cost - unitTypes[b.type]!.cost || a.hp - b.hp)
     .slice(inCapital ? weights.guard : 0)
     .filter((unit) => unit.movesLeft > 0);
 }
 
-/** The parts of an army worth sending: everyone, all but one or two, the fast ones, or one unit. */
+/** The parts of an army worth sending: everyone, all but one or two, the fast ones, or one unit on the ground. */
 function groupsOf(survey: Survey, army: readonly CampaignUnit[]): CampaignUnit[][] {
   const ready = freeUnits(survey, army);
+  const ground = onGround(survey.world, ready);
+  if (ground.length === 0) return [];
   const most = Math.max(...ready.map((unit) => unit.movesLeft));
   const groups = [
     ready,
     ready.slice(1),
     ready.slice(2),
     ready.filter((unit) => unit.movesLeft === most),
-    ready.slice(0, 1),
-    ready.slice(-1),
-  ].filter((group) => group.length > 0);
+    ground.slice(0, 1),
+    ground.slice(-1),
+  ].filter((group) => onGround(survey.world, group).length > 0);
   const seen = new Set<string>();
   return groups.filter((group) => {
     const key = group.map((unit) => unit.id).sort().join();
@@ -377,13 +389,14 @@ function redeploy(survey: Survey): CampaignAction | null {
   let best: { action: CampaignAction; gain: number } | null = null;
   for (const [from, army] of armies) {
     if (army[0]!.side !== side) continue;
-    const held = power(survey, army);
+    const held = armyStrength(world, army);
     // Units of one type and HP are the same to the AI, so one of each is enough to look at.
     const kinds = new Map(
       freeUnits(survey, army).map((u) => [`${u.type} ${u.hp} ${u.movesLeft}`, u]),
     );
     for (const unit of kinds.values()) {
       const mine = power(survey, [unit]);
+      const wing = isWing(world, unit);
       const missed =
         risk(survey, from, held - mine) - risk(survey, from, held) +
         (front.includes(from) ? pull(survey, from, held - mine, mine) : 0);
@@ -391,7 +404,8 @@ function redeploy(survey: Survey): CampaignAction | null {
       for (const { id, steps } of fields) {
         const distance = steps.get(from);
         if (id === from || distance === undefined) continue;
-        const there = power(survey, armies.get(id) ?? []);
+        const there = armyStrength(world, armies.get(id) ?? []);
+        if (wing && there === 0) continue;
         const needed =
           risk(survey, id, there) - risk(survey, id, there + mine) + pull(survey, id, there, mine);
         const gain = needed * weights.nearness ** (distance - 1) - missed;

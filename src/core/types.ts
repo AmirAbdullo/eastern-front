@@ -12,6 +12,8 @@ export interface TerrainDef {
   readonly cover: Readonly<Record<string, number>>;
   /** Added to the attack of a unit attacking into this terrain: -0.4 is -40%. Missing is 0. */
   readonly assault: Readonly<Record<string, number>>;
+  /** HP an air wing loses, on average, when it strikes a unit standing here. Without it, only ground fire. */
+  readonly antiAir?: number;
 }
 
 export interface UnitTypeDef {
@@ -25,6 +27,11 @@ export interface UnitTypeDef {
   readonly defense: number;
   /** Nearest and farthest distance it can attack, and hit back, at. */
   readonly range: readonly [min: number, max: number];
+  /**
+   * An air wing. It has no place on the battle map: once a turn it strikes any one enemy unit. It
+   * cannot be attacked, but the ground shoots back.
+   */
+  readonly air?: boolean;
 }
 
 export interface CombatRules {
@@ -38,6 +45,8 @@ export interface CombatRules {
   readonly breakAt: number;
   /** Extra HP lost by a unit that has to fall back but cannot. */
   readonly trappedLoss: number;
+  /** HP an air wing loses with every strike, where there are no anti-air guns. */
+  readonly groundFire: number;
 }
 
 export interface Ruleset {
@@ -60,6 +69,7 @@ export interface BattleScenario {
     readonly owner?: string;
   }[];
   readonly units: readonly UnitPlacement[];
+  readonly wings?: readonly WingPlacement[];
   /** Without these a battle only ends by flags or destruction. They need exactly two sides. */
   readonly limits?: BattleLimits;
 }
@@ -72,11 +82,14 @@ export interface BattleLimits {
   readonly giveWay: number;
 }
 
-export interface UnitPlacement {
-  readonly side: string;
-  readonly type: string;
+export interface UnitPlacement extends WingPlacement {
   /** [column, row], both counted from 0. */
   readonly at: readonly [col: number, row: number];
+}
+
+export interface WingPlacement {
+  readonly side: string;
+  readonly type: string;
   /** For a unit that exists already. Without them it gets the next number and full HP. */
   readonly id?: string;
   /** The country it comes from. Only its name depends on it. */
@@ -108,6 +121,18 @@ export interface Unit {
   readonly attacked: boolean;
 }
 
+/** An air wing in a battle. */
+export interface Wing {
+  readonly id: string;
+  readonly side: string;
+  readonly nation?: string;
+  readonly type: string;
+  readonly number: number;
+  readonly hp: number;
+  /** True once it has struck this turn. */
+  readonly struck: boolean;
+}
+
 export interface Objective {
   readonly hex: Hex;
   /** The side whose unit stopped here last. Passing through does not count. */
@@ -120,7 +145,7 @@ export interface Victory {
 }
 
 export interface BattleState {
-  readonly schema: 1;
+  readonly schema: 2;
   readonly scenarioId: string;
   /** Where the next random number comes from. */
   readonly seed: number;
@@ -131,6 +156,7 @@ export interface BattleState {
   readonly map: BattleMap;
   readonly objectives: readonly Objective[];
   readonly units: readonly Unit[];
+  readonly wings: readonly Wing[];
   readonly limits:
     | (BattleLimits & {
         /** HP of each army before the first shot. */
@@ -144,6 +170,7 @@ export interface BattleState {
 export type BattleAction =
   | { readonly type: 'move'; readonly unitId: string; readonly to: Hex }
   | { readonly type: 'attack'; readonly unitId: string; readonly targetId: string }
+  | { readonly type: 'strike'; readonly wingId: string; readonly targetId: string }
   | { readonly type: 'endTurn' };
 
 /** What an action caused, in order. The screen shows these; the rules never read them back. */
@@ -158,6 +185,8 @@ export type BattleEvent =
       /** True when this is the target hitting back. */
       readonly counter: boolean;
     }
+  /** What the ground did to a wing that struck a unit on this hex. */
+  | { readonly type: 'shotAt'; readonly wingId: string; readonly hex: Hex; readonly damage: number }
   | { readonly type: 'trapped'; readonly unitId: string; readonly hex: Hex; readonly damage: number }
   | { readonly type: 'destroyed'; readonly unitId: string }
   | { readonly type: 'retreated'; readonly unitId: string; readonly from: Hex; readonly to: Hex }

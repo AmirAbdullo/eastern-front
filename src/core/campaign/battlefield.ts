@@ -2,7 +2,7 @@ import { allHexes, fromOffset, hexDistance, hexKey, inGrid, neighbors, toOffset,
 import { nextRandom } from '../random';
 import type { BattleScenario, UnitPlacement } from '../types';
 import type { CampaignUnit, World } from './types';
-import { regionDef } from './world';
+import { isWing, onGround, regionDef } from './world';
 
 type Spot = readonly [col: number, row: number];
 
@@ -17,7 +17,7 @@ const BAD_GROUND = 5;
 
 /**
  * Turns a clash into a battle: a map made from the region's ground, with the real units on it.
- * The same seed gives the same map. The side that comes first in the scenario stands on the left.
+ * Air wings have no place on it, but come along. The same seed gives the same map. The side that comes first in the scenario stands on the left.
  */
 export function buildBattlefield(
   { scenario, rules }: World,
@@ -27,7 +27,9 @@ export function buildBattlefield(
   seed: number,
 ): BattleScenario {
   const { battlefield, clash, battle, stackLimit } = rules;
-  const { terrain } = regionDef({ scenario, rules }, region);
+  const world = { scenario, rules };
+  const armies = [onGround(world, attackers), onGround(world, defenders)] as const;
+  const { terrain } = regionDef(world, region);
   const random = (below: number): number => {
     const roll = nextRandom(seed);
     seed = roll.seed;
@@ -35,7 +37,7 @@ export function buildBattlefield(
   };
 
   // A few units would only look for each other on a big map.
-  const crowd = Math.max(attackers.length, defenders.length) / stackLimit;
+  const crowd = Math.max(armies[0].length, armies[1].length) / stackLimit;
   const [cols, rows] = ([0, 1] as const).map((i) =>
     Math.round(battlefield.smallest[i] + (battlefield.largest[i] - battlefield.smallest[i]) * crowd),
   ) as [number, number];
@@ -111,7 +113,8 @@ export function buildBattlefield(
       }),
     );
   };
-  const units = [...place(attackers, false), ...place(defenders, true)];
+  const units = [...place(armies[0], false), ...place(armies[1], true)];
+  const wings = [...attackers, ...defenders].filter((unit) => isWing(world, unit));
 
   /* ---------- The scenario ---------- */
 
@@ -136,6 +139,7 @@ export function buildBattlefield(
       { at: turn(rearFlag), owner: defender },
     ],
     units: units.map((unit) => ({ ...unit, at: turn(unit.at) })),
+    wings: wings.map(({ id, side, nation, type, number, hp }) => ({ id, side, nation, type, number, hp })),
     limits: { lastTurn: battlefield.turns, holder: defender, giveWay: battlefield.giveWay },
   };
 }

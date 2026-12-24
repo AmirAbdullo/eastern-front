@@ -1,5 +1,5 @@
-import { armyHp, breakingPoint, unitById, unitTypeDef } from './battle';
-import { counterattacker, damage, resolveHit, targetsOf } from './combat';
+import { armyHp, breakingPoint, terrainAt, unitById, unitTypeDef, wingById } from './battle';
+import { counterattacker, damage, flakSize, hitSize, resolveHit, strikeTargets, targetsOf } from './combat';
 import { hexKey, sameHex, type Hex } from './hex';
 import { pathTo, reachableHexes } from './movement';
 import { nextRandom } from './random';
@@ -24,6 +24,8 @@ export function applyAction(
       return moveUnit(state, rules, action.unitId, action.to);
     case 'attack':
       return attack(state, rules, action.unitId, action.targetId);
+    case 'strike':
+      return strike(state, rules, action.wingId, action.targetId);
     case 'endTurn':
       return endTurn(state, rules);
   }
@@ -115,6 +117,41 @@ function attack(
     if (hp === 0) events.push({ type: 'destroyed', unitId });
   }
 
+  return afterLosses(state, events);
+}
+
+/** A wing hits any enemy unit, and the ground shoots back. */
+function strike(before: BattleState, rules: Ruleset, wingId: string, targetId: string): ActionResult {
+  const wing = wingById(before, wingId);
+  if (!wing) throw new IllegalActionError(`No wing "${wingId}"`);
+  if (wing.side !== before.activeSide) throw new IllegalActionError(`It is not ${wing.side}'s turn`);
+  const target = strikeTargets(before, wing).find((unit) => unit.id === targetId);
+  if (!target) throw new IllegalActionError(`${wingId} cannot strike ${targetId}`);
+
+  const terrain = terrainAt(before, target.hex)!;
+  const luck = nextRandom(before.seed);
+  const flakLuck = nextRandom(luck.seed);
+  const hit = Math.min(hitSize(rules, wing, target.type, terrain, luck.value), target.hp);
+  const flak = Math.min(flakSize(rules, terrain, flakLuck.value), wing.hp);
+
+  const state: BattleState = {
+    ...withUnit({ ...before, seed: flakLuck.seed }, { ...target, hp: target.hp - hit }),
+    wings: before.wings.flatMap((other) => {
+      if (other.id !== wingId) return [other];
+      return flak < wing.hp ? [{ ...wing, hp: wing.hp - flak, struck: true }] : [];
+    }),
+  };
+  const events: BattleEvent[] = [
+    { type: 'hit', unitId: targetId, byId: wingId, hex: target.hex, damage: hit, counter: false },
+  ];
+  if (hit === target.hp) events.push({ type: 'destroyed', unitId: targetId });
+  if (flak > 0) events.push({ type: 'shotAt', wingId, hex: target.hex, damage: flak });
+  if (flak === wing.hp) events.push({ type: 'destroyed', unitId: wingId });
+  return afterLosses(state, events);
+}
+
+/** Flags change hands, and an army can be gone or have had enough. */
+function afterLosses(state: BattleState, events: readonly BattleEvent[]): ActionResult {
   const claimed = claimObjectives(state, events);
   const standing = new Set(claimed.state.units.map((unit) => unit.side));
   if (standing.size === 1) return win(claimed, { side: [...standing][0]!, by: 'destruction' });
@@ -153,6 +190,7 @@ function endTurn(state: BattleState, rules: Ruleset): ActionResult {
         ? { ...unit, movesLeft: unitTypeDef(rules, unit.type).movement, attacked: false }
         : unit,
     ),
+    wings: state.wings.map((wing) => (wing.side === activeSide ? { ...wing, struck: false } : wing)),
   };
   const result: ActionResult = {
     state: next,

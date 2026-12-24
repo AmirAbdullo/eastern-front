@@ -22,13 +22,14 @@ const fighting = act(start, fight).state;
 function ended(state: CampaignState, winner: string, hp: (unit: Unit) => number): CampaignState {
   const battle = state.battle!;
   const units = battle.state.units.map((unit) => ({ ...unit, hp: hp(unit) })).filter((u) => u.hp > 0);
-  const over: BattleState = { ...battle.state, units, victory: { side: winner, by: 'rout' } };
+  const wings = battle.state.wings.map((wing) => ({ ...wing, hp: 4 }));
+  const over: BattleState = { ...battle.state, units, wings, victory: { side: winner, by: 'rout' } };
   return { ...state, battle: { ...battle, state: over } };
 }
 
 describe('the battlefield', () => {
   it('works for every region and any two armies, and puts nobody in the river', () => {
-    const types = Object.keys(rules.unitTypes);
+    const types = Object.keys(rules.unitTypes).filter((type) => type !== 'air');
     const army = (side: string, count: number, shift: number) => {
       const raised = {};
       return Array.from({ length: count }, (_, i) =>
@@ -80,7 +81,7 @@ describe('fighting an attack as a battle', () => {
   it('brings the real units, with their names and wounds', () => {
     const hurt = { ...start, units: start.units.map((unit, i) => ({ ...unit, hp: 3 + (i % 7) })) };
     const { battle } = act(hurt, fight).state;
-    const inBattle = battle!.state.units.map(({ id, type, number, hp }) => ({ id, type, number, hp }));
+    const inBattle = [...battle!.state.units, ...battle!.state.wings].map(({ id, type, number, hp }) => ({ id, type, number, hp }));
     const onMap = [...armyIn(hurt, 'warsaw'), ...armyIn(hurt, 'bialystok')]
       .map(({ id, type, number, hp }) => ({ id, type, number, hp }));
     const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
@@ -127,8 +128,20 @@ describe('settling a battle', () => {
     expect(beaten).toHaveLength(6);
     expect(beaten.every(({ hp, region }) => hp === 4 && state.owners[region] === 'ussr')).toBe(true);
     expect(events[0]).toMatchObject({
-      type: 'clashed', won: true, attacker: { hp: 48, destroyed: 0 }, defender: { hp: 30, destroyed: 0 },
+      type: 'clashed', won: true, attacker: { hp: 60, destroyed: 0 }, defender: { hp: 30, destroyed: 0 },
     });
+  });
+
+  it('brings the wings home with what the ground left of them', () => {
+    expect(fighting.battle!.state.wings.map(({ side }) => side)).toEqual(['germany', 'germany']);
+    const [shotDown] = fighting.battle!.state.wings;
+    const over = ended(fighting, 'germany', () => 4);
+    const { battle } = over;
+    const wings = battle!.state.wings.filter(({ id }) => id !== shotDown!.id);
+    const { state } = act({ ...over, battle: { ...battle!, state: { ...battle!.state, wings } } }, { type: 'settle' });
+    const left = armyIn(state, 'bialystok').filter(({ type }) => type === 'air');
+    expect(left.map(({ id, hp }) => [id, hp])).toEqual([[wings[0]!.id, 4]]);
+    expect(state.units.some(({ id }) => id === shotDown!.id)).toBe(false);
   });
 
   it('leaves beaten attackers where they came from, without the units they lost', () => {

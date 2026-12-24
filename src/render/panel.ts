@@ -2,10 +2,10 @@ import { sideLook } from '../../data/look';
 import {
   armyHp, breakingPoint, terrainAt, terrainDef, unitAt, unitTypeDef,
 } from '../core/battle';
-import { forecast } from '../core/combat';
+import { forecast, forecastStrike, type Forecast } from '../core/combat';
 import { hexKey, sameHex, type Hex } from '../core/hex';
 import type { Reach } from '../core/movement';
-import type { BattleState, Ruleset, Unit } from '../core/types';
+import type { BattleState, Ruleset, Unit, Wing } from '../core/types';
 import { t } from '../text';
 import { element, fullName, part, showReport, sideButton, symbolIcon, unitName } from './parts';
 
@@ -17,8 +17,10 @@ export interface PanelView {
   readonly title: string | null;
   readonly computerMoves: boolean;
   readonly selected: Unit | null;
+  /** The air wing that is picked, instead of a unit. */
+  readonly wing: Wing | null;
   readonly reach: Reach | null;
-  /** Enemies the selected unit can attack. */
+  /** Enemies the selected unit or wing can attack. */
   readonly targets: readonly Unit[];
   /** Units of the player with nothing left to do this turn. */
   readonly spent: ReadonlySet<string>;
@@ -70,7 +72,7 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
   const rows = new Map<string, { button: HTMLButtonElement; status: HTMLElement }>();
   endTurn.addEventListener('click', () => (computerMoves ? actions.skip() : actions.endTurn()));
 
-  function rebuildList(units: readonly Unit[]): void {
+  function rebuildList(units: readonly (Unit | Wing)[]): void {
     rows.clear();
     list.replaceChildren(
       ...units.map((unit) => {
@@ -109,21 +111,38 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
     ];
   }
 
+  /** What an attack on this enemy would do. */
+  function describeAttack({ touch }: PanelView, other: Unit, expected: Forecast): HTMLElement[] {
+    const { dealt, taken, destroys, retreats } = expected;
+    const lines = [t('forecast.hit', { dealt: span(dealt), taken: span(taken) })];
+    if (destroys !== 'no') lines.push(t(`forecast.destroys.${destroys}`));
+    if (retreats !== 'no') lines.push(t(`forecast.retreats.${retreats}`));
+    if (touch) lines.push(t('info.tapAgain'));
+    const [hit, ...rest] = lines;
+    return [
+      element('p', 'order strong', t('forecast.target', { unit: fullName(other), hp: other.hp })),
+      element('p', 'order', [`${hit}.`, ...rest].join(' ')),
+    ];
+  }
+
+  function describeWing(view: PanelView, wing: Wing): HTMLElement[] {
+    const { state, focus, targets } = view;
+    const lines = [
+      element('h2', '', unitName(wing)),
+      element('p', '', t('wing.status', { hp: wing.hp, maxHp: unitTypeDef(rules, wing.type).hp })),
+    ];
+    const target = focus && targets.find(({ hex }) => sameHex(hex, focus));
+    if (target) lines.push(...describeAttack(view, target, forecastStrike(state, rules, wing, target)));
+    else lines.push(element('p', 'stats', t(wing.struck ? 'wing.spent' : 'wing.hint')));
+    return lines;
+  }
+
   /** What picking the focused hex would do for the selected unit. */
   function describeOrder(view: PanelView, selected: Unit, focus: Hex): HTMLElement[] {
-    const { state, reach, targets, touch } = view;
+    const { state, reach, targets } = view;
     const other = unitAt(state, focus);
     if (other && targets.some((target) => target.id === other.id)) {
-      const { dealt, taken, destroys, retreats } = forecast(state, rules, selected, other);
-      const lines = [t('forecast.hit', { dealt: span(dealt), taken: span(taken) })];
-      if (destroys !== 'no') lines.push(t(`forecast.destroys.${destroys}`));
-      if (retreats !== 'no') lines.push(t(`forecast.retreats.${retreats}`));
-      if (touch) lines.push(t('info.tapAgain'));
-      const [hit, ...rest] = lines;
-      return [
-        element('p', 'order strong', t('forecast.target', { unit: fullName(other), hp: other.hp })),
-        element('p', 'order', [`${hit}.`, ...rest].join(' ')),
-      ];
+      return describeAttack(view, other, forecast(state, rules, selected, other));
     }
     const terrain = t(`terrain.${terrainAt(state, focus)}`);
     const step = reach?.get(hexKey(focus));
@@ -149,7 +168,8 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
       head.append(cell);
     }
     table.append(head);
-    for (const [type, { moveClass }] of Object.entries(rules.unitTypes)) {
+    for (const [type, { moveClass, air }] of Object.entries(rules.unitTypes)) {
+      if (air) continue;
       const row = document.createElement('tr');
       const name = element('th', '', t(`unit.${type}`));
       name.setAttribute('scope', 'row');
@@ -161,11 +181,13 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
       );
       table.append(row);
     }
-    return [element('h2', '', t(`terrain.${id}`)), table];
+    const guns = def.antiAir === undefined ? [] : [element('p', 'stats', t('info.antiAir', { damage: def.antiAir }))];
+    return [element('h2', '', t(`terrain.${id}`)), table, ...guns];
   }
 
   function describe(view: PanelView): HTMLElement[] {
-    const { state, selected, focus } = view;
+    const { state, selected, wing, focus } = view;
+    if (wing) return describeWing(view, wing);
     if (selected) {
       const lines = describeUnit(view, selected, unitName(selected));
       if (focus && !sameHex(focus, selected.hex)) lines.push(...describeOrder(view, selected, focus));
@@ -248,7 +270,8 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
   return {
     update(view) {
       const { state, player, selected, spent } = view;
-      const own = state.units.filter((unit) => unit.side === (player ?? state.activeSide));
+      // Wings come first, because the map does not show them.
+      const own = [...state.wings, ...state.units].filter(({ side }) => side === (player ?? state.activeSide));
       const last = state.limits?.lastTurn;
       turn.textContent = last === undefined
         ? t('turn.number', { turn: state.turn })
@@ -262,13 +285,11 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
       if (own.length !== rows.size || own.some((unit) => !rows.has(unit.id))) rebuildList(own);
       for (const unit of own) {
         const { button, status } = rows.get(unit.id)!;
-        status.textContent = t('unit.row', {
-          hp: unit.hp,
-          left: unit.movesLeft,
-          total: unitTypeDef(rules, unit.type).movement,
-        });
+        status.textContent = 'struck' in unit
+          ? t(unit.struck ? 'wing.rowSpent' : 'wing.row', { hp: unit.hp })
+          : t('unit.row', { hp: unit.hp, left: unit.movesLeft, total: unitTypeDef(rules, unit.type).movement });
         button.classList.toggle('spent', spent.has(unit.id));
-        button.setAttribute('aria-pressed', String(unit.id === selected?.id));
+        button.setAttribute('aria-pressed', String(unit.id === (selected ?? view.wing)?.id));
       }
 
       endTurn.disabled = state.victory !== null || player === null;

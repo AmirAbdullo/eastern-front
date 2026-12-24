@@ -1,6 +1,6 @@
 import type { Ruleset } from '../src/core/types';
 
-/** Movement classes: foot (infantry), tracked (tanks), towed (guns). */
+/** Movement classes: foot (infantry), tracked (tanks), towed (guns), and air, which has no ground to cross. */
 export const ruleset = {
   terrain: {
     plains: {
@@ -23,6 +23,7 @@ export const ruleset = {
       moveCost: { foot: 1, tracked: 1, towed: 1 },
       cover: { foot: 0.75, tracked: 0.25, towed: 0.5 },
       assault: { tracked: -0.4 },
+      antiAir: 4,
     },
     // Caught in the water: easier to hit.
     river: {
@@ -36,6 +37,8 @@ export const ruleset = {
     tank: { moveClass: 'tracked', cost: 6, movement: 6, hp: 10, attack: 7, defense: 6, range: [1, 1] },
     // Cannot hit anything next to it, not even back.
     artillery: { moveClass: 'towed', cost: 5, movement: 3, hp: 10, attack: 5, defense: 2, range: [2, 3] },
+    // Off the map: strikes one enemy a turn, wherever it stands.
+    air: { moveClass: 'air', cost: 4, movement: 0, hp: 10, attack: 3, defense: 0, range: [0, 0], air: true },
   },
-  combat: { baseDamage: 3.5, luck: 0.2, weakest: 0.5, breakAt: 0.5, trappedLoss: 2 },
+  combat: { baseDamage: 3.5, luck: 0.2, weakest: 0.5, breakAt: 0.5, trappedLoss: 2, groundFire: 1 },
 } as const satisfies Ruleset;

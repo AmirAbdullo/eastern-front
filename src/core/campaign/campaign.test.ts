@@ -13,19 +13,20 @@ import {
 const battle: Ruleset = {
   terrain: {
     open: { moveCost: { any: 1 }, cover: {}, assault: {} },
-    fort: { moveCost: { any: 1 }, cover: { any: 1 }, assault: {} },
+    fort: { moveCost: { any: 1 }, cover: { any: 1 }, assault: {}, antiAir: 5 },
   },
   unitTypes: {
     foot: { moveClass: 'any', cost: 3, movement: 1, hp: 10, attack: 4, defense: 4, range: [1, 1] },
     fast: { moveClass: 'any', cost: 6, movement: 1, hp: 10, attack: 6, defense: 5, range: [1, 1] },
     gun: { moveClass: 'any', cost: 5, movement: 1, hp: 10, attack: 6, defense: 1, range: [2, 3] },
+    wing: { moveClass: 'air', cost: 4, movement: 0, hp: 10, attack: 4, defense: 0, range: [0, 0], air: true },
   },
-  combat: { baseDamage: 3, luck: 0.2, weakest: 0.5, breakAt: 0.5, trappedLoss: 2 },
+  combat: { baseDamage: 3, luck: 0.2, weakest: 0.5, breakAt: 0.5, trappedLoss: 2, groundFire: 1 },
 };
 const rules: CampaignRules = {
   battle,
-  movement: { foot: 2, fast: 4, gun: 2 },
-  enterOwn: 1, enterEnemy: 2, enterSea: 2, stackLimit: 4, trainLimit: 2, capturedOutput: 0.5,
+  movement: { foot: 2, fast: 4, gun: 2, wing: 3 },
+  enterOwn: 1, enterEnemy: 2, enterSea: 2, stackLimit: 4, wingLimit: 2, trainLimit: 2, capturedOutput: 0.5,
   restHp: 2, hungerHp: 3,
   clash: { giveWay: 0.5, inCover: 1, confusion: 0, openGround: 'open' },
   battlefield: {
@@ -422,6 +423,62 @@ describe('the sea', () => {
 
   it('has to be a way between neighbors', () => {
     expect(() => createCampaign(withRegion(world({}), 'redField', { sea: ['blueCity'] }))).toThrow(/sea lane/);
+  });
+});
+
+describe('air wings', () => {
+  it('have places of their own next to a full army, but not many', () => {
+    const w = world({ redCity: { foot: 4, wing: 1 } });
+    const start = { ...createCampaign(w), points: { red: 99, blue: 0 } };
+    expect(trainingProblem(start, w, 'red', 'redCity', 'foot')).toBe('full');
+    const more = play(w, start, { type: 'train', region: 'redCity', unitType: 'wing' });
+    expect(trainingProblem(more, w, 'red', 'redCity', 'wing')).toBe('full');
+    expect(armyIn(play(w, more, end, end), 'redCity')).toHaveLength(6);
+    expect(() => createCampaign(world({ redCity: { wing: 3 } }))).toThrow(/too big/);
+  });
+
+  it('cannot take a region or attack alone, but go along with an army', () => {
+    const w = world({ redField: { fast: 1, wing: 1 }, blueWood: { foot: 1 } });
+    const state = createCampaign(w);
+    const alone = armyIn(state, 'redField').filter(({ type }) => type === 'wing');
+    expect([...marchReach(state, w, alone).keys()].sort()).toEqual(['redCity', 'redField', 'redWood']);
+    const all = play(w, state, { type: 'march', unitIds: ids(state, 'redField'), to: 'middle' });
+    expect(armyIn(all, 'middle')).toHaveLength(2);
+    const ready = { ...all, units: all.units.map((unit) => ({ ...unit, movesLeft: 3 })) };
+    expect(attackTargets(ready, w, armyIn(ready, 'middle'))).toEqual(['blueWood']);
+    expect(attackTargets(ready, w, armyIn(ready, 'middle').filter(({ type }) => type === 'wing'))).toEqual([]);
+  });
+
+  it('do not hold a region alone: they get away when an army marches in, or are lost', () => {
+    const w = world({ redField: { fast: 1 }, middle: { wing: 2 }, blueWood: { wing: 1 } });
+    const start = createCampaign(w);
+    const go: CampaignAction = { type: 'march', unitIds: ids(start, 'redField'), to: 'middle' };
+    expect(attackTargets(start, w, armyIn(start, 'redField'))).toEqual([]);
+    const after = play(w, start, go);
+    expect(after.owners.middle).toBe('red');
+    const wings = after.units.filter(({ type }) => type === 'wing');
+    expect(wings.map(({ region }) => region).sort()).toEqual(['blueField', 'blueWood', 'blueWood']);
+    const surrounded = { ...start, owners: { ...start.owners, blueField: 'red', blueWood: 'red' }, units: start.units.filter(({ region }) => region !== 'blueWood') };
+    expect(play(w, surrounded, go).units.map(({ type }) => type)).toEqual(['fast']);
+  });
+
+  it('make an attack more likely to work, and pay for it with some HP', () => {
+    const army = (n: number, type: string) => Array.from({ length: n }, (_, i) => ({ id: `${type}${i}`, type, hp: 10 }));
+    const foes = army(4, 'fast');
+    const without = forecastClash(rules, army(4, 'foot'), foes, 'open');
+    const helped = forecastClash(rules, [...army(4, 'foot'), ...army(2, 'wing')], foes, 'open');
+    expect(helped.win).toBeGreaterThan(without.win + 0.1);
+    const lost = (terrain: string) => {
+      const { attackers } = clash(rules, [...army(4, 'fast'), ...army(1, 'wing')], army(2, 'foot'), terrain, 3);
+      return 10 - (attackers.find(({ type }) => type === 'wing')?.hp ?? 0);
+    };
+    expect(lost('open')).toBeGreaterThan(0);
+    expect(lost('fort')).toBeGreaterThan(lost('open'));
+  });
+
+  it('do not keep a beaten army in the fight', () => {
+    const army = (type: string, count: number) => Array.from({ length: count }, (_, i) => ({ id: `${type}${i}`, type, hp: 10 }));
+    expect(forecastClash(rules, army('fast', 4), [...army('foot', 1), ...army('wing', 2)], 'open').win).toBeGreaterThan(0.9);
   });
 });
 

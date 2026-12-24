@@ -61,8 +61,9 @@ export interface CampaignRules {
   readonly enterEnemy: number;
   /** The same for any region across the water. */
   readonly enterSea: number;
-  /** Most units one region can hold. */
+  /** Most units one region can hold on the ground, and most air wings on top of those. */
   readonly stackLimit: number;
+  readonly wingLimit: number;
   /** Most units a city can train at a time. */
   readonly trainLimit: number;
   /** Share of its output a city gives to a side it does not belong to. */
@@ -120,7 +121,10 @@ export interface World {
  * Campaign state: plain JSON values only.
  */
 
-/** Units of one side in the same region are an army. There is no separate army object. */
+/**
+ * Units of one side in the same region are an army. There is no separate army object. Air wings
+ * belong to it like the rest, but cannot take or hold a region without units on the ground.
+ */
 export interface CampaignUnit {
   readonly id: string;
   readonly side: string;
@@ -168,7 +172,7 @@ export interface CampaignBattle {
 }
 
 export type CampaignAction =
-  /** Units of one army march to a region that no enemy stands in. */
+  /** Units of one army march to a region that no enemy stands in. Wings on their own only move between own regions. */
   | { readonly type: 'march'; readonly unitIds: readonly string[]; readonly to: string }
   /** Units of one army attack a neighboring region, and move in if they win. */
   | { readonly type: 'attack'; readonly unitIds: readonly string[]; readonly region: string }

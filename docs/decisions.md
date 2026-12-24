@@ -77,6 +77,16 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - A turn is 30 days in the campaigns from 1941 and 14 days in 1944. Before, a turn was a week and the war was over by the autumn of 1941.
 - The western map is coarse. Britain has 7 regions, France 13 with Corsica. Ireland, Spain, Switzerland, Turkey, Norway and Sweden stay out of it.
 
+## Air power
+
+- **One air unit type, `air`.** Any unit type with `air: true` in the ruleset follows these rules, so more would only need data.
+- **In a battle a wing is not on the map.** It sits in `BattleState.wings` and once a turn strikes any enemy unit. Nobody hits back, but the ground costs it 1 HP, or about 4 when the target stands in a city (`antiAir` on the terrain).
+- **On the campaign map a wing belongs to an army** and travels with it, over sea lanes too. Up to 2 fit in a region on top of the 8 ground units.
+- **Wings alone never take, attack or hold a region.** When an army walks in on them they fly to the next region of their own, or are lost.
+- In auto-resolve wings shoot together with the guns, at any enemy, and get the same ground fire. They do not count for when an army gives way.
+- Wings do not fight each other. That would need its own rules and screen, and the brief asked for simple ones.
+- Attack 3 for 4 points. With attack 4 played battles cost defenders far more than auto-resolved ones.
+
 ## From campaign to battle and back
 
 - **An attack is resolved in one of two ways:** `attack` settles it at once, `fight` sets up a battle, `battle` passes on the moves in it, and `settle` carries the result over. Both ways end in the same function (`conclude` in `core/campaign/actions.ts`), so losses, retreat, encirclement and winning work the same.

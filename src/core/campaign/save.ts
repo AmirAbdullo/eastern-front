@@ -1,5 +1,7 @@
 import { hexKey, inGrid, type Hex } from '../hex';
-import type { CampaignBattle, CampaignState, World } from './types';
+import type { Unit, Wing } from '../types';
+import type { CampaignBattle, CampaignState, CampaignUnit, World } from './types';
+import { fitsIn, isWing } from './world';
 
 /** Everything needed to go on with a campaign. */
 export interface SavedCampaign {
@@ -83,15 +85,16 @@ function checkCampaign(state: CampaignState, world: World): void {
     ...scenario.sides, ...Object.values(scenario.regions).map((region) => region.nation),
     ...Object.values(scenario.troops ?? {}),
   ]);
-  const standing = new Map<string, number>();
-  for (const { id, side, nation, type, number, region, hp, movesLeft } of state.units) {
+  const armies = new Map<string, CampaignUnit[]>();
+  for (const unit of state.units) {
+    const { id, side, nation, type, number, region, hp, movesLeft } = unit;
     need(typeof id === 'string' && isSide(side) && nations.has(nation) && has(unitTypes, type) && whole(number, 1), 'unit');
     need(has(scenario.regions, region) && state.owners[region] === side, 'unit region');
     need(whole(hp, 1, unitTypes[type]!.hp) && whole(movesLeft, 0, rules.movement[type]), 'unit strength');
-    standing.set(region, (standing.get(region) ?? 0) + 1);
+    armies.set(region, [...(armies.get(region) ?? []), unit]);
   }
   need(unique(state.units.map(({ id }) => id)), 'unit ids');
-  need(Math.max(0, ...standing.values()) <= rules.stackLimit, 'army size');
+  need([...armies.values()].every((army) => fitsIn(world, army)), 'army size');
   // The next unit gets the number after this one, so a low count would make a second unit of the same name.
   need(
     state.units.every(({ nation, type, number }) => (state.raised[`${nation} ${type}`] ?? 0) >= number),
@@ -115,7 +118,7 @@ function checkBattle({ region, attackerIds, state }: CampaignBattle, campaign: C
   const sides = [campaign.activeSide, defenders[0]!.side];
 
   const { map, limits, victory } = state;
-  need(state.schema === 1 && whole(state.seed, 0) && whole(state.turn, 1), 'battle turn');
+  need(state.schema === 2 && whole(state.seed, 0) && whole(state.turn, 1), 'battle turn');
   need(state.sides.join() === sides.join() && sides.includes(state.activeSide), 'battle sides');
   need(whole(map.cols, 1, 99) && whole(map.rows, 1, 99), 'map size');
   need(map.terrain.length === map.cols * map.rows, 'map size');
@@ -127,11 +130,17 @@ function checkBattle({ region, attackerIds, state }: CampaignBattle, campaign: C
     need(onMap(hex) && (owner === null || sides.includes(owner)), 'objective');
   }
   const known = new Map([...attackers, ...defenders].map((unit) => [unit.id, unit]));
-  for (const unit of state.units) {
+  /** Whether it is one of the units that came to fight. */
+  const isReal = (unit: Unit | Wing, wing: boolean): boolean => {
     const real = known.get(unit.id);
-    need(real !== undefined && real.side === unit.side && real.type === unit.type, 'battle unit');
-    need(real.nation === unit.nation, 'battle unit');
-    need(real.number === unit.number && whole(unit.hp, 1, real.hp), 'battle unit');
+    return real !== undefined && real.side === unit.side && real.type === unit.type &&
+      real.nation === unit.nation && real.number === unit.number && whole(unit.hp, 1, real.hp) &&
+      isWing(world, real) === wing;
+  };
+  for (const wing of state.wings) need(isReal(wing, true) && typeof wing.struck === 'boolean', 'wing');
+  need(unique(state.wings.map(({ id }) => id)), 'wing ids');
+  for (const unit of state.units) {
+    need(isReal(unit, false), 'battle unit');
     need(whole(unit.movesLeft, 0, rules.unitTypes[unit.type]!.movement), 'battle unit');
     need(typeof unit.attacked === 'boolean' && onMap(unit.hex), 'battle unit');
   }
