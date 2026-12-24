@@ -18,8 +18,8 @@ const known = new Map<string, WorldShapes>();
 export function shapesOf(id: string): WorldShapes {
   let shapes = known.get(id);
   if (!shapes) {
-    const { scenario, view, geography } = campaigns.find((choice) => choice.scenario.id === id)!;
-    known.set(id, (shapes = buildShapes(geography, view, (region) => region in scenario.regions)));
+    const { scenario, view } = campaigns.find((choice) => choice.scenario.id === id)!;
+    known.set(id, (shapes = buildShapes(view, (region) => region in scenario.regions)));
   }
   return shapes;
 }

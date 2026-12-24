@@ -28,24 +28,25 @@ export const barbarossa: CampaignScenario = {
   stock: { germany: { guns: 40, artillery: 12, tanks: 24, planes: 13 } },
   ...takePart({
     nations: {
-      germany: 'germany', hungary: 'germany', romania: 'germany', finland: 'germany',
+      germany: 'germany', slovakia: 'germany', hungary: 'germany', romania: 'germany', finland: 'germany',
       ussr: 'ussr', poland: 'ussr', czechoslovakia: 'ussr', yugoslavia: 'ussr',
     },
     only: {
-      germany: ['berlin', 'breslau', 'danzig', 'konigsberg', 'vienna'],
+      germany: ['berlin', 'breslau', 'stettin', 'sudetenland', 'konigsberg', 'vienna'],
       yugoslavia: ['belgrade'],
     },
     heldBy: {
-      posen: 'germany', warsaw: 'germany', cracow: 'germany', prague: 'germany', belgrade: 'germany',
+      danzig: 'germany', posen: 'germany', warsaw: 'germany', lublin: 'germany', cracow: 'germany', prague: 'germany', belgrade: 'germany',
     },
   }),
   armies: {
-    viipuri: { infantry: 2, artillery: 1 },
-    helsinki: { infantry: 1 },
+    helsinki: { infantry: 2, artillery: 1 },
+    kuopio: { infantry: 1 },
     // Army Groups North, Center and South, then the allies in the south, then the reserves
     konigsberg: { infantry: 5, tank: 2, artillery: 1, air: 1 },
     warsaw: { infantry: 4, tank: 3, artillery: 1, air: 2 },
-    cracow: { infantry: 5, tank: 2, artillery: 1, air: 1 },
+    lublin: { infantry: 3, tank: 2, artillery: 1 },
+    cracow: { infantry: 2, air: 1 },
     transylvania: { infantry: 3 },
     moldavia: { infantry: 4, tank: 1, artillery: 1 },
     bucharest: { infantry: 3 },
@@ -54,6 +55,8 @@ export const barbarossa: CampaignScenario = {
     breslau: { infantry: 3, tank: 1, artillery: 1 },
     berlin: { infantry: 4, artillery: 2 },
     // The Soviet border armies, then what stands behind them
+    viipuri: { infantry: 1 },
+    petrozavodsk: { infantry: 1 },
     kaunas: { infantry: 3, tank: 1 },
     bialystok: { infantry: 4, tank: 1, artillery: 1 },
     pinsk: { infantry: 1 },

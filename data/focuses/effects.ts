@@ -13,6 +13,8 @@ export const send = (to: readonly string[], amounts: Amounts): FocusEffect => ({
 export const war = (on: string, surprise = 0): FocusEffect => ({ type: 'war', on, ...(surprise > 0 && { surprise }) });
 export const annex = (side: string): FocusEffect => ({ type: 'annex', side });
 export const take = (from: readonly string[], ...regions: string[]): FocusEffect => ({ type: 'take', from, regions });
+/** Land that changes hands between others. */
+export const give = (to: string, from: readonly string[], ...regions: string[]): FocusEffect => ({ type: 'take', from, regions, to });
 export const invite = (side: string, faction: string, onPaper = false): FocusEffect => ({ type: 'invite', side, faction, onPaper });
 export const join = (faction: string, onPaper = false): FocusEffect => ({ type: 'join', faction, onPaper });
 export const enterWars = (side: string): FocusEffect => ({ type: 'enterWars', with: side });

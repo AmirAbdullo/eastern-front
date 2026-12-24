@@ -9,11 +9,11 @@ export const ussr: FocusTree = {
   'sov.officers': military([6, 0], 70, [boost('organization', 10)]),
   'sov.mongolia': political([1, 0], 35, [invite('mongolia', 'comintern')]),
   'sov.berlin': political([0, 1], 35, [resources({ rubber: 3 })], { needs: ['sov.farEast'], ai: '1939-07-20' }),
-  'sov.poland': political([0, 2], 14, [take(['poland', 'germany'], 'bialystok', 'pinsk', 'lvov')], {
+  'sov.poland': political([0, 2], 14, [take(['poland', 'germany'], 'vilnius', 'bialystok', 'pinsk', 'lvov')], {
     needs: ['sov.berlin'], when: [{ type: 'date', from: '1939-09-01' }], ai: '1939-09-03',
   }),
   'sov.karelia': political([1, 2], 70, [take(['finland'], 'viipuri')], { needs: ['sov.berlin'], ai: '1940-01-02' }),
-  'sov.baltics': political([0, 3], 35, [annex('baltics')], { needs: ['sov.poland'], ai: '1940-05-12' }),
+  'sov.baltics': political([0, 3], 35, [annex('estonia'), annex('latvia'), annex('lithuania')], { needs: ['sov.poland'], ai: '1940-05-12' }),
   'sov.bessarabia': political([1, 3], 21, [take(['romania'], 'kishinev')], { needs: ['sov.poland'], ai: '1940-06-18' }),
   'sov.urals': industry([4, 1], 70, [resources({ steel: 5 }), factories(2, 'gorky')], { needs: ['sov.heavyIndustry'] }),
   'sov.thirdPlan': industry([3, 1], 70, [factories(5)], { needs: ['sov.heavyIndustry'] }),

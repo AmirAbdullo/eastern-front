@@ -16,7 +16,7 @@ import { pieceOf, type WorldScene } from './worldView';
  */
 
 /** Below this zoom there is no room for the names of regions and for counters. */
-const FAR = 0.36;
+const FAR = 0.46;
 
 export const isFar = ({ scale }: Pick<Camera, 'scale'>): boolean => scale < FAR;
 
@@ -83,8 +83,8 @@ export function drawCountries(ctx: CanvasRenderingContext2D, state: CampaignStat
   ctx.textBaseline = 'middle';
   // With the whole world on the screen there is only room for countries.
   if (scale > 0.1) for (const id of goalCities(world)) {
-    const { center } = shapes.regions.get(id)!;
-    write(`★ ${t(`region.${id}`)}`, { x: center.x, y: center.y - 11 / scale }, 12, 750);
+    const { city } = shapes.regions.get(id)!;
+    write(`★ ${t(`region.${id}`)}`, { x: city.x, y: city.y - 11 / scale }, 12, 750);
   }
   for (const { side, at, regions } of landsOf(state, shapes, world)) {
     write(t(`side.${side}`), at, Math.min(11 + 1.6 * Math.sqrt(regions - 1), 22), regions > 3 ? 700 : 600);

@@ -1,93 +1,89 @@
 import type { Amounts, CampaignScenario, RegionDef } from '../../src/core/campaign/types';
 import { distance, europeLanes, europeRegions, europeResources } from './europe';
 import { minorNations } from './nations';
-import { regionCenters } from './worldMap';
-import { worldNeighbors } from './worldNeighbors';
+import { regionFacts } from '../map/regions';
 
 /**
- * Every region of the world as it was at the start of 1936: its country, the ground, and its factories. Europe's
- * come from europe.ts, and these are added or put in place of them. The neighbors over land are in worldNeighbors.ts,
- * which `node scripts/run-neighbors.mjs` makes from the drawing.
+ * The factories of every region of the world, by the country it was a part of at the start of 1936. Those that are not here are
+ * in europe.ts. What kind of ground they are and what is next to them comes from the real map, in data/map/regions.ts.
  */
-type Entry = readonly [terrain: string, factories?: number];
-
-const [P, F, H, C] = ['plains', 'forest', 'hills', 'city'];
-
-const byNation: Readonly<Record<string, Readonly<Record<string, Entry>>>> = {
+const byNation: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   germany: {}, hungary: {}, bulgaria: {}, yugoslavia: {}, greece: {}, belgium: {
-    leopoldville: [F, 1], stanleyville: [F], elisabethville: [H, 1],
+    leopoldville: 1, stanleyville: 0, elisabethville: 1,
   },
-  austria: { vienna: [H, 2], innsbruck: [H] },
-  czechoslovakia: { prague: [H, 4] },
-  poland: { posen: [P, 1], bialystok: [F], pinsk: [F], lvov: [P, 1] },
-  baltics: { kaunas: [P], riga: [F, 1], tallinn: [F] },
-  romania: { kishinev: [P] },
-  albania: { tirana: [H, 1] },
-  denmark: { reykjavik: [H] },
-  norway: { oslo: [H, 1], trondheim: [H], narvik: [H] },
-  sweden: { malmo: [F, 1], stockholm: [F, 2], umea: [F] },
-  finland: { oulu: [F] },
-  switzerland: { bern: [H, 1] },
-  spain: { madrid: [H, 1], seville: [P], barcelona: [H, 2], bilbao: [H, 1] },
-  portugal: { lisbon: [H, 1], azores: [H], luanda: [P], lourenco: [P], timor: [F] },
-  turkey: { istanbul: [P, 1], izmir: [H], ankara: [H, 1], erzurum: [H] },
-  persia: { tabriz: [H], tehran: [H, 1], shiraz: [H], mashhad: [P] },
+  austria: { vienna: 2, innsbruck: 0 },
+  czechoslovakia: { prague: 3, sudetenland: 1, bratislava: 1, kosice: 0 },
+  poland: { posen: 1, bialystok: 0, pinsk: 0, lvov: 1, vilnius: 0 },
+  estonia: { tallinn: 1 },
+  latvia: { riga: 1 },
+  lithuania: { kaunas: 1 },
+  romania: { kishinev: 0, cluj: 0, dobruja: 0 },
+  albania: { tirana: 1 },
+  denmark: { reykjavik: 0 },
+  norway: { oslo: 1, trondheim: 0, narvik: 0 },
+  sweden: { malmo: 1, stockholm: 2, umea: 0 },
+  finland: { oulu: 0, viipuri: 0 },
+  switzerland: { bern: 1 },
+  spain: { tangier: 0, madrid: 1, seville: 0, barcelona: 2, bilbao: 1 },
+  portugal: { lisbon: 1, azores: 0, luanda: 0, lourenco: 0, timor: 0 },
+  turkey: { istanbul: 1, izmir: 0, ankara: 1, erzurum: 0 },
+  persia: { tabriz: 0, tehran: 1, shiraz: 0, mashhad: 0 },
   ussr: {
-    gorky: [F, 3], stalingrad: [C, 3], saratov: [P, 1], yaroslavl: [F, 2], moscow: [C, 5],
-    murmansk: [F], petrozavodsk: [F], arkhangelsk: [F, 1], syktyvkar: [F], tbilisi: [H, 1], baku: [H, 2], astrakhan: [P],
-    kuibyshev: [P, 2], kazan: [F, 1], perm: [F, 1], sverdlovsk: [H, 2], ufa: [H, 1], chelyabinsk: [P, 3], uralsk: [P],
-    karaganda: [P, 1], ashgabat: [P], tashkent: [P, 1], almaata: [H], omsk: [P, 1], novosibirsk: [F, 2], krasnoyarsk: [F],
-    irkutsk: [F], chita: [F], yakutsk: [F], blagoveshchensk: [F], khabarovsk: [F, 1], vladivostok: [H, 1],
+    gorky: 3, stalingrad: 3, saratov: 1, yaroslavl: 2, moscow: 5,
+    murmansk: 0, petrozavodsk: 0, arkhangelsk: 1, syktyvkar: 0, tbilisi: 1, baku: 2, astrakhan: 0,
+    kuibyshev: 2, kazan: 1, perm: 1, sverdlovsk: 2, ufa: 1, chelyabinsk: 3, uralsk: 0,
+    karaganda: 1, ashgabat: 0, tashkent: 1, almaata: 0, omsk: 1, novosibirsk: 2, krasnoyarsk: 0,
+    irkutsk: 0, chita: 0, yakutsk: 0, blagoveshchensk: 0, khabarovsk: 1, vladivostok: 1,
   },
   uk: {
-    alexandria: [P, 1], suez: [P], aswan: [P], gibraltar: [H], malta: [C], jerusalem: [H], baghdad: [P], aden: [H], khartoum: [P],
-    berbera: [P], nairobi: [P], daressalaam: [P], lusaka: [F], salisbury: [P], lagos: [F], accra: [F], freetown: [F],
-    rangoon: [F], mandalay: [H], singapore: [F, 1], kuching: [F], colombo: [F], moresby: [F], rabaul: [F], guadalcanal: [F],
-    fiji: [F], kingston: [H], trinidad: [F], bermuda: [P],
+    alexandria: 1, suez: 0, aswan: 0, gibraltar: 0, malta: 0, jerusalem: 0, baghdad: 0, aden: 0, khartoum: 0,
+    berbera: 0, nairobi: 0, daressalaam: 0, lusaka: 0, salisbury: 0, lagos: 0, accra: 0, freetown: 0,
+    rangoon: 0, mandalay: 0, singapore: 1, kuching: 0, colombo: 0, moresby: 0, rabaul: 0, guadalcanal: 0,
+    fiji: 0, kingston: 0, trinidad: 0, bermuda: 0,
   },
   canada: {
-    vancouver: [H, 1], calgary: [P], winnipeg: [P, 1], toronto: [F, 3], quebec: [F, 2], halifax: [F], stjohns: [F],
+    vancouver: 1, calgary: 0, winnipeg: 1, toronto: 3, quebec: 2, halifax: 0, stjohns: 0,
   },
   india: {
-    karachi: [P], lahore: [P, 1], delhi: [P, 1], bombay: [P, 2], nagpur: [F], hyderabad: [P], madras: [P, 1], calcutta: [P, 2],
-    imphal: [H],
+    karachi: 0, lahore: 1, delhi: 1, bombay: 2, nagpur: 0, hyderabad: 0, madras: 1, calcutta: 2,
+    imphal: 0,
   },
   australia: {
-    darwin: [P], townsville: [F], brisbane: [P, 1], sydney: [P, 2], melbourne: [P, 2], adelaide: [P], perth: [P],
+    darwin: 0, townsville: 0, brisbane: 1, sydney: 2, melbourne: 2, adelaide: 0, perth: 0,
   },
-  newzealand: { wellington: [H, 1], christchurch: [H] },
-  southafrica: { capetown: [P, 1], johannesburg: [P, 2], durban: [H], windhoek: [P] },
+  newzealand: { wellington: 1, christchurch: 0 },
+  southafrica: { capetown: 1, johannesburg: 2, durban: 0, windhoek: 0 },
   france: {
-    casablanca: [P], tangier: [H], oran: [H], dakar: [P, 1], bamako: [P], abidjan: [F], fortlamy: [P], bangui: [F],
-    brazzaville: [F], tananarive: [H, 1], damascus: [H, 1], hanoi: [F, 1], hue: [F], saigon: [F, 1], noumea: [H],
+    casablanca: 0, oran: 0, dakar: 1, bamako: 0, abidjan: 0, fortlamy: 0, bangui: 0,
+    brazzaville: 0, tananarive: 1, damascus: 1, hanoi: 1, hue: 0, saigon: 1, noumea: 0,
   },
-  italy: { tobruk: [P], fezzan: [P], asmara: [H, 1], mogadishu: [P, 1] },
-  ethiopia: { addisababa: [H, 1], harar: [H] },
+  italy: { tobruk: 0, fezzan: 0, asmara: 1, mogadishu: 1 },
+  ethiopia: { addisababa: 1, harar: 0 },
   netherlands: {
-    medan: [F], palembang: [F, 1], batavia: [F, 1], balikpapan: [F], makassar: [F], ambon: [F], hollandia: [F],
+    medan: 0, palembang: 1, batavia: 1, balikpapan: 0, makassar: 0, ambon: 0, hollandia: 0,
   },
   japan: {
-    tokyo: [C, 6], osaka: [H, 6], fukuoka: [H, 2], sendai: [H, 1], sapporo: [F, 1], mukden: [P, 3], harbin: [F, 1], hsinking: [P, 1],
-    hailar: [P], seoul: [H, 1], taihoku: [H, 1], okinawa: [H], iwojima: [H], saipan: [H], truk: [H], palau: [H], kwajalein: [P],
+    tokyo: 6, osaka: 6, fukuoka: 2, sendai: 1, sapporo: 1, mukden: 3, harbin: 1, hsinking: 1,
+    hailar: 0, seoul: 1, taihoku: 1, okinawa: 0, iwojima: 0, saipan: 0, truk: 0, palau: 0, kwajalein: 0,
   },
   china: {
-    peking: [P, 1], suiyuan: [P], taiyuan: [H, 1], tsinan: [P], chengchow: [P], suchow: [P], nanking: [P, 1], shanghai: [C, 2],
-    hankow: [P, 1], nanchang: [H], foochow: [H], canton: [H, 1], nanning: [H], changsha: [H, 1], kweiyang: [H], chungking: [H, 2],
-    chengtu: [H], sian: [H, 1], lanchow: [H], kunming: [H], urumqi: [H],
+    peking: 1, suiyuan: 0, taiyuan: 1, tsinan: 0, chengchow: 0, suchow: 0, nanking: 1, shanghai: 2,
+    hankow: 1, nanchang: 0, foochow: 0, canton: 1, nanning: 0, changsha: 1, kweiyang: 0, chungking: 2,
+    chengtu: 0, sian: 1, lanchow: 0, kunming: 0, urumqi: 0,
   },
-  mongolia: { ulanbator: [P, 1], khovd: [H] },
-  siam: { bangkok: [P, 1] },
+  mongolia: { ulanbator: 1, khovd: 0 },
+  siam: { bangkok: 1 },
   usa: {
-    newyork: [C, 8], washington: [H, 4], atlanta: [F, 2], miami: [F], neworleans: [F, 1], dallas: [P, 3], stlouis: [P, 3],
-    chicago: [C, 7], detroit: [P, 7], minneapolis: [P, 2], denver: [H, 1], butte: [H], phoenix: [P], losangeles: [P, 4],
-    sanfrancisco: [H, 3], seattle: [F, 2], anchorage: [F], hawaii: [H, 1], midway: [P], wake: [P], manila: [F, 1], davao: [F],
-    panama: [F], sanjuan: [H],
+    newyork: 8, washington: 4, atlanta: 2, miami: 0, neworleans: 1, dallas: 3, stlouis: 3,
+    chicago: 7, detroit: 7, minneapolis: 2, denver: 1, butte: 0, phoenix: 0, losangeles: 4,
+    sanfrancisco: 3, seattle: 2, anchorage: 0, hawaii: 1, midway: 0, wake: 0, manila: 1, davao: 0,
+    panama: 0, sanjuan: 0,
   },
   // Not a part of the United States, but its bases were there.
-  cuba: { havana: [P] },
-  mexico: { hermosillo: [P], monterrey: [H, 1], mexicocity: [H, 1], merida: [F] },
+  cuba: { havana: 0 },
+  mexico: { hermosillo: 0, monterrey: 1, mexicocity: 1, merida: 0 },
   brazil: {
-    belem: [F], recife: [P, 1], bahia: [P], rio: [H, 1], saopaulo: [F, 1], portoalegre: [P], matogrosso: [P], manaus: [F],
+    belem: 0, recife: 1, bahia: 0, rio: 1, saopaulo: 1, portoalegre: 0, matogrosso: 0, manaus: 0,
   },
 };
 
@@ -112,7 +108,7 @@ const resources: Readonly<Record<string, Amounts>> = {
 
 /** Lines of bunkers along a border, rocks in the sea, and mountains that keep everybody out. */
 const forts: Readonly<Record<string, number>> = {
-  metz: 1.2, reims: 0.3, cologne: 0.5, frankfurt: 0.4, stuttgart: 0.5, gibraltar: 1.5, malta: 1, singapore: 0.3, bern: 1, viipuri: 0.7,
+  metz: 1.2, nancy: 0.5, reims: 0.2, liege: 0.4, cologne: 0.5, frankfurt: 0.4, stuttgart: 0.5, gibraltar: 1.5, malta: 1, singapore: 0.3, bern: 1, viipuri: 0.7,
   leningrad: 0.3, sevastopol: 0.5, chungking: 0.8, chengtu: 0.5, sian: 0.5, changsha: 0.4, iwojima: 0.8, okinawa: 0.6,
 };
 
@@ -182,15 +178,13 @@ export function theWorld({ given = {}, heldBy = {} }: WorldSetup = {}): Pick<Cam
   const across = (pairs: typeof lanes, id: string) => pairs.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : []));
   return {
     troops: held,
-    regions: Object.fromEntries(Object.keys(regionCenters).map((id): [string, RegionDef] => {
+    regions: Object.fromEntries(Object.keys(regionFacts).map((id): [string, RegionDef] => {
       const nation = now[id] ?? worldNation[id]!;
       const home = sideOf[nation] ?? nation;
-      const own = byNation[worldNation[id]!]?.[id];
-      const terrain = own?.[0] ?? europeRegions[id]![1];
-      const factories = (own ? own[1] : europeRegions[id]![2]) ?? 0;
+      const { terrain, near: land } = regionFacts[id]!;
+      const factories = byNation[worldNation[id]!]?.[id] ?? europeRegions[id]![1];
       const sea = across(lanes, id);
-      // Some touch on the drawing where there is only a narrow piece of sea between them.
-      const near = worldNeighbors[id]!.split(' ').filter((other) => other !== '' && !sea.includes(other));
+      const near = Object.entries(land).filter(([other]) => !sea.includes(other));
       const strait = across(straits, id).filter((other) => sea.includes(other));
       const holder = held[id];
       return [id, {
@@ -200,8 +194,8 @@ export function theWorld({ given = {}, heldBy = {} }: WorldSetup = {}): Pick<Cam
         ...(resources[id] && { resources: resources[id] }),
         ...(factories > 0 && minorNations[nation] && { trains: minorNations[nation] }),
         neighbors: Object.fromEntries([
-          ...near.map((other) => [other, distance(id, other, regionCenters)] as const),
-          ...sea.map((other) => [other, sailing(distance(id, other, regionCenters))] as const),
+          ...near,
+          ...sea.map((other) => [other, sailing(distance(id, other))] as const),
         ]),
         ...(forts[id] && { fort: forts[id] }),
         ...(sea.length > 0 && { sea }),

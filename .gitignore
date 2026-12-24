@@ -4,3 +4,4 @@ deploy/
 docs/untracked/
 .env*
 *.log
+.map-sources/

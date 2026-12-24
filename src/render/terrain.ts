@@ -108,6 +108,74 @@ const drawFields: Drawing = (ctx, seed, center, look) => {
   ctx.stroke();
 };
 
+/** Steep mountains with snow on top, the one in the back first. */
+const drawPeaks: Drawing = (ctx, seed, center, look) => {
+  for (const [n, dx, dy, width, height] of [[0, 7, -5, 34, 27], [1, -11, 6, 32, 24], [2, 12, 18, 30, 19]] as const) {
+    const x = center.x + dx + (noise(seed, n) - 0.5) * 6;
+    const y = center.y + dy + (noise(seed, n + 5) - 0.5) * 4;
+    const top = y - height * (0.85 + noise(seed, n + 9) * 0.3);
+    const [left, right] = [x - width / 2, x + width / 2];
+    ctx.beginPath();
+    polygon(ctx, [left, y], [x, top], [right, y]);
+    ctx.fillStyle = look.light;
+    ctx.fill();
+    ctx.beginPath();
+    polygon(ctx, [x, top], [right, y], [x + width * 0.08, y], [x - width * 0.05, y - height * 0.45]);
+    ctx.save();
+    ctx.globalAlpha *= 0.55;
+    ctx.fillStyle = look.ink;
+    ctx.fill();
+    ctx.restore();
+    ctx.beginPath();
+    const snow = (y - top) * 0.3;
+    polygon(ctx, [x, top], [x + width * 0.15, top + snow], [x + width * 0.04, top + snow * 0.75], [x - width * 0.05, top + snow * 1.15], [x - width * 0.15, top + snow]);
+    ctx.fillStyle = '#f7f5ea';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(x, top);
+    ctx.lineTo(right, y);
+    ctx.strokeStyle = look.ink;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+};
+
+/** The crests of a few dunes. */
+const drawDunes: Drawing = (ctx, seed, center, look) => {
+  ctx.beginPath();
+  for (let n = 0; n < 3; n++) {
+    const x = center.x + (noise(seed, n + 10) - 0.5) * 40;
+    const y = center.y + (n - 1) * 15 + (noise(seed, n + 14) - 0.5) * 8;
+    ctx.moveTo(x - 10, y + 2);
+    ctx.quadraticCurveTo(x - 3, y - 5, x + 1, y);
+    ctx.quadraticCurveTo(x + 6, y - 4, x + 11, y + 1);
+  }
+  ctx.strokeStyle = look.ink;
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+};
+
+/** Tufts of reed in puddles. */
+const drawReeds: Drawing = (ctx, seed, center, look) => {
+  for (let n = 0; n < 4; n++) {
+    const x = center.x + (n % 2 ? 11 : -11) + (noise(seed, n + 10) - 0.5) * 12;
+    const y = center.y + (n < 2 ? -9 : 11) + (noise(seed, n + 14) - 0.5) * 8;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 1, 9, 2.6, 0, 0, Math.PI * 2);
+    ctx.fillStyle = look.light;
+    ctx.fill();
+    ctx.beginPath();
+    for (const lean of [-4, -1.5, 1.5, 4]) {
+      ctx.moveTo(x + lean * 0.6, y + 1);
+      ctx.lineTo(x + lean, y - 7 - noise(seed, n + lean) * 3);
+    }
+    ctx.strokeStyle = look.ink;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+};
+
 /** Houses with pitched roofs around a church. */
 const drawHouses: Drawing = (ctx, _seed, center, look) => {
   const houses = [
@@ -150,6 +218,9 @@ const drawings: Readonly<Record<TerrainLook['pattern'], Drawing>> = {
   hills: drawHills,
   fields: drawFields,
   houses: drawHouses,
+  peaks: drawPeaks,
+  dunes: drawDunes,
+  reeds: drawReeds,
   water: () => {},
 };
 

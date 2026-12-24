@@ -25,7 +25,7 @@ export const overlord: CampaignScenario = {
   stock: { germany: { guns: 45, artillery: 15, tanks: 24, planes: 12 } },
   ...takePart({
     nations: {
-      uk: 'allies', usa: 'allies', france: 'allies', belgium: 'allies', netherlands: 'allies',
+      uk: 'allies', usa: 'allies', france: 'allies', belgium: 'allies', luxembourg: 'allies', netherlands: 'allies',
       denmark: 'allies', czechoslovakia: 'allies', yugoslavia: 'allies',
       germany: 'germany', italy: 'germany',
     },
@@ -33,16 +33,16 @@ export const overlord: CampaignScenario = {
       uk: ['scotland', 'york', 'manchester', 'birmingham', 'plymouth', 'southampton', 'london'],
       germany: [
         'berlin', 'leipzig', 'hamburg', 'hannover', 'cologne', 'frankfurt', 'stuttgart', 'munich',
-        'innsbruck', 'vienna',
+        'innsbruck', 'vienna', 'stettin', 'sudetenland',
       ],
       italy: ['milan', 'venice', 'florence', 'rome', 'naples', 'bari', 'calabria', 'sicily', 'sardinia'],
-      yugoslavia: ['zagreb'],
+      yugoslavia: ['zagreb', 'ljubljana'],
     },
     heldBy: {
       calais: 'germany', caen: 'germany', brest: 'germany', paris: 'germany', reims: 'germany',
-      metz: 'germany', nantes: 'germany', bourges: 'germany', dijon: 'germany', bordeaux: 'germany',
-      toulouse: 'germany', lyon: 'germany', marseille: 'germany', brussels: 'germany',
-      amsterdam: 'germany', denmark: 'germany', prague: 'germany', zagreb: 'germany',
+      metz: 'germany', nancy: 'germany', nantes: 'germany', bourges: 'germany', dijon: 'germany', bordeaux: 'germany',
+      toulouse: 'germany', lyon: 'germany', marseille: 'germany', brussels: 'germany', liege: 'germany', luxembourg: 'germany',
+      amsterdam: 'germany', denmark: 'germany', prague: 'germany', zagreb: 'germany', ljubljana: 'germany',
       plymouth: 'usa', manchester: 'usa',
       rome: 'usa', naples: 'usa', sardinia: 'usa', bari: 'uk', calabria: 'uk', sicily: 'uk',
     },

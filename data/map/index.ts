@@ -1,0 +1,32 @@
+import drawing from './drawing.json';
+
+/**
+ * The map as scripts/map/build.mjs left it, all in map units. Lines are text that lines.ts reads. Regions count from 1 in
+ * the order they have here, lands that are not in the game from -1 down, and 0 is the open sea.
+ */
+export interface Drawing {
+  /** Countries that are not in the game. */
+  readonly others: readonly string[];
+  readonly regions: Readonly<Record<string, {
+    /** Where its armies stand, and where its city is. */
+    readonly middle: readonly number[];
+    readonly city: readonly number[];
+    /** Borders by number, one after the other, all the way around. Backward ones count from -1 down. */
+    readonly rings: readonly (readonly number[])[];
+  }>>;
+  readonly rest: readonly (readonly (readonly number[])[])[];
+  readonly borders: readonly (readonly [left: number, right: number, dry: number, line: string])[];
+  readonly land: readonly string[];
+  readonly lakes: readonly string[];
+  /** Smaller numbers are bigger rivers. */
+  readonly rivers: readonly (readonly [rank: number, line: string])[];
+  /** What most of each square of half a degree is, by its place in `grounds`, row by row from the north. */
+  readonly ground: string;
+}
+
+export const map = drawing as unknown as Drawing;
+
+export const grounds = ['water', 'plains', 'forest', 'hills', 'mountains', 'desert', 'marsh'] as const;
+export type Ground = (typeof grounds)[number];
+/** Degrees across a square of `ground`. */
+export const GROUND_SIZE = 0.5;

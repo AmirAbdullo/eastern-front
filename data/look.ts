@@ -3,12 +3,14 @@
  * plain silhouettes and generic national colors, no insignia.
  */
 
+import type { Ground } from './map';
+
 export interface TerrainLook {
   readonly ground: string;
   /** The dark and the light parts of what stands on it. */
   readonly ink: string;
   readonly light: string;
-  readonly pattern: 'fields' | 'trees' | 'hills' | 'houses' | 'water';
+  readonly pattern: 'fields' | 'trees' | 'hills' | 'houses' | 'water' | 'peaks' | 'dunes' | 'reeds';
 }
 
 export interface UnitLook {
@@ -32,6 +34,16 @@ export const terrainLook: Readonly<Record<string, TerrainLook>> = {
   hills: { ground: '#d2bf8d', ink: '#93794d', light: '#dccb99', pattern: 'hills' },
   city: { ground: '#cfc7ae', ink: '#8a4f3b', light: '#f3ead3', pattern: 'houses' },
   river: { ground: '#c5cd9d', ink: '#5c91aa', light: '#a9cad3', pattern: 'water' },
+};
+
+/** The campaign map has some more kinds of ground than a battle does. */
+export const groundLook: Readonly<Record<Exclude<Ground, 'water'>, TerrainLook>> = {
+  plains: terrainLook.plains!,
+  forest: terrainLook.forest!,
+  hills: terrainLook.hills!,
+  mountains: { ground: '#c0ab84', ink: '#75624a', light: '#d8c7a4', pattern: 'peaks' },
+  desert: { ground: '#e6d6a3', ink: '#c0a467', light: '#efe3bb', pattern: 'dunes' },
+  marsh: { ground: '#bcc79a', ink: '#5f7f6c', light: '#93b5b0', pattern: 'reeds' },
 };
 
 /** Marks the fronts and plans of the player's armies, by their number. */
@@ -112,7 +124,11 @@ export const sideLook: Readonly<Record<string, SideLook>> = {
   denmark: { color: '#94404a', land: '#dfb0a9' },
   netherlands: { color: '#a04a10', land: '#efb173' },
   belgium: { color: '#6f5a2a', land: '#d3bf86' },
-  baltics: { color: '#55704f', land: '#b9cba9' },
+  estonia: { color: '#3f6a80', land: '#a8c7d4' },
+  latvia: { color: '#7c4a4f', land: '#cfa7a0' },
+  lithuania: { color: '#55704f', land: '#b9cba9' },
+  slovakia: { color: '#4a5f94', land: '#a3b1d6' },
+  luxembourg: { color: '#8a4a6e', land: '#d9b0c6' },
   switzerland: { color: '#8f4545', land: '#e2c4b8' },
   spain: { color: '#8a5a14', land: '#e0bc7c' },
   portugal: { color: '#3c6e4c', land: '#a2cda6' },
@@ -147,7 +163,11 @@ export const nationLook: Readonly<Record<string, NationLook>> = {
   norway: ['cross', '#c2433b', '#2f5597', '#f3f0e4'],
   sweden: ['cross', '#2f5597', '#f0c53c'],
   austria: ['down', '#c2433b', '#f3f0e4', '#c2433b'],
-  baltics: ['down', '#8c3a44', '#f3f0e4', '#8c3a44'],
+  estonia: ['down', '#4a7fb5', '#26282b', '#f3f0e4'],
+  latvia: ['down', '#8c3a44', '#f3f0e4', '#8c3a44'],
+  lithuania: ['down', '#f0c53c', '#3f7f4a', '#c2433b'],
+  slovakia: ['down', '#f3f0e4', '#2f5597', '#c2433b'],
+  luxembourg: ['down', '#c2433b', '#f3f0e4', '#6fa8cf'],
   switzerland: ['cross', '#c2433b', '#f3f0e4'],
   spain: ['down', '#c2433b', '#f0c53c', '#c2433b'],
   portugal: ['across', '#3f7f4a', '#c2433b', '#c2433b'],

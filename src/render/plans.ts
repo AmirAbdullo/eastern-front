@@ -5,13 +5,14 @@ import type { Point } from '../core/hex';
 import { FONT } from './pieces';
 import { COLOR } from './mapView';
 import { wayThrough, type WorldShapes } from './regionShapes';
+import { trace, traceRings } from './trace';
 
 export const colorOf = ({ number }: Pick<ArmyGroup, 'number'>): string => groupColors[(number - 1) % groupColors.length]!;
 
 /** The stretches of border where an army faces the enemy. */
 function frontLines(state: CampaignState, { regions }: WorldShapes, group: ArmyGroup): Point[][] {
   const faced = facedBy(state, regions, group);
-  return group.front.flatMap((id) => (regions.get(id)?.borders ?? []).filter(({ to }) => faced(to)).map(({ line }) => [...line]));
+  return group.front.flatMap((id) => (regions.get(id)?.borders ?? []).filter(({ to, dry }) => dry && faced(to)).map(({ line }) => [...line]));
 }
 
 /** What an army looks out for: its enemies, or in peace everybody across the border. */
@@ -19,14 +20,13 @@ function facedBy(
   state: CampaignState, regions: WorldShapes['regions'], { side, front }: ArmyGroup,
 ): (to: string | null) => boolean {
   const enemy = (to: string | null) => to !== null && areEnemies(state, side, state.owners[to]!);
-  if (front.some((id) => regions.get(id)?.borders.some(({ to }) => enemy(to)))) return enemy;
+  if (front.some((id) => regions.get(id)?.borders.some(({ to, dry }) => dry && enemy(to)))) return enemy;
   return (to) => to !== null && !areFriends(state, side, state.owners[to]!);
 }
 
 /** A band behind the front line in the color of the army that holds it. */
 export function drawSectors(
   ctx: CanvasRenderingContext2D, state: CampaignState, shapes: WorldShapes, player: string | null,
-  trace: (ctx: CanvasRenderingContext2D, points: readonly Point[]) => void,
 ): void {
   for (const group of state.groups) {
     if (group.side !== player) continue;
@@ -35,12 +35,11 @@ export function drawSectors(
       const { outline, borders } = shapes.regions.get(id)!;
       ctx.save();
       ctx.beginPath();
-      trace(ctx, outline);
-      ctx.closePath();
+      traceRings(ctx, outline);
       ctx.clip();
       ctx.beginPath();
-      for (const { to, line } of borders) {
-        if (faced(to)) trace(ctx, line);
+      for (const { to, line, dry } of borders) {
+        if (dry && faced(to)) trace(ctx, line);
       }
       ctx.strokeStyle = colorOf(group);
       ctx.lineWidth = 27;

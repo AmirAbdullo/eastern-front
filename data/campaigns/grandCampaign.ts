@@ -28,18 +28,18 @@ export const grandCampaign: CampaignScenario = {
   },
   ...takePart({
     nations: {
-      germany: 'germany', italy: 'germany', hungary: 'germany', romania: 'germany', bulgaria: 'germany',
+      germany: 'germany', italy: 'germany', slovakia: 'germany', hungary: 'germany', romania: 'germany', bulgaria: 'germany',
       finland: 'germany', vichy: 'germany',
       ussr: 'ussr', poland: 'ussr', czechoslovakia: 'ussr',
-      uk: 'allies', france: 'allies', belgium: 'allies', netherlands: 'allies', denmark: 'allies',
+      uk: 'allies', france: 'allies', belgium: 'allies', luxembourg: 'allies', netherlands: 'allies', denmark: 'allies',
       yugoslavia: 'allies', greece: 'allies',
     },
     heldBy: {
-      posen: 'germany', warsaw: 'germany', cracow: 'germany', prague: 'germany',
+      danzig: 'germany', posen: 'germany', warsaw: 'germany', lublin: 'germany', cracow: 'germany', prague: 'germany',
       calais: 'germany', caen: 'germany', brest: 'germany', paris: 'germany', reims: 'germany',
-      metz: 'germany', nantes: 'germany', bourges: 'germany', dijon: 'germany', bordeaux: 'germany',
-      brussels: 'germany', amsterdam: 'germany', denmark: 'germany',
-      belgrade: 'germany', zagreb: 'germany', sarajevo: 'italy', skopje: 'bulgaria',
+      metz: 'germany', nancy: 'germany', nantes: 'germany', bourges: 'germany', dijon: 'germany', bordeaux: 'germany',
+      brussels: 'germany', liege: 'germany', luxembourg: 'germany', amsterdam: 'germany', denmark: 'germany',
+      belgrade: 'germany', zagreb: 'germany', sarajevo: 'italy', skopje: 'bulgaria', kavala: 'bulgaria', ljubljana: 'germany', podgorica: 'italy',
       salonika: 'germany', athens: 'italy', crete: 'germany',
       // The part of France that Germany left to the government in Vichy
       toulouse: 'vichy', lyon: 'vichy', marseille: 'vichy', corsica: 'vichy', algiers: 'vichy', tunis: 'vichy',

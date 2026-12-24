@@ -190,7 +190,8 @@ export type FocusEffect =
   | { readonly type: 'war'; readonly on: string; readonly surprise?: number }
   /** Takes over a country, or some regions, without a fight. */
   | { readonly type: 'annex'; readonly side: string }
-  | { readonly type: 'take'; readonly regions: readonly string[]; readonly from: readonly string[] }
+  /** Regions change hands without a fight: to the side itself, or to another one. */
+  | { readonly type: 'take'; readonly regions: readonly string[]; readonly from: readonly string[]; readonly to?: string }
   /** On paper means without joining the wars of the others. */
   | { readonly type: 'invite'; readonly side: string; readonly faction: string; readonly onPaper?: boolean }
   | { readonly type: 'join'; readonly faction: string; readonly onPaper?: boolean }

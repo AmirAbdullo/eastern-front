@@ -31,7 +31,10 @@ export function effectText(effect: FocusEffect): string {
     case 'annex':
       return t('effect.annex', { side: t(`side.${effect.side}`) });
     case 'take':
-      return t('effect.take', { regions: list(effect.regions.map((id) => t(`region.${id}`))) });
+    {
+      const regions = list(effect.regions.map((id) => t(`region.${id}`)));
+      return effect.to ? t('effect.give', { regions, side: t(`side.${effect.to}`) }) : t('effect.take', { regions });
+    }
     case 'invite':
       return t('effect.invite', { side: t(`side.${effect.side}`), faction: t(`faction.${effect.faction}`) });
     case 'join':

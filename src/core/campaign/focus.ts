@@ -226,7 +226,7 @@ function apply(state: CampaignState, world: World, side: string, effect: FocusEf
     case 'annex':
       return annex(state, world, side, effect.side, events);
     case 'take':
-      return takeRegions(state, world, side, effect.regions.filter((id) => effect.from.includes(state.owners[id] ?? '')), events);
+      return takeRegions(state, world, effect.to ?? side, effect.regions.filter((id) => effect.from.includes(state.owners[id] ?? '')), events);
     case 'invite': {
       const faction = state.factions[side] ?? effect.faction;
       if (!state.factions[side]) state = joinFaction(state, world, side, faction, events);

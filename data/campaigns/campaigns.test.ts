@@ -2,37 +2,36 @@ import { describe, expect, it } from 'vitest';
 import type { World } from '../../src/core/campaign/types';
 import { aidFor, factoriesOf, lineIds, resourcesOf } from '../../src/core/campaign/industry';
 import { armyIn, createCampaign, isWing, suppliedRegions } from '../../src/core/campaign/world';
-import { buildShapes, isWater, landNeighbors, wayThrough } from '../../src/render/regionShapes';
+import { buildShapes, isInside, isWater, wayThrough } from '../../src/render/regionShapes';
 import { sideLook } from '../look';
 import text from '../textEnglish.json';
 import { campaigns } from './index';
 import { campaignRules } from './campaignRules';
 import { minorNations } from './nations';
 
-const all = campaigns.map(({ scenario, view, geography }) => {
+const all = campaigns.map(({ scenario, view }) => {
   const world: World = { scenario, rules: campaignRules };
-  return [scenario.id, { scenario, view, geography, world }] as const;
+  return [scenario.id, { scenario, view, world }] as const;
 });
 
-describe.each(all)('the map of %s', (_, { scenario, view, geography, world }) => {
-  const shapes = buildShapes(geography, view, (id) => id in scenario.regions);
+describe.each(all)('the map of %s', (_, { scenario, view, world }) => {
+  const shapes = buildShapes(view, (id) => id in scenario.regions);
 
-  it('has the same regions and neighbors as the drawing', () => {
-    // Where there is only a narrow piece of sea between two regions that touch on the drawing, it counts as sea.
-    const drawn = Object.fromEntries([...landNeighbors(shapes)].map(([id, near]) => [
-      id, near.filter((other) => !scenario.regions[id]!.sea?.includes(other)),
-    ]));
-    const played = Object.fromEntries(
-      Object.entries(scenario.regions).map(([id, { neighbors, sea = [] }]) => [
-        id, Object.keys(neighbors).filter((other) => !sea.includes(other)).toSorted(),
-      ]),
-    );
-    expect(played).toEqual(drawn);
+  it('lets armies march only where the drawing has a border on land, and both ways', () => {
+    expect([...shapes.regions.keys()].toSorted()).toEqual(Object.keys(scenario.regions).toSorted());
+    for (const [id, { neighbors, sea = [] }] of Object.entries(scenario.regions)) {
+      const drawn = new Set(shapes.regions.get(id)!.borders.filter(({ dry }) => dry).map(({ to }) => to));
+      for (const [other, km] of Object.entries(neighbors)) {
+        expect(scenario.regions[other]!.neighbors[id], `${id} and ${other}`).toBe(km);
+        if (!sea.includes(other)) expect(drawn, `${id} to ${other}`).toContain(other);
+      }
+    }
   });
 
   it('has every region on dry land and in view, and names for everything', () => {
-    for (const [id, { center }] of shapes.regions) {
+    for (const [id, { center, outline }] of shapes.regions) {
       expect(isWater(shapes, center), id).toBe(false);
+      expect(isInside(outline, center), id).toBe(true);
       expect(center.x > 20 && center.x < shapes.width - 20 && center.y > 20 && center.y < shapes.height - 20, id).toBe(true);
       expect(text).toHaveProperty([`region.${id}`]);
     }

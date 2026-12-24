@@ -1,7 +1,7 @@
-import { sideLook, terrainLook } from '../../data/look';
+import { groundLook, sideLook, terrainLook } from '../../data/look';
 import type { CampaignState, CampaignUnit, World } from '../core/campaign/types';
 import { areEnemies } from '../core/campaign/world';
-import type { Hex, Point } from '../core/hex';
+import type { Point } from '../core/hex';
 import { t } from '../text';
 import type { Camera, Rect, Size } from './camera';
 import { drawFlash } from './effects';
@@ -9,7 +9,8 @@ import { AT_EASE, FONT, PIECE, drawPiece, drawWings, muzzlesOf, type Piece } fro
 import { createLayer, meet } from './layer';
 import { COLOR, strokePencil } from './mapView';
 import { drawPattern, stampPattern } from './terrain';
-import { boxOf, isInside, seenFrom, wayThrough, type RegionShape, type WorldShapes } from './regionShapes';
+import { boundsOf, boxOf, seenFrom, wayThrough, type RegionShape, type WorldShapes } from './regionShapes';
+import { trace, traceRings } from './trace';
 import { drawGoalLine, drawPlan, drawSectors } from './plans';
 import { drawCountries, drawDots, goalCities, isFar } from './overview';
 import type { Stand } from './stands';
@@ -45,6 +46,9 @@ export interface WorldScene {
 
 const LAND_OUTSIDE = '#aaa78f';
 const BORDER = 'rgba(84, 66, 38, 0.42)';
+const BORDER_OUTSIDE = 'rgba(90, 84, 62, 0.55)';
+const RIVER = '#5f93ab';
+const BANK = 'rgba(233, 232, 205, 0.55)';
 const SEA = '#5f93ab';
 const SHALLOWS = '#b9dbe0';
 const land = createLayer();
@@ -53,6 +57,7 @@ const water = createLayer();
 const SEA_LANE = 'rgba(255, 255, 255, 0.75)';
 const COAST = 'rgba(40, 62, 70, 0.75)';
 const LABEL = '#23281b';
+const LABEL_ABROAD = 'rgba(66, 62, 44, 0.75)';
 const LABEL_HALO = 'rgba(236, 235, 205, 0.85)';
 /** Labels keep about this many screen pixels at every zoom. */
 const LABEL_PIXELS = 13;
@@ -75,14 +80,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
   ctx.clip();
   const bounds = { x: 0, y: 0, width: shapes.width, height: shapes.height };
   land.draw(ctx, scene, pixelRatio, bounds, [shapes, scene.world, far], (layer, pixels, area) => {
-    layer.fillStyle = LAND_OUTSIDE;
-    layer.fillRect(0, 0, shapes.width, shapes.height);
-    for (const [id, shape] of regionsIn(shapes, area)) drawRegion(layer, scene, id, shape, pixels, far);
+    drawGround(layer, shapes, area, pixels, far);
+    drawOutside(layer, shapes, area, camera.scale);
   });
   politics.draw(ctx, scene, pixelRatio, bounds, [shapes, state.owners, state.wars, state.groups, scene.player, far], (layer, _, area) => {
     const regions = regionsIn(shapes, area);
     drawOwners(layer, state, regions, far);
-    drawSectors(layer, state, shapes, scene.player, trace);
+    drawSectors(layer, state, shapes, scene.player);
     drawFrontLine(layer, state, regions, camera.scale);
   });
   outlineRegion(ctx, shapes, scene.focus, () => {
@@ -90,7 +94,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
     ctx.lineWidth = far ? 1.5 / camera.scale : 3;
     ctx.stroke();
   });
-  water.draw(ctx, scene, pixelRatio, bounds, [shapes], (layer, pixels) => drawWater(layer, scene, pixels));
+  water.draw(ctx, scene, pixelRatio, bounds, [shapes, far], (layer, pixels, area) => drawWater(layer, scene, pixels, area));
   ctx.restore();
 
   const names = far ? drawCountries(ctx, state, shapes, scene.world, camera) : [];
@@ -111,7 +115,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
   }
   const crowded = new Set(scene.stands.filter(({ next }) => next === null).map(({ region }) => region));
   const goals = goalCities(scene.world);
-  for (const [id, { center }] of regionsIn(shapes, seen)) drawPlace(ctx, scene, id, center, crowded.has(id), goals.has(id));
+  const inView = regionsIn(shapes, seen);
+  // Names that would cover others stay away: those of the smallest places first.
+  const written: Rect[] = shown.map(({ at }) => ({ x: at.x - 20, y: at.y - 16, width: 40, height: 34 }));
+  const weight = (id: string) => (goals.has(id) ? 100 : 0) + (crowded.has(id) ? 50 : 0) + (state.factories[id] ?? 0);
+  for (const [id, shape] of inView.toSorted(([a], [b]) => weight(b) - weight(a))) drawPlace(ctx, scene, id, shape, crowded.has(id), goals.has(id), written);
+  drawAbroad(ctx, scene, seen, written);
   // Whoever is further down stands in front, and the picked ones before all others.
   const picked = ({ units }: Stand) => units.some(({ id }) => scene.chosen.has(id));
   const pixels = camera.scale * pixelRatio;
@@ -124,10 +133,6 @@ function regionsIn(shapes: WorldShapes, area: Rect): [string, RegionShape][] {
   return [...shapes.regions].filter(([, shape]) => meet(boxOf(shape), area));
 }
 
-function trace(ctx: CanvasRenderingContext2D, points: readonly Point[]): void {
-  points.forEach(({ x, y }, i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-}
-
 function outlineRegion(
   ctx: CanvasRenderingContext2D,
   shapes: WorldShapes,
@@ -136,79 +141,74 @@ function outlineRegion(
 ): void {
   if (id === null) return;
   ctx.beginPath();
-  trace(ctx, shapes.regions.get(id)!.outline);
-  ctx.closePath();
+  traceRings(ctx, shapes.regions.get(id)!.outline);
   stroke();
 }
 
 /* ---------- Land ---------- */
 
-function drawRegion(
-  ctx: CanvasRenderingContext2D,
-  { world, shapes }: WorldScene,
-  id: string,
-  shape: RegionShape,
-  pixels: number,
-  far: boolean,
-): void {
-  const look = terrainLook[world.scenario.regions[id]!.terrain]!;
-  // A city is one spot in a region this big, so the land around it stays open ground.
-  const ground = look.pattern === 'houses' ? terrainLook.plains! : look;
-  ctx.save();
-  ctx.beginPath();
-  trace(ctx, shape.outline);
-  ctx.closePath();
-  ctx.fillStyle = ground.ground;
-  ctx.fill();
-  if (far) {
-    ctx.restore();
-    return;
-  }
-  ctx.clip();
-  if (ground.pattern === 'fields') ctx.globalAlpha = 0.45;
-  for (const spot of decorOf(shapes, id, shape)) {
-    stampPattern(ctx, spot.noise, spot.at, ground, 0.62, pixels);
-  }
-  ctx.restore();
+/** Map units to a pixel of the picture that has the colors of the ground, and between two clumps of trees or hills. */
+const WASH = 16;
+const STEP = 30;
 
-  ctx.beginPath();
-  trace(ctx, shape.outline);
-  ctx.closePath();
-  ctx.strokeStyle = BORDER;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-}
+const washes = new WeakMap<WorldShapes, HTMLCanvasElement>();
 
-interface Decor {
-  readonly at: Point;
-  /** Makes each clump of trees or hills look a little different. */
-  readonly noise: Hex;
-}
-
-const decor = new WeakMap<RegionShape, readonly Decor[]>();
-
-/** Spots for trees or hills, spread over the region but away from its counter and name. */
-function decorOf(shapes: WorldShapes, id: string, shape: RegionShape): readonly Decor[] {
-  const known = decor.get(shape);
-  if (known) return known;
-  const spots: Decor[] = [];
-  const STEP = 40;
-  const seed = [...shapes.regions.keys()].indexOf(id);
-  const xs = shape.outline.map((point) => point.x);
-  const ys = shape.outline.map((point) => point.y);
-  let row = 0;
-  for (let y = Math.min(...ys); y < Math.max(...ys); y += STEP * 0.8, row++) {
-    let col = 0;
-    for (let x = Math.min(...xs) + (row % 2) * STEP * 0.5; x < Math.max(...xs); x += STEP, col++) {
-      const at = { x, y };
-      const dx = Math.abs(x - shape.center.x);
-      const dy = y - shape.center.y;
-      const underCounter = dx < 48 && dy > -52 && dy < 38;
-      if (!underCounter && isInside(shape.outline, at)) spots.push({ at, noise: { q: col + seed, r: row } });
+/** A small picture of the whole map, green where there are forests and yellow in the desert. Drawn large, its colors run into each other. */
+function washOf({ width, height, groundAt }: WorldShapes): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(width / WASH);
+  canvas.height = Math.ceil(height / WASH);
+  const ctx = canvas.getContext('2d')!;
+  for (let y = 0; y < canvas.height; y++) {
+    for (let x = 0; x < canvas.width; x++) {
+      const ground = groundAt({ x: (x + 0.5) * WASH, y: (y + 0.5) * WASH });
+      ctx.fillStyle = groundLook[ground === 'water' ? 'plains' : ground].ground;
+      ctx.fillRect(x, y, 1, 1);
     }
   }
-  decor.set(shape, spots);
-  return spots;
+  return canvas;
+}
+
+/** What the land is like, with trees, hills and mountains where they really are. */
+function drawGround(ctx: CanvasRenderingContext2D, shapes: WorldShapes, area: Rect, pixels: number, far: boolean): void {
+  let wash = washes.get(shapes);
+  if (!wash) washes.set(shapes, (wash = washOf(shapes)));
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(wash, 0, 0, wash.width * WASH, wash.height * WASH);
+  if (far) return;
+  const middles = regionsIn(shapes, area).map(([, { center }]) => center);
+  const [firstRow, firstCol] = [Math.floor(area.y / STEP / 0.8) - 1, Math.floor(area.x / STEP) - 1];
+  for (let row = firstRow; row * STEP * 0.8 < area.y + area.height + STEP; row++) {
+    // Under a counter and a name, trees would only make a mess.
+    const y = row * STEP * 0.8;
+    const close = middles.filter((middle) => y - middle.y > -40 && y - middle.y < 26);
+    for (let col = firstCol; col * STEP < area.x + area.width + STEP; col++) {
+      const x = col * STEP + (row % 2 ? STEP / 2 : 0);
+      const ground = shapes.groundAt({ x, y });
+      if (ground === 'water' || close.some((middle) => Math.abs(x - middle.x) < 32)) continue;
+      const look = groundLook[ground];
+      ctx.globalAlpha = look.pattern === 'fields' ? 0.4 : 1;
+      stampPattern(ctx, { q: col, r: row }, { x, y }, look, 0.5, pixels);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** Lands that are not in the war, pale, with the borders of their countries. */
+function drawOutside(ctx: CanvasRenderingContext2D, { outside, outsideBorders }: WorldShapes, area: Rect, scale: number): void {
+  ctx.fillStyle = LAND_OUTSIDE;
+  ctx.globalAlpha = 0.72;
+  for (const rings of outside) {
+    ctx.beginPath();
+    traceRings(ctx, rings.filter((ring) => meet(boundsOf(ring), area)));
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.beginPath();
+  for (const line of outsideBorders) if (meet(boundsOf(line), area)) trace(ctx, line);
+  ctx.strokeStyle = BORDER_OUTSIDE;
+  ctx.lineWidth = Math.max(2.4, 1 / scale);
+  ctx.stroke();
 }
 
 /** Every side's land in its color, over the ground. */
@@ -218,12 +218,19 @@ function drawOwners(
   ctx.globalAlpha = far ? 0.85 : 0.45;
   for (const [id, { outline }] of regions) {
     ctx.beginPath();
-    trace(ctx, outline);
-    ctx.closePath();
+    traceRings(ctx, outline);
     ctx.fillStyle = sideLook[owners[id]!]!.land;
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+  if (far) return;
+  ctx.beginPath();
+  for (const [id, { borders }] of regions) {
+    for (const { to, line, dry } of borders) if (dry && (to === null || id < to)) trace(ctx, line);
+  }
+  ctx.strokeStyle = BORDER;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
 }
 
 /** Where enemies meet: a white line, edged in each side's color. Other borders only get the color. */
@@ -232,13 +239,12 @@ function drawFrontLine(
 ): void {
   const { owners } = state;
   for (const [id, { borders, outline }] of regions) {
-    const abroad = borders.filter(({ to }) => to !== null && owners[to] !== owners[id]);
+    const abroad = borders.filter(({ to, dry }) => dry && to !== null && owners[to] !== owners[id]);
     if (abroad.length === 0) continue;
     const front = abroad.filter(({ to }) => areEnemies(state, owners[id]!, owners[to!]!));
     ctx.save();
     ctx.beginPath();
-    trace(ctx, outline);
-    ctx.closePath();
+    traceRings(ctx, outline);
     ctx.clip();
     ctx.strokeStyle = sideLook[owners[id]!]!.color;
     ctx.beginPath();
@@ -267,43 +273,55 @@ function sheetLike(ctx: CanvasRenderingContext2D, scale = 1): CanvasRenderingCon
 }
 
 /** Leaves only what is water, or only what is land, of a sheet that is full of it. */
-function cutOut(sheet: CanvasRenderingContext2D, { base, layers, width, height }: WorldShapes, keep: 'land' | 'water'): void {
+function cutOut(sheet: CanvasRenderingContext2D, { layers, width, height }: WorldShapes, keep: 'land' | 'water', area: Rect): void {
   sheet.save();
-  if (base !== keep) sheet.clearRect(-width, -height, 3 * width, 3 * height);
+  if (keep === 'land') sheet.clearRect(-width, -height, 3 * width, 3 * height);
   for (const { is, shapes } of layers) {
     sheet.globalCompositeOperation = is === keep ? 'source-over' : 'destination-out';
     sheet.beginPath();
-    for (const shape of shapes) {
-      trace(sheet, shape);
-      sheet.closePath();
-    }
+    traceRings(sheet, shapes.filter((shape) => meet(boundsOf(shape), area)));
     sheet.fill();
   }
   sheet.restore();
 }
 
-/** The seas go over the land. */
-function drawWater(ctx: CanvasRenderingContext2D, { shapes, world, camera }: WorldScene, pixels: number): void {
-  const { width, height, layers, regions } = shapes;
-  // The coast line first: the water covers its wet half, and the seams between two seas.
-  ctx.beginPath();
-  for (const { shapes: outlines } of layers) {
-    for (const shape of outlines) {
-      trace(ctx, shape);
-      ctx.closePath();
+/** Rivers this small only show close up. */
+const BROOK = 5;
+
+/** Rivers, wider the bigger they are, with a light bank so that they show on every color. */
+function drawRivers(ctx: CanvasRenderingContext2D, { rivers }: WorldShapes, area: Rect, scale: number, far: boolean): void {
+  const shown = rivers.filter(({ rank, line }) => (!far || rank < BROOK) && meet(boundsOf(line), area));
+  const widthOf = (rank: number) => Math.max(5.4 - rank * 0.55, (far ? 1.7 : 2.2 - rank * 0.12) / scale) * (far ? Math.min(scale / 0.12, 1) : 1);
+  for (const bank of [true, false]) {
+    if (bank && far) continue;
+    for (const { rank, line } of shown) {
+      ctx.beginPath();
+      trace(ctx, line);
+      ctx.strokeStyle = bank ? BANK : RIVER;
+      ctx.lineWidth = widthOf(rank) + (bank ? 1.8 : 0);
+      ctx.stroke();
     }
   }
+}
+
+/** The seas go over the land. */
+function drawWater(ctx: CanvasRenderingContext2D, { shapes, world, camera }: WorldScene, pixels: number, area: Rect): void {
+  const { width, height, layers, regions } = shapes;
+  drawRivers(ctx, shapes, area, camera.scale, isFar(camera));
+  // The coast line next: the water covers its wet half.
+  ctx.beginPath();
+  for (const { shapes: outlines } of layers) traceRings(ctx, outlines.filter((shape) => meet(boundsOf(shape), area)));
   ctx.strokeStyle = COAST;
-  ctx.lineWidth = Math.max(4, 1.6 / camera.scale);
+  ctx.lineWidth = isFar(camera) ? 1.3 / camera.scale : 3.2;
   ctx.stroke();
 
   const sea = sheetLike(ctx);
   sea.lineCap = 'round';
   sea.fillStyle = SEA;
   sea.fillRect(0, 0, width, height);
-  cutOut(sea, shapes, 'water');
+  cutOut(sea, shapes, 'water', area);
   sea.globalCompositeOperation = 'source-atop';
-  drawShallows(sea, shapes, pixels);
+  drawShallows(sea, shapes, pixels, area);
   // Sea lanes are only drawn on the water, from one region's middle to the other's.
   sea.beginPath();
   for (const [id, { sea: lanes = [] }] of Object.entries(world.scenario.regions)) {
@@ -327,12 +345,11 @@ function drawWater(ctx: CanvasRenderingContext2D, { shapes, world, camera }: Wor
 }
 
 /** The sea gets lighter toward the land: a glow around the shape of everything that is not water. */
-function drawShallows(ctx: CanvasRenderingContext2D, shapes: WorldShapes, pixels: number): void {
+function drawShallows(ctx: CanvasRenderingContext2D, shapes: WorldShapes, pixels: number, area: Rect): void {
   // A glow has no fine detail, so a small picture of it will do, and that is much faster.
   const small = Math.min(0.5 / pixels, 1);
   const dry = sheetLike(ctx, small);
-  dry.fillRect(0, 0, shapes.width, shapes.height);
-  cutOut(dry, shapes, 'land');
+    cutOut(dry, shapes, 'land', area);
   const soft = sheetLike(ctx, small);
   soft.setTransform(1, 0, 0, 1, 0, 0);
   soft.shadowColor = SHALLOWS;
@@ -407,15 +424,29 @@ function drawArrow(ctx: CanvasRenderingContext2D, points: readonly Point[], colo
 
 /* ---------- Names, cities, armies ---------- */
 
-function drawPlace(ctx: CanvasRenderingContext2D, scene: WorldScene, id: string, center: Point, crowded: boolean, isGoal: boolean): void {
+/** Farther than this from where the armies stand, a city has its name for itself. */
+const APART = 30;
+
+function drawPlace(ctx: CanvasRenderingContext2D, scene: WorldScene, id: string, shape: RegionShape, crowded: boolean, isGoal: boolean, names: Rect[]): void {
   const { state, camera } = scene;
   const factories = state.factories[id] ?? 0;
+  const apart = Math.hypot(shape.city.x - shape.center.x, shape.city.y - shape.center.y) > APART;
+  const center = apart ? shape.city : shape.center;
+  if (apart) crowded = false;
   if (!crowded && factories > 0) {
     ctx.save();
     ctx.translate(center.x, center.y);
     ctx.scale(0.62, 0.62);
     drawPattern(ctx, { q: 0, r: 0 }, { x: 0, y: 0 }, terrainLook.city!);
     ctx.restore();
+  } else if (!crowded || !apart) {
+    ctx.beginPath();
+    ctx.arc(shape.city.x, shape.city.y, 3, 0, Math.PI * 2);
+    ctx.fillStyle = LABEL_HALO;
+    ctx.fill();
+    ctx.strokeStyle = LABEL;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
   }
   if (scene.selected === id && !crowded) {
     ctx.beginPath();
@@ -428,15 +459,58 @@ function drawPlace(ctx: CanvasRenderingContext2D, scene: WorldScene, id: string,
   ctx.font = `${factories > 0 ? 750 : 550} ${isGoal ? size * 1.15 : size}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  const y = center.y - (crowded ? PIECE / 2 + 7 : factories > 0 ? 17 : -size / 3);
-  ctx.strokeStyle = LABEL_HALO;
-  ctx.lineWidth = 4;
-  ctx.strokeText(name, center.x, y);
-  ctx.fillStyle = LABEL;
-  ctx.fillText(name, center.x, y);
+  const y = center.y - (crowded ? PIECE / 2 + 7 : factories > 0 ? 17 : 8);
+  if (writeName(ctx, name, { x: center.x, y }, size, names, factories > 0 || isGoal || scene.selected === id)) {
+    ctx.strokeStyle = LABEL_HALO;
+    ctx.lineWidth = 4;
+    ctx.strokeText(name, center.x, y);
+    ctx.fillStyle = LABEL;
+    ctx.fillText(name, center.x, y);
+  }
   drawFactories(ctx, center, crowded ? PIECE / 2 + 15 : 19, factories);
   const coming = state.training.filter((order) => order.region === id).length;
   if (coming > 0) drawBadge(ctx, { x: center.x + 25, y: center.y + 12 }, `+${coming}`, COLOR.focus);
+}
+
+/** Takes the room for a name, or says that there is none. Some have to be there anyway. */
+function writeName(ctx: CanvasRenderingContext2D, name: string, at: Point, size: number, names: Rect[], always = false): boolean {
+  const width = ctx.measureText(name).width;
+  const box = { x: at.x - width / 2, y: at.y - size * 0.8, width, height: size };
+  if (!always && names.some((other) => meet(other, box))) return false;
+  names.push(box);
+  return true;
+}
+
+/** From this zoom on there is room for more than the cities of the regions. */
+const CLOSE = 0.95;
+
+/** Countries that are not in the campaign, and close up the places where something happened that people still know. */
+function drawAbroad(ctx: CanvasRenderingContext2D, { shapes, camera }: WorldScene, seen: Rect, names: Rect[]): void {
+  const isSeen = ({ at }: { readonly at: Point }) => at.x > seen.x && at.x < seen.x + seen.width && at.y > seen.y && at.y < seen.y + seen.height;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = LABEL_ABROAD;
+  const large = Math.min(Math.max(15 / camera.scale, 15), 26);
+  ctx.font = `600 ${large}px ${FONT}`;
+  for (const { country, at } of shapes.abroad.filter((land) => land.country in sideLook && isSeen(land))) {
+    const name = t(`side.${country}`);
+    if (writeName(ctx, name, at, large, names)) ctx.fillText(name, at.x, at.y);
+  }
+  if (camera.scale < CLOSE) return;
+  const small = LABEL_PIXELS * 0.92 / Math.max(camera.scale, 1.1);
+  ctx.font = `italic 550 ${small}px ${FONT}`;
+  ctx.lineWidth = 3;
+  for (const { id, at } of shapes.towns.filter(isSeen)) {
+    const name = t(`town.${id}`);
+    if (!writeName(ctx, name, { x: at.x, y: at.y - 5 }, small, names)) continue;
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, 1.9, 0, Math.PI * 2);
+    ctx.fillStyle = LABEL;
+    ctx.fill();
+    ctx.strokeStyle = LABEL_HALO;
+    ctx.strokeText(name, at.x, at.y - 5);
+    ctx.fillText(name, at.x, at.y - 5);
+  }
 }
 
 /** One small square for each factory, in rows of six. */

@@ -1,7 +1,11 @@
+import { regionFacts } from '../../data/map/regions';
+import { GROUND_SIZE, grounds, map, type Ground } from '../../data/map';
+import { decodeLine, decodeRuns } from '../../data/map/lines';
+import { locate, mapEdges, project } from '../../data/map/projection';
+import { towns } from '../../data/map/towns';
 import type { Point } from '../core/hex';
 
-export type LonLat = readonly [lon: number, lat: number];
-
+/** The part of the world that a campaign shows, in degrees. */
 export interface Edges {
   readonly west: number;
   readonly east: number;
@@ -9,37 +13,35 @@ export interface Edges {
   readonly north: number;
 }
 
-export interface Geography {
-  readonly mapEdges: Edges;
-  readonly regionCenters: Readonly<Record<string, LonLat>>;
-  readonly outsideCenters: readonly LonLat[];
-  /** What is there before the first layer, and the layers from the bottom up. */
-  readonly base: 'land' | 'water';
-  readonly layers: readonly Layer[];
-  /** From coordinates to the map, where it is not simply flat. */
-  readonly project?: (at: LonLat) => readonly [x: number, y: number];
-  /** Whether the left edge and the right edge are the same place. */
-  readonly wraps?: boolean;
+/** One stretch of border, from the point before to the point after a neighbor's side. */
+export interface Border {
+  /** The region on the other side, or null for the open sea and land outside the war. */
+  readonly to: string | null;
+  readonly line: readonly Point[];
+  /** Whether any of it is on land. */
+  readonly dry: boolean;
+}
+
+export interface RegionShape {
+  /** Where its armies stand. */
+  readonly center: Point;
+  /** Where its city is. */
+  readonly city: Point;
+  readonly borders: readonly Border[];
+  /** All borders in closed lines: one for each part of the region. They go some way out to sea, and the water covers that. */
+  readonly outline: readonly (readonly Point[])[];
 }
 
 /** Shapes that cover what is below them. */
 export interface Layer {
   readonly is: 'land' | 'water';
-  readonly shapes: readonly (readonly LonLat[])[];
+  readonly shapes: readonly (readonly Point[])[];
 }
 
-/** One stretch of border, from the point before to the point after a neighbor's side. */
-export interface Border {
-  /** The region on the other side, or null for the map's edge and land outside the war. */
-  readonly to: string | null;
+export interface River {
+  /** Smaller numbers are bigger rivers. */
+  readonly rank: number;
   readonly line: readonly Point[];
-}
-
-export interface RegionShape {
-  readonly center: Point;
-  readonly borders: readonly Border[];
-  /** All borders in one closed line. */
-  readonly outline: readonly Point[];
 }
 
 export interface WorldShapes {
@@ -47,127 +49,156 @@ export interface WorldShapes {
   readonly width: number;
   readonly height: number;
   readonly regions: ReadonlyMap<string, RegionShape>;
-  readonly outside: readonly (readonly Point[])[];
-  readonly base: 'land' | 'water';
-  readonly layers: readonly { readonly is: 'land' | 'water'; readonly shapes: readonly (readonly Point[])[] }[];
+  /** Lands that are not in the war, and the borders of their countries. */
+  readonly outside: readonly (readonly (readonly Point[])[])[];
+  readonly outsideBorders: readonly (readonly Point[])[];
+  /** Where to write the names of these countries, and of places without a region. */
+  readonly abroad: readonly { readonly country: string; readonly at: Point }[];
+  readonly towns: readonly { readonly id: string; readonly at: Point }[];
+  /** From the bottom up. Below them all is water. */
+  readonly layers: readonly Layer[];
+  readonly rivers: readonly River[];
+  /** What the land is like at a spot, whoever has it. */
+  readonly groundAt: (spot: Point) => Ground;
+  /** From coordinates to this map. */
+  readonly place: (lon: number, lat: number) => Point;
   /** How far it is once around the map, when lines may leave it on one side and come back on the other. */
   readonly around: number | null;
 }
 
-/** Map units per degree of latitude. */
-const SCALE = 60;
-/** How much narrower a degree of longitude is, for the middle of Europe. The same on every map. */
-const SQUEEZE = Math.cos((50 * Math.PI) / 180);
+/** Cuts the corners off a line twice, which makes it a curve. Its ends stay where they are. */
+function round(line: readonly Point[], times = 2): readonly Point[] {
+  if (times === 0 || line.length < 3) return line;
+  const curve = [line[0]!];
+  for (let i = 1; i < line.length; i++) {
+    const [a, b] = [line[i - 1]!, line[i]!];
+    if (i > 1) curve.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 });
+    if (i < line.length - 1) curve.push({ x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+  }
+  return round([...curve, line.at(-1)!], times - 1);
+}
 
-interface Corner extends Point {
-  /** Index of the center behind the side that starts here; -1 for the map's edge. */
-  readonly side: number;
+interface Whole {
+  readonly borders: readonly (readonly Point[])[];
+  readonly land: readonly (readonly Point[])[];
+  readonly lakes: readonly (readonly Point[])[];
+  readonly rivers: readonly River[];
+  readonly ground: Uint8Array;
+}
+
+const GROUND_COLS = (mapEdges.east - mapEdges.west) / GROUND_SIZE;
+const GROUND_ROWS = (mapEdges.north - mapEdges.south) / GROUND_SIZE;
+
+let whole: Whole | null = null;
+/** The world as points, read once. */
+function readWorld(): Whole {
+  return (whole ??= {
+    borders: map.borders.map(([, , dry, line]) => (dry ? round(decodeLine(line)) : decodeLine(line))),
+    land: map.land.map(decodeLine),
+    lakes: map.lakes.map(decodeLine),
+    rivers: map.rivers.map(([rank, line]) => ({ rank, line: round(decodeLine(line)) })),
+    ground: decodeRuns(map.ground, GROUND_COLS * GROUND_ROWS),
+  });
+}
+
+/** One spot for each country: the middle of a region of it, the closest to the middle of them all. */
+function namesAbroad(places: readonly { readonly country: string; readonly at: Point }[]): { country: string; at: Point }[] {
+  return [...new Set(places.map(({ country }) => country))].map((country) => {
+    const spots = places.filter((place) => place.country === country).map(({ at }) => at);
+    const mean = { x: spots.reduce((sum, { x }) => sum + x, 0) / spots.length, y: spots.reduce((sum, { y }) => sum + y, 0) / spots.length };
+    const far = (at: Point) => Math.hypot(at.x - mean.x, at.y - mean.y);
+    return { country, at: spots.reduce((best, at) => (far(at) < far(best) ? at : best)) };
+  });
 }
 
 /**
- * Turns coordinates into region outlines: every spot belongs to the closest region center.
- * `view` is the part of the map that shows, and `played` says which regions take part. The rest
- * is land outside the war, so a region has the same borders in every campaign.
+ * The map of a campaign: the part of the world in `view`, with the regions that take part. The rest is land outside the
+ * war, so a region has the same borders in every campaign.
  */
-export function buildShapes(
-  geo: Geography,
-  view: Edges = geo.mapEdges,
-  played: (id: string) => boolean = () => true,
-): WorldShapes {
-  const flat = ([lon, lat]: LonLat): Point => ({ x: (lon - view.west) * SQUEEZE * SCALE, y: (view.north - lat) * SCALE });
-  /** From the flat map, on which distances are compared, to the one that shows. */
-  const bend = geo.project && ((at: Point): Point => {
-    const [x, y] = geo.project!([at.x / SQUEEZE / SCALE + view.west, view.north - at.y / SCALE]);
-    const [left, top] = geo.project!([view.west, view.north]);
-    return { x: x - left, y: y - top };
-  });
-  const project = (at: LonLat): Point => (bend ? bend(flat(at)) : flat(at));
-  const { x: width, y: height } = project([view.east, view.south]);
+export function buildShapes(view: Edges = mapEdges, played: (id: string) => boolean = () => true): WorldShapes {
+  const world = readWorld();
+  const [left, top] = project([view.west, view.north]);
+  const [right, bottom] = project([view.east, view.south]);
+  const [width, height] = [right - left, bottom - top];
+  const isWhole = left === 0 && view.east === mapEdges.east;
+  const move = ({ x, y }: Point): Point => ({ x: x - left, y: y - top });
+  const isNear = (line: readonly Point[]): boolean => {
+    const { x, y, width: wide, height: high } = boundsOf(line);
+    return x < width + 60 && x + wide > -60 && y < height + 60 && y + high > -60;
+  };
+  /** Only what is near the part that shows, and in its place. */
+  const near = (lines: readonly (readonly Point[])[]) => lines.map((line) => line.map(move)).filter(isNear);
 
-  const entries = Object.entries(geo.regionCenters);
-  const ids = entries.map(([id]) => (played(id) ? id : null));
-  const centers = [...entries.map(([, center]) => center), ...geo.outsideCenters].map(flat);
-  const { west, east, south, north } = geo.mapEdges;
-  const frame = ([[west, north], [east, north], [east, south], [west, south]] as const)
-    .map((corner): Corner => ({ ...flat(corner), side: -1 }));
-  const cells = centers.map((center, i) =>
-    centers.reduce((cell, other, j) => (i === j ? cell : cutCloserTo(cell, center, other, j)), frame),
-  );
-
-  const regions = new Map<string, RegionShape>();
-  const outside: Point[][] = [];
-  cells.forEach((cell, i) => {
-    if (bend) cell = cell.map((corner) => ({ ...bend(corner), side: corner.side }));
-    const borders = cell.map((from, n): Border => {
-      const to = cell[(n + 1) % cell.length]!;
-      return { to: ids[from.side] ?? null, line: from.side < 0 ? [from, to] : roughen(from, to) };
-    });
-    const outline = borders.flatMap(({ line }) => line.slice(0, -1));
-    const id = ids[i];
-    if (id) regions.set(id, { center: bend ? bend(centers[i]!) : centers[i]!, borders, outline });
-    else outside.push(outline);
+  const ids = Object.keys(map.regions);
+  const idOf = (number: number) => (number > 0 && played(ids[number - 1]!) ? ids[number - 1]! : null);
+  const borders = world.borders.map((line) => line.map(move));
+  const ringOf = (ring: readonly number[]) => ring.flatMap((arc) => {
+    const line = borders[arc < 0 ? -1 - arc : arc]!;
+    return (arc < 0 ? line.toReversed() : line).slice(0, -1);
   });
+  const countryOf = (number: number) => (number > 0 ? regionFacts[ids[number - 1]!]!.owners.split(' ')[0] : number);
+  const regions = new Map(ids.filter(played).map((id): [string, RegionShape] => {
+    const { middle, city, rings } = map.regions[id]!;
+    const number = ids.indexOf(id) + 1;
+    const own = rings.map((ring) => ring.map((arc): Border => {
+      const [a, b, dry] = map.borders[arc < 0 ? -1 - arc : arc]!;
+      const line = borders[arc < 0 ? -1 - arc : arc]!;
+      return { to: idOf(a === number ? b : a), line: arc < 0 ? line.toReversed() : line, dry: dry === 1 };
+    }));
+    return [id, {
+      center: move({ x: middle[0]!, y: middle[1]! }),
+      city: move({ x: city[0]!, y: city[1]! }),
+      borders: own.flat(),
+      outline: own.map((ring) => ring.flatMap(({ line }) => line.slice(0, -1))),
+    }];
+  }));
+  const place = (lon: number, lat: number): Point => {
+    const [x, y] = project([lon < view.west && isWhole ? lon + 360 : lon, lat]);
+    return move({ x, y });
+  };
+  const shows = ({ x, y }: Point): boolean => x > 0 && x < width && y > 0 && y < height;
   return {
-    width, height, regions, outside,
-    base: geo.base,
-    layers: geo.layers.map(({ is, shapes }) => ({ is, shapes: shapes.map((shape) => shape.map(project)) })),
-    around: geo.wraps ? width : null,
+    width, height, regions,
+    abroad: namesAbroad(ids.filter((id) => !played(id)).map((id) => {
+      const [x, y] = map.regions[id]!.middle;
+      return { country: regionFacts[id]!.owners.split(' ').at(-1)!, at: move({ x: x!, y: y! }) };
+    }).filter(({ at }) => shows(at))),
+    towns: Object.entries(towns).map(([id, [lon, lat]]) => ({ id, at: place(lon, lat) })).filter(({ at }) => shows(at)),
+    outside: [...map.rest, ...ids.filter((id) => !played(id)).map((id) => map.regions[id]!.rings)]
+      .map((rings) => rings.map(ringOf)).filter((rings) => rings.some(isNear)),
+    outsideBorders: borders.filter((line, i) => {
+      const [a, b, dry] = map.borders[i]!;
+      return dry === 1 && idOf(a) === null && idOf(b) === null && countryOf(a) !== countryOf(b) && isNear(line);
+    }),
+    layers: [{ is: 'land', shapes: near(world.land) }, { is: 'water', shapes: near(world.lakes) }],
+    rivers: world.rivers.flatMap(({ rank, line }) => near([line]).map((seen) => ({ rank, line: seen }))),
+    groundAt: ({ x, y }) => {
+      const [lon, lat] = locate(x + left, y + top);
+      const [col, row] = [Math.floor((lon - mapEdges.west) / GROUND_SIZE), Math.floor((mapEdges.north - lat) / GROUND_SIZE)];
+      return grounds[(col >= 0 && col < GROUND_COLS ? world.ground[row * GROUND_COLS + col] : 0) ?? 0]!;
+    },
+    place,
+    around: isWhole ? width : null,
   };
 }
 
-/** Cuts off the part of a cell that is closer to `other` than to its own center. */
-function cutCloserTo(cell: readonly Corner[], own: Point, other: Point, side: number): Corner[] {
-  const nx = other.x - own.x;
-  const ny = other.y - own.y;
-  const limit = (other.x ** 2 + other.y ** 2 - own.x ** 2 - own.y ** 2) / 2;
-  const over = (p: Point) => p.x * nx + p.y * ny - limit;
-  const result: Corner[] = [];
-  cell.forEach((a, i) => {
-    const b = cell[(i + 1) % cell.length]!;
-    const da = over(a);
-    const db = over(b);
-    const crossing = () => {
-      const t = da / (da - db);
-      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-    };
-    if (da <= 0) result.push(a);
-    if (da <= 0 && db > 0) result.push({ ...crossing(), side });
-    if (da > 0 && db <= 0) result.push({ ...crossing(), side: a.side });
-  });
-  return result;
-}
-
-/** Bends a straight border a little. Both regions get the same line, whichever end they start at. */
-function roughen(from: Point, to: Point): Point[] {
-  const flip = from.x > to.x || (from.x === to.x && from.y > to.y);
-  const [a, b] = flip ? [to, from] : [from, to];
-  const bend = (p: Point, q: Point, depth: number): Point[] => {
-    const length = Math.hypot(q.x - p.x, q.y - p.y);
-    if (depth === 0 || length < 12) return [p];
-    const wave = Math.sin(Math.round(p.x + q.x) * 12.9898 + Math.round(p.y + q.y) * 78.233) * 43758.5453;
-    const shift = (wave - Math.floor(wave) - 0.5) * 0.28;
-    const middle = {
-      x: (p.x + q.x) / 2 - (q.y - p.y) * shift,
-      y: (p.y + q.y) / 2 + (q.x - p.x) * shift,
-    };
-    return [...bend(p, middle, depth - 1), ...bend(middle, q, depth - 1)];
-  };
-  const line = [...bend(a, b, 3), b];
-  return flip ? line.reverse() : line;
-}
-
-export function isInside(shape: readonly Point[], { x, y }: Point): boolean {
+/** Whether a point is inside of closed lines. Inside of two of them is outside again. */
+export function isInside(rings: readonly (readonly Point[])[], { x, y }: Point): boolean {
   let inside = false;
-  shape.forEach((a, i) => {
-    const b = shape[(i + 1) % shape.length]!;
-    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
-  });
+  for (const ring of rings) {
+    const box = boundsOf(ring);
+    if (y < box.y || y > box.y + box.height || x > box.x + box.width) continue;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]!;
+      const b = ring[i + 1] ?? ring[0]!;
+      if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+    }
+  }
   return inside;
 }
 
-export function isWater({ base, layers }: WorldShapes, point: Point): boolean {
-  const top = layers.findLast(({ shapes }) => shapes.some((shape) => isInside(shape, point)));
-  return (top?.is ?? base) === 'water';
+export function isWater({ layers }: WorldShapes, point: Point): boolean {
+  return layers.findLast(({ shapes }) => shapes.some((shape) => isInside([shape], point)))?.is !== 'land';
 }
 
 /** Where a point is as seen from another one: on a map that goes around, that may be past its edge. */
@@ -187,39 +218,32 @@ export function wayThrough(shapes: WorldShapes, ids: readonly string[], start?: 
   return points;
 }
 
-const boxes = new WeakMap<RegionShape, { x: number; y: number; width: number; height: number }>();
+interface Box extends Point {
+  readonly width: number;
+  readonly height: number;
+}
 
-/** The rectangle around a region. */
-export function boxOf(shape: RegionShape): { x: number; y: number; width: number; height: number } {
-  let box = boxes.get(shape);
+const boxes = new WeakMap<object, Box>();
+
+/** The rectangle around some points. */
+export function boundsOf(points: readonly Point[]): Box {
+  let box = boxes.get(points);
   if (!box) {
-    const xs = shape.outline.map(({ x }) => x);
-    const ys = shape.outline.map(({ y }) => y);
-    const [x, y] = [Math.min(...xs), Math.min(...ys)];
-    boxes.set(shape, (box = { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y }));
+    let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const { x, y } of points) {
+      left = Math.min(left, x);
+      top = Math.min(top, y);
+      right = Math.max(right, x);
+      bottom = Math.max(bottom, y);
+    }
+    boxes.set(points, (box = { x: left, y: top, width: right - left, height: bottom - top }));
   }
   return box;
 }
 
-/** Pairs of regions that share enough dry border to march across. */
-export function landNeighbors(shapes: WorldShapes): Map<string, string[]> {
-  const SAMPLES = 40;
-  /** Shorter crossings look like corners on the map, not like borders. */
-  const MIN_LENGTH = 14;
-  return new Map(
-    [...shapes.regions].map(([id, { borders }]) => {
-      const near = borders.filter(({ to, line }) => {
-        if (to === null) return false;
-        const a = line[0]!;
-        const b = line.at(-1)!;
-        let dry = 0;
-        for (let i = 0; i < SAMPLES; i++) {
-          const t = (i + 0.5) / SAMPLES;
-          if (!isWater(shapes, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })) dry++;
-        }
-        return (dry / SAMPLES) * Math.hypot(b.x - a.x, b.y - a.y) >= MIN_LENGTH;
-      });
-      return [id, near.map(({ to }) => to!).sort()];
-    }),
-  );
+/** The rectangle around a region. */
+export function boxOf(shape: RegionShape): Box {
+  let box = boxes.get(shape);
+  if (!box) boxes.set(shape, (box = boundsOf(shape.outline.flat())));
+  return box;
 }

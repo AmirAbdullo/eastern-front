@@ -20,7 +20,8 @@ const minors: Readonly<Record<string, readonly [Ideology, capital: string, men: 
   yugoslavia: ['neutral', 'belgrade', 11], greece: ['neutral', 'athens', 9], albania: ['neutral', 'tirana', 1],
   finland: ['democratic', 'helsinki', 9], sweden: ['democratic', 'stockholm', 7], norway: ['democratic', 'oslo', 3],
   denmark: ['democratic', 'denmark', 2], netherlands: ['democratic', 'amsterdam', 7], belgium: ['democratic', 'brussels', 7],
-  baltics: ['neutral', 'riga', 4], switzerland: ['democratic', 'bern', 4], spain: ['neutral', 'madrid', 12],
+  estonia: ['neutral', 'tallinn', 1], latvia: ['neutral', 'riga', 2], lithuania: ['neutral', 'kaunas', 2],
+  luxembourg: ['democratic', 'luxembourg', 1], slovakia: ['fascist', 'bratislava', 3], switzerland: ['democratic', 'bern', 4], spain: ['neutral', 'madrid', 12],
   portugal: ['neutral', 'lisbon', 4], turkey: ['neutral', 'ankara', 14], persia: ['neutral', 'tehran', 4],
   ethiopia: ['neutral', 'addisababa', 7], siam: ['neutral', 'bangkok', 5], mongolia: ['communist', 'ulanbator', 4],
   brazil: ['neutral', 'rio', 6], mexico: ['neutral', 'mexicocity', 4],
@@ -67,8 +68,8 @@ const common = {
     japan: [['1936-01-01', 1.15], ['1941-12-01', 1.3], ['1943-07-01', 1.1], ['1944-07-01', 0.8], ['1945-01-01', 0.55]],
     china: [['1936-01-01', 0.85], ['1938-04-01', 1.05]],
   },
-  surrender: { exiles: ['france', 'netherlands', 'belgium', 'uk'], limits: { ussr: 0.6, china: 0.95, usa: 0.6, japan: 0.35, italy: 0.3 } },
-  followers: { hungary: 'germany', romania: 'germany', bulgaria: 'germany', finland: 'germany' },
+  surrender: { exiles: ['france', 'netherlands', 'belgium', 'luxembourg', 'uk'], limits: { ussr: 0.6, china: 0.95, usa: 0.6, japan: 0.35, italy: 0.3 } },
+  followers: { slovakia: 'germany', hungary: 'germany', romania: 'germany', bulgaria: 'germany', finland: 'germany' },
   landing: 0.35,
   landings: ['uk', 'usa', 'japan', 'italy'],
   // Trade with countries that are not at war, and synthetic goods
@@ -174,7 +175,7 @@ const freeChina = {
   chengchow: 'i4', sian: 'i4', changsha: 'i6 a1', nanchang: 'i4', chungking: 'i5 a1', nanning: 'i2', kweiyang: 'i2', kunming: 'i2', foochow: 'i1', lanchow: 'i2',
 };
 const annexed = {
-  'vienna innsbruck prague': 'germany', tirana: 'italy', 'addisababa harar': 'italy',
+  'vienna innsbruck prague sudetenland': 'germany', bratislava: 'slovakia', kosice: 'hungary', tirana: 'italy', 'addisababa harar': 'italy',
 };
 
 export const world1939: CampaignScenario = {
@@ -190,7 +191,7 @@ export const world1939: CampaignScenario = {
   stock: { germany: { guns: 60, artillery: 20, tanks: 25, planes: 20 } },
   armies: stand({
     ...outposts, ...europeAtPeace, ...sovietEast, ...axisInAsia, ...freeChina,
-    breslau: 'i7 t3 a2 w2', danzig: 'i4 t1 a1', konigsberg: 'i4 t1', berlin: 'i4 t1 w1', prague: 'i4 t1', vienna: 'i3',
+    breslau: 'i7 t3 a2 w2', stettin: 'i4 t1 a1', konigsberg: 'i4 t1', berlin: 'i4 t1 w1', prague: 'i4 t1', vienna: 'i3',
     cologne: 'i4', frankfurt: 'i4 a1', stuttgart: 'i3', hannover: 'i2', munich: 'i2', leipzig: 'i2',
     warsaw: 'i4 a1', posen: 'i4', cracow: 'i4 a1', lvov: 'i2', bialystok: 'i2',
     moscow: 'i4 t2 a2 w1', leningrad: 'i5 t1 a1 w1', minsk: 'i6 t2 a1', kiev: 'i5 t2 a2 w1', vitebsk: 'i2', zhitomir: 'i4 t1', odessa: 'i3',
@@ -206,12 +207,13 @@ export const world1939: CampaignScenario = {
 
 const occupied = {
   'oslo trondheim narvik denmark amsterdam brussels posen warsaw cracow': 'germany',
-  'calais caen brest paris reims metz nantes bourges dijon bordeaux toulouse lyon marseille corsica': 'germany',
-  'belgrade zagreb salonika crete': 'germany', 'sarajevo athens': 'italy', skopje: 'bulgaria',
+  'danzig lublin luxembourg liege ljubljana': 'germany',
+  'calais caen brest paris reims metz nancy nantes bourges dijon bordeaux toulouse lyon marseille corsica': 'germany',
+  'belgrade zagreb salonika crete': 'germany', 'sarajevo athens': 'italy', 'skopje kavala': 'bulgaria', podgorica: 'italy',
   reykjavik: 'uk', 'tobruk addisababa harar asmara mogadishu': 'uk',
   'hanoi hue saigon': 'japan',
 };
-const axisAttacked = ['uk', 'france', 'poland', 'norway', 'netherlands', 'belgium', 'greece', 'yugoslavia', 'denmark'];
+const axisAttacked = ['uk', 'france', 'poland', 'norway', 'netherlands', 'belgium', 'luxembourg', 'greece', 'yugoslavia', 'denmark'];
 const { algiers: _algiers, tunis: _tunis, sarajevo: _sarajevo, ...westAndSouth } = grandCampaign.armies as Record<string, CampaignScenario['armies'][string]>;
 
 export const world1941: CampaignScenario = {
@@ -220,11 +222,11 @@ export const world1941: CampaignScenario = {
   startDate: '1941-06-22',
   deadline: { date: '1948-01-01' },
   factions: {
-    germany: 'axis', italy: 'axis', hungary: 'axis', romania: 'axis', bulgaria: 'axis', finland: 'axis', japan: 'axis',
+    germany: 'axis', italy: 'axis', slovakia: 'axis', hungary: 'axis', romania: 'axis', bulgaria: 'axis', finland: 'axis', japan: 'axis',
     ...Object.fromEntries(axisAttacked.map((id) => [id, 'allies'])), ussr: 'comintern', mongolia: 'comintern',
   },
   wars: [
-    ...['germany', 'italy', 'hungary', 'romania', 'finland'].map((id) => [id, 'ussr'] as const),
+    ...['germany', 'italy', 'slovakia', 'hungary', 'romania', 'finland'].map((id) => [id, 'ussr'] as const),
     ...axisAttacked.flatMap((id) => [['germany', id], ['italy', id]] as const),
     ['japan', 'china'],
   ],
@@ -233,7 +235,10 @@ export const world1941: CampaignScenario = {
   ...past('1941-06-22', {
     germany: '1939-09-01', uk: '1939-09-03', france: '1939-09-03', italy: '1940-06-10', japan: '1937-07-07', china: '1937-07-07',
   }, {
-    given: { 'vienna innsbruck prague': 'germany', tirana: 'italy', 'kaunas riga tallinn bialystok pinsk lvov kishinev': 'ussr' },
+    given: {
+      'vienna innsbruck prague sudetenland': 'germany', bratislava: 'slovakia', 'kosice cluj': 'hungary', dobruja: 'bulgaria', tirana: 'italy',
+      'kaunas riga tallinn vilnius bialystok pinsk lvov kishinev viipuri': 'ussr',
+    },
     heldBy: { ...chinaOccupied, ...occupied },
   }),
   stock: {
@@ -243,7 +248,7 @@ export const world1941: CampaignScenario = {
   armies: {
     ...stand({
       ...outposts, ...sovietEast, ...axisInAsia, ...freeChina,
-      oslo: 'i1', narvik: 'i1', oulu: 'i1', murmansk: 'i1', petrozavodsk: 'i1', arkhangelsk: 'i1', sofia: 'i2', budapest: 'i2', tirana: 'i1',
+      oslo: 'i1', narvik: 'i1', oulu: 'i1', murmansk: 'i1', arkhangelsk: 'i1', sofia: 'i2', budapest: 'i2', tirana: 'i1',
       algiers: 'i1', brazzaville: 'i1', hanoi: 'i2', saigon: 'i5 t1 a1 w2', taihoku: 'i4 a1 w1', fukuoka: 'i4 t1 w1', palau: 'i2',
       sydney: 'i2', brisbane: 'i1', singapore: 'i3', rangoon: 'i1', suez: 'i1',
       washington: 'i3 a1 w1 t1', newyork: 'i3 t1', atlanta: 'i3 t1', chicago: 'i2', dallas: 'i2 t1', losangeles: 'i3 w1', sanfrancisco: 'i2', manila: 'i3', hawaii: 'i2',

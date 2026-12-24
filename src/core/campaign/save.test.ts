@@ -16,7 +16,7 @@ const attacking = give(
   { type: 'train', region: 'breslau', unitType: 'infantry' },
   { type: 'move', unitIds: idsIn(start, 'warsaw'), to: 'bialystok' },
 );
-const days = pass(world, attacking, 3).state;
+const days = pass(world, attacking, 1).state;
 const fighting = give(
   world, days, 'germany', { type: 'fight', region: 'bialystok' }, { type: 'battle', action: { type: 'endTurn' } },
 );
