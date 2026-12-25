@@ -11,10 +11,11 @@ import type { WorldScene } from './worldView';
 
 export const colorOf = ({ number }: Pick<ArmyGroup, 'number'>): string => groupColors[(number - 1) % groupColors.length]!;
 
-/** The stretches of border where an army faces the enemy. */
-export function frontLines(state: CampaignState, { provinces }: WorldShapes, group: ArmyGroup): Point[][] {
+/** The stretches of border where an army faces the enemy, or only those where nobody fights. */
+export function frontLines(state: CampaignState, { provinces }: WorldShapes, group: ArmyGroup, calm = false): Point[][] {
   const faced = facedBy(state, provinces, group);
-  return group.front.flatMap((id) => (provinces.get(id)?.borders ?? []).filter(({ to, dry }) => dry && faced(to)).map(({ line }) => [...line]));
+  const counts = (id: string | null) => !calm || id === null || !state.battles[id];
+  return group.front.filter(counts).flatMap((id) => (provinces.get(id)?.borders ?? []).filter(({ to, dry }) => dry && faced(to) && counts(to)).map(({ line }) => [...line]));
 }
 
 /** What an army looks out for: its enemies, or in peace everybody across the border. */
@@ -136,7 +137,8 @@ export function drawPlan(
     }
   }
   ctx.restore();
-  if (middle) drawBadge(ctx, middle, String(group.number), color, picked, zoom);
+  const spot = badgeSpot(state, shapes, group);
+  if (spot) drawBadge(ctx, spot, String(group.number), color, picked, zoom);
 }
 
 export function drawGoalLine(ctx: CanvasRenderingContext2D, points: readonly Point[], color: string, solid: boolean, zoom = 1): void {
@@ -205,9 +207,9 @@ function drawBadge(ctx: CanvasRenderingContext2D, { x, y }: Point, text: string,
   ctx.fillText(text, x, y + zoom);
 }
 
-/** Where the number of an army is on the map, for taps on it. */
+/** Where the number of an army is on the map, for taps on it. It keeps clear of battles, which have marks of their own. */
 export function badgeSpot(state: CampaignState, shapes: WorldShapes, group: ArmyGroup): Point | null {
-  return middleOf(frontLines(state, shapes, group));
+  return middleOf(frontLines(state, shapes, group, true)) ?? middleOf(frontLines(state, shapes, group));
 }
 
 const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
