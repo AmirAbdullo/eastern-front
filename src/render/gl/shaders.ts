@@ -28,9 +28,11 @@ void main() { vAt = aPosition; gl_Position = toScreen(aPosition); }
 const program = (name: string, vertex: string, fragment: string): GlProgram =>
   GlProgram.from({ name, vertex, fragment: `#version 300 es\nprecision highp float;\nprecision highp int;\n${fragment}`, preferredFragmentPrecision: 'highp' });
 
-export const maskProgram = () => program('mask', areaVertex, `
+/** Everything in one color. As a mask the color does not matter. */
+export const flatProgram = () => program('flat', plainVertex, `
+uniform vec4 uColor4;
 out vec4 color;
-void main() { color = vec4(1.0); }
+void main() { color = vec4(uColor4.rgb * uColor4.a, uColor4.a); }
 `);
 
 /** Which country has the land, as a number in red. Never seen, only read by the next one. */
@@ -199,7 +201,6 @@ out float vHalf;
 out float vAlong;
 uniform float uWidth;
 uniform float uLeast;
-uniform float uShift;
 uniform float uFrom;
 uniform float uPixel;
 uniform vec2 uAppear;
@@ -215,7 +216,7 @@ void main() {
   vSide = aSide * wide / uPixel;
   vHalf = halfWide / uPixel;
   vAlong = aAlong / uPixel;
-  gl_Position = toScreen(aPosition + aOffset * (aSide * wide + uShift));
+  gl_Position = toScreen(aPosition + aOffset * aSide * wide);
 }
 `, `
 in float vSide;

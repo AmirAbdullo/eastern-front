@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { loadMap } from '../../../data/map';
 import type { Point } from '../../core/hex';
 import { buildShapes } from '../regionShapes';
-import { chain, fillGeometry, landOf, ribbons, showRibbons, soften, someRibbons } from './geometry';
+import { chain, fills, landOf, ribbons, showSome, soften, someOf, type Parts } from './geometry';
 
 const square = (x: number, y: number, size: number): Point[] => [{ x, y }, { x: x + size, y }, { x: x + size, y: y + size }, { x, y: y + size }];
 
 /** How much ground the triangles cover. */
-function areaOf({ attributes, indexBuffer }: ReturnType<typeof fillGeometry>): number {
+function areaOf({ geometry: { attributes, indexBuffer } }: Pick<Parts, 'geometry'>): number {
   const [points, corners] = [attributes.aPosition!.buffer.data, indexBuffer.data];
   let area = 0;
   for (let i = 0; i < corners.length; i += 3) {
@@ -21,11 +21,20 @@ describe('the land as triangles', () => {
   it('leaves out a sea that lies inside of the land', () => {
     const lands = landOf([square(0, 0, 100), square(30, 30, 20).toReversed(), square(200, 0, 10)]);
     expect(lands.map((rings) => rings.length)).toEqual([2, 1]);
-    expect(areaOf(fillGeometry(lands.map((rings) => ({ rings, value: 0 }))))).toBeCloseTo(100 * 100 - 20 * 20 + 10 * 10);
+    expect(areaOf(fills(lands.map((rings) => ({ rings, value: 0 }))))).toBeCloseTo(100 * 100 - 20 * 20 + 10 * 10);
   });
 
   it('fills a region with an enclave and both of its parts', () => {
-    expect(areaOf(fillGeometry([{ rings: [square(0, 0, 10), square(4, 4, 2), square(20, 0, 5)], value: 3 }]))).toBeCloseTo(100 - 4 + 25);
+    expect(areaOf(fills([{ rings: [square(0, 0, 10), square(4, 4, 2), square(20, 0, 5)], value: 3 }]))).toBeCloseTo(100 - 4 + 25);
+  });
+
+  it('shows some of the areas, whole and nothing else', () => {
+    const all = fills([{ rings: [square(0, 0, 10), square(4, 4, 2)], value: 1 }, { rings: [square(20, 0, 5)], value: 2 }, { rings: [square(40, 0, 3), square(50, 0, 4)], value: 3 }]);
+    const geometry = someOf(all);
+    showSome(geometry, all, [0, 2]);
+    expect(areaOf({ geometry })).toBeCloseTo(100 - 4 + 9 + 16);
+    showSome(geometry, all, []);
+    expect(areaOf({ geometry })).toBe(0);
   });
 
   it('fills every province and state of the world', async () => {
@@ -36,7 +45,7 @@ describe('the land as triangles', () => {
         const next = ring[i + 1] ?? ring[0]!;
         return part + (x * next.y - next.x * y) / 2;
       }, 0), 0));
-      return Math.abs(areaOf(fillGeometry([{ rings: outline, value: 1 }])) - inside) > inside * 0.03;
+      return Math.abs(areaOf(fills([{ rings: outline, value: 1 }])) - inside) > inside * 0.03;
     });
     expect(holes.map(([id]) => id)).toEqual([]);
   });
@@ -66,11 +75,11 @@ describe('lines as ribbons', () => {
 
   it('shows only the lines that were chosen, also when there are none', () => {
     const all = ribbons([{ points: [{ x: 0, y: 0 }, { x: 5, y: 0 }] }, { points: [{ x: 0, y: 9 }, { x: 5, y: 9 }, { x: 9, y: 9 }] }]);
-    const some = someRibbons(all);
-    showRibbons(some, all, [1]);
+    const some = someOf(all);
+    showSome(some, all, [1]);
     expect([...some.indexBuffer.data].every((corner) => corner >= 4)).toBe(true);
     expect(some.indexBuffer.data).toHaveLength(12);
-    showRibbons(some, all, []);
+    showSome(some, all, []);
     expect([...some.indexBuffer.data]).toEqual([0, 0, 0]);
   });
 });

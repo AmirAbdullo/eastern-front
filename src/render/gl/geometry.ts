@@ -65,14 +65,16 @@ function finish<T>(steps: Generator<void, T>): T {
   return step.value;
 }
 
-export const fillGeometry = (areas: Iterable<Area>): Geometry => finish(fillSteps(areas));
-export const ribbons = (lines: readonly Line[]): Ribbons => finish(ribbonSteps(lines));
+export const fills = (areas: Iterable<Area>): Parts => finish(fillSteps(areas));
+export const ribbons = (lines: readonly Line[]): Parts => finish(ribbonSteps(lines));
 
 /** One area after the other, so that others can have a turn in between. */
-export function* fillSteps(areas: Iterable<Area>): Generator<void, Geometry> {
+export function* fillSteps(areas: Iterable<Area>): Generator<void, Parts> {
   const points: number[] = [];
   const triangles: number[] = [];
+  const spans: [number, number][] = [];
   for (const { rings, value } of areas) {
+    const start = triangles.length;
     for (const { outer, holes } of outlines(rings)) {
       const flat: number[] = [];
       const starts: number[] = [];
@@ -85,15 +87,17 @@ export function* fillSteps(areas: Iterable<Area>): Generator<void, Geometry> {
       for (const corner of earcut(flat, starts)) triangles.push(first + corner);
       yield;
     }
+    spans.push([start, triangles.length]);
   }
   const buffer = vertices(new Float32Array(points));
-  return new Geometry({
+  const geometry = new Geometry({
     attributes: {
       aPosition: { buffer, format: 'float32x2', stride: 12, offset: 0 },
       aValue: { buffer, format: 'float32', stride: 12, offset: 8 },
     },
     indexBuffer: indices(new Uint32Array(triangles)),
   });
+  return { geometry, spans };
 }
 
 /** A line as a ribbon of triangles, which the shader makes as wide as it wants. */
@@ -144,8 +148,8 @@ export function chain(lines: readonly Ring[], turns = true): Ring[] {
   });
 }
 
-/** Which triangles belong to each line, so that others of the same lines can show without making them again. */
-export interface Ribbons {
+/** Which triangles belong to each line or area, so that others of the same can show without making them again. */
+export interface Parts {
   readonly geometry: Geometry;
   readonly spans: readonly (readonly [from: number, to: number])[];
 }
@@ -153,7 +157,7 @@ export interface Ribbons {
 /** Corners sharper than this would stick out far. */
 const LONGEST_MITER = 1.8;
 
-export function* ribbonSteps(lines: readonly Line[]): Generator<void, Ribbons> {
+export function* ribbonSteps(lines: readonly Line[]): Generator<void, Parts> {
   const data: number[] = [];
   const triangles: number[] = [];
   const spans: [number, number][] = [];
@@ -200,13 +204,13 @@ export function* ribbonSteps(lines: readonly Line[]): Generator<void, Ribbons> {
   return { geometry, spans };
 }
 
-/** Some of the lines, with the corners that are there already. */
-export function someRibbons({ geometry }: Ribbons): Geometry {
+/** Some of the lines or areas, with the corners that are there already. */
+export function someOf({ geometry }: Parts): Geometry {
   return new Geometry({ attributes: geometry.attributes, indexBuffer: indices(new Uint32Array(6)) });
 }
 
-/** Chooses which lines show. Without any, one triangle without a size stays. */
-export function showRibbons(some: Geometry, { geometry, spans }: Ribbons, chosen: readonly number[]): void {
+/** Chooses which ones show. Without any, one triangle without a size stays. */
+export function showSome(some: Geometry, { geometry, spans }: Parts, chosen: readonly number[]): void {
   const all = geometry.indexBuffer.data as Uint32Array;
   const next = new Uint32Array(Math.max(chosen.reduce((sum, i) => sum + spans[i]![1] - spans[i]![0], 0), 3));
   let at = 0;
