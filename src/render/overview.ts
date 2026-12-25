@@ -25,10 +25,11 @@ export function goalCities({ scenario: { goals, victory } }: World): ReadonlySet
   return new Set(Object.values(victory ?? goals).flat());
 }
 
-interface Land {
+export interface Land {
   readonly side: string;
   readonly at: Point;
   readonly regions: number;
+  readonly ids: readonly string[];
   /** Whether it is where the country is, and not some land far away. */
   readonly main: boolean;
 }
@@ -36,7 +37,7 @@ interface Land {
 const lands = new WeakMap<CampaignState['owners'], readonly Land[]>();
 
 /** Every piece of land that hangs together and has one owner: the countries themselves first, and the biggest first. */
-function landsOf({ owners }: CampaignState, { regions }: WorldShapes, { scenario: { capitals = {} } }: World): readonly Land[] {
+export function landsOf({ owners }: CampaignState, { regions }: WorldShapes, { scenario: { capitals = {} } }: World): readonly Land[] {
   const known = lands.get(owners);
   if (known) return known;
   const found: Land[] = [];
@@ -56,7 +57,7 @@ function landsOf({ owners }: CampaignState, { regions }: WorldShapes, { scenario
     // Specks of land far away stay without a name.
     const main = piece.has(capitals[side] ?? '');
     if (!main && piece.size < 3) continue;
-    found.push({ side, main, regions: piece.size, at: centers.reduce((best, point) => (far(point) < far(best) ? point : best)) });
+    found.push({ side, main, regions: piece.size, ids: [...piece], at: centers.reduce((best, point) => (far(point) < far(best) ? point : best)) });
   }
   found.sort((a, b) => Number(b.main) - Number(a.main) || b.regions - a.regions);
   lands.set(owners, found);

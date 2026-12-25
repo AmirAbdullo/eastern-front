@@ -12,7 +12,10 @@ export interface MapInput {
   /** The mouse is over the map, or null when it left. */
   hover(at: Point | null): void;
   pan(dx: number, dy: number): void;
-  zoom(factor: number, at: Point): void;
+  /** `direct` when fingers pinch, so that the map stays under them. */
+  zoom(factor: number, at: Point, direct?: boolean): void;
+  /** The mouse or finger that moved the map is up. */
+  release?(): void;
 }
 
 /** A press that travels further than this is a drag, not a tap. */
@@ -83,7 +86,7 @@ export function listenToMap(canvas: HTMLCanvasElement, input: MapInput): void {
     }
     const spread = (point: Point) => Math.max(Math.hypot(point.x - other.x, point.y - other.y), 1);
     input.pan((at.x - last.x) / 2, (at.y - last.y) / 2);
-    input.zoom(spread(at) / spread(last), { x: (at.x + other.x) / 2, y: (at.y + other.y) / 2 });
+    input.zoom(spread(at) / spread(last), { x: (at.x + other.x) / 2, y: (at.y + other.y) / 2 }, true);
   });
 
   canvas.addEventListener('pointerup', (event) => {
@@ -94,6 +97,7 @@ export function listenToMap(canvas: HTMLCanvasElement, input: MapInput): void {
       input.stroke!(null);
       return;
     }
+    if (wasDown && dragging && down.size === 0) input.release?.();
     if (!wasDown || dragging) return;
     input.tap(position(event), event.pointerType === 'touch');
   });

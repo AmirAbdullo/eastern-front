@@ -6,9 +6,10 @@ import { useFlagsOf, whenFlagLoads } from '../render/flags';
 import { whenBaked } from '../render/models/sprites';
 import { element, part, sideButton } from '../render/parts';
 import { ask } from '../render/question';
-import { drawWorld } from '../render/worldView';
+import { createMapStage } from '../render/mapStage';
 import { t } from '../text';
-import { standsOf } from '../render/stands';
+import { standsOf, type Stand } from '../render/stands';
+import type { CampaignState, World } from '../core/campaign/types';
 import { matchOpen } from './battle';
 import { currentCampaign, loadCampaign, newCampaign } from './campaign';
 import { download, saveUnreadable, savesWork, stored } from './saves';
@@ -116,30 +117,43 @@ function askForMap(): void {
   requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => loadMap().then(draw, () => {}))));
 }
 
+let frame = 0;
+/** The title may still show the map behind it when another screen is open, so nothing is drawn then. */
 function draw(): void {
-  if (!map) return;
+  if (map) frame ||= requestAnimationFrame(drawNow);
+}
+const stage = createMapStage(canvas, draw);
+/** The state behind the title. It only changes with the campaign that is picked. */
+let shown: { world: World; own: CampaignState | null; state: CampaignState; stands: readonly Stand[] } | null = null;
+
+function drawNow(now: number): void {
+  frame = 0;
   const { id } = picked.scenario;
   const shapes = shapesOf(id);
   const { clientWidth: width, clientHeight: height } = canvas;
   if (width === 0 || height === 0) return;
-  canvas.width = Math.round(width * devicePixelRatio);
-  canvas.height = Math.round(height * devicePixelRatio);
+  const [wide, high] = [Math.round(width * devicePixelRatio), Math.round(height * devicePixelRatio)];
+  if (canvas.width !== wide || canvas.height !== high) [canvas.width, canvas.height] = [wide, high];
   // Fills the space, however it is shaped.
   const scale = Math.max(width / shapes.width, height / shapes.height);
-  const state = unfinished?.campaign.scenarioId === id ? unfinished.campaign : createCampaign(picked);
-  drawWorld(
-    canvas.getContext('2d')!,
+  const own = unfinished?.campaign.scenarioId === id ? unfinished.campaign : null;
+  if (!shown || shown.world !== picked || shown.own !== own) {
+    const state = own ?? createCampaign(picked);
+    shown = { world: picked, own, state, stands: standsOf(state, picked, shapes) };
+  }
+  const more = stage.draw(
     {
-      state,
+      state: shown.state,
       world: picked,
       shapes,
       camera: { scale, x: (width - shapes.width * scale) / 2, y: (height - shapes.height * scale) / 2 },
       view: { width, height },
-      stands: standsOf(state, picked, shapes),
+      stands: shown.stands,
       player: null, selected: null, chosen: new Set(), group: null, drawn: [], path: [], focus: null, hungry: new Set(), balances: new Map(),
     },
-    canvas.width / width,
+    now,
   );
+  if (more) draw();
 }
 
 new ResizeObserver(draw).observe(canvas);

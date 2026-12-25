@@ -10,13 +10,13 @@ import { trace, traceRings } from './trace';
 export const colorOf = ({ number }: Pick<ArmyGroup, 'number'>): string => groupColors[(number - 1) % groupColors.length]!;
 
 /** The stretches of border where an army faces the enemy. */
-function frontLines(state: CampaignState, { regions }: WorldShapes, group: ArmyGroup): Point[][] {
+export function frontLines(state: CampaignState, { regions }: WorldShapes, group: ArmyGroup): Point[][] {
   const faced = facedBy(state, regions, group);
   return group.front.flatMap((id) => (regions.get(id)?.borders ?? []).filter(({ to, dry }) => dry && faced(to)).map(({ line }) => [...line]));
 }
 
 /** What an army looks out for: its enemies, or in peace everybody across the border. */
-function facedBy(
+export function facedBy(
   state: CampaignState, regions: WorldShapes['regions'], { side, front }: ArmyGroup,
 ): (to: string | null) => boolean {
   const enemy = (to: string | null) => to !== null && areEnemies(state, side, state.owners[to]!);
@@ -147,13 +147,13 @@ export function badgeSpot(state: CampaignState, shapes: WorldShapes, group: Army
 
 const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 
-function meanOf(points: readonly Point[]): Point {
+export function meanOf(points: readonly Point[]): Point {
   const sum = points.reduce((a, b) => ({ x: a.x + b.x, y: a.y + b.y }), { x: 0, y: 0 });
   return { x: sum.x / points.length, y: sum.y / points.length };
 }
 
 /** The spot on some lines that is closest to the middle of them all. */
-function middleOf(lines: readonly (readonly Point[])[]): Point | null {
+export function middleOf(lines: readonly (readonly Point[])[]): Point | null {
   const all = lines.flat();
   if (all.length === 0) return null;
   const middle = meanOf(all);

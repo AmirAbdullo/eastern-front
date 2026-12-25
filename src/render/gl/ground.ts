@@ -1,0 +1,321 @@
+import { BufferImageSource, Container, Mesh, RenderTexture, Shader, UniformGroup, type Geometry, type GlProgram, type Renderer, type TextureSource } from 'pixi.js';
+import { sideLook } from '../../../data/look';
+import type { CampaignState } from '../../core/campaign/types';
+import { areEnemies } from '../../core/campaign/world';
+import type { Point } from '../../core/hex';
+import { mapEdges, project, UNIT } from '../../../data/map/projection';
+import { colorOf, facedBy } from '../plans';
+import { isInside, seenFrom, type WorldShapes } from '../regionShapes';
+import type { WorldScene } from '../worldView';
+import { fillGeometry, landOf, quad, ribbons, showRibbons, soften, someRibbons, type Line, type Ribbons } from './geometry';
+import { fieldProgram, landProgram, maskProgram, ownerProgram, ribbonProgram, waterProgram } from './shaders';
+
+/* The map without anything on it: water, land in the colors of its owners, rivers, borders and fronts. */
+
+export interface Pictures {
+  readonly land: TextureSource;
+  readonly cover: TextureSource;
+  readonly sea: TextureSource;
+  readonly coast: TextureSource;
+  readonly tiles: TextureSource;
+}
+
+export interface Ground {
+  /** In map units. */
+  readonly container: Container;
+  /** Prepares what depends on the camera and the state. `time` is in seconds and stands still for people who want no motion. */
+  update(renderer: Renderer, scene: WorldScene, resolution: number, time: number | null): void;
+  destroy(): void;
+}
+
+const WHOLE_WIDTH = (mapEdges.east - mapEdges.west) * UNIT;
+const WHOLE_HEIGHT = project([0, mapEdges.south])[1];
+
+/** Owner numbers: land outside the war has 0, and where there is no land at all the picture has 255. */
+const MOST_SIDES = 255;
+/** How far the soft edge of a country reaches in, and how much of the map around the screen it needs for that. Both in pixels. */
+const REACH = 30;
+const AROUND = 36;
+/** The pictures of owners and edges are smaller than the screen: they are only ever seen blurred. */
+const HALF = 0.5;
+
+const smooth = (from: number, to: number, x: number): number => {
+  const part = Math.min(Math.max((x - from) / (to - from), 0), 1);
+  return part * part * (3 - 2 * part);
+};
+
+const mixOf = (a: string, b: string, share: number): [number, number, number] => {
+  const [p, q] = [a, b].map((color) => parseInt(color.slice(1), 16)) as [number, number];
+  return [16, 8, 0].map((shift) => Math.round(((p >> shift) & 255) * (1 - share) + ((q >> shift) & 255) * share)) as [number, number, number];
+};
+
+/** Printed colors are never as loud as those of a screen. */
+function muted([r, g, b]: [number, number, number]): number[] {
+  const gray = r * 0.3 + g * 0.59 + b * 0.11;
+  return [r, g, b].map((part) => Math.round(gray + (part - gray) * 0.84));
+}
+
+const table = (width: number, height: number): BufferImageSource => new BufferImageSource({
+  resource: new Uint8Array(width * height * 4), width, height, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha',
+  scaleMode: 'nearest', addressMode: 'clamp-to-edge', autoGenerateMipmaps: false,
+});
+
+const f32 = (value: number) => ({ value, type: 'f32' as const });
+const vec = (...value: number[]) => ({ value: new Float32Array(value), type: `vec${value.length as 2 | 3 | 4}<f32>` as const });
+
+/** How a set of lines looks. */
+interface Stroke {
+  readonly mesh: Mesh<Geometry, Shader>;
+  readonly uniforms: { uWidth: number; uLeast: number; uShift: number; uFrom: number; uPixel: number; uSoft: number; uTime: number; uColor4: Float32Array; uDash: Float32Array };
+}
+
+function strokeOf(geometry: Geometry, color: string, alpha: number, { width, least = 1, soft = 0, add = false }: { width: number; least?: number; soft?: number; add?: boolean }): Stroke {
+  const [r, g, b] = mixOf(color, color, 0);
+  const group = new UniformGroup({
+    uWidth: f32(width), uLeast: f32(least), uShift: f32(0), uFrom: f32(0), uPixel: f32(1), uSoft: f32(soft), uTime: f32(0),
+    uColor4: vec(r / 255, g / 255, b / 255, alpha), uDash: vec(0, 0, 0),
+  });
+  const mesh = new Mesh({ geometry, shader: new Shader({ glProgram: ribbonProgram(), resources: { stroke: group } }) });
+  if (add) mesh.blendMode = 'add';
+  return { mesh, uniforms: group.uniforms as Stroke['uniforms'] };
+}
+
+const meshOf = (geometry: Geometry, glProgram: GlProgram, resources: Record<string, unknown>) => new Mesh({ geometry, shader: new Shader({ glProgram, resources }) });
+
+export function createGround(shapes: WorldShapes, pictures: Pictures): Ground {
+  const ids = [...shapes.regions.keys()];
+  const numberOf = new Map(ids.map((id, i) => [id, i + 1]));
+  const [land, lakes] = ['land', 'water'].map((is) => shapes.layers.filter((layer) => layer.is === is).flatMap((layer) => layer.shapes.map(soften))) as [Point[][], Point[][]];
+
+  /* ---------- Tables that the shaders look things up in ---------- */
+
+  const regionTable = table(ids.length + 1, 1);
+  const countryTable = table(MOST_SIDES + 1, 1);
+  const warTable = table(MOST_SIDES + 1, MOST_SIDES + 1);
+  const sides: string[] = [''];
+  const sideNumber = (side: string): number => {
+    const known = sides.indexOf(side);
+    if (known > 0) return known;
+    const { land: pale, color } = sideLook[side]!;
+    (countryTable.resource as Uint8Array).set([...muted(mixOf(pale, color, 0.5)), 255], sides.length * 4);
+    countryTable.update();
+    return sides.push(side) - 1;
+  };
+  (countryTable.resource as Uint8Array).set([170, 160, 130, 0], 0);
+
+  /* ---------- Meshes ---------- */
+
+  const container = new Container();
+  const view = new UniformGroup({ uMap: vec(WHOLE_WIDTH, WHOLE_HEIGHT), uOrigin: vec(shapes.origin.x, shapes.origin.y), uPixel: f32(1), uTime: f32(0) });
+  const seaState = new UniformGroup({ uTurn: f32(1) });
+  const water = { view, seaState, uSea: pictures.sea, uCoast: pictures.coast, uTiles: pictures.tiles };
+  const sea = meshOf(quad(-200, -200, shapes.width + 400, shapes.height + 400), waterProgram(), water);
+
+  const regionFill = fillGeometry([
+    ...shapes.outside.map((rings) => ({ rings, value: 0 })),
+    ...[...shapes.regions].map(([id, { outline }]) => ({ rings: outline, value: numberOf.get(id)! })),
+  ]);
+  const landFill = fillGeometry(landOf(land).map((rings) => ({ rings, value: 0 })));
+
+  let owners = RenderTexture.create({ width: 8, height: 8, scaleMode: 'nearest' });
+  let field = RenderTexture.create({ width: 8, height: 8, scaleMode: 'linear' });
+  const landState = new UniformGroup({ uFieldArea: vec(0, 0, 1, 1), uPolitics: f32(0.6), uPulse: f32(1) });
+  const landLook = {
+    view, landState, uLand: pictures.land, uCover: pictures.cover, uTiles: pictures.tiles, uField: field.source, uRegions: regionTable, uCountries: countryTable,
+  };
+  const landShader = new Shader({ glProgram: landProgram(), resources: landLook });
+  const dry = new Container();
+  const mask = meshOf(landFill, maskProgram(), {});
+  dry.mask = mask;
+  dry.addChild(new Mesh({ geometry: landFill, shader: landShader }), new Mesh({ geometry: regionFill, shader: landShader }));
+
+  // Rivers: the bigger, the wider
+  const rivers = ribbons(shapes.rivers.map(({ rank, line }): Line => ({ points: line, value: Math.max(5.4 - rank * 0.55, 1) })));
+  const banks = strokeOf(rivers.geometry, '#e8dfb8', 0.28, { width: 1.5, least: 0 });
+  const river = strokeOf(rivers.geometry, '#3f7186', 0.95, { width: 0.85, least: 1 });
+
+  const edges = [...shapes.regions].flatMap(([id, { borders }]) => borders.filter(({ to, dry: onLand }) => onLand && (to === null || id < to)).map(({ to, line }) => ({ id, to, line })));
+  const borderLines: Ribbons = ribbons(edges.map(({ line }) => ({ points: line })));
+  const [inner, between, front] = [someRibbons(borderLines), someRibbons(borderLines), someRibbons(borderLines)];
+  const abroadLines = ribbons(shapes.outsideBorders.map((points) => ({ points })));
+  const abroad = strokeOf(abroadLines.geometry, '#3a3222', 0.42, { width: 2, least: 0.9 });
+  const innerLine = strokeOf(inner, '#2a2010', 0.4, { width: 1.5, least: 0.8 });
+  const countryLine = strokeOf(between, '#1c140a', 0.85, { width: 3, least: 1.5 });
+  const frontDark = strokeOf(front, '#1a0c04', 0.85, { width: 4.2, least: 3.4 });
+  const frontLine = strokeOf(front, '#ffdfa6', 1, { width: 1.7, least: 1.5 });
+  const sectors = new Container();
+  const marked = new Container();
+  dry.addChild(banks.mesh, river.mesh, abroad.mesh, innerLine.mesh, countryLine.mesh, sectors, frontDark.mesh, frontLine.mesh, marked);
+
+  const coasts = ribbons([...land, ...lakes].map((points) => ({ points, closed: true })));
+  const coastShade = strokeOf(coasts.geometry, '#0c2230', 0.3, { width: 6, least: 3.4, soft: 1.4 });
+  const coast = strokeOf(coasts.geometry, '#1f2b2a', 0.75, { width: 0.8, least: 1.1 });
+  const lake = meshOf(fillGeometry(lakes.map((ring) => ({ rings: [ring], value: 0 }))), waterProgram(), water);
+  // Sea lanes under the land, from one region's middle to the other's
+  let lanes: Stroke | null = null;
+  const laneSpot = new Container();
+  container.addChild(sea, laneSpot, coastShade.mesh, dry, mask, ...(lakes.length > 0 ? [lake] : []), coast.mesh);
+
+  /* ---------- The pictures of who owns what ---------- */
+
+  const ownerStage = new Container();
+  ownerStage.addChild(new Mesh({ geometry: regionFill, shader: new Shader({ glProgram: ownerProgram(), resources: { uRegions: regionTable } }) }));
+  const fieldState = new UniformGroup({ uSize: vec(1, 1), uReach: f32(REACH * HALF) });
+  const fieldShader = new Shader({ glProgram: fieldProgram(), resources: { fieldState, uOwner: owners.source, uWars: warTable } });
+  const fieldQuad = new Mesh({ geometry: quad(0, 0, 1, 1), shader: fieldShader });
+
+  let known: { state: CampaignState['owners']; wars: unknown; player: string | null; focus: string | null; selected: string | null; groups: unknown } | null = null;
+  let seen = '';
+
+  /** Who owns what and who fights whom has changed. */
+  function politics({ state, player }: WorldScene): void {
+    const { owners: held } = state;
+    const data = regionTable.resource as Uint8Array;
+    ids.forEach((id, i) => { data[(i + 1) * 4] = sideNumber(held[id]!); });
+    regionTable.update();
+    const wars = warTable.resource as Uint8Array;
+    sides.forEach((a, i) => sides.forEach((b, k) => {
+      if (i === 0 || k === 0) return;
+      wars[(k * (MOST_SIDES + 1) + i) * 4] = !areEnemies(state, a, b) ? 0 : a === player || b === player ? 255 : 128;
+    }));
+    warTable.update();
+    const sorted: [number[], number[], number[]] = [[], [], []];
+    edges.forEach(({ id, to }, i) => {
+      const kind = to === null ? 1 : held[id] === held[to] ? 0 : areEnemies(state, held[id]!, held[to]!) ? 2 : 1;
+      sorted[kind].push(i);
+    });
+    [inner, between, front].forEach((geometry, i) => showRibbons(geometry, borderLines, sorted[i]!));
+  }
+
+  function clear(spot: Container): void {
+    for (const child of spot.removeChildren() as Mesh<Geometry, Shader>[]) {
+      const { geometry } = child;
+      child.destroy();
+      geometry.destroy(true);
+    }
+  }
+
+  let dynamic: Stroke[] = [];
+  let bands: Stroke[] = [];
+
+  /** The stretches of front that the player's armies hold, in their colors, on their own side of the line. */
+  function drawSectors({ state, player }: WorldScene): void {
+    clear(sectors);
+    bands = state.groups.filter(({ side }) => side === player).flatMap((group) => {
+      const faced = facedBy(state, shapes.regions, group);
+      const lines = group.front.flatMap((id): Line[] => {
+        const { outline, borders } = shapes.regions.get(id)!;
+        return borders.filter(({ to, dry: onLand }) => onLand && faced(to)).map(({ line }) => {
+          const i = Math.floor(line.length / 2);
+          const [a, b] = [line[Math.max(i - 1, 0)]!, line[i]!];
+          const long = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+          const beside = { x: (a.x + b.x) / 2 - ((b.y - a.y) / long) * 2, y: (a.y + b.y) / 2 + ((b.x - a.x) / long) * 2 };
+          return { points: isInside(outline, beside) ? line : line.toReversed() };
+        });
+      });
+      if (lines.length === 0) return [];
+      const stroke = strokeOf(ribbons(lines).geometry, colorOf(group), 0.62, { width: 7, least: 3 });
+      sectors.addChild(stroke.mesh);
+      return [stroke];
+    });
+  }
+
+  /** The outline of the region under the cursor, and of the picked one. */
+  function drawMarked({ focus, selected }: WorldScene): void {
+    clear(marked);
+    dynamic = [];
+    const data = regionTable.resource as Uint8Array;
+    ids.forEach((id, i) => { data[(i + 1) * 4 + 1] = id === selected ? 150 : id === focus ? 95 : 0; });
+    regionTable.update();
+    for (const [id, color, width] of [[focus, '#fff4d6', 1.6], [selected, '#ffe14d', 2.4]] as const) {
+      if (id === null || (id === selected && color === '#fff4d6')) continue;
+      const { geometry } = ribbons(shapes.regions.get(id)!.outline.map((points) => ({ points, closed: true })));
+      for (const stroke of [strokeOf(geometry, color, 0.5, { width: 16, least: 9, soft: 1.8, add: true }), strokeOf(geometry, color, 0.95, { width: width * 1.3, least: width })]) {
+        dynamic.push(stroke);
+        marked.addChild(stroke.mesh);
+      }
+    }
+  }
+
+  function drawLanes({ world }: WorldScene): void {
+    const lines: Line[] = [];
+    for (const [id, { sea: over = [] }] of Object.entries(world.scenario.regions)) {
+      for (const to of over) {
+        const [a, b] = [shapes.regions.get(id)!.center, shapes.regions.get(to)!.center];
+        const end = seenFrom(shapes, a, b);
+        if (id < to || end !== b) lines.push({ points: [a, end] });
+      }
+    }
+    lanes = strokeOf(ribbons(lines).geometry, '#d9ecee', 0.5, { width: 2.4, least: 1.2 });
+    laneSpot.addChild(lanes.mesh);
+  }
+
+  const still = [banks, river, abroad, innerLine, countryLine, frontDark, frontLine, coastShade, coast];
+
+  return {
+    container,
+    update(renderer, scene, resolution, time) {
+      const { state, camera: { scale, x, y }, view: size, player, focus, selected } = scene;
+      if (!lanes) drawLanes(scene);
+      const changed = known === null || known.state !== state.owners || known.wars !== state.wars || known.player !== player;
+      if (changed) politics(scene);
+      if (changed || known!.groups !== state.groups) drawSectors(scene);
+      if (known === null || known.focus !== focus || known.selected !== selected) drawMarked(scene);
+      known = { state: state.owners, wars: state.wars, player, focus, selected, groups: state.groups };
+
+      // Lines keep a least width on the screen, and from far away the small ones fade.
+      const pixel = 1 / (scale * resolution);
+      for (const { uniforms } of [...still, ...bands, ...dynamic, lanes!]) uniforms.uPixel = pixel;
+      const leasts: [Stroke, number][] = [[river, 1], [abroad, 0.9], [innerLine, 0.8], [countryLine, 1.6], [frontDark, 3.6], [frontLine, 1.6], [coastShade, 3], [coast, 1], [lanes!, 1.1]];
+      for (const [{ uniforms }, least] of leasts) uniforms.uLeast = least * resolution;
+      innerLine.uniforms.uColor4[3] = 0.1 + 0.36 * smooth(0.18, 0.6, scale);
+      innerLine.mesh.visible = scale > 0.14;
+      river.uniforms.uFrom = banks.uniforms.uFrom = scale < 0.12 ? 4.6 : scale < 0.3 ? 3.4 : scale < 0.66 ? 2 : 0;
+      river.uniforms.uColor4[3] = 0.3 + 0.65 * smooth(0.08, 0.5, scale);
+      banks.mesh.visible = scale > 0.6;
+      for (const { uniforms } of bands) [uniforms.uShift, uniforms.uLeast] = [Math.max(5.6, 4.2 / scale), 4 * resolution];
+      for (const [i, { uniforms }] of dynamic.entries()) uniforms.uLeast = (i % 2 === 0 ? 10 : 2.2) * resolution;
+      lanes!.uniforms.uDash.set([9 * resolution, 4 * resolution, 0]);
+      lanes!.uniforms.uColor4[3] = 0.1 + 0.4 * smooth(0.2, 0.7, scale);
+
+      const { uniforms } = view;
+      uniforms.uPixel = 1 / scale;
+      uniforms.uTime = time ?? 0;
+      seaState.uniforms.uTurn = 1;
+      landState.uniforms.uPulse = time === null ? 0 : 1;
+      // From far away it is a political map, and close up mostly land.
+      landState.uniforms.uPolitics = 0.8 - 0.32 * smooth(0.12, 1.1, scale);
+
+      const where = [scale, x, y, size.width, size.height].join();
+      if (!changed && where === seen) return;
+      seen = where;
+      const [wide, high] = [Math.ceil((size.width + AROUND * 2) * HALF), Math.ceil((size.height + AROUND * 2) * HALF)];
+      if (owners.width !== wide || owners.height !== high) {
+        const old = [owners, field];
+        owners = RenderTexture.create({ width: wide, height: high, scaleMode: 'nearest' });
+        field = RenderTexture.create({ width: wide, height: high, scaleMode: 'linear' });
+        fieldShader.resources.uOwner = owners.source;
+        landShader.resources.uField = field.source;
+        for (const texture of old) texture.destroy(true);
+      }
+      ownerStage.scale.set(scale * HALF);
+      ownerStage.position.set((x + AROUND) * HALF, (y + AROUND) * HALF);
+      renderer.render({ container: ownerStage, target: owners, clear: true, clearColor: [1, 1, 1, 1] });
+      fieldState.uniforms.uSize.set([wide, high]);
+      fieldQuad.scale.set(wide, high);
+      renderer.render({ container: fieldQuad, target: field, clear: true, clearColor: [0, 0, 0, 1] });
+      landState.uniforms.uFieldArea.set([(-x - AROUND) / scale, (-y - AROUND) / scale, wide / HALF / scale, high / HALF / scale]);
+    },
+    destroy() {
+      clear(sectors);
+      clear(marked);
+      for (const geometry of [regionFill, landFill, rivers.geometry, inner, between, front, borderLines.geometry, abroadLines.geometry, coasts.geometry]) geometry.destroy();
+      container.destroy({ children: true });
+      ownerStage.destroy({ children: true });
+      fieldQuad.destroy();
+      owners.destroy(true);
+      field.destroy(true);
+      for (const source of [regionTable, countryTable, warTable]) source.destroy();
+    },
+  };
+}

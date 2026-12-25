@@ -1,0 +1,265 @@
+import { Container, type Texture } from 'pixi.js';
+import { sideLook } from '../../../data/look';
+import { areEnemies } from '../../core/campaign/world';
+import { toScreen, type Rect } from '../camera';
+import { drawFlash } from '../effects';
+import { meet } from '../layer';
+import { DIRECTIONS } from '../models/sprites';
+import { isFar } from '../overview';
+import { AT_EASE, drawPiece, drawSmallPiece, drawWings, FONT, muzzlesOf, PIECE, type Piece } from '../pieces';
+import type { Stand } from '../stands';
+import { battleSpot, pieceOf, pieceSize, type WorldScene } from '../worldView';
+import type { Bakery } from './bakery';
+import { createPool } from './pool';
+
+/* The armies: dots from far away, small models closer by, and pieces with all their numbers from close up. In pixels of the screen. */
+
+export interface Armies {
+  readonly container: Container;
+  /** How battles go: above the names, because that matters more. */
+  readonly marks: Container;
+  update(scene: WorldScene, resolution: number, time: number | null): void;
+}
+
+const smooth = (from: number, to: number, x: number): number => {
+  const part = Math.min(Math.max((x - from) / (to - from), 0), 1);
+  return part * part * (3 - 2 * part);
+};
+
+/** Below this zoom there is only room for dots. */
+const DOTS_ONLY = 0.13;
+/** Width of a small model on the screen. */
+const SMALL = 28;
+/** Pictures of pieces come in sizes this far apart. */
+const STEP = 1.22;
+/** Around the zoom where small models turn into pieces, one fades into the other. */
+const [FADE_FROM, FADE_TO] = [0.43, 0.49];
+
+const quarter = 360 / DIRECTIONS;
+const turned = (heading: number | null | undefined): number => Math.round((heading ?? AT_EASE) / quarter) * quarter;
+
+const colorOfLean = (lean: number): string => (lean > 0.57 ? '#4f8f3a' : lean < 0.43 ? '#c03524' : '#b98a22');
+
+export function createArmies(bakery: Bakery): Armies {
+  const container = new Container();
+  const [glow, pieces, marks] = [createPool(), createPool(), createPool()];
+  container.addChild(glow.container, pieces.container);
+
+  const keyOf = (piece: Piece): string => [
+    piece.side, piece.nation, piece.model, piece.pose ?? 0, turned(piece.heading), piece.text, Math.round(piece.health * 16), Math.round((piece.order ?? 0) * 12), piece.selected,
+  ].join();
+
+  function pictureOf(scene: WorldScene, stand: Stand, pixels: number): { texture: Texture; piece: Piece; heading: number } {
+    const exact = pieceOf(scene, stand);
+    const piece = { ...exact, heading: turned(exact.heading) };
+    const { unitTypes } = scene.world.rules.battle;
+    const wings = stand.units.filter(({ type }) => unitTypes[type]!.air);
+    const over = wings.length > 0 && wings.length < stand.units.length ? wings : [];
+    const hungry = scene.hungry.has(stand.key);
+    const sharp = STEP ** Math.ceil(Math.log(pixels) / Math.log(STEP) - 0.01);
+    const texture = bakery.get(`piece ${keyOf(piece)} ${over.length} ${hungry} ${sharp.toFixed(2)}`, 78 * sharp, 78 * sharp, (ctx) => {
+      ctx.scale(sharp, sharp);
+      drawPiece(ctx, { x: 0, y: 0 }, piece, sharp);
+      if (over.length > 0) drawWings(ctx, { x: 0, y: 0 }, stand.side, over[0]!.nation, over.length, sharp);
+      if (hungry) drawBadge(ctx);
+    }, `piece ${stand.key}`);
+    return { texture, piece, heading: piece.heading };
+  }
+
+  /** The armies that show as models: the picked ones first, then those that fight, then the largest, as long as there is room. */
+  function modelsFor({ camera, stands, chosen, player }: WorldScene): Set<Stand> {
+    const found = new Set<Stand>();
+    if (camera.scale < DOTS_ONLY) return found;
+    const boxes: Rect[] = [];
+    const rank = ({ units, fighting, side }: Stand) =>
+      (units.some(({ id }) => chosen.has(id)) ? 1000 : 0) + (fighting ? 12 : 0) + (side === player ? 4 : 0) + units.length;
+    const size = SMALL / camera.scale;
+    for (const stand of stands.toSorted((a, b) => rank(b) - rank(a))) {
+      const box = { x: stand.at.x - size * 0.5, y: stand.at.y - size * 0.45, width: size, height: size };
+      if (boxes.some((other) => meet(other, box))) continue;
+      boxes.push(box);
+      found.add(stand);
+    }
+    return found;
+  }
+
+  const dotOf = (side: string, selected: boolean, resolution: number): Texture => bakery.get(`dot ${side} ${selected} ${resolution}`, 34 * resolution, 34 * resolution, (ctx) => {
+    ctx.scale(resolution, resolution);
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
+    ctx.shadowBlur = 4 * resolution;
+    ctx.beginPath();
+    ctx.arc(0, 0, 8, 0, Math.PI * 2);
+    ctx.fillStyle = '#f8efd8';
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.beginPath();
+    ctx.arc(0, 0, 6.4, 0, Math.PI * 2);
+    ctx.fillStyle = sideLook[side]!.color;
+    ctx.fill();
+    if (!selected) return;
+    ctx.beginPath();
+    ctx.arc(0, 0, 12.5, 0, Math.PI * 2);
+    ctx.strokeStyle = '#ffe14d';
+    ctx.lineWidth = 3.4;
+    ctx.stroke();
+  });
+
+  const flashOf = (resolution: number): Texture => bakery.get(`flash ${resolution}`, 64 * resolution, 40 * resolution, (ctx) => {
+    ctx.scale(resolution, resolution);
+    drawFlash(ctx, { x: 0, y: 0 }, 0, 15, 1);
+  });
+
+  const lightOf = (): Texture => bakery.get('light', 128, 128, (ctx) => {
+    const light = ctx.createRadialGradient(0, 0, 0, 0, 0, 64);
+    light.addColorStop(0, 'rgba(255, 150, 60, 0.85)');
+    light.addColorStop(0.4, 'rgba(255, 90, 24, 0.36)');
+    light.addColorStop(1, 'rgba(255, 60, 10, 0)');
+    ctx.fillStyle = light;
+    ctx.fillRect(-64, -64, 128, 128);
+  });
+
+  const puffOf = (): Texture => bakery.get('puff', 64, 64, (ctx) => {
+    const puff = ctx.createRadialGradient(-6, -8, 2, 0, 0, 31);
+    puff.addColorStop(0, 'rgba(92, 86, 78, 0.8)');
+    puff.addColorStop(0.55, 'rgba(58, 54, 48, 0.45)');
+    puff.addColorStop(1, 'rgba(40, 38, 34, 0)');
+    ctx.fillStyle = puff;
+    ctx.fillRect(-32, -32, 64, 64);
+  });
+
+  /** The mark of a battle: how it leans as a ring, and the odds in the middle. */
+  const battleOf = (percent: number, resolution: number): Texture => bakery.get(`battle ${percent} ${resolution}`, 48 * resolution, 48 * resolution, (ctx) => {
+    ctx.scale(resolution, resolution);
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
+    ctx.shadowBlur = 6 * resolution;
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, Math.PI * 2);
+    ctx.fillStyle = '#d9b36a';
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.beginPath();
+    ctx.arc(0, 0, 15.6, 0, Math.PI * 2);
+    ctx.fillStyle = '#191b17';
+    ctx.fill();
+    const start = -Math.PI / 2;
+    ctx.lineCap = 'butt';
+    ctx.lineWidth = 3.6;
+    for (const [from, to, color] of [[0, percent / 100, colorOfLean(percent / 100)], [percent / 100, 1, '#4a3f35']] as const) {
+      ctx.beginPath();
+      ctx.arc(0, 0, 13.2, start + from * Math.PI * 2, start + to * Math.PI * 2);
+      ctx.strokeStyle = color;
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#fff6df';
+    ctx.font = `800 14.5px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(percent), 0, 0.8);
+  });
+
+  return {
+    container,
+    marks: marks.container,
+    update(scene, resolution, time) {
+      const { camera, view, stands, chosen, state, player, balances, shapes, fire } = scene;
+      const { scale } = camera;
+      const seen = (x: number, y: number, rim: number) => x > -rim && y > -rim && x < view.width + rim && y < view.height + rim;
+      const full = smooth(FADE_FROM, FADE_TO, scale);
+      glow.begin();
+      pieces.begin();
+      marks.begin();
+      const picked = ({ units }: Stand) => units.some(({ id }) => chosen.has(id));
+
+      if (full < 1) {
+        const models = modelsFor(scene);
+        const small = Math.min(Math.max(scale / 0.12, 0.6), 1);
+        for (const stand of stands) {
+          if (models.has(stand)) continue;
+          const { x, y } = toScreen(camera, stand.at);
+          if (!seen(x, y, 20)) continue;
+          pieces.take(dotOf(stand.side, picked(stand), resolution), x, y, ((0.26 + Math.min(stand.units.length, 12) * 0.028) * small) / resolution, 1 - full);
+        }
+        const css = SMALL / PIECE;
+        for (const stand of [...models].toSorted((a, b) => a.at.y - b.at.y)) {
+          const { x, y } = toScreen(camera, stand.at);
+          if (!seen(x, y, 40)) continue;
+          const exact = pieceOf(scene, stand);
+          const piece = { ...exact, heading: turned(exact.heading) };
+          const pixels = css * resolution;
+          const texture = bakery.get(`small ${keyOf({ ...piece, text: '', order: 0, pose: 0 })} ${resolution}`, 58 * pixels, 62 * pixels, (ctx) => {
+            ctx.scale(pixels, pixels);
+            drawSmallPiece(ctx, { x: 0, y: 0 }, piece, pixels);
+          }, `small ${stand.key}`);
+          pieces.take(texture, x, y, 1 / resolution, 1 - full);
+        }
+      }
+
+      if (full > 0) {
+        const css = pieceSize(scale) * scale;
+        // Whoever is further down stands in front, and the picked ones before all others.
+        for (const stand of stands.toSorted((a, b) => Number(picked(a)) - Number(picked(b)) || a.at.y - b.at.y)) {
+          const { x, y } = toScreen(camera, stand.at);
+          if (!seen(x, y, 60 * css)) continue;
+          const { texture, piece, heading } = pictureOf(scene, stand, css * resolution);
+          // The picture may be one of another size, as long as the right one is not painted yet.
+          pieces.take(texture, x, y, (78 * css) / texture.width, full);
+          if (stand.fighting && fire != null && !stand.atSea) {
+            const beat = 520 + (stand.key.length % 5) * 90;
+            const age = (fire + stand.key.charCodeAt(0) * 37) % beat;
+            if (age < 90) {
+              const muzzles = muzzlesOf(piece.model, piece.nation ?? piece.side, heading);
+              const muzzle = muzzles[Math.floor((fire / beat) % muzzles.length)]!;
+              const flash = pieces.take(flashOf(resolution), x + muzzle.x * css, y + muzzle.y * css, (css * 0.42) / resolution, (1 - age / 90) * full);
+              flash.rotation = (heading * Math.PI) / 180;
+            }
+          }
+        }
+      }
+
+      const far = isFar(camera);
+      for (const region of Object.keys(state.battles)) {
+        const { center } = shapes.regions.get(region)!;
+        const middle = toScreen(camera, center);
+        if (!seen(middle.x, middle.y, 120)) continue;
+        const beat = time === null ? 0.5 : 0.5 + 0.5 * Math.sin(time * 3.1 + region.length);
+        const reach = Math.max(scale * 105, 24);
+        const light = glow.take(lightOf(), middle.x, middle.y, (reach * (1.6 + beat * 0.25)) / 128, 0.5 + 0.32 * beat);
+        light.blendMode = 'add';
+        if (time !== null && scale > 0.2) for (let i = 0; i < 4; i++) {
+          const part = (time * 0.16 + i / 4 + region.length * 0.13) % 1;
+          const [dx, dy] = [Math.sin(i * 2.4 + region.length) * 34 + part * 16, Math.cos(i * 3.9 + region.length) * 16 - part * 58];
+          const size = Math.max(scale, 0.32);
+          marks.take(puffOf(), middle.x + dx * size, middle.y + dy * size, ((22 + 40 * part) * size) / 64, 0.75 * Math.sin(part * Math.PI));
+        }
+        const balance = balances.get(region);
+        if (balance === undefined) continue;
+        const { attacker, defender } = state.battles[region]!;
+        const ours = player === attacker || (player !== null && player !== defender && !areEnemies(state, player, attacker));
+        const lean = player === null || ours ? balance : 1 - balance;
+        const percent = Math.min(Math.max(Math.round(lean * 100), 1), 99);
+        const spot = far ? middle : toScreen(camera, battleSpot(scene, region));
+        const size = far ? (scale < DOTS_ONLY ? 0.42 : 0.62) : Math.min(Math.max(scale, 0.75), 1.5);
+        marks.take(battleOf(percent, resolution), spot.x, spot.y, (size * (1 + beat * 0.04)) / resolution);
+      }
+      glow.end();
+      pieces.end();
+      marks.end();
+    },
+  };
+}
+
+/** Troops that get no supply */
+function drawBadge(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath();
+  ctx.arc(20, -13, 8.5, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffce3d';
+  ctx.fill();
+  ctx.strokeStyle = '#23180a';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = '#23180a';
+  ctx.font = `800 13px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('!', 20, -12.4);
+}

@@ -34,8 +34,9 @@ import { createProductionBoard } from '../render/productionBoard';
 import { ask } from '../render/question';
 import { isInside, isWater, type WorldShapes } from '../render/regionShapes';
 import { standsOf, type Stand } from '../render/stands';
+import { createMapStage } from '../render/mapStage';
 import { createViewport } from '../render/viewport';
-import { battleSpot, drawWorld, pieceSize } from '../render/worldView';
+import { battleSpot, pieceSize } from '../render/worldView';
 import { play } from '../sound';
 import { t } from '../text';
 import { dropMatch, openMatch } from './battle';
@@ -257,10 +258,12 @@ document.addEventListener('visibilitychange', () => document.hidden && save());
 let frame = 0;
 const viewport = createViewport(
   canvas,
-  () => ({ x: 0, y: 0, width: shapes.width, height: shapes.height }),
+  () => ({ x: 0, y: 0, width: shapes.width, height: shapes.height, cover: true }),
   middleOfInterest,
   redraw,
 );
+
+const stage = createMapStage(canvas, redraw);
 
 /** Moves the pieces to where they belong, and remembers where they are seen. */
 const mover = createMover();
@@ -276,8 +279,7 @@ function redraw(): void {
     const { stands, settled } = mover.update(standsNow(), shapes, now);
     seenStands = stands;
     const path = pathNow();
-    drawWorld(
-      viewport.ctx,
+    const more = stage.draw(
       {
         state: campaign,
         world,
@@ -296,9 +298,9 @@ function redraw(): void {
         balances: balances(),
         fire: clock.paused || reducedMotion() ? null : now,
       },
-      viewport.pixelRatio,
+      now,
     );
-    if (!settled) redraw();
+    if (!settled || more) redraw();
   });
 }
 
@@ -969,6 +971,7 @@ listenToMap(canvas, {
     viewport.pan(dx, dy);
   },
   zoom: viewport.zoom,
+  release: viewport.release,
 });
 
 const ARROWS: Readonly<Record<string, Point>> = {

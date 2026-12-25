@@ -65,8 +65,13 @@ export function spriteOf(what: string, nation: string, pose: Job['pose'], headin
     queue.set(key, job);
     start();
   }
+  borrowed++;
   return standIn(job);
 }
+
+let borrowed = 0;
+/** How often a picture was not ready yet. When that grew while something was painted, it has to be painted again. */
+export const borrowedSprites = (): number => borrowed;
 
 function standIn(job: Job): Sprite | null {
   let best: Kept | null = null;

@@ -20,7 +20,10 @@ export interface Size {
   readonly height: number;
 }
 
-export interface Rect extends Point, Size {}
+export interface Rect extends Point, Size {
+  /** Whether the map always fills the view, so that nobody sees where it ends. */
+  readonly cover?: boolean;
+}
 
 /** The rectangle around the whole grid. Hex (0, 0) is centered on the origin. */
 export function mapBounds(grid: GridSize): Rect {
@@ -33,6 +36,7 @@ export function mapBounds(grid: GridSize): Rect {
 }
 
 function fitScale(bounds: Rect, view: Size): number {
+  if (bounds.cover) return Math.min(Math.max(view.width / bounds.width, view.height / bounds.height), MAX_SCALE);
   return Math.min(
     (view.width - 2 * MARGIN) / bounds.width,
     (view.height - 2 * MARGIN) / bounds.height,
@@ -83,11 +87,12 @@ export function toScreen(camera: Camera, point: Point): Point {
 
 /** Centers the map on an axis where it fits, and stops at its edge where it does not. */
 function keepOnMap(camera: Camera, bounds: Rect, view: Size): Camera {
+  const margin = bounds.cover ? 0 : MARGIN;
   const axis = (offset: number, start: number, length: number, room: number): number => {
     const from = start * camera.scale;
     const size = length * camera.scale;
-    if (size + 2 * MARGIN <= room) return (room - size) / 2 - from;
-    return Math.min(Math.max(offset, room - MARGIN - size - from), MARGIN - from);
+    if (size + 2 * margin <= room) return (room - size) / 2 - from;
+    return Math.min(Math.max(offset, room - margin - size - from), margin - from);
   };
   return {
     scale: camera.scale,

@@ -48,3 +48,16 @@ Not used, because their licenses do not fit: CShapes 2.0 (no commercial use), hi
 - **Memel** is part of the Kaunas region, so it stays with Lithuania in 1939.
 - **Known rivers** such as the Oka, the Donets and the Pripet show earlier than their size in the source would allow.
 - The land cover is from 2003. Forests and deserts are about where they were, but not exactly.
+
+## The painted map
+
+`node scripts/map/paint.mjs` makes the pictures that the WebGL map is painted with, from the same sources, in about 80 seconds. Run `fetch.mjs` first.
+
+| Picture in `src/art/map/` | Pixels | What it holds |
+| --- | --- | --- |
+| `land.webp`, `land-small.webp` | 8192, 4096 wide | Land by what grows there (MODIS), lit by its heights (ETOPO1). Phones get the small one. |
+| `sea.webp` | 2048 wide | The sea by its depth |
+| `cover.webp` | 2048 wide | Woods in red, steep ground in green, sand in blue, for details close up |
+| `coast.webp` | 4096 wide | How far the coast is, for shallows and surf |
+
+`data/map/seas.ts` says where the names of the seas are.

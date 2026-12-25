@@ -19,7 +19,9 @@ export default defineConfig({
       injectRegister: false,
       includeManifestIcons: false,
       workbox: {
-        globPatterns: ['**/*.{html,js,css,woff2,svg,png,ico}'],
+        globPatterns: ['**/*.{html,js,css,woff2,svg,png,ico,webp}'],
+        // The painted land of the map is 1.7 MB. It is fetched once and then works offline.
+        maximumFileSizeToCacheInBytes: 4_000_000,
         // The game has no text in these scripts.
         globIgnores: ['**/*-cyrillic-*', '**/*-greek-*', '**/*-vietnamese-*'],
       },

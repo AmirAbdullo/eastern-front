@@ -38,6 +38,18 @@ main {
   min-height: 0;
 }
 
+/* The picture of the graphics card lies right behind the canvas that listens to the mouse. */
+.gl-map {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+
+.map.is-clear, .backdrop.is-clear {
+  position: relative;
+  background: none;
+}
+
 .map {
   display: block;
   width: 100%;

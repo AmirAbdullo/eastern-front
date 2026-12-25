@@ -226,6 +226,20 @@ Dates in 8 games from each start (the middle one, and the range):
 - With a mouse or keyboard the forecast shows before the click. A finger cannot hover, so the first tap on an enemy shows the forecast and the second attacks.
 - On phones the battle report lies over the top of the map and lets taps through, so the map never changes size.
 
+### The map on the graphics card
+
+- **PixiJS draws the campaign map** (`src/render/gl/`), because painting land, relief, water and glows at 60 frames a second is work for a graphics card. It loads on its own after the first screen shows (about 135 KB zipped). On the PC it was built on it runs at 180 frames a second at 1920 × 1080, also while a world war is on; with the processor slowed down four times it was 33 or more.
+- **The old map stays as the fallback.** `src/render/mapStage.ts` uses it when there is no WebGL2, when the browser says that WebGL would be slow, when the files do not load, and at once when the graphics card is lost in the middle of a game. Both get the same `WorldScene`, so no screen knows which one draws.
+- **One WebGL picture for all screens.** It lies behind the clear canvas of the screen that is open, and that canvas still takes the mouse and the keys.
+- **The land is one painted picture** (`scripts/map/paint.mjs`, from the same open data as the map): color by land cover, light on the real heights, depth of the sea. Shaders add what it is too coarse for close up: woods, fields and rocks from a tile that is made in code.
+- **Borders and fronts glow because the shader looks around.** One small picture holds the owner of every pixel. A second one counts, for each pixel, how much of the land around it is foreign and how much is hostile. So glows have the same width at every zoom and are right in the same frame in which a region falls.
+- **Lines are ribbons** that the shader makes as wide as it needs to, never thinner than a pixel or two. When a border changes its kind, only the list of triangles changes.
+- **Names of countries are set letter by letter**, with the kerning of the font, along a line that follows the land. The game tries the whole country and parts of it, and takes the largest name that stays inside. They fade as you come closer, and names of places fade in.
+- **Pieces are still painted with the canvas** and then moved by the graphics card, at most 14 new ones a frame. Until one is ready its last picture is shown.
+- **The map fills the screen.** You cannot zoom out until you see where it ends.
+- **The camera glides**: zooming eases, a push runs on, and jumps to another place fly there. With reduced motion it jumps, and the sea and the fires stand still.
+- PixiJS normally builds functions out of text, which the security policy forbids. Its `unsafe-eval` module replaces those, in spite of the name.
+
 ## Menu, statistics, offline and hosting
 
 - **One menu button at the top left of every screen** (`screens/menu.ts`). It replaced the "Main menu" links on the maps. On phones the report and the result banner keep clear of it.
@@ -248,7 +262,7 @@ Dates in 8 games from each start (the middle one, and the range):
 
 - **Everything is drawn in code** (`src/render/terrain.ts`, `pieces.ts`, `models/`), with colors in `data/look.ts` and equipment in `data/equipment.ts`. The only pictures that are loaded are the flags, which are SVG drawings of our own in `data/flags/`, one for each country ([flags.md](flags.md)). There are no emblems of parties or units. [STYLE.md](../STYLE.md) has the rules for new pictures.
 - **Models are baked, not drawn live.** One tank was tried both ways first. Drawn as vector art it looked right only from the side, and 300 units took 5.8 ms a frame. As a low-poly model, turned into pictures by our own small renderer (`models/bake.ts`), it looks right in every direction and 300 units take 1 ms.
-- **No Three.js and no WebGL.** Three.js is a large library for models that need baking only once. So the game looks the same on computers without WebGL. Baking runs in a worker; where that fails it runs on the page, a few milliseconds at a time. Until a picture is ready, the closest one that is takes its place.
+- **No Three.js for the models.** Three.js is a large library for models that need baking only once. So the game looks the same on computers without WebGL. Baking runs in a worker; where that fails it runs on the page, a few milliseconds at a time. Until a picture is ready, the closest one that is takes its place.
 - **Pictures are kept up to 20 million pixels** (80 MB). After that, the ones unused for the longest go.
 - **What a battle looks like is worked out next to the rules, not in them.** `src/render/stage.ts` compares the state before and after with the events, and makes a timeline of turns, moves, shots and hits. Rules and saves know nothing about it, so wrecks are gone after the page is reloaded.
 - **Colors:** slate for Germany, red for the USSR, green for the Allies. Slate replaces the old blue, which was close to the sea. White text passes AA on all three, and a test keeps it so.

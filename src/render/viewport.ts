@@ -1,4 +1,5 @@
 import type { Point } from '../core/hex';
+import { reducedMotion } from './motion';
 import {
   centerOn, openingCamera, pan, toMap, toScreen, zoomAt, type Camera, type Rect, type Size,
 } from './camera';
@@ -11,8 +12,11 @@ export interface Viewport {
   readonly pixelRatio: number;
   /** False while its screen is closed. */
   readonly open: boolean;
-  zoom(factor: number, at?: Point): void;
+  /** Glides there, unless `direct`: fingers that pinch want the map to follow at once. */
+  zoom(factor: number, at?: Point, direct?: boolean): void;
   pan(dx: number, dy: number): void;
+  /** The hand that moved the map has let go: it runs on for a moment. */
+  release(): void;
   center(on: Point): void;
   /** Shows the whole map, or a close view around a point when that is what shows already. */
   overview(on: Point): void;
@@ -23,6 +27,12 @@ export interface Viewport {
   toMap(at: Point): Point;
 }
 
+/** After this many milliseconds a third of a zoom, or of the speed of a push, is left. */
+const ZOOM_EASE = 85;
+const GLIDE = 260;
+/** How long the camera takes to another place. */
+const FLIGHT = 420;
+
 export function createViewport(
   canvas: HTMLCanvasElement,
   boundsNow: () => Rect,
@@ -31,6 +41,50 @@ export function createViewport(
 ): Viewport {
   let size: Size = { width: 0, height: 0 };
   let camera: Camera = { scale: 1, x: 0, y: 0 };
+
+  /** What the camera does by itself, one step for each frame. Returns false when it has arrived. */
+  let motion: ((passed: number, now: number) => boolean) | null = null;
+  let [ticking, last] = [0, 0];
+  /** How far a zoom still has to go, as a factor. */
+  let zoomLeft = 1;
+  /** The last moves of the hand, to know how fast it was. */
+  let trail: { dx: number; dy: number; at: number }[] = [];
+
+  function run(next: typeof motion): void {
+    motion = next;
+    if (ticking || !motion) return;
+    last = performance.now();
+    const tick = (now: number): void => {
+      const passed = Math.min(Math.max(now - last, 1), 50);
+      last = now;
+      if (motion && !motion(passed, now)) motion = null;
+      redraw();
+      ticking = motion ? requestAnimationFrame(tick) : 0;
+    };
+    ticking = requestAnimationFrame(tick);
+  }
+
+  /** Moves over to another view: the middle and the zoom together. */
+  function fly(to: Camera): void {
+    zoomLeft = 1;
+    if (reducedMotion()) {
+      run(null);
+      camera = to;
+      redraw();
+      return;
+    }
+    const from = camera;
+    const middle = { x: size.width / 2, y: size.height / 2 };
+    const [a, b] = [toMap(from, middle), toMap(to, middle)];
+    let part = 0;
+    run((passed) => {
+      part = Math.min(part + passed / FLIGHT, 1);
+      const share = part < 0.5 ? 4 * part ** 3 : 1 - (2 - 2 * part) ** 3 / 2;
+      const scale = from.scale * (to.scale / from.scale) ** share;
+      camera = part === 1 ? to : centerOn({ x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share }, scale, boundsNow(), size);
+      return part < 1;
+    });
+  }
 
   function fit(): void {
     // Nothing to fit while the other screen is open.
@@ -54,19 +108,53 @@ export function createViewport(
     get size() { return size; },
     get pixelRatio() { return canvas.width / size.width; },
     get open() { return size.width > 0; },
-    zoom(factor, at = { x: size.width / 2, y: size.height / 2 }) {
+    zoom(factor, at = { x: size.width / 2, y: size.height / 2 }, direct = false) {
       if (size.width === 0) return;
-      camera = zoomAt(camera, factor, at, boundsNow(), size);
-      redraw();
+      if (direct || reducedMotion()) {
+        run(null);
+        zoomLeft = 1;
+        camera = zoomAt(camera, factor, at, boundsNow(), size);
+        redraw();
+        return;
+      }
+      zoomLeft = Math.min(Math.max(zoomLeft * factor, 1 / 12), 12);
+      run((passed) => {
+        const share = 1 - Math.exp(-passed / ZOOM_EASE);
+        const step = Math.abs(Math.log(zoomLeft)) < 0.004 ? zoomLeft : zoomLeft ** share;
+        zoomLeft /= step;
+        const { scale } = camera;
+        camera = zoomAt(camera, step, at, boundsNow(), size);
+        // At the end of the way there is nothing left to do.
+        if (camera.scale === scale) zoomLeft = 1;
+        return zoomLeft !== 1;
+      });
+    },
+    release() {
+      const now = performance.now();
+      const recent = trail.filter(({ at }) => now - at < 90);
+      trail = [];
+      if (recent.length < 2 || reducedMotion()) return;
+      const time = Math.max(now - recent[0]!.at, 16);
+      let [vx, vy] = [recent.reduce((sum, { dx }) => sum + dx, 0) / time, recent.reduce((sum, { dy }) => sum + dy, 0) / time];
+      if (Math.hypot(vx, vy) < 0.12) return;
+      run((passed) => {
+        camera = pan(camera, vx * passed, vy * passed, boundsNow(), size);
+        const slower = Math.exp(-passed / GLIDE);
+        [vx, vy] = [vx * slower, vy * slower];
+        return Math.hypot(vx, vy) > 0.02;
+      });
     },
     pan(dx, dy) {
+      run(null);
+      zoomLeft = 1;
+      const now = performance.now();
+      trail = [...trail.filter(({ at }) => now - at < 90), { dx, dy, at: now }];
       camera = pan(camera, dx, dy, boundsNow(), size);
       redraw();
     },
     center(on) {
       if (size.width === 0) return;
-      camera = centerOn(on, camera.scale, boundsNow(), size);
-      redraw();
+      fly(centerOn(on, camera.scale, boundsNow(), size));
     },
     overview(on) {
       if (size.width === 0) return;
@@ -74,10 +162,11 @@ export function createViewport(
       const { scale } = zoomAt(camera, 0, { x: 0, y: 0 }, bounds, size);
       // On a tall screen a broad map would be a thin strip, so there it may be wider than the screen.
       const whole = Math.min(Math.max(size.height / bounds.height, scale), 2 * scale);
-      camera = camera.scale > whole * 1.05 ? centerOn(on, whole, bounds, size) : openingCamera(bounds, size, on);
-      redraw();
+      fly(camera.scale > whole * 1.05 ? centerOn(on, whole, bounds, size) : openingCamera(bounds, size, on));
     },
     reset() {
+      run(null);
+      zoomLeft = 1;
       size = { width: 0, height: 0 };
       fit();
     },

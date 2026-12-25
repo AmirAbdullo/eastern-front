@@ -45,6 +45,8 @@ export interface River {
 }
 
 export interface WorldShapes {
+  /** Where its top left corner is on the map of the whole world. */
+  readonly origin: Point;
   /** Size of the part that shows. Land outside it has coordinates below 0 or beyond this. */
   readonly width: number;
   readonly height: number;
@@ -160,7 +162,7 @@ export function buildShapes(view: Edges = mapEdges, played: (id: string) => bool
   };
   const shows = ({ x, y }: Point): boolean => x > 0 && x < width && y > 0 && y < height;
   return {
-    width, height, regions,
+    origin: { x: left, y: top }, width, height, regions,
     abroad: namesAbroad(ids.filter((id) => !played(id)).map((id) => {
       const [x, y] = drawing.regions[id]!.middle;
       return { country: regionFacts[id]!.owners.split(' ').at(-1)!, at: move({ x: x!, y: y! }) };
