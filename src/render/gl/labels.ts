@@ -3,7 +3,7 @@ import { seas } from '../../../data/map/seas';
 import type { CampaignState, World } from '../../core/campaign/types';
 import type { Point } from '../../core/hex';
 import { t } from '../../text';
-import { landsOf } from '../overview';
+import { landsOf, type Land } from '../overview';
 import { boxOf, isInside, type WorldShapes } from '../regionShapes';
 
 /* Names as in a printed atlas: spaced capitals that follow the shape of the country, and seas in italics. */
@@ -213,28 +213,43 @@ export function forgetLabels(): void {
   known.clear();
 }
 
-/** The name of every country over its land. Land that did not change keeps the picture it had. */
-export function countryLabels(state: CampaignState, shapes: WorldShapes, world: World): MapLabel[] {
-  const labels: MapLabel[] = [];
-  const used = new Set<string>();
-  for (const { side, ids, main } of landsOf(state, shapes, world)) {
-    if (!main && ids.length < 3) continue;
-    const key = `${shapes.width} ${side} ${ids.toSorted().join()}`;
-    used.add(key);
-    let label = known.get(key);
-    if (label === undefined) {
-      const text = t(`side.${side}`).toUpperCase();
-      const natural = advances(text, COUNTRY).reduce((sum, part) => sum + part, 0);
-      const spine = bestSpine(spotsOf(shapes, ids), text, natural);
-      if (!spine) label = null;
-      else {
-        const { size, spacing } = fit(text, natural, spine);
-        label = { key, at: spine.at, size, ...engrave(text, COUNTRY, size, spacing, spine, 'rgba(248, 240, 220, 0.96)', 'rgba(24, 18, 8, 0.62)') };
-      }
-      known.set(key, label);
+const keyOf = (shapes: WorldShapes, { side, ids }: Land): string => `${shapes.width} ${side} ${ids.toSorted().join()}`;
+
+/** The name of a country over its land, or null when there is no room. Land that did not change keeps the picture it had. */
+function labelOf(shapes: WorldShapes, land: Land): MapLabel | null {
+  const key = keyOf(shapes, land);
+  let label = known.get(key);
+  if (label === undefined) {
+    const text = t(`side.${land.side}`).toUpperCase();
+    const natural = advances(text, COUNTRY).reduce((sum, part) => sum + part, 0);
+    const spine = bestSpine(spotsOf(shapes, land.ids), text, natural);
+    if (!spine) label = null;
+    else {
+      const { size, spacing } = fit(text, natural, spine);
+      label = { key, at: spine.at, size, ...engrave(text, COUNTRY, size, spacing, spine, 'rgba(248, 240, 220, 0.96)', 'rgba(24, 18, 8, 0.62)') };
     }
-    if (label) labels.push(label);
+    known.set(key, label);
   }
+  return label;
+}
+
+const namedLands = (state: CampaignState, shapes: WorldShapes, world: World): readonly Land[] =>
+  landsOf(state, shapes, world).filter(({ main, ids }) => main || ids.length >= 3);
+
+/** Makes the names that a map will need, one after the other, so that somebody else can have a turn in between. */
+export function* prepareLabels(state: CampaignState, shapes: WorldShapes, world: World): Generator<void> {
+  seaLabels(shapes);
+  yield;
+  for (const land of namedLands(state, shapes, world)) {
+    labelOf(shapes, land);
+    yield;
+  }
+}
+
+export function countryLabels(state: CampaignState, shapes: WorldShapes, world: World): MapLabel[] {
+  const lands = namedLands(state, shapes, world);
+  const used = new Set(lands.map((land) => keyOf(shapes, land)));
+  const labels = lands.map((land) => labelOf(shapes, land)).filter((label) => label !== null);
   for (const [key, label] of known) {
     if (key.startsWith('sea') || used.has(key)) continue;
     label?.texture.destroy(true);

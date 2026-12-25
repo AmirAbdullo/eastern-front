@@ -21,11 +21,34 @@ const PATIENCE = 5000;
 let loading = false;
 const redraws = new Set<() => void>();
 const redrawAll = (): void => redraws.forEach((redraw) => redraw());
+whenBaked(() => shared?.renew(false));
+whenFlagLoads(() => shared?.renew(true));
+
+/**
+ * After the graphics card was lost, as when its driver starts again, it is asked again after so many milliseconds.
+ * Not forever: some never come back.
+ */
+const AGAIN = [1000, 5000, 20_000];
+/** A map that lasted this long is a good one, and gets all its chances again. */
+const LASTED = 60_000;
+/** How often it was asked again, or -1 as long as it was never lost. */
+let tries = -1;
+let [since, timer] = [0, 0];
+
+function askAgain(): void {
+  if (timer || tries >= AGAIN.length) return;
+  timer = window.setTimeout(() => {
+    timer = 0;
+    asked = null;
+    redrawAll();
+  }, AGAIN[tries++]);
+}
 
 /** The part with PixiJS is large, so it only loads once a map is about to show. */
 function load(): void {
   if (asked) return;
-  loading = true;
+  // After a loss the plain map shows already, and stays until the other one is there.
+  loading = tries < 0;
   const done = (): void => {
     if (loading) redrawAll();
     loading = false;
@@ -36,19 +59,21 @@ function load(): void {
     .then((map) => {
       if (!map) return;
       shared = map;
+      since = performance.now();
       map.whenLost(() => {
         shared = null;
         map.canvas.remove();
         redrawAll();
+        if (tries < 0 || performance.now() - since > LASTED) tries = 0;
+        askAgain();
       });
-      whenBaked(() => map.renew(false));
-      whenFlagLoads(() => map.renew(true));
     })
     // Offline before it was ever loaded, or a driver that does not know what it wants: the plain map does it too.
     .catch((error: unknown) => console.warn('The map is drawn without WebGL.', error))
     .then(() => {
       loading = false;
       redrawAll();
+      if (!shared && tries >= 0) askAgain();
     });
 }
 
@@ -70,6 +95,12 @@ export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void): M
         // The plain map would only flash up for a moment while the other one is on its way.
         if (!loading) drawWorld(ctx, scene, canvas.width / scene.view.width);
         else ctx.clearRect(0, 0, canvas.width, canvas.height);
+        return false;
+      }
+      // Until this map can show, what is there stays: the one before, the plain one, or nothing.
+      if (!shared.prepare(scene)) {
+        // Not in the very next frame, or clicks and timers would have to wait after all.
+        setTimeout(redraw);
         return false;
       }
       const { canvas: picture } = shared;
