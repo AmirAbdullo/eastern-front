@@ -29,6 +29,14 @@ export function part<T extends HTMLElement>(screen: HTMLElement, name: string): 
   return found;
 }
 
+/** Puts a part of the page elsewhere. The browser forgets that something in it had the focus, so it gets that back. */
+export function moveWithFocus(node: HTMLElement, move: () => void): void {
+  const active = document.activeElement;
+  const had = active !== null && node.contains(active);
+  move();
+  if (had) (active as HTMLElement).focus({ preventScroll: true });
+}
+
 export function element(tag: string, className: string, text = ''): HTMLElement {
   const node = document.createElement(tag);
   node.className = className;

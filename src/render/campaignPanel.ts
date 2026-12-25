@@ -2,8 +2,7 @@ import { sideLook } from '../../data/look';
 import { attackersOf, forecast, skillOf } from '../core/campaign/combat';
 import { daysLeft, treeOf } from '../core/campaign/focus';
 import { factoriesFor, factoriesOf, needsOf, resourcesOf, supplyOf } from '../core/campaign/industry';
-import { canFight } from '../core/campaign/orders';
-import { joinProblem, warProblem } from '../core/campaign/politics';
+import { warProblem } from '../core/campaign/politics';
 import type { ArmyGroup, CampaignRules, CampaignState, CampaignUnit, Stance, World } from '../core/campaign/types';
 import {
   areEnemies, areFriends, armyIn, dayOf, hasWon, homeOf, hourOf, isAtWar, isThere, isWing, onGround, provinceDef, regionDef, regionOf, sharesOf, sharesVictory,
@@ -21,10 +20,11 @@ import { named } from './named';
 import { orderLines, type Way } from './orderText';
 import { colorOf } from './plans';
 import {
-  element, fact, flaggedLine, gauge, nationChips, part, setLabel, showSide, sideButton, symbolIcon, unitName,
+  element, fact, flaggedLine, gauge, moveWithFocus, nationChips, part, setLabel, showSide, sideButton, symbolIcon, unitName,
 } from './parts';
 import { equipmentRow } from './pictures';
 import { placeList, placeName, shortList } from './placeNames';
+import { battleToFight, describedProvince, talksOf } from './subject';
 import { newsIcons } from './toasts';
 import { setTip, tipText } from './tooltip';
 
@@ -252,19 +252,17 @@ export function createCampaignPanel(
   declare.addEventListener('click', () => actions.declareWar(declare.dataset.on!));
   join.addEventListener('click', () => actions.joinFaction(join.dataset.faction!));
 
-  /** What the player can have with the country they have picked a region of. */
-  function updateTalks({ world, state, player, selected, chosen, group, far }: CampaignView): void {
-    const owner = selected === null || chosen.length > 0 || group ? undefined : countryAt(state, world, selected, far);
-    const other = world.scenario.ideologies && player !== null && !state.winner && owner !== player ? owner : undefined;
-    const faction = other && state.factions[other];
-    declare.hidden = !other || warProblem(state, world, player!, other) !== null;
-    join.hidden = !faction || joinProblem(state, world, player!, faction) !== null;
-    if (!declare.hidden) {
-      declare.dataset.on = other!;
-      fill(part(declare, 'label'), flagged(t('country.declare', { side: named(other!) }), 16));
+  /** What the player can have with the country that the panel describes. */
+  function updateTalks(view: CampaignView): void {
+    const { declare: other, join: faction } = talksOf(view);
+    declare.hidden = other === null;
+    join.hidden = faction === null;
+    if (other !== null) {
+      declare.dataset.on = other;
+      fill(part(declare, 'label'), flagged(t('country.declare', { side: named(other) }), 16));
     }
-    if (!join.hidden) {
-      join.dataset.faction = faction!;
+    if (faction !== null) {
+      join.dataset.faction = faction;
       setLabel(join, t('country.join', { faction: t(`faction.${faction}`) }));
     }
   }
@@ -489,7 +487,7 @@ export function createCampaignPanel(
   }
 
   function describe(view: CampaignView): HTMLElement[] {
-    const { world, state, selected, focus, chosen, player } = view;
+    const { world, state, chosen, player } = view;
     if (view.group) return describeGroup(view);
     if (chosen.length > 0) {
       const from = new Set(chosen.map(({ province }) => province));
@@ -497,8 +495,8 @@ export function createCampaignPanel(
       head.classList.toggle('several', from.size > 1);
       return [head, ...describeChosen(view)];
     }
-    for (const id of [focus, selected]) {
-      if (id === null) continue;
+    const id = describedProvince(view);
+    if (id !== null) {
       const battle = state.battles[id] ? describeBattle(view, id) : [];
       return battle.length > 0 ? battle : describeProvince(view, id);
     }
@@ -773,8 +771,7 @@ export function createCampaignPanel(
     if (aside.classList.contains('leading') !== leading) {
       aside.classList.toggle('leading', leading);
       // Training goes right below the state that was picked, but not between an army and the list of who is in it.
-      if (leading) assign.after(train);
-      else part(screen, 'list-title').before(train);
+      moveWithFocus(train, () => (leading ? assign.after(train) : part(screen, 'list-title').before(train)));
     }
     const title = part(screen, 'list-title');
     const buttons: HTMLElement[] = [];
@@ -856,13 +853,11 @@ export function createCampaignPanel(
 
   return {
     update(view) {
-      const { world, state, player, selected, chosen } = view;
       updateClock(view);
       details.replaceChildren(...describe(view));
-      const battle = selected ?? (chosen.length > 0 ? null : view.focus);
-      halt.hidden = !chosen.some(({ path }) => path.length > 0);
-      const target = chosen.map(({ path }) => path[0]).find((id) => id !== undefined && state.battles[id]) ?? battle;
-      fight.hidden = player === null || target === null || !canFight(state, world, player, target);
+      halt.hidden = !view.chosen.some(({ path }) => path.length > 0);
+      const target = battleToFight(view);
+      fight.hidden = target === null;
       fight.dataset.province = target ?? '';
       updateTalks(view);
       updateArmy(view);
