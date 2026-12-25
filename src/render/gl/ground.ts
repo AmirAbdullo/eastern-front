@@ -1,5 +1,6 @@
 import { BufferImageSource, Container, Mesh, RenderTexture, Shader, UniformGroup } from 'pixi.js';
-import { sideLook } from '../../../data/look';
+import { mapColorOf, oklab, sea as seaLook, seaRamp, zoomLook, zooms } from '../../../data/mapLook';
+import { project } from '../../../data/map/projection';
 import { areEnemies } from '../../core/campaign/world';
 import type { Point } from '../../core/hex';
 import { colorOf, facedBy } from '../plans';
@@ -13,15 +14,14 @@ import { fieldProgram, ownerProgram } from './shaders/field';
 import { landProgram } from './shaders/land';
 import { riverProgram } from './shaders/river';
 import { waterProgram } from './shaders/water';
-import { discard, f32, flatOf, meshOf, strokeOf, vec, type Basis, type MapMesh, type Stroke } from './view';
+import { discard, f32, flatOf, meshOf, rgbOf, strokeOf, vec, type Basis, type MapMesh, type Stroke } from './view';
 
 /* The map without anything on it: water, land in the colors of its owners, rivers, borders and fronts. */
 
 /** Owner numbers: land outside the war has 0, and where there is no land at all the picture has 255. */
 const MOST_SIDES = 255;
-/** How far the soft edge of a country reaches in, and how much of the map around the screen it needs for that. Both in pixels. */
-const REACH = 30;
-const AROUND = 36;
+/** How much of the map around the screen the soft edge of a country needs, in pixels: a little more than the widest one reaches. */
+const AROUND = Math.max(...zooms.map(({ band }) => band)) + 6;
 /** The pictures of owners and edges are smaller than the screen: they are only ever seen blurred. */
 const HALF = 0.5;
 
@@ -30,21 +30,28 @@ const smooth = (from: number, to: number, x: number): number => {
   return part * part * (3 - 2 * part);
 };
 
-const mixOf = (a: string, b: string, share: number): [number, number, number] => {
-  const [p, q] = [a, b].map((color) => parseInt(color.slice(1), 16)) as [number, number];
-  return [16, 8, 0].map((shift) => Math.round(((p >> shift) & 255) * (1 - share) + ((q >> shift) & 255) * share)) as [number, number, number];
-};
-
-/** Printed colors are never as loud as those of a screen. */
-function muted([r, g, b]: [number, number, number]): number[] {
-  const gray = r * 0.3 + g * 0.59 + b * 0.11;
-  return [r, g, b].map((part) => Math.round(gray + (part - gray) * 0.84));
-}
-
 const table = (width: number, height: number): BufferImageSource => new BufferImageSource({
   resource: new Uint8Array(width * height * 4), width, height, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha',
   scaleMode: 'nearest', addressMode: 'clamp-to-edge', autoGenerateMipmaps: false,
 });
+
+/** Colors of countries, in OKLab. Finer than bytes, because the mixing takes its differences from them. */
+const colorTable = (width: number): BufferImageSource => new BufferImageSource({
+  resource: new Float32Array(width * 4), width, height: 1, format: 'rgba32float', alphaMode: 'no-premultiply-alpha',
+  scaleMode: 'nearest', addressMode: 'clamp-to-edge', autoGenerateMipmaps: false,
+});
+
+/** The colors of the sea by its depth, for temperate seas in the first row and for warm ones in the second. */
+function rampOf(): BufferImageSource {
+  const { width, pixels } = seaRamp();
+  return new BufferImageSource({
+    resource: pixels, width, height: 2, format: 'rgba8unorm-srgb', alphaMode: 'no-premultiply-alpha',
+    scaleMode: 'linear', addressMode: 'clamp-to-edge', autoGenerateMipmaps: false,
+  });
+}
+
+/** How far down the map a latitude is, in map units of the whole world. */
+const downTo = (latitude: number): number => project([0, latitude])[1];
 
 /** The part of the front that an army of the player holds: the land behind it, seen through the shape of its line. */
 interface Band {
@@ -53,7 +60,7 @@ interface Band {
 }
 
 /** Takes a moment, so it is made in steps, with room for others in between. */
-export function* createGround(basis: Basis, { old: pictures }: Pictures, _relief: Relief): Generator<void, MapLayer> {
+export function* createGround(basis: Basis, { old, sea: depth, coast: shore }: Pictures, _relief: Relief): Generator<void, MapLayer> {
   const { shapes, surface: onSurface, drawing: onDrawing } = basis;
   const ids = [...shapes.provinces.keys()];
   const numberOf = new Map(ids.map((id, i) => [id, i + 1]));
@@ -87,33 +94,44 @@ export function* createGround(basis: Basis, { old: pictures }: Pictures, _relief
 
   /* ---------- Tables that the shaders look things up in ---------- */
 
-  const regionTable = table(ids.length + 1, 1);
-  const countryTable = table(MOST_SIDES + 1, 1);
+  // Two rows: what changes with the war, and below it the number of the state that each province is a part of
+  const regionTable = table(ids.length + 1, 2);
+  const stateIds = [...shapes.regions.keys()];
+  ids.forEach((id, i) => {
+    const state = stateIds.indexOf(shapes.provinces.get(id)!.region) + 1;
+    (regionTable.resource as Uint8Array).set([state & 255, state >> 8], (ids.length + 1 + i + 1) * 4);
+  });
+  const countryTable = colorTable(MOST_SIDES + 1);
   const warTable = table(MOST_SIDES + 1, MOST_SIDES + 1);
   const sides: string[] = [''];
   const sideNumber = (side: string): number => {
     const known = sides.indexOf(side);
     if (known > 0) return known;
-    const { land: pale, color } = sideLook[side]!;
-    (countryTable.resource as Uint8Array).set([...muted(mixOf(pale, color, 0.5)), 255], sides.length * 4);
+    (countryTable.resource as Float32Array).set([...oklab(mapColorOf(side)), 1], sides.length * 4);
     countryTable.update();
     return sides.push(side) - 1;
   };
-  (countryTable.resource as Uint8Array).set([170, 160, 130, 0], 0);
+  const ramp = rampOf();
 
   /* ---------- Meshes ---------- */
 
   // Light and weather only fall on what is in the first one. Fires will go into the last one.
   const [surface, drawing, glow] = [new Container(), new Container(), new Container()];
-  const seaState = new UniformGroup({ uTurn: f32(1) });
-  const water = { ...onSurface.shared, seaState, uSea: pictures.sea, uCoast: pictures.coast, uTiles: pictures.tiles };
+  const { tropics, north, shoreWidth } = seaLook;
+  const seaState = new UniformGroup({
+    uShore: f32(shoreWidth),
+    uWarm: vec(...[tropics.latitude + tropics.fade, tropics.latitude, -tropics.latitude, -tropics.latitude - tropics.fade].map(downTo)),
+    uNorth: vec(downTo(north.latitude + north.fade), downTo(north.latitude)),
+    uNorthColor: vec(...rgbOf(north.color), north.share),
+  });
+  const water = { ...onSurface.shared, seaState, uSea: depth, uCoast: shore, uRamp: ramp, uTiles: old.tiles };
   const sea = meshOf(quad(-200, -200, shapes.width + 400, shapes.height + 400), waterProgram(), water);
 
   let owners = RenderTexture.create({ width: 8, height: 8, scaleMode: 'nearest' });
   let field = RenderTexture.create({ width: 8, height: 8, scaleMode: 'linear' });
-  const landState = new UniformGroup({ uFieldArea: vec(0, 0, 1, 1), uPolitics: f32(0.6), uPulse: f32(1) });
+  const landState = new UniformGroup({ uFieldArea: vec(0, 0, 1, 1), uInside: f32(0), uEdge: vec(0, 0), uPull: vec(0, 0), uBand: f32(1), uPulse: f32(1) });
   const landLook = {
-    ...onSurface.shared, landState, uLand: pictures.land, uCover: pictures.cover, uTiles: pictures.tiles, uField: field.source, uRegions: regionTable, uCountries: countryTable,
+    ...onSurface.shared, landState, uLand: old.land, uCover: old.cover, uCoast: shore, uTiles: old.tiles, uField: field.source, uRegions: regionTable, uCountries: countryTable,
   };
   const landShader = new Shader({ glProgram: landProgram(), resources: landLook });
   const [dry, dryMask] = basis.onLand(onSurface);
@@ -142,7 +160,7 @@ export function* createGround(basis: Basis, { old: pictures }: Pictures, _relief
 
   const ownerStage = new Container();
   ownerStage.addChild(new Mesh({ geometry: regionFill.geometry, shader: new Shader({ glProgram: ownerProgram(), resources: { uRegions: regionTable } }) }));
-  const fieldState = new UniformGroup({ uSize: vec(1, 1), uReach: f32(REACH * HALF) });
+  const fieldState = new UniformGroup({ uSize: vec(1, 1), uReach: f32(1) });
   const fieldShader = new Shader({ glProgram: fieldProgram(), resources: { fieldState, uOwner: owners.source, uWars: warTable } });
   const fieldQuad = new Mesh({ geometry: quad(0, 0, 1, 1), shader: fieldShader });
 
@@ -313,10 +331,13 @@ export function* createGround(basis: Basis, { old: pictures }: Pictures, _relief
       for (const [i, { uniforms }] of dynamic.entries()) uniforms.uLeast = i % 2 === 0 ? 10 : 2.2;
       lanes!.uniforms.uColor4[3] = 0.1 + 0.4 * smooth(0.2, 0.7, scale);
 
-      seaState.uniforms.uTurn = 1;
       landState.uniforms.uPulse = time === null ? 0 : 1;
       // From far away it is a political map, and close up mostly land.
-      landState.uniforms.uPolitics = 0.8 - 0.32 * smooth(0.12, 1.1, scale);
+      const { inside, edge, state: stateEdge, pull, edgePull, band } = zoomLook(scale);
+      landState.uniforms.uInside = inside;
+      landState.uniforms.uEdge.set([edge, stateEdge]);
+      landState.uniforms.uPull.set([pull, edgePull]);
+      landState.uniforms.uBand = band;
 
       const where = Object.values(area).join();
       if (!changed && where === seen) return said;
@@ -337,8 +358,9 @@ export function* createGround(basis: Basis, { old: pictures }: Pictures, _relief
       ownerStage.position.set(-left * scale * HALF, -top * scale * HALF);
       timing.measure('field', () => renderer.render({ container: ownerStage, target: owners, clear: true, clearColor: [1, 1, 1, 1] }));
       fieldState.uniforms.uSize.set([wide, high]);
+      fieldState.uniforms.uReach = band * HALF;
       fieldQuad.scale.set(wide, high);
-      timing.measure('field', () => renderer.render({ container: fieldQuad, target: field, clear: true, clearColor: [0, 0, 0, 1] }));
+      timing.measure('field', () => renderer.render({ container: fieldQuad, target: field, clear: true, clearColor: [0, 0, 0, 0] }));
       landState.uniforms.uFieldArea.set([left, top, wide / HALF / scale, high / HALF / scale]);
       return said;
     },
@@ -347,7 +369,7 @@ export function* createGround(basis: Basis, { old: pictures }: Pictures, _relief
       discard([surface, drawing, glow, ownerStage, fieldQuad], basis, [borderLines.geometry]);
       owners.destroy(true);
       field.destroy(true);
-      for (const source of [regionTable, countryTable, warTable]) source.destroy();
+      for (const source of [regionTable, countryTable, warTable, ramp]) source.destroy();
     },
   };
 }
