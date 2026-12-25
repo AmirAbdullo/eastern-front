@@ -30,7 +30,7 @@ import { createPanel } from '../render/panel';
 import { element, fullName, sideButton, unitName } from '../render/parts';
 import { equipmentRow } from '../render/pictures';
 import { createTip } from '../render/tip';
-import { reducedMotion } from '../render/motion';
+import { reducedMotion, whenMotionChanges } from '../render/motion';
 import { createStage } from '../render/stage';
 import { createViewport } from '../render/viewport';
 import { tensionOf } from '../audio/tension';
@@ -150,6 +150,8 @@ const viewport = createViewport(canvas, () => cameraArea(battle.map), armyCenter
 });
 whenBaked(redraw);
 whenFlagLoads(redraw);
+// At rest it draws nothing, so what may move again has to be started.
+whenMotionChanges(redraw);
 
 function redraw(): void {
   frame ||= requestAnimationFrame((now) => {
@@ -170,8 +172,6 @@ function redraw(): void {
       else if (cue.kind === 'hurt') hud.hurt(cue.damage, cue.gone, still);
       else if (!still) rig.kick(cue.size, now);
     }
-    // The view moves softly by itself. The rig only adds the way in at the start, and the shaking.
-    rig.snap();
     const { camera, moving } = rig.follow(viewport.camera, viewport.size, now);
     const target = focus && reach?.get(hexKey(focus));
     const actor = selectedUnit() ?? selectedWing();
@@ -505,7 +505,6 @@ function clearView(): void {
   opening = null;
   summary.close();
   hud.clear();
-  rig.snap();
   stage.reset(battle);
   focus = null;
   cursor = battle.units[0]!.hex;

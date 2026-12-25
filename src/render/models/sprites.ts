@@ -1,4 +1,3 @@
-import { whenMotionChanges } from '../motion';
 import type { Picture } from './bake';
 import { bakeJob, type Job } from './job';
 
@@ -172,9 +171,6 @@ function tell(): void {
     for (const listener of listeners) listener();
   });
 }
-
-// Whoever draws models draws everything, and a map that stood still has to begin to move.
-whenMotionChanges(tell);
 
 /** Drops the third of the pictures that nobody has asked for the longest. */
 function forget(): void {

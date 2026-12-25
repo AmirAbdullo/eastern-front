@@ -49,8 +49,10 @@ export function createClock(ticksPerSecond: readonly number[], work: ClockWork):
         break;
       }
     }
-    work.frame(due, ticked);
+    // The clock asks for its next frame before the map does. So it also runs first in there, and the map shows the time of that
+    // very frame. The other way around, everything that marches was one frame behind.
     wake();
+    work.frame(due, ticked);
   }
 
   function wake(): void {

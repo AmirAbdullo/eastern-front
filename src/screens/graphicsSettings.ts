@@ -10,7 +10,7 @@ import { t } from '../text';
  * What the map does not draw yet, or draws anyway. It can be set and is kept, and says "soon" beside it. Whoever builds one of
  * them takes it out here, in the same commit. When the list is empty, the note below goes away by itself.
  */
-const SOON: readonly (keyof Quality)[] = ['shadows', 'water', 'clouds', 'post', 'scale', 'fps'];
+const SOON: readonly (keyof Quality)[] = ['shadows', 'water', 'clouds', 'post'];
 
 const section = part(document.querySelector<HTMLElement>('#settings')!, 'graphics-settings');
 const cardFound = part(section, 'card-found');

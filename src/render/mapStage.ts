@@ -1,4 +1,4 @@
-import { reducedMotion } from './motion';
+import { reducedMotion, whenMotionChanges } from './motion';
 import type { GlMap } from './gl/worldMap';
 import type { Quality } from './graphics';
 import { whenFlagLoads } from './flags';
@@ -26,6 +26,8 @@ const redraws = new Set<() => void>();
 const redrawAll = (): void => redraws.forEach((redraw) => redraw());
 whenBaked(() => shared?.renew(false));
 whenFlagLoads(() => shared?.renew(true));
+// A map that stood still has to begin to move, or to stop where it is.
+whenMotionChanges(redrawAll);
 
 /**
  * After the graphics card was lost, as when its driver starts again, it is asked again after so many milliseconds.
