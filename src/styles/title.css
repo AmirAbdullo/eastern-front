@@ -355,6 +355,11 @@
   scale: 1.2;
 }
 
+/* Two flags next to each other just fit. */
+.briefing .few .flag-pair:has(.flag + .flag) {
+  scale: 0.86;
+}
+
 .note {
   grid-area: note;
 }
