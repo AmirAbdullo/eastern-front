@@ -104,6 +104,11 @@ export const outlineOf = ({ x, y }: Point, size: number): Rect => ({ x: x - 20 *
 export const smallOutlineOf = ({ x, y }: Point, size: number): Rect => ({ x: x - 22 * size, y: y - 15 * size, width: 44 * size, height: 45 * size });
 /** The part of either with the flag, the number and the bars: the lower half. */
 export const plateIn = ({ x, y, width, height }: Rect): Rect => ({ x, y: y + height / 2, width, height: height / 2 });
+/** The part of a plate that counts most: its right half, without the bars. */
+export function numberIn(counter: Rect): Rect {
+  const { x, y, width, height } = plateIn(counter);
+  return { x: x + width / 2, y, width: width / 2, height: height * 0.75 };
+}
 
 export function drawPiece(ctx: CanvasRenderingContext2D, center: Point, piece: Piece, pixels: number): void {
   const { side, nation = side, model, pose = 0, heading, health, order, selected, spent = false, pile = 1, shift } = piece;

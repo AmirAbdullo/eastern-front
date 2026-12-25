@@ -32,7 +32,7 @@ import { firstClash, waysTo, type Way } from '../render/orderText';
 import { DOT_REACH, goalCities, isFar } from '../render/overview';
 import { placeList, placeName } from '../render/placeNames';
 import { PIECE } from '../render/pieces';
-import { badgeSpot } from '../render/plans';
+import { badgeBox, badgeSpot } from '../render/plans';
 import { createFocusBoard } from '../render/focusBoard';
 import { createProductionBoard } from '../render/productionBoard';
 import { ask } from '../render/question';
@@ -41,7 +41,7 @@ import { seenFrom, type WorldShapes } from '../render/regionShapes';
 import { gather, standsOf, type Stand } from '../render/stands';
 import { createMapStage } from '../render/mapStage';
 import { createViewport } from '../render/viewport';
-import { battleSpot, pieceSize } from '../render/worldView';
+import { battleAt, pieceSize } from '../render/worldView';
 import { play, setScene } from '../sound';
 import { t } from '../text';
 import { pausesForBattles } from './pausing';
@@ -959,8 +959,9 @@ function pieceUnder(at: Point): { battle: string } | { stand: Stand } | null {
       .toSorted((a, b) => Number(b.side === player) - Number(a.side === player) || away(a) - away(b));
     return closest ? { stand: closest } : null;
   }
-  const battle = Object.keys(campaign.battles).find((id) => near(point, battleSpot({ stands: seenStands, shapes }, id), 14));
-  if (battle !== undefined) return { battle };
+  // Only where a mark shows: a battle that has none yet would be a surprise.
+  const battle = battleAt({ state: campaign, stands: seenStands, shapes, balances: balances(), selected, player, camera: viewport.camera }, point);
+  if (battle !== null) return { battle };
   const [stand] = counters.filter((piece) => near(point, piece.at, (PIECE / 2 + 2) * pieceSize(scale))).toSorted((a, b) => away(a) - away(b));
   return stand ? { stand } : null;
 }
@@ -996,7 +997,7 @@ function groupUnder(at: Point): string | null {
   const point = viewport.toMap(at);
   const found = campaign.groups.find((group) => {
     const spot = group.side === player && badgeSpot(campaign, shapes, group);
-    return spot && near(point, spot, isFar(viewport.camera) ? 8 / viewport.camera.scale : 15);
+    return spot && near(point, spot, badgeBox(spot, viewport.camera.scale).width / 2);
   });
   return found?.id ?? null;
 }
