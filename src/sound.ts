@@ -35,6 +35,8 @@ export type Scene = 'title' | 'campaign' | 'war' | 'battle' | 'silent';
 
 /** Our sounds have nothing above 16 kHz. Fewer samples cost less work and less memory. */
 const RATE = 32_000;
+/** Seconds that are made at once. A click may be this late, and longer stretches are less work. */
+const LATENCY = 0.03;
 const PUMP_MS = 200;
 /** Without music, the audio sleeps when nothing has been heard for so long. */
 const REST_MS = 6000;
@@ -76,13 +78,13 @@ const musical = (): boolean => audible() && volumes().music > 0;
 function start(): Engine | null {
   if (engine) return engine;
   if (!audible() || typeof AudioContext === 'undefined' || !navigator.userActivation?.hasBeenActive) return null;
-  const context = new AudioContext({ sampleRate: RATE });
+  const context = new AudioContext({ sampleRate: RATE, latencyHint: LATENCY });
   const mixer = createMixer(context);
   const bank = createBank(context, mixer.setHall);
   engine = { context, mixer, bank };
   for (const channel of ['master', 'music', 'effects'] as const) mixer.setVolume(channel, gainOf(volumes()[channel]));
   // The last one asked for is made first: what the player hears next, and everything else while nobody waits.
-  bank.hurry(Object.keys(sounds) as EffectName[], ['timpaniRoll', 'brass', 'bell', 'cello', ...playersOf('battle')]);
+  bank.hurry(Object.keys(sounds) as EffectName[], ['bell', ...playersOf('title'), ...playersOf('battle')]);
   bank.hurry(CAMPAIGN, []);
   hurryForScene();
   return engine;

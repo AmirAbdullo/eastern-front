@@ -36,6 +36,7 @@ Then open the address it shows.
 | `node scripts/run-watch.mjs barbarossa 1` | Prints how one of those campaigns goes, month by month |
 | `node scripts/run-milestones.mjs world1939 8` | Plays the world 8 times and prints when the big events happen, next to the real dates |
 | `node scripts/map/build.mjs` | Builds the map again from the sources, after `node scripts/map/fetch.mjs` |
+| `node scripts/run-sounds.mjs` | Measures every sound and writes it as a WAV file to `docs/untracked/sounds` |
 | `node scripts/run-tune.mjs 32 overlord '{"combat":{"landing":0.7}}'` | The same with other numbers, for balancing |
 | `npm run desktop` | Builds the desktop app; see [BUILD_DESKTOP.md](BUILD_DESKTOP.md) first |
 
@@ -62,6 +63,10 @@ The map is built from open data by a script. [docs/map.md](docs/map.md) says how
 ### Flags
 
 All flags are drawn for this game after written descriptions, with no pictures from elsewhere. [docs/flags.md](docs/flags.md) lists every flag with its years and what was read for it, and says how to add one.
+
+### Sound and music
+
+All of it is made for this game and synthesized in code by us, in your browser, while you play. There are no recordings, no samples and no audio files, so there is nothing to credit or to license. The music has a main theme and eleven sections, and a small composer puts them together in a new way each time. [docs/sound.md](docs/sound.md) says how it works, what was measured and how to change it.
 
 ### Font
 

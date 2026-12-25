@@ -9,7 +9,8 @@ export type Job =
   | { readonly kind: 'tone'; readonly name: InstrumentName; readonly note: number }
   | { readonly kind: 'hall'; readonly rate: number };
 
-const HALL_SECONDS = 2.1;
+/** The reverb is most of the work that the music makes for the computer, and longer is more. */
+const HALL_SECONDS = 1.7;
 
 /** What a large stone hall answers to one clap: a few walls, then more and more, darker and darker. */
 export function makeHall(rate: number): Samples[] {
@@ -23,8 +24,8 @@ export function makeHall(rate: number): Samples[] {
       const at = (i - start) / rate;
       const open = 1 - Math.exp((-2 * Math.PI * (700 + 5200 * Math.exp(-at / 0.35))) / rate);
       dark += (noise() - dark) * open;
-      const fade = Math.min((HALL_SECONDS - at) / 0.4, 1);
-      samples[i] = dark * Math.exp(-at / 0.36) * Math.min(0.25 + at / 0.06, 1) * fade;
+      const fade = Math.min((HALL_SECONDS - at) / 0.5, 1);
+      samples[i] = dark * Math.exp(-at / 0.31) * Math.min(0.25 + at / 0.06, 1) * fade;
     }
     for (let wall = 0; wall < 9; wall++) samples[Math.round((0.012 + random() ** 1.4 * 0.075) * rate)]! += (random() < 0.5 ? -1 : 1) * (0.9 - wall * 0.07) * 0.5;
     filter(samples, new Filter('high', rate, 130), new Filter('low', rate, 5200, 0.6));
