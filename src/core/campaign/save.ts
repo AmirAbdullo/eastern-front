@@ -72,6 +72,10 @@ const between = (value: unknown, min: number, max: number): boolean =>
 const has = (table: object, key: unknown): boolean =>
   typeof key === 'string' && Object.hasOwn(table, key);
 
+/** Whether it is an object with names and values, and not a list or something simpler that only looks empty. */
+const isTable = (value: unknown): value is object =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 const unique = (values: readonly unknown[]): boolean => new Set(values).size === values.length;
 
 function checkCampaign(state: CampaignState, world: World): void {
@@ -92,10 +96,10 @@ function checkCampaign(state: CampaignState, world: World): void {
   const provinces = Object.keys(scenario.provinces);
   need(Object.keys(state.holders).length === provinces.length, 'provinces');
   need(provinces.every((id) => has(state.holders, id) && isSide(state.holders[id])), 'holders');
-  need(Object.entries(state.factions).every(([side, name]) => isSide(side) && typeof name === 'string'), 'factions');
+  need(isTable(state.factions) && Object.entries(state.factions).every(([side, name]) => isSide(side) && typeof name === 'string'), 'factions');
   need(regions.every((id) => isSide(state.homes[id])), 'homes');
   need(list(state.fallen) && state.fallen.every(isSide), 'fallen countries');
-  need(typeof state.caught === 'object' && state.caught !== null && Object.entries(state.caught).every(([side, day]) => isSide(side) && /^\d{4}-\d\d-\d\d$/.test(String(day))), 'surprised sides');
+  need(isTable(state.caught) && Object.entries(state.caught).every(([side, day]) => isSide(side) && /^\d{4}-\d\d-\d\d$/.test(String(day))), 'surprised sides');
   need(list(state.guarantees) && state.guarantees.every((pair) => pair.split('|').length === 2 && pair.split('|').every(isSide)), 'guarantees');
   need(scenario.sides.every((side) => {
     const { done, current, days } = state.focus[side]!;
@@ -106,7 +110,9 @@ function checkCampaign(state: CampaignState, world: World): void {
     const [a, b, ...rest] = pair.split('|');
     return isSide(a) && isSide(b) && a! < b! && rest.length === 0;
   }), 'wars');
-  need(regions.every((id) => (scenario.regions[id]!.factories ? whole(state.factories[id], 0, 999) : !has(state.factories, id))), 'factories');
+  // Focuses also build in regions that had none at the start.
+  need(isTable(state.factories) && Object.entries(state.factories).every(([id, count]) => isRegion(id) && whole(count, 0, 999)), 'factories');
+  need(regions.every((id) => !scenario.regions[id]!.factories || has(state.factories, id)), 'factories');
   need(scenario.sides.every((side) => {
     const { pool, lines, built, staff } = state.industry[side]!;
     const ids = lineIds(world);
@@ -145,6 +151,7 @@ function checkCampaign(state: CampaignState, world: World): void {
   for (const { side, region, unitType, ready } of state.training) {
     need(isSide(side) && isRegion(region) && has(unitTypes, unitType) && whole(ready, 0), 'training');
   }
+  need(isTable(state.battles), 'battles');
   for (const [province, battle] of Object.entries(state.battles)) {
     need(isProvince(province) && isSide(battle.attacker) && isSide(battle.defender) && whole(battle.since, 0), 'battles');
     need(between(battle.attackerLoss, 0, 1e6) && between(battle.defenderLoss, 0, 1e6), 'battles');

@@ -224,6 +224,31 @@ function passOn(state: CampaignState, world: World): Readonly<Record<string, str
   return Object.fromEntries(Object.entries(state.owners).map(([region, owner]) => [region, heirOf(state, world, region) ?? owner]));
 }
 
+/** Gives a region to a new owner. Friends who hold a part of it leave that to the new owner, too. */
+export function handTo<S extends Pick<CampaignState, 'holders' | 'owners' | 'factions'>>(state: S, world: World, region: string, heir: string): S {
+  const parts = provincesOf(world, region).filter((id) => {
+    const holder = state.holders[id]!;
+    return holder !== heir && areFriends({ factions: state.factions, wars: [] }, heir, holder);
+  });
+  return {
+    ...state,
+    owners: { ...state.owners, [region]: heir },
+    ...(parts.length > 0 && { holders: { ...state.holders, ...Object.fromEntries(parts.map((id) => [id, heir])) } }),
+  };
+}
+
+/** Every region has an owner who can run it: not one without any land left, even if a friend still holds a part of the region. */
+export function settleEstates(state: CampaignState, world: World, events: CampaignEvent[]): CampaignState {
+  for (const region in state.owners) {
+    const from = state.owners[region]!;
+    const heir = heirOf(state, world, region);
+    if (heir === null) continue;
+    state = handTo(state, world, region, heir);
+    events.push({ type: 'regionTaken', side: heir, from, region });
+  }
+  return state;
+}
+
 /** Most of its land that a country can still miss when it stands on its own feet again. */
 const MOSTLY_FREE = 0.2;
 

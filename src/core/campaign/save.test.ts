@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { campaigns } from '../../../data/campaigns';
 import { barbarossa } from '../../../data/campaigns/barbarossa';
 import { campaignRules } from '../../../data/campaigns/campaignRules';
+import { carryOut, treeOf } from './focus';
+import { trimLines } from './industry';
 import { give, idsIn, pass } from './testWorld';
 import { BadSaveError, readSave, writeSave } from './save';
 import type { CampaignState, World } from './types';
@@ -13,6 +16,10 @@ const worlds = [other, world];
 const start = createCampaign(world, 5);
 const attacking = give(
   world, start, 'germany',
+  // The first army is after Lvov.
+  { type: 'organize' },
+  { type: 'plan', group: 'germany-1', plan: { type: 'arrow', provinces: ['lvov'] } },
+  { type: 'manage', group: 'germany-1', running: true },
   { type: 'train', region: 'breslau', unitType: 'infantry' },
   { type: 'move', unitIds: idsIn(start, 'warsaw-2'), to: 'bialystok-1' },
 );
@@ -24,6 +31,7 @@ const fighting = give(
 
 describe('saves', () => {
   it('bring back exactly the same campaign, also in the middle of a battle', () => {
+    expect(fighting.groups[0]).toMatchObject({ running: true, plan: { type: 'arrow' } });
     for (const campaign of [start, days, fighting]) {
       const saved = { player: 'ussr', campaign };
       expect(readSave(writeSave(saved), worlds)).toEqual(saved);
@@ -76,6 +84,14 @@ describe('saves', () => {
     ['campaign.industry.germany.lines.tanks', null],
     ['campaign.industry.ussr.staff.lines', 'yes'],
     ['campaign.factories.moscow', -1],
+    ['campaign.factories.moscow', undefined],
+    ['campaign.factories.atlantis', 1],
+    ['campaign.units.0.group', 'germany-99'],
+    ['campaign.groups.0.side', 'france'],
+    ['campaign.groups.0.front', null],
+    ['campaign.groups.0.front.0', 'atlantis'],
+    ['campaign.groups.0.plan.provinces.0', 'atlantis'],
+    ['campaign.groups.0.plan.provinces', []],
     ['campaign.units', null],
     ['campaign.units.0.hp', 11],
     ['campaign.units.0.hp', 0],
@@ -89,6 +105,7 @@ describe('saves', () => {
     ['campaign.training.0.unitType', 'ship'],
     ['campaign.training.0.ready', 1.5],
     ['campaign.battles.bialystok-1.attacker', 'nobody'],
+    ['campaign.battles.atlantis', fighting.battles['bialystok-1']],
     ['campaign.hexBattle.province', 'warsaw'],
     ['campaign.hexBattle.attackerIds', []],
     ['campaign.hexBattle.state.map.cols', 5],
@@ -105,6 +122,37 @@ describe('saves', () => {
     ['campaign.hexBattle', undefined],
   ])('are refused when %s is %j', (path, value) => {
     expect(() => readSave(broken(fighting, path, value), worlds)).toThrow(BadSaveError);
+  });
+
+  it.each(['factions', 'battles', 'caught', 'factories'])('are refused when there is no table of %s', (field) => {
+    expect(readSave(broken(start, `campaign.${field}`, start[field as 'battles']), worlds).campaign).toEqual(start);
+    for (const value of [false, true, 0, 1, '', 'x', [], null, undefined]) {
+      expect(() => readSave(broken(start, `campaign.${field}`, value), worlds), `${JSON.stringify(value)}`).toThrow(BadSaveError);
+    }
+  });
+
+  it('can be read again after every focus of every country, whatever it builds and wherever', () => {
+    for (const { scenario } of campaigns) {
+      const w: World = { scenario, rules: campaignRules };
+      const fresh = createCampaign(w, 5);
+      for (const side of scenario.sides) {
+        const tree = Object.values(treeOf(w, side)).filter(({ effects }) => effects.some(({ type }) => type === 'factories' || type === 'units'));
+        if (tree.length === 0) continue;
+        const done = tree.reduce((state, def) => carryOut(state, w, side, def, []), fresh);
+        const industry = Object.fromEntries(scenario.sides.map((id) => [id, trimLines(done, w, id)]));
+        const text = writeSave({ player: side, campaign: { ...done, industry } });
+        expect(() => readSave(text, [w]), `${scenario.id}: ${side}`).not.toThrow();
+      }
+    }
+  });
+
+  it('can be read again after China has built factories in Kunming, which had none', () => {
+    const { scenario } = campaigns.find(({ scenario: { id } }) => id === 'world1936')!;
+    const w: World = { scenario, rules: campaignRules };
+    const fresh = createCampaign(w, 5);
+    const campaign = carryOut(fresh, w, 'china', treeOf(w, 'china')['chi.kunming']!, []);
+    expect([fresh.factories.kunming, campaign.factories.kunming]).toEqual([undefined, 2]);
+    expect(readSave(writeSave({ player: 'uk', campaign }), [w]).campaign).toEqual(campaign);
   });
 });
 

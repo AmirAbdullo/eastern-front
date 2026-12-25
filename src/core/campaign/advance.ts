@@ -1,16 +1,16 @@
 import { nextRandom } from '../random';
 import { hitOn, isSurprised, lineUp } from './combat';
 import { boost, focusADay } from './focus';
-import { groupForNew, shiftFronts } from './groups';
+import { groupForNew, lookAfterFronts, shiftFronts } from './groups';
 import { factoriesOf, needsOf, trimLines, workADay } from './industry';
-import { backHome, capitulate, mustGiveUp } from './politics';
+import { backHome, capitulate, handTo, mustGiveUp, settleEstates } from './politics';
 import { canEnter, daysTo } from './route';
 import {
   FULL_ORG, type CampaignEvent, type CampaignResult, type CampaignState, type CampaignUnit, type ProvinceBattle,
   type World,
 } from './types';
 import {
-  areEnemies, areFriends, atlasOf, dayOf, hasWon, heirOf, homeOf, isThere, isWing, neighborsOf, newUnit, provinceDef, provincesOf,
+  areEnemies, areFriends, atlasOf, dayOf, hasWon, heirOf, homeOf, isThere, isWing, neighborsOf, newUnit, provinceDef,
   provincesWithin, regionDef, regionOf, suppliedProvinces, ticksPerDay,
 } from './world';
 
@@ -38,7 +38,12 @@ export function advance(state: CampaignState, world: World): CampaignResult {
   }
   draft.units = draft.units.filter((unit) => unit.hp > 0);
   if (!draft.winner) checkEnd(draft, world, events);
-  if (!newDay || draft.winner) return { state: draft, events };
+  const next = newDay && !draft.winner ? dealWithEachOther(draft, world, events) : draft;
+  return { state: lookAfterFronts(state, next, world, events), events };
+}
+
+/** What countries do to each other once a day: focuses take effect, and those who have lost too much give up. */
+function dealWithEachOther(draft: CampaignState, world: World, events: CampaignEvent[]): CampaignState {
   let next = focusADay(draft, world, events);
   if (next.holders !== draft.holders) next = refit(next, world);
   if (world.scenario.surrender) {
@@ -48,7 +53,8 @@ export function advance(state: CampaignState, world: World): CampaignResult {
       if (mustGiveUp(next, world, side)) next = refit(capitulate(next, world, side, events), world);
     }
   }
-  return { state: next, events };
+  const settled = settleEstates(next, world, events);
+  return settled === next ? next : refit(settled, world);
 }
 
 /** After land has changed hands without a fight: nobody keeps factories on their lines that are gone. */
@@ -306,16 +312,13 @@ function takeProvince(draft: Draft, world: World, armies: Armies, by: string, pr
   if (province === region) draft.training = draft.training.filter((order) => order.region !== region);
   const heir = heirOf(draft, world, region);
   if (heir !== null) {
-    draft.owners = { ...draft.owners, [region]: heir };
-    // Friends who helped leave the rest of it to the new owner.
-    const parts = provincesOf(world, region).filter((id) => draft.holders[id] !== heir && areFriends(draft, heir, draft.holders[id]!));
-    if (parts.length > 0) draft.holders = { ...draft.holders, ...Object.fromEntries(parts.map((id) => [id, heir])) };
+    ({ owners: draft.owners, holders: draft.holders } = handTo(draft, world, region, heir));
     events.push({ type: 'regionTaken', side: heir, from: owner, region });
   }
   draft.industry = { ...draft.industry, [owner]: trimLines(draft as CampaignState, world, owner) };
   const left = (armies.get(province) ?? []).filter(({ side: other }) => !areFriends(draft, other, by));
   fallBack(draft, world, armies, province, left, events);
-  shiftFronts(draft, world, province, events);
+  shiftFronts(draft, world, province);
   return draft.holders[province]!;
 }
 
