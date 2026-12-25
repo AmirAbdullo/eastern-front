@@ -226,3 +226,9 @@ dialog .coach {
     min-height: 2.75rem;
   }
 }
+
+/* The list of armies cuts off what is outside of it. */
+.units .coached {
+  outline-offset: -3px;
+  animation: none;
+}

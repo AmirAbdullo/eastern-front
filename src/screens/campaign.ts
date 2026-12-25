@@ -37,7 +37,7 @@ import { createProductionBoard } from '../render/productionBoard';
 import { ask } from '../render/question';
 import { provinceAtSpot } from '../render/provinceFinder';
 import { seenFrom, type WorldShapes } from '../render/regionShapes';
-import { standsOf, type Stand } from '../render/stands';
+import { gather, standsOf, type Stand } from '../render/stands';
 import { createMapStage } from '../render/mapStage';
 import { createViewport } from '../render/viewport';
 import { battleSpot, pieceSize } from '../render/worldView';
@@ -907,21 +907,22 @@ const ISLAND = 30;
 
 const near = (a: Point, b: Point, reach: number) => Math.abs(a.x - b.x) <= reach && Math.abs(a.y - b.y) <= reach;
 
-/** The mark of a battle, or a piece on the map. The one drawn last lies on top. */
+/** The mark of a battle, or a counter on the map with all the armies that are gathered in it. */
 function pieceUnder(at: Point): { battle: string } | { stand: Stand } | null {
   const point = viewport.toMap(at);
-  const stands = seenStands;
+  const { scale } = viewport.camera;
+  const counters = gather(seenStands, scale);
+  const away = (piece: Stand) => Math.hypot(piece.at.x - point.x, piece.at.y - point.y);
   if (isFar(viewport.camera)) {
-    const reach = DOT_REACH / viewport.camera.scale;
-    const away = (piece: Stand) => Math.hypot(piece.at.x - point.x, piece.at.y - point.y);
+    const reach = DOT_REACH / scale;
     // Close together as the dots are, the player's own come first.
-    const [closest] = stands.filter((piece) => away(piece) < reach)
+    const [closest] = counters.filter((piece) => away(piece) < reach)
       .toSorted((a, b) => Number(b.side === player) - Number(a.side === player) || away(a) - away(b));
     return closest ? { stand: closest } : null;
   }
-  const battle = Object.keys(campaign.battles).find((id) => near(point, battleSpot({ stands, shapes }, id), 14));
+  const battle = Object.keys(campaign.battles).find((id) => near(point, battleSpot({ stands: seenStands, shapes }, id), 14));
   if (battle !== undefined) return { battle };
-  const stand = stands.findLast((piece) => near(point, piece.at, (PIECE / 2 + 2) * pieceSize(viewport.camera.scale)));
+  const [stand] = counters.filter((piece) => near(point, piece.at, (PIECE / 2 + 2) * pieceSize(scale))).toSorted((a, b) => away(a) - away(b));
   return stand ? { stand } : null;
 }
 
