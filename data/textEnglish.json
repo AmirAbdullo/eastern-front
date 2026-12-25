@@ -40,7 +40,7 @@
   "about.flags": "All flags are drawn for this game, after written descriptions. Where a flag of the time carried a Nazi or other hate symbol, the game shows another flag that the country really used.",
   "about.mapSources": "All map sources and licenses",
   "about.version": "Version {version}",
-  "title.continue": "{campaign} · {side} · {date}",
+  "title.continue": "{campaign}\u00a0· {side}\u00a0· {date}",
   "title.campaigns": "Choose a campaign",
   "title.with": "With {countries}.",
   "title.occupied": "Occupied: {countries}.",
