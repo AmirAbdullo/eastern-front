@@ -77,11 +77,11 @@ export function createOrders(bakery: Bakery): Orders {
     const { state, shapes, drawn, path, camera } = scene;
     moves.clear();
     const reach = (PIECE / 2) * pieceSize(camera.scale);
-    for (const { side, points, count, picked, attacks } of marchesOf(scene, isFar(camera))) {
+    for (const { side, points, count, picked, attacks, joins } of marchesOf(scene, isFar(camera))) {
       if (camera.scale < 0.13 && !picked) continue;
       const color = picked ? PENCIL : sideLook[side]!.color;
       if (attacks !== null) drawInkArrow(moves, bow(points[0]!, points[1]!), { width: 10 * zoom, color, gap: state.battles[attacks] ? reach * 0.5 : 0, rim: picked ? '#3a2f08' : '#f6ecd2' });
-      else drawMarch(moves, points.length === 2 ? bow(points[0]!, points[1]!, 0.05) : smoothLine(points), Math.min(9 + count * 0.25, 14) * zoom, color, time === null ? 0 : time * 0.22);
+      else drawMarch(moves, points.length === 2 ? bow(points[0]!, points[1]!, 0.05) : smoothLine(points), Math.min(9 + count * 0.25, 14) * zoom, color, time === null ? 0 : time * 0.22, !joins);
     }
     if (drawn.length > 0) drawStaffLine(moves, evened(wayThrough(shapes, drawn)), PENCIL, 6 * zoom, true, null);
     if (path.length > 1) {

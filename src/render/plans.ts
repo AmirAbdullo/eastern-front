@@ -72,6 +72,8 @@ export interface March {
   readonly picked: boolean;
   /** The province they attack, or null for those that only march. */
   readonly attacks: string | null;
+  /** Whether it ends where it meets a longer march to the same place. */
+  readonly joins: boolean;
 }
 
 /** Whoever starts and ends this close to the way of a longer march goes with it, in pixels. */
@@ -92,13 +94,20 @@ export function marchesOf({ shapes, stands, player, chosen, camera: { scale } }:
     const picked = isPicked(stand);
     const attacks = stand.fighting ? stand.next : null;
     const points = wayThrough(shapes, stand.fighting ? [stand.next!] : wayOf(stand), stand.at);
-    const same = marches.find((march) => {
-      if (march.side !== stand.side || march.picked !== picked || march.attacks !== attacks) return false;
-      const start = march.points.findIndex((at) => distance(at, stand.at) * scale < ALONG);
-      return start >= 0 && march.points.some((at, i) => i > start && distance(at, points.at(-1)!) * scale < ALONG);
-    });
-    if (same) same.count += stand.units.length;
-    else marches.push({ side: stand.side, points: evened(points), count: stand.units.length, picked, attacks });
+    const goal = points.at(-1)!;
+    // Where it comes to a march that goes on to about the same place, it joins that one, like a river.
+    let [meets, main]: [number, (typeof marches)[number] | null] = [Infinity, null];
+    for (const march of marches) {
+      if (march.joins || march.side !== stand.side || march.picked !== picked || march.attacks !== attacks) continue;
+      const end = march.points.findLastIndex((at) => distance(at, goal) * scale < ALONG);
+      const at = points.findIndex((point) => march.points.some((other, i) => i < end && distance(point, other) * scale < ALONG));
+      if (at >= 0 && at < meets) [meets, main] = [at, march];
+    }
+    if (main) main.count += stand.units.length;
+    if (main && meets === 0) continue;
+    const meeting = main && main.points.reduce((best, at) => (distance(at, points[meets]!) < distance(best, points[meets]!) ? at : best));
+    const way = meeting ? [...points.slice(0, meets), meeting] : points;
+    marches.push({ side: stand.side, points: evened(way), count: stand.units.length, picked, attacks, joins: main !== null });
   }
   // Of those that nobody has picked, only the largest.
   const least = marches.filter(({ picked, attacks }) => !picked && attacks === null).toSorted((a, b) => b.count - a.count).slice(MOST);

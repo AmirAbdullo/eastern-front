@@ -1,6 +1,5 @@
 import type { CampaignScenario } from '../../src/core/campaign/types';
-import type { Edges } from '../../src/render/regionShapes';
-import { mapEdges } from '../map/projection';
+import { mapEdges, type Edges } from '../map/projection';
 import { barbarossa } from './barbarossa';
 import { grandCampaign } from './grandCampaign';
 import { overlord } from './overlord';

@@ -2,18 +2,10 @@ import { provinceFacts } from '../../data/map/provinces';
 import { regionFacts } from '../../data/map/regions';
 import { GROUND_SIZE, grounds, map, type Drawing, type Ground } from '../../data/map';
 import { decodeArcs, decodeLine, decodeRuns, decodeSteps, ringsOf, type Arc } from '../../data/map/lines';
-import { locate, mapEdges, project } from '../../data/map/projection';
+import { locate, mapEdges, project, type Edges } from '../../data/map/projection';
 import { towns } from '../../data/map/towns';
 import { t } from '../text';
 import type { Point } from '../core/hex';
-
-/** The part of the world that a campaign shows, in degrees. */
-export interface Edges {
-  readonly west: number;
-  readonly east: number;
-  readonly south: number;
-  readonly north: number;
-}
 
 /** One stretch of border, from the point before to the point after a neighbor's side. */
 export interface Border {

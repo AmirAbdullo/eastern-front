@@ -92,8 +92,8 @@ export function drawInkArrow(ink: Graphics, line: readonly Point[], { width, col
   ink.poly(shape).stroke({ color: rim, width: rimWidth, alpha: alpha * 0.95, join: 'round' });
 }
 
-/** A thin line with a head, and small wedges that run along it: somebody marches there. `shift` moves them. */
-export function drawMarch(ink: Graphics, line: readonly Point[], size: number, color: string, shift: number): void {
+/** A thin line and small wedges that run along it: somebody marches there. `shift` moves them. A line that joins another one has no head. */
+export function drawMarch(ink: Graphics, line: readonly Point[], size: number, color: string, shift: number, head = true): void {
   const total = lengthOf(line);
   if (total < size) return;
   for (const [stroke, width, alpha] of [['#0c0d08', 0.42, 0.26], ['#f6ecd2', 0.2, 0.62]] as const) {
@@ -112,7 +112,7 @@ export function drawMarch(ink: Graphics, line: readonly Point[], size: number, c
   };
   const apart = size * 6;
   for (let far = apart * (shift % 1); far < total; far += apart) wedge(far, 0.8, Math.min(far / apart, (total - far) / apart, 1));
-  wedge(total, 1.3, 1);
+  if (head) wedge(total, 1.3, 1);
 }
 
 /** A line to be reached or held, with teeth toward the enemy as on staff maps. */
