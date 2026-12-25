@@ -1,5 +1,5 @@
 import type { Amounts, CampaignScenario, RegionDef } from '../../src/core/campaign/types';
-import type { Edges } from '../../src/render/regionShapes';
+import type { Edges } from '../map/projection';
 import { minorNations } from './nations';
 import { provincesFor } from './provinces';
 

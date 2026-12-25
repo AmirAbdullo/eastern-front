@@ -3,11 +3,13 @@ import { placeName } from '../../src/render/placeNames';
 import { campaignRules } from '../campaigns/campaignRules';
 import { world1936, world1939 } from '../campaigns/worldWar';
 import { loadMap, map } from './index';
+import { decodeArcs, decodeSteps, ringsOf } from './lines';
 import { provinceFacts, provinceWays, type Way } from './provinces';
 import { regionFacts } from './regions';
 
 await loadMap();
-const drawing = map!;
+const borders = decodeArcs(map!.borders);
+const rings = ringsOf(borders);
 const ids = Object.keys(provinceFacts);
 const inRegion = Map.groupBy(ids, (id) => provinceFacts[id]!.region);
 
@@ -98,40 +100,47 @@ describe('the provinces of the world', () => {
 });
 
 describe('the drawing of the provinces', () => {
-  it('has every province in the order of the facts, by which borders number them', () => {
-    expect(Object.keys(drawing.provinces)).toEqual(ids);
-    expect(Object.keys(drawing.regions)).toEqual(Object.keys(regionFacts));
+  it('has the spot for the armies of every province', () => {
+    expect(decodeSteps(map!.middles)).toHaveLength(ids.length);
   });
 
   it('has every border between two that are there: provinces, land outside the game, or the sea', () => {
-    for (const [i, [left, right]] of drawing.borders.entries()) {
+    const outside = -Math.min(...borders.flatMap(({ left, right }) => [left, right]));
+    for (const [i, { left, right }] of borders.entries()) {
       expect(left, `border ${i}`).not.toBe(right);
       for (const side of [left, right]) {
-        expect(side).toBeGreaterThanOrEqual(-drawing.others.length);
+        expect(side).toBeGreaterThanOrEqual(-outside);
         expect(side).toBeLessThanOrEqual(ids.length);
+      }
+    }
+    // None is missing in between.
+    for (let number = -outside; number <= ids.length; number++) expect(rings.has(number), String(number)).toBe(true);
+  });
+
+  it('goes along every border once on each side, so that there are no gaps', () => {
+    const seen = borders.map((): [left: number, right: number] => [0, 0]);
+    for (const [number, own] of rings) {
+      for (const arc of own.flat()) {
+        const [border, side] = arc < 0 ? [-1 - arc, 'right'] as const : [arc, 'left'] as const;
+        expect(borders[border]![side], `border ${border}`).toBe(number);
+        seen[border]![side === 'left' ? 0 : 1]++;
+      }
+    }
+    expect(seen.every(([left, right]) => left === 1 && right === 1)).toBe(true);
+  });
+
+  it('closes every outline: each border starts where the one before it ends', () => {
+    for (const [number, own] of rings) {
+      for (const ring of own) {
+        const lines = ring.map((arc) => (arc < 0 ? borders[-1 - arc]!.line.toReversed() : borders[arc]!.line));
+        lines.forEach((line, i) => expect(line[0], String(number)).toEqual(lines.at(i - 1)!.at(-1)));
       }
     }
   });
 
-  it('goes along every border once on each side, so that there are no gaps', () => {
-    const seen = drawing.borders.map((): [left: number, right: number] => [0, 0]);
-    const goAround = (number: number, rings: readonly (readonly number[])[]) => {
-      expect(rings.length, String(number)).toBeGreaterThan(0);
-      for (const arc of rings.flat()) {
-        const [border, side] = arc < 0 ? [-1 - arc, 1] as const : [arc, 0] as const;
-        expect(drawing.borders[border]![side], `border ${border}`).toBe(number);
-        seen[border]![side]++;
-      }
-    };
-    ids.forEach((id, i) => goAround(i + 1, drawing.provinces[id]!.rings));
-    drawing.rest.forEach((rings, i) => goAround(-1 - i, rings));
-    // The sea has no outline of its own.
-    expect(seen).toEqual(drawing.borders.map(([left, right]) => [Number(left !== 0), Number(right !== 0)]));
-  });
-
   it('lets armies cross most borders on land: the others are too short, waterless or too high', () => {
-    const land = new Set(drawing.borders.filter(([left, right, dry]) => left > 0 && right > 0 && dry === 1)
-      .map(([left, right]) => `${Math.min(left, right)} ${Math.max(left, right)}`));
+    const land = new Set(borders.filter(({ left, right, dry }) => left > 0 && right > 0 && dry)
+      .map(({ left, right }) => `${Math.min(left, right)} ${Math.max(left, right)}`));
     const open = [...land].filter((pair) => {
       const [one, other] = pair.split(' ').map((number) => ids[Number(number) - 1]!) as [string, string];
       return provinceWays[one]!.some(({ to, sea }) => to === other && !sea);

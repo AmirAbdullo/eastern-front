@@ -49,10 +49,19 @@ export interface StrategicWeights {
   readonly mass: number;
   /** How much a neutral army next door counts, against 1 for an enemy. */
   readonly wary: number;
+  /** The same for an enemy across the sea, who has to land first. */
+  readonly overseas: number;
   /** Pull of a harbor town the enemy could land at. */
   readonly coast: number;
+  /** What share of its troops a theater must be short of, or have too many of, before any go from one to another. */
+  readonly loyal: number;
+  /** How much of `line` a coast is worth that nobody can walk to, and how much less that of an ally. */
+  readonly shore: number;
+  readonly abroad: number;
   /** How much less a front counts for each step it is away from home, beyond the first two. */
   readonly far: number;
+  /** How many times less it counts when ships have to take us there. */
+  readonly beyond: number;
   /** How many times as strong a small country must be to attack a neighbor by itself, and from what day on. */
   readonly bully: { readonly odds: number; readonly from: string };
   /** How an army of the player goes about its plan, in place of the numbers above. */
@@ -522,7 +531,11 @@ function deploy(survey: Survey, busy: ReadonlySet<string>): Order[] {
     const reach = neighborsOf(world, id).filter(
       (next) => areFriends(state, side, state.holders[next]!) && canInvade(state, world, enemies[0]!.side, id, next),
     );
-    for (const next of reach) facing.set(next, (facing.get(next) ?? 0) + power(survey, enemies) / reach.length ** 0.7);
+    const { sea = [], strait = [] } = provinceDef(world, id);
+    for (const next of reach) {
+      const share = sea.includes(next) && !strait.includes(next) ? weights.overseas : 1;
+      facing.set(next, (facing.get(next) ?? 0) + (share * power(survey, enemies)) / reach.length ** 0.7);
+    }
   }
   // Somebody is on the way into a place where nobody is: that comes before everything that is only a threat.
   for (const [id, coming] of survey.bound) {
@@ -539,21 +552,34 @@ function deploy(survey: Survey, busy: ReadonlySet<string>): Order[] {
     return points > 1 && sea.some((far) => !strait?.includes(far) && areEnemies(state, side, state.holders[far]!) &&
       canInvade(state, world, state.holders[far]!, far, id));
   }));
+  // Coasts with nothing but water in front of them are no front line, only a place to keep an eye on.
+  const isShore = (id: string) => {
+    const { sea = [], strait = [] } = provinceDef(world, id);
+    return !neighborsOf(world, id).some((near) => areEnemies(state, side, state.holders[near]!) && (!sea.includes(near) || strait.includes(near)));
+  };
   const goalSteps = goals.map((goal) => stepsTo(world, [goal]));
   const nearest = goalSteps.map((steps) => Math.min(...front.map((id) => steps.get(id) ?? NEVER)));
   const toFront = stepsTo(world, front);
   const homes = world.scenario.majors ? stepsTo(world, atlasOf(world).ids.filter((id) => homeOf(state, world, id) === side)) : null;
+  // Whatever goes to a front beyond the sea is missing at those that can be reached on foot.
+  const land = homes && piecesOf(survey, true);
+  const homeland = land && new Set([...land].filter(([id]) => homes.get(id) === 0).map(([, piece]) => piece));
   const demand = new Map(places.map((id) => {
     const behind = Math.min(...goalSteps.map((steps, i) => (steps.get(id) ?? NEVER) - nearest[i]!));
     const pull = front.includes(id) && goals.length > 0 ? weights.mass / (1 + behind) : 0;
     const friends = ground(survey, id).filter((unit) => !survey.mine(unit) && !areEnemies(state, side, unit.side));
-    const line = front.includes(id) || !homes ? weights.line : weights.line * 0.4;
-    const coast = harbors.has(id) ? weights.coast : 0;
+    const shore = homes !== null && front.includes(id) && isShore(id);
+    // The coast of an ally is first of all theirs to look after.
+    const guard = shore && state.holders[id] !== side ? weights.abroad : 1;
+    const line = !homes || (front.includes(id) && !shore) ? weights.line : weights.line * (shore ? weights.shore : 0.4) * guard;
+    const coast = harbors.has(id) ? weights.coast * guard : 0;
     const pressed = neighborsOf(world, id).some((near) => victims.includes(state.holders[near]!)) ? weights.mass : 0;
     const need = pressed + coast + line + weights.threat * (facing.get(id) ?? 0) + pull +
       (vital.includes(id) ? weights.vital / Math.max(front.length > 0 ? toFront.get(id) ?? NEVER : 2, 1) : 0);
     // Colonies far from any fighting get by with a few guards.
-    const away = homes ? 1 + weights.far * (front.includes(id) ? 1 : QUIET) * Math.max((homes.get(id) ?? 9) - 2, 0) : 1;
+    const away = homes
+      ? (1 + weights.far * (front.includes(id) ? 1 : QUIET) * Math.max((homes.get(id) ?? 9) - 2, 0)) * (homeland!.has(land!.get(id)!) ? 1 : weights.beyond)
+      : 1;
     return [id, Math.max((need - power(survey, friends) * 0.7) / away, homes ? 0.05 : 0.2)];
   }));
 
@@ -571,6 +597,23 @@ function deploy(survey: Survey, busy: ReadonlySet<string>): Order[] {
   const goalOf = (id: string) => ((demand.get(id) ?? 0) / asked) * total;
   const missing = (id: string) => goalOf(id) - strength(held.get(id) ?? []);
 
+  // Marching from one end of a continent to the other takes weeks, so whoever serves in one theater stays there until another
+  // is clearly short of troops.
+  const theaterOf = theatersOf(world, places, isShore);
+  const lacks = new Map<number, number>();
+  const sizes = new Map<number, number>();
+  for (const id of places) {
+    const theater = theaterOf.get(id)!;
+    lacks.set(theater, (lacks.get(theater) ?? 0) + missing(id));
+    sizes.set(theater, (sizes.get(theater) ?? 0) + goalOf(id));
+  }
+  const isBound = (from: string, to: string) => {
+    const [a, b] = [theaterOf.get(from), theaterOf.get(to)!];
+    if (a === undefined || a === b) return false;
+    const enough = (theater: number) => Math.max(weights.loyal * sizes.get(theater)!, UNIT * 1.5);
+    return lacks.get(b)! < enough(b) || -lacks.get(a)! < enough(a);
+  };
+
   const orders: Order[] = [];
   const piece = piecesOf(survey);
   for (const to of places.toSorted((a, b) => missing(b) - missing(a))) {
@@ -584,11 +627,15 @@ function deploy(survey: Survey, busy: ReadonlySet<string>): Order[] {
       for (const unit of held.get(id)!.toSorted((a, b) => b.org - a.org)) {
         const worthy = full(survey, unit);
         if (missing(to) < worthy * 0.6) break search;
-        if (-missing(id) < worthy * 0.6 || unit.province in state.battles) continue;
+        if (-missing(id) < worthy * 0.6 || unit.province in state.battles || isBound(id, to)) continue;
         if (unit.org < 30) continue;
         // Who is still on the way may have been cut off from where it was going.
         if (unit.province !== id && !findRoute(state, world, side, unit.province, to)) continue;
         orders.push({ type: 'move', unitIds: [unit.id], to, byPlan: true });
+        for (const [place, change] of [[id, worthy], [to, -worthy]] as const) {
+          const theater = theaterOf.get(place);
+          if (theater !== undefined) lacks.set(theater, lacks.get(theater)! + change);
+        }
         held.set(id, held.get(id)!.filter((other) => other !== unit));
         held.set(to, [...(held.get(to) ?? []), unit]);
       }
@@ -603,6 +650,25 @@ const INTERCEPT = 2;
 const QUIET = 5;
 /** Worth of a unit of infantry, about. */
 const UNIT = 3;
+
+/** Fronts and coasts that hang together, with a gap of a province at most, by number. A coast is another theater than the front beside it. */
+function theatersOf(world: World, places: readonly string[], isShore: (id: string) => boolean): ReadonlyMap<string, number> {
+  const kinds = new Map(places.map((id) => [id, isShore(id)]));
+  const theaters = new Map<string, number>();
+  let count = 0;
+  for (const start of places) {
+    if (theaters.has(start)) continue;
+    count++;
+    const found = new Set([start]);
+    for (const id of found) {
+      theaters.set(id, count);
+      for (const near of neighborsOf(world, id)) {
+        for (const next of [near, ...neighborsOf(world, near)]) if (kinds.get(next) === kinds.get(id)) found.add(next);
+      }
+    }
+  }
+  return theaters;
+}
 
 /**
  * With more places to look after than units, the least important ones get nobody, instead of all of them a part of a unit.
@@ -622,12 +688,12 @@ function settleFor(demand: Map<string, number>, total: number): number {
 const knownPieces = new WeakMap<object, WeakMap<object, Map<string, ReadonlyMap<string, number>>>>();
 
 /** The connected pieces of friendly land, by a number for each province in one. Remembered until a province changes hands. */
-function piecesOf({ state, world, side }: Survey): ReadonlyMap<string, number> {
+function piecesOf({ state, world, side }: Survey, onFoot = false): ReadonlyMap<string, number> {
   let byFactions = knownPieces.get(state.holders);
   if (!byFactions) knownPieces.set(state.holders, (byFactions = new WeakMap()));
   let known = byFactions.get(state.factions);
   if (!known) byFactions.set(state.factions, (known = new Map()));
-  const key = state.factions[side] ?? side;
+  const key = `${state.factions[side] ?? side}${onFoot ? ' on foot' : ''}`;
   const before = known.get(key);
   if (before) return before;
   const friends = new Set(world.scenario.sides.filter((other) => areFriends(state, side, other)));
@@ -638,8 +704,9 @@ function piecesOf({ state, world, side }: Survey): ReadonlyMap<string, number> {
     const queue = [start];
     pieces.set(start, ++count);
     for (const id of queue) {
+      const { sea = [], strait = [] } = provinceDef(world, id);
       for (const near of neighborsOf(world, id)) {
-        if (pieces.has(near) || !friends.has(state.holders[near]!)) continue;
+        if (pieces.has(near) || !friends.has(state.holders[near]!) || (onFoot && sea.includes(near) && !strait.includes(near))) continue;
         pieces.set(near, count);
         queue.push(near);
       }

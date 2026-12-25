@@ -1,6 +1,5 @@
 import type { ProvinceDef } from '../../src/core/campaign/types';
-import type { Edges } from '../../src/render/regionShapes';
-import { mapEdges, project } from '../map/projection';
+import { mapEdges, project, type Edges } from '../map/projection';
 import { provinceFacts, provinceWays } from '../map/provinces';
 
 /** Most of the time goes into loading and landing, so a long way takes less for each kilometer. */
