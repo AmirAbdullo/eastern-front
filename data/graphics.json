@@ -1,0 +1,30 @@
+{
+  "low": {
+    "scale": 0.75, "mostPixels": 1400000, "format": "rgba8unorm-srgb", "msaa": 0,
+    "detail": 0, "pictures": "half", "inset": false,
+    "shadows": false, "water": false, "clouds": false, "post": false,
+    "trees": 0, "formations": false,
+    "bakery": 20000000, "idle": 20, "fps": 0
+  },
+  "medium": {
+    "scale": 1, "mostPixels": 2100000, "format": "rgba16float", "msaa": 0,
+    "detail": 2, "pictures": "full", "inset": false,
+    "shadows": true, "water": true, "clouds": true, "post": true,
+    "trees": 0.5, "formations": true,
+    "bakery": 20000000, "idle": 30, "fps": 0
+  },
+  "high": {
+    "scale": 1, "mostPixels": 3700000, "format": "rgba16float", "msaa": 4,
+    "detail": 3, "pictures": "full", "inset": true,
+    "shadows": true, "water": true, "clouds": true, "post": true,
+    "trees": 1, "formations": true,
+    "bakery": 40000000, "idle": 30, "fps": 0
+  },
+  "ultra": {
+    "scale": 1, "mostPixels": 8300000, "format": "rgba16float", "msaa": 4,
+    "detail": 3, "pictures": "full", "inset": true,
+    "shadows": true, "water": true, "clouds": true, "post": true,
+    "trees": 1.5, "formations": true,
+    "bakery": 60000000, "idle": 60, "fps": 0
+  }
+}

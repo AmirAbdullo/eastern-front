@@ -16,6 +16,7 @@ import { trace, traceRings } from './trace';
 import { drawBadges, drawGoalLine, drawPlan, drawSectors, evened, marchesOf, placeBadges } from './plans';
 import { DOTS_ONLY, drawCountries, drawDots, FAR, goalCities, isFar, modelsFor, SMALL } from './overview';
 import { gather, type Counter, type Stand } from './stands';
+import type { When } from './when';
 
 /** Everything one frame of the campaign map needs. Drawing never changes any of it. */
 export interface WorldScene {
@@ -24,6 +25,8 @@ export interface WorldScene {
   readonly shapes: WorldShapes;
   readonly camera: Camera;
   readonly view: Size;
+  /** For the seasons and the light. */
+  readonly when: When;
   /** Everything that stands or marches on the map. */
   readonly stands: readonly Stand[];
   /** The side the person plays. Its marches show, and battles are colored by how they go for it. */

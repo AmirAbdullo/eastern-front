@@ -5,6 +5,7 @@ import { createMapStage } from '../render/mapStage';
 import { whenBaked } from '../render/models/sprites';
 import { part } from '../render/parts';
 import { standsOf, type Stand } from '../render/stands';
+import { whenOf } from '../render/when';
 import { prepareShapes, shapesOf } from './shapes';
 
 export { prepareShapes };
@@ -13,6 +14,9 @@ export { prepareShapes };
 
 const canvas = part<HTMLCanvasElement>(document.querySelector<HTMLElement>('#title')!, 'backdrop');
 const stage = createMapStage(canvas, draw);
+
+/** The light behind the title is always that of a late afternoon. */
+const HOUR = 16.5;
 
 /** The state behind the title. It only changes with the campaign that is picked. */
 let shown: { world: World; own: CampaignState | null; state: CampaignState; stands: readonly Stand[] } | null = null;
@@ -56,6 +60,7 @@ function drawNow(now: number): void {
       shapes,
       camera: { scale, x: (width - shapes.width * scale) / 2, y: (height - shapes.height * scale) / 2 },
       view: { width, height },
+      when: { ...whenOf(world, state.tick), hour: HOUR },
       stands,
       player: null, selected: null, chosen: new Set(), group: null, drawn: [], path: [], focus: null, hungry: new Set(), balances: new Map(),
     },

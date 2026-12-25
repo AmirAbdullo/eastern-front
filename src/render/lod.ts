@@ -1,0 +1,49 @@
+/*
+ * What shows at which zoom, in one table for all layers. (Package D. The numbers are those of the plan. The layers still have
+ * their own, and take these over one by one.)
+ */
+
+interface Range {
+  /** Comes up between these two scales, in CSS pixels for each map unit. The same number twice is a switch. */
+  readonly from?: readonly [number, number];
+  /** And goes away between these. */
+  readonly to?: readonly [number, number];
+}
+
+const table = {
+  stateBorders: { from: [0.16, 0.42] },
+  /** On top of that, each province waits until it is 14 to 42 pixels large. */
+  provinceBorders: { from: [0.3, 0.6] },
+  /** Ask with the width of the river times the scale. */
+  rivers: { from: [0.35, 0.9] },
+  lanes: { from: [0.2, 0.7] },
+  mainRails: { from: [0.42, 0.7] },
+  rails: { from: [0.9, 1.2] },
+  ties: { from: [2, 2.6] },
+  footprints: { from: [0.55, 0.85] },
+  houses: { from: [1.6, 2.4] },
+  mainTowns: { from: [0.95, 0.95] },
+  towns: { from: [1.35, 1.35] },
+  /** Crowns, furrows and rocks in the texture of the land. Under trees that stand by themselves, only 35% of the crowns are left. */
+  detail: { from: [0.48, 1.67] },
+  trees: { from: [1.5, 2.3] },
+  industry: { from: [1.3, 1.9] },
+  smallModels: { to: [0.43, 0.49] },
+  counters: { from: [0.43, 0.49] },
+  counterBase: { to: [1.6, 2.2] },
+  formations: { from: [1.6, 2.2] },
+} as const satisfies Record<string, Range>;
+
+export type LodName = keyof typeof table;
+
+const rise = ([from, to]: readonly [number, number], x: number): number => {
+  if (from === to) return x > from ? 1 : 0;
+  const part = Math.min(Math.max((x - from) / (to - from), 0), 1);
+  return part * part * (3 - 2 * part);
+};
+
+/** How much of something shows, from 0 for nothing to 1 for all of it. */
+export function share(what: LodName, scale: number): number {
+  const { from, to }: Range = table[what];
+  return (from ? rise(from, scale) : 1) * (to ? 1 - rise(to, scale) : 1);
+}

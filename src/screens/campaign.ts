@@ -41,6 +41,7 @@ import { seenFrom, type WorldShapes } from '../render/regionShapes';
 import { gather, standsOf, type Stand } from '../render/stands';
 import { createMapStage } from '../render/mapStage';
 import { createViewport } from '../render/viewport';
+import { whenOf } from '../render/when';
 import { battleAt, pieceSize } from '../render/worldView';
 import { play, setScene } from '../sound';
 import { t } from '../text';
@@ -318,6 +319,7 @@ function redraw(): void {
         shapes,
         camera: viewport.camera,
         view: viewport.size,
+        when: whenOf(world, campaign.tick, part, !clock.paused),
         stands,
         player,
         selected,
