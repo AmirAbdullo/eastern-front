@@ -37,9 +37,9 @@ Everything is in `desktop\dist\`:
 
 | File | Size | What it is |
 |---|---|---|
-| `Eastern-Front-Setup-0.1.0.exe` | 99 MB | The installer. Asks for a folder, makes shortcuts on the desktop and in the Start menu, and can be removed under Installed apps in Windows. |
-| `Eastern-Front-0.1.0-windows.zip` | 136 MB | The same without installing. Unpack it anywhere and start `Eastern Front.exe`. |
-| `win-unpacked\Eastern Front.exe` | 311 MB for the folder | The app as it is before it is packed. Starts right here, unless Windows blocks it (see below). |
+| `Eastern-Front-Setup-0.1.0.exe` | 101 MB | The installer. Asks for a folder, makes shortcuts on the desktop and in the Start menu, and can be removed under Installed apps in Windows. |
+| `Eastern-Front-0.1.0-windows.zip` | 139 MB | The same without installing. Unpack it anywhere and start `Eastern Front.exe`. |
+| `win-unpacked\Eastern Front.exe` | 315 MB for the folder | The app as it is before it is packed. Starts right here, unless Windows blocks it (see below). |
 
 Most of the size is Electron, which brings its own browser engine. The game itself is about 5 MB of it.
 

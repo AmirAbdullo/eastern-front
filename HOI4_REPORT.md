@@ -303,3 +303,29 @@ A tutorial, and settings with volumes for music and effects.
 - **Desktop app:** Electron, with an installer and a zip for Windows, full screen, and saves as files. [BUILD_DESKTOP.md](BUILD_DESKTOP.md) has the commands.
 - **Steam:** [STEAM_PREP.md](STEAM_PREP.md) is the checklist, with the parts that only you can do marked.
 
+### Reviewed and repaired
+
+Six reviewers played the build and tried to break it: looks, small screens, a new player, the map, the battle, and the release itself. They reported 49 problems, some of them more than once. All are fixed, except that slow computers still wait a moment (see below). The worst three:
+
+- "Got it" on a hint did nothing, so the first card of every campaign stayed on the map.
+- A phone held sideways left a strip of 81 pixels for the map. It is now playable at 844 x 390 and 667 x 375.
+- Pressing Play too early skipped the first six steps of the tutorial, and one step asked for a battle that was not there.
+
+### Speed and size
+
+| 1920 x 1080 | This PC | Processor slowed 4 times |
+| --- | --- | --- |
+| Moving the map | 181 fps | 75 fps |
+| Zooming | 180 fps | 160 fps |
+| A war at full speed | 178 fps | 57 fps |
+
+The website is 5 MB for playing offline, from 1.2 MB. The installer for Windows is 101 MB, because it brings its own browser engine.
+
+### What is not finished, or not known
+
+- **Windows blocks the packaged app on this PC.** Smart App Control only lets signed programs start. I did not touch it. `npm --prefix desktop start` runs the same app, and that is how it was tested. BUILD_DESKTOP.md has the ways out.
+- **Electron, not Tauri.** Tauri needs Rust and Microsoft's build tools, whose license only you can accept.
+- **Nobody has listened to the music.** Levels and notes are measured, taste is not.
+- **Nobody new has played the tutorial.** Scripts played it to the end with mouse and touch. The 15 minutes are an estimate.
+- **Slow computers wait a moment.** With the processor slowed 4 times, the title does not answer for about a second while the map is prepared. It was almost four.
+- **Not tried on real devices:** phones, touchpads, two screens, a laptop with a weak graphics chip.
