@@ -115,47 +115,68 @@ export interface Counter extends Stand {
 }
 
 /**
- * How close together stands have to be for one counter, in map units by zoom. It only grows while zooming out, so that two
- * counters join once and do not part again.
+ * How close together stands have to be for one counter, in map units: more with every level, each for the zooms below its own.
+ * Every level joins whole counters of the one before, so that two armies that joined while zooming out do not part again.
  */
-const REACH: readonly (readonly [scale: number, reach: number])[] = [[0.08, 290], [0.13, 260], [0.25, 176], [0.46, 118], [0.7, 66], [0.9, 40], [1.4, 31]];
+const LEVELS: readonly (readonly [below: number, reach: number])[] = [
+  [Infinity, 31], [1.05, 40], [0.8, 57], [0.64, 85], [0.5, 120], [0.34, 165], [0.19, 230], [0.1, 290],
+];
 
-function reachAt(scale: number): number {
-  const i = REACH.findIndex(([at]) => at >= scale);
-  if (i < 1) return REACH.at(i)![1];
-  const [[a, from], [b, to]] = [REACH[i - 1]!, REACH[i]!];
-  return from * (to / from) ** (Math.log(scale / a) / Math.log(b / a));
+interface Group {
+  readonly first: Stand;
+  readonly parts: readonly Stand[];
+  /** How many units it has. */
+  readonly size: number;
 }
 
-const gathered = new WeakMap<readonly Stand[], { scale: number; counters: readonly Counter[] }>();
+/** The largest groups stay where they are, and the smaller ones of their side around them join. Of two alike, the first in the list counts as larger. */
+function join(groups: readonly Group[], reach: number): Group[] {
+  const all: (Group & { parts: Stand[]; size: number })[] = [];
+  const bySide = new Map<string, typeof all>();
+  for (const { first, parts, size } of groups.toSorted((a, b) => b.size - a.size)) {
+    const { side, at, atSea } = first;
+    let larger = bySide.get(side);
+    if (!larger) bySide.set(side, (larger = []));
+    let closest: (typeof all)[number] | null = null;
+    let least = reach;
+    for (const group of larger) {
+      const x = Math.abs(group.first.at.x - at.x);
+      if (x >= least || group.first.atSea !== atSea) continue;
+      // Counters are wider than they are high.
+      const y = (group.first.at.y - at.y) * 1.15;
+      const away = Math.sqrt(x * x + y * y);
+      if (away < least) [closest, least] = [group, away];
+    }
+    if (closest) {
+      closest.parts.push(...parts);
+      closest.size += size;
+      continue;
+    }
+    const group = { first, parts: [...parts], size };
+    larger.push(group);
+    all.push(group);
+  }
+  return all;
+}
+
+const counterOf = ({ first, parts }: Group): Counter => ({
+  ...first, parts, units: parts.length === 1 ? first.units : parts.flatMap(({ units }) => units), fighting: parts.some(({ fighting }) => fighting),
+});
+
+const gathered = new WeakMap<readonly Stand[], { groups: readonly Group[]; counters?: readonly Counter[] }[]>();
 
 /**
  * Gathers the armies that would cover each other. It looks at the whole map and never at the part that shows, so that nothing
- * changes while the map only moves. The largest army stays where it is, and the smaller ones of its side around it join.
+ * changes while the map only moves.
  */
 export function gather(stands: readonly Stand[], scale: number): readonly Counter[] {
-  const known = gathered.get(stands);
-  if (known?.scale === scale) return known.counters;
-  const reach = reachAt(scale);
-  const bySide = new Map<string, { first: Stand; parts: Stand[] }[]>();
-  for (const stand of stands.toSorted((a, b) => b.units.length - a.units.length || (a.key < b.key ? -1 : 1))) {
-    let groups = bySide.get(stand.side);
-    if (!groups) bySide.set(stand.side, (groups = []));
-    let closest: { first: Stand; parts: Stand[] } | null = null;
-    let least = reach;
-    for (const group of groups) {
-      const x = Math.abs(group.first.at.x - stand.at.x);
-      if (x >= least || group.first.atSea !== stand.atSea) continue;
-      // Counters are wider than they are high.
-      const away = Math.hypot(x, (group.first.at.y - stand.at.y) * 1.15);
-      if (away < least) [closest, least] = [group, away];
-    }
-    if (closest) closest.parts.push(stand);
-    else groups.push({ first: stand, parts: [stand] });
+  let levels = gathered.get(stands);
+  if (!levels) gathered.set(stands, (levels = []));
+  const level = LEVELS.findLastIndex(([below]) => scale < below);
+  while (levels.length <= level) {
+    const closer = levels.at(-1)?.groups ?? stands.toSorted((a, b) => (a.key < b.key ? -1 : 1)).map((first): Group => ({ first, parts: [first], size: first.units.length }));
+    levels.push({ groups: join(closer, LEVELS[levels.length]![1]) });
   }
-  const counters = [...bySide.values()].flat().map(({ first, parts }): Counter => ({
-    ...first, parts, units: parts.length === 1 ? first.units : parts.flatMap(({ units }) => units), fighting: parts.some(({ fighting }) => fighting),
-  }));
-  gathered.set(stands, { scale, counters });
-  return counters;
+  const known = levels[level]!;
+  return (known.counters ??= known.groups.map(counterOf));
 }

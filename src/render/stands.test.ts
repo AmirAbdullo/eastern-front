@@ -36,6 +36,20 @@ describe('gather', () => {
     expect(counts.at(-1)!).toBeLessThan(counts[0]! / 2);
   });
 
+  it('never takes a counter apart while zooming out', () => {
+    // Armies in every third province as well, for a map as full as in a war
+    const more = [...shapes.provinces].filter((_, i) => i % 3 === 0).map(([id, { center }], i) =>
+      ({ ...stands[i % stands.length]!, key: `more ${id}`, side: ['germany', 'ussr'][i % 2]!, atSea: false, at: center }));
+    const full = [...stands, ...more];
+    let before = gather(full, 2.5);
+    for (let scale = 2.5; scale > 0.06; scale *= 0.98) {
+      const now = gather(full, scale);
+      const counterOf = new Map(now.flatMap((counter) => counter.parts.map(({ key }) => [key, counter] as const)));
+      expect(before.filter(({ parts }) => new Set(parts.map(({ key }) => counterOf.get(key))).size > 1)).toEqual([]);
+      before = now;
+    }
+  });
+
   it('does not depend on the order of the armies', () => {
     const keys = (list: typeof stands) => gather(list, 0.3).map(({ key }) => key).toSorted();
     expect(keys(stands.toReversed())).toEqual(keys(stands));
