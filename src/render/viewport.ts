@@ -182,5 +182,11 @@ export function createViewport(
   // Once right away, so a tap before the first frame already finds the right spot.
   fit();
   new ResizeObserver(fit).observe(canvas);
+  // The same size may need more pixels, as when the window moves to a sharper screen.
+  const watch = (): void => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => {
+    fit();
+    watch();
+  }, { once: true });
+  watch();
   return viewport;
 }
