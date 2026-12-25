@@ -50,7 +50,7 @@ export const mud: Readonly<Partial<Record<Biome, string>>> = { fields: '#66513b'
 
 export const snow = { peak: '#e9eef2', shade: '#93a8c4', wetEdge: '#8f9088' } as const;
 
-/** How much of what shows at three zooms. In between, mix over the logarithm of the scale; beyond them, keep the last one. */
+/** How much of what shows at five zooms. In between, mix over the logarithm of the scale; beyond them, keep the last one. */
 export interface ZoomLook {
   /** CSS pixels for each map unit. */
   readonly scale: number;
@@ -89,13 +89,13 @@ export function zoomLook(scale: number): ZoomLook {
 
 /** The sea by its depth in meters. The first one only shows within `shoreWidth` map units of the coast. */
 export const seaStops: readonly (readonly [depth: number, color: string])[] = [
-  [0, '#6a9f98'], [20, '#4f8a8c'], [60, '#37707f'], [200, '#275a70'], [1000, '#1c4860'], [3000, '#143950'], [6000, '#0f2c42'],
+  [0, '#6a9f98'], [20, '#3f7b81'], [60, '#2f6677'], [200, '#245369'], [1000, '#1c4860'], [3000, '#143950'], [6000, '#0f2c42'],
 ];
 
 export const sea = {
   shoreWidth: 4,
   /** The first two stops where it is warm: all of it closer to the equator than `latitude`, and gone `fade` degrees farther out. */
-  tropics: { colors: ['#5cb0a6', '#3f9599'], latitude: 20, fade: 14 },
+  tropics: { colors: ['#5cb0a6', '#388a90'], latitude: 20, fade: 14 },
   /** Mixed in beyond this latitude, all of it `fade` degrees farther north. */
   north: { latitude: 55, fade: 12, color: '#4a6468', share: 0.15 },
   ice: '#b4c4cc',
