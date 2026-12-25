@@ -154,7 +154,8 @@ export function drawFocus(ctx: CanvasRenderingContext2D, hex: Hex, exists: (hex:
 
 /* ---------- Attacks ---------- */
 
-const span = ([low, high]: readonly [number, number]): string => (high === 0 ? '0' : low === high ? `−${low}` : `${low === 0 ? '' : '−'}${low}–${high}`);
+/** A range has no minus sign, because next to the dash it would look like a second one. */
+const span = ([low, high]: readonly [number, number]): string => (high === 0 ? '0' : low === high ? `−${low}` : `${low}–${high}`);
 
 /** Four corners around an enemy that can be attacked. They breathe slowly, and close in on the one that is picked. */
 export function drawTarget(ctx: CanvasRenderingContext2D, hex: Hex, picked: boolean, time: number): void {

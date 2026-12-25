@@ -52,6 +52,16 @@ describe('tally', () => {
     expect(report.turns).toBe(4);
   });
 
+  it('counts the turns that were fought, also when the turn has gone up just before the end', () => {
+    const turns = (by: 'objectives' | 'time' | 'rout', activeSide: string) =>
+      reportOf(startTally(start), { ...over(player, by, [], {}, 6), activeSide }, player).turns;
+    const [first, second] = start.sides as [string, string];
+    expect(turns('objectives', first)).toBe(5);
+    expect(turns('objectives', second)).toBe(6);
+    expect(turns('time', first)).toBe(5);
+    expect(turns('rout', first)).toBe(6);
+  });
+
   it('knows no best unit when nobody fired', () => {
     expect(reportOf(startTally(start), over(enemy, 'objectives', []), player).best).toBeNull();
   });

@@ -8,7 +8,7 @@ import { armyIn, createCampaign } from '../core/campaign/world';
 import page from '../../index.html?raw';
 import panel from '../render/campaignPanel.ts?raw';
 import { hasText } from '../text';
-import { hintNow, hints, lessonNow, lessons, opening, type Desk } from './lessons';
+import { cardOf, hintNow, hints, lessonNow, lessons, opening, regionOf, type Desk } from './lessons';
 
 const start = (more: Partial<Desk> = {}): Desk => ({
   world, campaign: applyOrder(createCampaign(world, 7), world, 'ussr', opening).state, player: 'ussr', screen: 'campaign', selected: null, chosen: 0, looked: false,
@@ -68,8 +68,10 @@ describe('the lessons', () => {
     const moved = hexBattle!.state.units.map((one) => (one === unit ? { ...one, movesLeft: one.movesLeft - 1 } : one));
     desk = { ...desk, campaign: { ...desk.campaign, hexBattle: { ...hexBattle!, state: { ...hexBattle!.state, units: moved } } } };
     expect(lessonNow(desk, at('battle.act'))).toBe(at('battle.end'));
-    desk = { ...desk, campaign: { ...desk.campaign, hexBattle: { ...hexBattle!, state: { ...hexBattle!.state, turn: 2 } } } };
+    // While the enemy moves, there is no turn to end.
+    desk = { ...desk, campaign: { ...desk.campaign, hexBattle: { ...hexBattle!, state: { ...hexBattle!.state, activeSide: 'germany' } } } };
     expect(lessonNow(desk, at('battle.end'))).toBe(at('battle.win'));
+    expect(lessonNow(desk, at('battle.pick'))).toBe(at('battle.win'));
     desk = { ...desk, screen: 'campaign', campaign: { ...desk.campaign, hexBattle: null } };
     expect(lessonNow(desk, at('battle.win'))).toBe(at('production'));
     desk = { ...desk, board: 'production' };
@@ -91,6 +93,49 @@ describe('the lessons', () => {
     expect(lessonNow(desk, 1)).toBe(at('zoomIn'));
     const taken = { ...desk, campaign: { ...desk.campaign, owners: { ...desk.campaign.owners, rostov: 'ussr' } } };
     expect(lessonNow(taken, 1)).toBe(at('production'));
+  });
+
+  it('still teach the attack to a player who presses Play first', () => {
+    const early = { ...run(start(), 20), paused: false };
+    expect(lessonNow(early, 1)).toBe(at('look'));
+    expect(lessonNow({ ...early, looked: true }, 1)).toBe(at('pick'));
+    // Time has passed, but not for the attack that is ordered now.
+    let desk: Desk = { ...early, looked: true, paused: true };
+    desk = march(march(desk, 'krasnodar', 'rostov'), 'stavropol', 'rostov');
+    expect(lessonNow(desk, 1)).toBe(at('time'));
+    expect(lessonNow({ ...desk, paused: false }, 1)).toBe(at('time'));
+    expect(lessonNow({ ...run(desk, 1), paused: false }, 1)).toBe(at('zoomIn'));
+  });
+
+  it('ask for nothing that is not there', () => {
+    // Nobody was sent, so there will be no battle.
+    expect(lessonNow(start(), at('time'))).toBe(at('time'));
+    expect(lessonNow({ ...start(), paused: false }, at('time'))).toBe(at('production'));
+    // The battle was over before the player looked at it.
+    expect(lessonNow(march(start(), 'krasnodar', 'rostov'), at('zoomIn'))).toBe(at('production'));
+    // The army of the lesson has gone somewhere else.
+    const units = start().campaign.units.map((unit) => (unit.region === 'krasnodar' ? { ...unit, region: 'stalingrad' } : unit));
+    expect(lessonNow({ ...start(), campaign: { ...start().campaign, units } }, at('pick'))).toBe(at('pincer'));
+  });
+
+  it('come to an end with the campaign, whatever is left', () => {
+    const over = { ...start(), campaign: { ...start().campaign, winner: 'ussr' } };
+    for (const { id } of lessons) expect(lessonNow(over, at(id))).toBe(at('over'));
+  });
+
+  it('point back to an army that is no longer picked', () => {
+    expect(regionOf({ selected: 'krasnodar', chosen: 4 }, at('attack'))).toBe('rostov');
+    expect(regionOf({ selected: null, chosen: 0 }, at('attack'))).toBe('krasnodar');
+    expect(regionOf({ selected: 'krasnodar', chosen: 0 }, at('attack'))).toBe('krasnodar');
+    expect(regionOf({ selected: null, chosen: 0 }, at('take'))).toBe('rostov');
+  });
+
+  it('show the way back to a battle that was left, and stay out of later ones', () => {
+    expect(cardOf(start({ screen: 'battle' }), at('battle.act'))).toBe('battle.act');
+    expect(cardOf(start(), at('battle.act'))).toBe('away');
+    expect(cardOf(start({ screen: 'battle' }), at('production'))).toBeNull();
+    expect(cardOf(start(), at('production'))).toBe('production');
+    expect(hasText('lesson.away') && hasText('lesson.away.text') && page.includes('data-action="open-battle"')).toBe(true);
   });
 
   it('leave the first unit to the player: the store has enough for one of each kind', () => {

@@ -66,6 +66,9 @@ function percent(share: number): string {
   return `${share > 0 ? '+' : '−'}${Math.round(Math.abs(share) * 100)}%`;
 }
 
+/** The button for the end of a turn changes its meaning under the hand. The second click of a double click means the old one. */
+const DOUBLE_CLICK_MS = 500;
+
 export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelActions): Panel {
   const turn = part(screen, 'turn');
   const side = part(screen, 'side');
@@ -78,8 +81,13 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
   const banner = part(screen, 'banner');
   const bannerTitle = part(screen, 'banner-title');
   let computerMoves = false;
+  let changedAt = -Infinity;
   const rows = new Map<string, { button: HTMLButtonElement; status: HTMLElement; brief: HTMLElement; moves: HTMLElement }>();
-  endTurn.addEventListener('click', () => (computerMoves ? actions.skip() : actions.endTurn()));
+  endTurn.addEventListener('click', () => {
+    if (performance.now() - changedAt < DOUBLE_CLICK_MS) return;
+    if (computerMoves) actions.skip();
+    else actions.endTurn();
+  });
 
   function rebuildList(units: readonly (Unit | Wing)[]): void {
     rows.clear();
@@ -346,7 +354,9 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
       }
 
       endTurn.disabled = state.victory !== null || player === null;
+      const before = computerMoves;
       computerMoves = !endTurn.disabled && view.computerMoves;
+      if (computerMoves !== before) changedAt = performance.now();
       setLabel(endTurn, t(computerMoves ? 'turn.skip' : 'turn.end'), computerMoves ? 'skip' : 'check');
       endTurn.dataset.tip = computerMoves ? 'skipAhead' : 'endTurn';
       updateBanner(view);

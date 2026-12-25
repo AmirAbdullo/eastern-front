@@ -264,11 +264,11 @@ Dates in 8 games from each start (the middle one, and the range):
 
 ## Tutorial and hints
 
-- **The tutorial is a small campaign of its own,** `data/campaigns/rostov.ts`: the Soviet attack on Rostov in November 1941. It uses the same rules and screens as every other campaign, so nothing the player learns there is untrue later. Nobody can lose it by dawdling: in tests a beginner who only follows the cards won 12 of 12.
-- **Each lesson watches the state of the game** (`src/screens/lessons.ts`) and goes on when the thing is done, however it was done. Nothing is locked, and every step can be skipped. Whoever runs ahead passes the lessons they no longer need.
+- **The tutorial is a small campaign of its own,** `data/campaigns/rostov.ts`: the Soviet attack on Rostov in November 1941. It uses the same rules and screens as every other campaign, so nothing the player learns there is untrue later. In tests a beginner who only follows the cards won 12 of 12. Whoever lets time run for half a year without giving orders can lose it.
+- **Each lesson watches the state of the game** (`src/screens/lessons.ts`) and goes on when the thing is done, however it was done. Nothing is locked, and every step can be skipped. Whoever runs ahead passes the lessons they no longer need. Time that runs without an attack passes nothing, so pressing Play first loses no lesson. A lesson that asks for something that is gone, such as a battle that is already won, passes by itself. When the campaign is over, only the last card is left.
 - **It never touches the player's saved campaign,** and is not saved itself. It is meant to take less than 15 minutes, which nobody has timed with a beginner yet.
 - **The card says what, the ring says where.** The map moves by itself when the region in question is out of sight or under the card. On phones the card is flat and lies at the top.
-- **Hints are eight short cards for normal campaigns,** each shown once ever, when its subject first comes up. One click turns them off for good, and Settings turns them on again from the start.
+- **Hints are eight short cards for normal campaigns,** each shown once ever, when its subject first comes up. One click turns them off for good, and Settings turns them on again from the start. The two that would become untrue (time stands still, no focus) go away by themselves.
 - In the tutorial the staff does not train units until the player has done it once.
 
 ## Desktop app

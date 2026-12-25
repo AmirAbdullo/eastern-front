@@ -38,6 +38,7 @@ import { setScene } from '../sound';
 import { t } from '../text';
 import { count } from '../analytics';
 import { createPace } from './pace';
+import { inLessons } from './teacher';
 
 /** How long the player gets to take in what the computer did. */
 const AFTER_MOVE_MS = 150;
@@ -100,6 +101,10 @@ const stage = createStage(ruleset);
 stage.reset(battle);
 /** How long the last action takes to show, in milliseconds. */
 let showing = 0;
+/** Until then the last action still shows. */
+let showsUntil = 0;
+/** Where the mouse rests on the map, until it clicks. */
+let mouse: Point | null = null;
 
 const canvas = screen.querySelector<HTMLCanvasElement>('.map')!;
 const toCampaign = screen.querySelector<HTMLElement>('[data-action=open-campaign]')!;
@@ -211,6 +216,7 @@ function refresh(): void {
     touch,
   });
   if (!screen.hidden) hearBattle();
+  updateTip();
   redraw();
 }
 
@@ -319,8 +325,10 @@ function perform(action: BattleAction): string {
   battle = result.state;
   const how = pace.skipping ? 'skip' : reducedMotion() ? 'still' : 'play';
   showing = stage.show(before, battle, result.events, performance.now(), how, player);
+  showsUntil = performance.now() + showing;
   tally = addUp(tally, result.events);
-  if (match) keepTally(tally, battle);
+  // The tutorial is not saved, and the count of a saved battle must not be lost to it.
+  if (match && !inLessons()) keepTally(tally, battle);
   if (battle.victory && player !== null) {
     unread = true;
     clearTimeout(reportTimer);
@@ -522,6 +530,9 @@ function canStillDoAll(unit: Unit): boolean {
 /** The unit in the player's hand. */
 export const pickedInBattle = (): string | null => selectedId;
 
+/** The title of the battle is still up, or about to come. */
+export const battleOpens = (): boolean => opening !== null || hud.opening;
+
 export function matchOpen(): boolean {
   return match !== null;
 }
@@ -542,7 +553,8 @@ export function dropMatch(): void {
   practice = null;
   clearView();
   viewport.reset();
-  if (player !== null && !battle.victory && !isPlayersTurn()) void playComputer();
+  // Behind the campaign, so nobody has to hear whose turn it is there.
+  if (player !== null && !battle.victory && !isPlayersTurn()) void playComputer(true);
 }
 
 const finishButton = screen.querySelector<HTMLButtonElement>('.finish')!;
@@ -559,9 +571,9 @@ finishButton.addEventListener('click', () => {
 /* ---------- The computer's turn ---------- */
 
 /** Plays every side that is not the player's, one step at a time, slowly enough to follow. */
-async function playComputer(): Promise<void> {
+async function playComputer(quietly = false): Promise<void> {
   const wait = pace.begin();
-  if (!pace.skipping) announceTurn();
+  if (!pace.skipping && !quietly) announceTurn();
   panel.announce([...report, t('report.computer', { side: t(`side.${battle.activeSide}`) })].join(' '));
   if (!(await wait(AFTER_MOVE_MS * 2))) return;
   while (!battle.victory && !isPlayersTurn()) {
@@ -619,14 +631,15 @@ function hexUnder(at: Point): Hex | null {
 const tip = createTip(canvas);
 
 /** What the unit under the mouse fights with. */
-function showTip(at: Point | null): void {
-  const hex = at && hexUnder(at);
+function updateTip(): void {
+  const hex = mouse && hexUnder(mouse);
   const unit = hex && unitAt(battle, hex);
-  if (!unit) {
+  // For an enemy that can be attacked the forecast says it all, and the card would cover it, or the shot.
+  if (!unit || performance.now() < showsUntil || targets().some(({ id }) => id === unit.id)) {
     tip.hide();
     return;
   }
-  tip.show(at, `${unit.id} ${unit.hp}`, () => [
+  tip.show(mouse!, `${unit.id} ${unit.hp}`, () => [
     element('strong', '', fullName(unit)),
     equipmentRow([unit], 96),
     element('p', '', t('tip.unit', { hp: unit.hp, maxHp: unitTypeDef(ruleset, unit.type).hp })),
@@ -636,18 +649,23 @@ function showTip(at: Point | null): void {
 listenToMap(canvas, {
   tap(at, byFinger) {
     touch = byFinger;
+    // Whoever gives an order wants to see what comes of it.
+    mouse = null;
+    tip.hide();
     const hex = hexUnder(at);
     if (hex) activate(hex);
     else select(null);
   },
   hover(at) {
-    showTip(at);
+    mouse = at;
+    updateTip();
     const hex = at && hexUnder(at);
     if (hex === focus || (hex && focus && sameHex(hex, focus))) return;
     focus = hex;
     refresh();
   },
   pan(dx, dy) {
+    mouse = null;
     tip.hide();
     rig.snap();
     viewport.pan(dx, dy);
@@ -692,6 +710,10 @@ function describeCursor(): string {
   const what = unit
     ? t('cursor.unit', { ...where, unit: fullName(unit), hp: unit.hp })
     : t('cursor.empty', where);
+  // The panel already has the forecast in words.
+  if (unit && targets().some(({ id }) => id === unit.id)) {
+    return [what, ...[...screen.querySelectorAll('.details .order')].map((line) => line.textContent)].join('. ');
+  }
   const target = reach?.get(hexKey(cursor));
   return target?.canStop ? `${what}, ${t('cursor.reach', { cost: target.cost })}` : what;
 }

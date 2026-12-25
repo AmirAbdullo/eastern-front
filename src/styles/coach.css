@@ -105,6 +105,11 @@ dialog .coach {
   outline-offset: 3px;
 }
 
+/* Brass is what the lesson points at, yellow is where the keyboard is. */
+.coached:focus-visible {
+  outline: 4px solid var(--pencil);
+}
+
 /* ---------- The region on the map ---------- */
 
 .region-mark {

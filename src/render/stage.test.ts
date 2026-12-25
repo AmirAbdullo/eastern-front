@@ -149,7 +149,7 @@ describe('stage', () => {
       stage.reset(before);
       const takes = stage.show(before, after, events, 0, 'play', player);
       expect(takes).toBeLessThan(1200);
-      return stage.frame(after, takes + 500).cues.filter(({ kind }) => kind === 'hurt');
+      return Array.from({ length: 20 }, (_, i) => stage.frame(after, i * 100).cues).flat().filter(({ kind }) => kind === 'hurt');
     };
     expect(cues(foe.side)).toMatchObject([{ damage: foe.hp, gone: false }, { gone: true }]);
     expect(cues(mine.side)).toEqual([]);
@@ -160,8 +160,19 @@ describe('stage', () => {
     const stage = createStage(ruleset);
     stage.reset(before);
     stage.show(before, after, events, 0, 'play');
-    expect(stage.frame(after, 5000).cues.length).toBeGreaterThan(0);
-    expect(stage.frame(after, 5001).cues).toEqual([]);
+    expect(stage.frame(after, 200).cues.length).toBeGreaterThan(0);
+    expect(stage.frame(after, 201).cues).toEqual([]);
+  });
+
+  it('drops the cues that nobody was there for, instead of giving all of them at once', () => {
+    const { before, after, events } = shot('tank', 2);
+    const stage = createStage(ruleset);
+    stage.reset(before);
+    stage.show(before, after, events, 0, 'play');
+    stage.show(after, after, events, 4900, 'play');
+    // Only the shot is new. Everything of the first attack is long past.
+    expect(stage.frame(after, 5060).cues).toEqual([{ kind: 'sound', moment: 'cannon' }]);
+    expect(stage.frame(after, 20_000)).toMatchObject({ cues: [], busy: false });
   });
 
   it('keeps craters and wrecks for as long as the battle lasts', () => {

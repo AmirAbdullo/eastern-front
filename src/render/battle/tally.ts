@@ -100,8 +100,10 @@ export function reportOf(tally: Tally, end: BattleState, player: string): Battle
   const killsOf = (id: string): number => tally.kills[id]?.length ?? 0;
   const [first] = tally.start.filter(({ side, id }) => side === player && (tally.dealt[id] ?? 0) > 0)
     .toSorted((a, b) => tally.dealt[b.id]! - tally.dealt[a.id]! || killsOf(b.id) - killsOf(a.id));
-  // The turn goes up when both sides have moved, even if time runs out just then.
-  const last = end.victory?.by === 'time' && end.limits ? end.limits.lastTurn : end.turn;
+  // The turn goes up when both sides have moved, even if the battle ends just then: time runs out, or the side that
+  // moves first has held every flag for a whole turn.
+  const by = end.victory?.by;
+  const last = by === 'time' || (by === 'objectives' && end.activeSide === end.sides[0]) ? end.turn - 1 : end.turn;
   return {
     won: end.victory?.side === player,
     armies: [army(player), army(enemy)],
