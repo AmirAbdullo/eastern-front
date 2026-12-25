@@ -12,6 +12,8 @@ A real-time strategy game about the Second World War, for one player against the
 - Send units yourself where it matters, and keep supply lines open.
 - The map comes from real geography: coasts, rivers, mountains and the borders of each start date.
 - Battles go on by themselves over days. You can stop the clock and fight any of your own on a hex map of the ground around that city.
+- Led battles play out on a painted table, with an after-action report and medals at the end.
+- New to strategy games? A tutorial of about 15 minutes teaches moving, fighting, leading a battle and production.
 - The campaign is saved in your browser. You can also save it to a file and load it on another device.
 
 ## Run it on your computer
@@ -50,7 +52,7 @@ Every push to `main` is tested, built and published by [GitHub Actions](.github/
 
 ## How it is made
 
-Plain TypeScript, Vite and Canvas, with no game engine and no server. Pictures and sounds are made in code; [STYLE.md](STYLE.md) says how the pictures should look. [docs/plan.md](docs/plan.md) has the structure, [docs/decisions.md](docs/decisions.md) the reasons.
+Plain TypeScript and Vite, with no game engine and no server. [PixiJS](https://pixijs.com) draws the campaign map on the graphics card, and canvas everything else. Pictures and sounds are made in code; [STYLE.md](STYLE.md) says how the pictures should look. [docs/plan.md](docs/plan.md) has the structure, [docs/decisions.md](docs/decisions.md) the reasons.
 
 ### Map data
 

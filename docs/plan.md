@@ -18,7 +18,14 @@ Later, with the rules unchanged:
 - [x] **graphics-1. Miniatures**: models of tanks, infantry, guns, planes and ships by country, on both maps, on the production screen and in tips, animated battles with wrecks, and [STYLE.md](../STYLE.md).
 - [x] **map-1. Real geography**: the whole map built by a script from open geodata, borders of 1936, 1939 and 1941, and battle maps with the real rivers, woods and coasts. See [map.md](map.md).
 - [x] **National flags**: a drawn flag for every country, on the title, in the top bar, in news and diplomacy, in tooltips and on the pieces. See [flags.md](flags.md).
-- [x] **Desktop app**: Electron around the built game, with an installer for Windows. See [BUILD_DESKTOP.md](../BUILD_DESKTOP.md).
+- [x] **commercial-1. Look and feel of a finished game**, with the rules unchanged:
+  - the campaign map on the graphics card with PixiJS, with the old map as the fallback
+  - the war room look on every screen, see [STYLE.md](../STYLE.md)
+  - hex battles as a diorama, with an opening, effects and an after-action report
+  - music that is composed while it plays, new sounds, and volumes, see [sound.md](sound.md)
+  - a tutorial and hints
+  - a desktop app for Windows, see [BUILD_DESKTOP.md](../BUILD_DESKTOP.md)
+  - a checklist for Steam, see [STEAM_PREP.md](../STEAM_PREP.md)
 
 Out of scope: multiplayer, a 3D map, naval combat, and air combat beyond the wings.
 
@@ -48,7 +55,7 @@ After the sprints, also done: menu, About page, statistics (off), offline instal
 
 ## Architecture rules
 
-- Plain TypeScript, Vite and Canvas (PixiJS only if canvas gets painful). No backend.
+- Plain TypeScript and Vite. PixiJS draws the campaign map, canvas everything else. No backend.
 - `src/core/` holds all game rules: pure, deterministic, no DOM, unit-tested with Vitest.
 - `src/ai/` holds the tactical and strategic AI: simple scoring, no machine learning.
 - `src/render/` draws and handles input.

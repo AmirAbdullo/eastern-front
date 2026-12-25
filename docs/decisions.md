@@ -258,6 +258,15 @@ Dates in 8 games from each start (the middle one, and the range):
 - `npm audit` lists 4 moderate findings in build tools below `vite-plugin-pwa` (glob, minimatch). None of that code reaches the site.
 - All icons come from `public/logo.svg` through `npm run icons` (`scripts/icons.mjs`). For 16, 24 and 32 pixels there are drawings of their own in `desktop/icon/`, because the logo turns to mush there. The page links the 32 pixel drawing as its SVG icon for the same reason.
 
+## Tutorial and hints
+
+- **The tutorial is a small campaign of its own,** `data/campaigns/rostov.ts`: the Soviet attack on Rostov in November 1941. It uses the same rules and screens as every other campaign, so nothing the player learns there is untrue later. Nobody can lose it by dawdling: in tests a beginner who only follows the cards won 12 of 12.
+- **Each lesson watches the state of the game** (`src/screens/lessons.ts`) and goes on when the thing is done, however it was done. Nothing is locked, and every step can be skipped. Whoever runs ahead passes the lessons they no longer need.
+- **It never touches the player's saved campaign,** and is not saved itself. It is meant to take less than 15 minutes, which nobody has timed with a beginner yet.
+- **The card says what, the ring says where.** The map moves by itself when the region in question is out of sight or under the card. On phones the card is flat and lies at the top.
+- **Hints are eight short cards for normal campaigns,** each shown once ever, when its subject first comes up. One click turns them off for good, and Settings turns them on again from the start.
+- In the tutorial the staff does not train units until the player has done it once.
+
 ## Desktop app
 
 [BUILD_DESKTOP.md](../BUILD_DESKTOP.md) is for whoever builds it.

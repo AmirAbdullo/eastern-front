@@ -102,6 +102,10 @@
   color: var(--brass-400);
 }
 
+.title-menu .tutorial {
+  min-height: 3.75rem;
+}
+
 .title-menu .continue {
   min-height: 4.25rem;
   margin-bottom: 0.5rem;
@@ -420,12 +424,13 @@
   .masthead,
   .campaigns,
   .briefing,
-  .title-menu .continue,
+  .title-menu .main-button,
   #title :is(.note, .consent) {
     flex: 1 0 100%;
   }
 
-  .title-menu .continue {
+  .title-menu .main-button {
+    order: 0;
     margin: 1rem 0 0;
   }
 
@@ -438,7 +443,7 @@
     order: 1;
   }
 
-  .title-menu > :not(.continue) {
+  .title-menu > :not(.main-button) {
     flex: 1 1 11rem;
     order: 2;
   }
@@ -486,7 +491,7 @@
     padding: 0.75rem 0.75rem 1.25rem;
   }
 
-  .title-menu > :not(.continue) {
+  .title-menu > :not(.main-button) {
     flex-basis: 100%;
   }
 
