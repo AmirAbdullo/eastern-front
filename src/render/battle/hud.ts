@@ -3,7 +3,6 @@ import { sideLook } from '../../../data/look';
 import { t } from '../../text';
 import { flagIcons } from '../flags';
 import { element } from '../parts';
-import { strengthOf } from './summary';
 
 /*
  * What lies over the board for a moment: the title of a battle when it opens, a ribbon that says whose turn it is, and red
@@ -31,6 +30,8 @@ export interface OpeningSteps {
 }
 
 export interface Hud {
+  /** Darkness, until the title can come. */
+  cover(): void;
   open(view: OpeningView, steps: OpeningSteps): void;
   readonly opening: boolean;
   skip(): void;
@@ -59,7 +60,9 @@ export function createHud(screen: HTMLElement, stage: HTMLElement): Hud {
     layer.hidden = true;
     layer.setAttribute('aria-hidden', 'true');
   }
-  stage.append(edge, ribbon);
+  // Right above the map, so that the buttons stay clear of it
+  stage.querySelector('.map')!.after(edge);
+  stage.append(ribbon);
   screen.append(title);
 
   let finish: ((skipped: boolean) => void) | null = null;
@@ -74,7 +77,7 @@ export function createHud(screen: HTMLElement, stage: HTMLElement): Hud {
     finish = null;
     title.classList.add('leaving');
     window.setTimeout(() => {
-      if (!finish) title.hidden = true;
+      if (title.classList.contains('leaving')) title.hidden = true;
     }, 180);
     done?.(skipped);
   }
@@ -95,13 +98,21 @@ export function createHud(screen: HTMLElement, stage: HTMLElement): Hud {
     block.style.setProperty('--side', sideLook[side]!.color);
     const flags = element('span', 'opening-flags');
     flags.append(...flagIcons(side, 54));
-    const { units, hp } = strengthOf(state, side);
-    block.append(flags, element('strong', '', t(`side.${side}`)), element('span', 'opening-army', t('opening.army', { units, hp })));
+    const army = [...state.units, ...state.wings].filter((unit) => unit.side === side);
+    const hp = army.reduce((sum, unit) => sum + unit.hp, 0);
+    block.append(flags, element('strong', '', t(`side.${side}`)), element('span', 'opening-army', t('opening.army', { units: army.length, hp })));
     return block;
   }
 
   return {
     get opening() { return finish !== null; },
+    cover() {
+      clearTimeout(timer);
+      finish = null;
+      title.replaceChildren();
+      title.className = 'opening';
+      title.hidden = false;
+    },
     open({ state, player, place, date, again, still }, steps) {
       clearTimeout(timer);
       finish = steps.done;
@@ -110,7 +121,7 @@ export function createHud(screen: HTMLElement, stage: HTMLElement): Hud {
       const sides = element('div', 'opening-sides');
       sides.append(sideBlock(state, first!), element('span', 'opening-versus', t('opening.versus')), sideBlock(state, second!));
       middle.append(element('p', 'opening-date', date), element('p', 'opening-place', place), sides);
-      title.replaceChildren(element('i', 'bar top'), element('i', 'bar bottom'), middle, element('p', 'opening-skip', t('opening.skip')));
+      title.replaceChildren(element('i', 'bar top'), element('i', 'bar bottom'), middle, element('p', 'opening-skip', t(matchMedia('(pointer: coarse)').matches ? 'opening.tap' : 'opening.skip')));
       title.className = `opening${again ? ' again' : ''}${still ? ' still' : ''}`;
       title.hidden = false;
       const until = performance.now() + PATIENCE_MS;

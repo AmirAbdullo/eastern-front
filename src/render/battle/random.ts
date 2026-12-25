@@ -8,26 +8,42 @@ export function hash(x: number, y: number, n = 0): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+const wrap = (v: number, period: number): number => ((v % period) + period) % period;
 const fade = (t: number): number => t * t * (3 - 2 * t);
 
 /** Soft hills from 0 to 1, one for each unit of distance. With `period` the pattern repeats after so many. */
 export function valueNoise(x: number, y: number, n = 0, period = 0): number {
-  const [x0, y0] = [Math.floor(x), Math.floor(y)];
-  const [fx, fy] = [fade(x - x0), fade(y - y0)];
-  const wrap = (v: number): number => (period ? ((v % period) + period) % period : v);
-  const [a, b, c, d] = [
-    hash(wrap(x0), wrap(y0), n), hash(wrap(x0 + 1), wrap(y0), n), hash(wrap(x0), wrap(y0 + 1), n), hash(wrap(x0 + 1), wrap(y0 + 1), n),
-  ];
+  // Runs millions of times for one battlefield, so it makes no lists and no functions.
+  let x0 = Math.floor(x);
+  let y0 = Math.floor(y);
+  const fx = fade(x - x0);
+  const fy = fade(y - y0);
+  let x1 = x0 + 1;
+  let y1 = y0 + 1;
+  if (period) {
+    x0 = wrap(x0, period);
+    x1 = wrap(x1, period);
+    y0 = wrap(y0, period);
+    y1 = wrap(y1, period);
+  }
+  const a = hash(x0, y0, n);
+  const b = hash(x1, y0, n);
+  const c = hash(x0, y1, n);
+  const d = hash(x1, y1, n);
   return a + (b - a) * fx + (c - a + (a - b - c + d) * fx) * fy;
 }
 
 /** A few layers of it, each finer than the one before. From 0 to 1. */
 export function layeredNoise(x: number, y: number, layers: number, n = 0, period = 0): number {
-  let [sum, size, all] = [0, 1, 0];
+  let sum = 0;
+  let size = 1;
+  let all = 0;
+  let times = 1;
   for (let i = 0; i < layers; i++) {
-    sum += valueNoise(x * 2 ** i, y * 2 ** i, n + i * 17, period && period * 2 ** i) * size;
+    sum += valueNoise(x * times, y * times, n + i * 17, period * times) * size;
     all += size;
     size *= 0.5;
+    times *= 2;
   }
   return sum / all;
 }

@@ -128,4 +128,51 @@ describe('stage', () => {
       expect(stage.frame(state, i * 10_000 + takes + 5000).actors.map(({ unit }) => unit.id).toSorted()).toEqual(state.units.map(({ id }) => id).toSorted());
     }
   });
+
+  it('brings both armies onto the map one after the other, and then they stand where they belong', () => {
+    const stage = createStage(ruleset);
+    stage.reset(battle);
+    const takes = stage.enter(battle, 1000);
+    expect(takes).toBeLessThan(1500);
+    expect(stage.frame(battle, 1000).actors.length).toBeLessThan(battle.units.length);
+    const half = stage.frame(battle, 1000 + takes / 2);
+    expect(half.acting).toBe(true);
+    const end = stage.frame(battle, 1000 + takes + 1);
+    expect(end.acting).toBe(false);
+    expect(end.actors.map(({ unit, at, alpha }) => [unit.id, at, alpha])).toEqual(battle.units.map((unit) => [unit.id, point(unit.hex), 1]));
+  });
+
+  it('says when the player is hit and when a unit of theirs dies, and only then', () => {
+    const { before, after, events } = shot('tank', foe.hp);
+    const cues = (player: string) => {
+      const stage = createStage(ruleset);
+      stage.reset(before);
+      const takes = stage.show(before, after, events, 0, 'play', player);
+      expect(takes).toBeLessThan(1200);
+      return stage.frame(after, takes + 500).cues.filter(({ kind }) => kind === 'hurt');
+    };
+    expect(cues(foe.side)).toMatchObject([{ damage: foe.hp, gone: false }, { gone: true }]);
+    expect(cues(mine.side)).toEqual([]);
+  });
+
+  it('gives each cue only once', () => {
+    const { before, after, events } = shot('tank', 2);
+    const stage = createStage(ruleset);
+    stage.reset(before);
+    stage.show(before, after, events, 0, 'play');
+    expect(stage.frame(after, 5000).cues.length).toBeGreaterThan(0);
+    expect(stage.frame(after, 5001).cues).toEqual([]);
+  });
+
+  it('keeps craters and wrecks for as long as the battle lasts', () => {
+    const { before, after, events } = shot('artillery', foe.hp);
+    const stage = createStage(ruleset);
+    stage.reset(before);
+    stage.show(before, after, events, 0, 'play');
+    const { marks, wrecks } = stage.frame(after, 60_000);
+    expect(new Set(marks.map(({ kind }) => kind))).toEqual(new Set(['crater', 'scorch']));
+    expect(wrecks).toHaveLength(1);
+    stage.reset(after);
+    expect(stage.frame(after, 60_001).marks).toHaveLength(marks.length);
+  });
 });

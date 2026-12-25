@@ -140,7 +140,7 @@ export function drawPiece(ctx: CanvasRenderingContext2D, center: Point, piece: P
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha *= Math.min(piece.glow * 1.2, 1);
-    for (let twice = 0; twice < 2; twice++) drawModel(ctx, spot, model, nation, pose, heading ?? AT_EASE, pixels);
+    drawModel(ctx, spot, model, nation, pose, heading ?? AT_EASE, pixels);
     ctx.restore();
   }
   if (!there) {

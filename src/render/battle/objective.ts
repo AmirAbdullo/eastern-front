@@ -6,23 +6,43 @@ import { drawFlag, whenFlagLoads } from '../flags';
 /* The hexes that decide a battle: a ring in the color of whoever holds them, and their flag on a pole, waving. */
 
 const FREE = '#6d6a5c';
-const [WIDE, HIGH, SHARP] = [21.75, 14.5, 5];
-const cloths = new Map<string, HTMLCanvasElement>();
+const [WIDE, HIGH, SHARP] = [21.75, 14.5, 6];
+/** Room above and below for the waves, in map units */
+const ROOM = 3;
+/** Pictures of one wave, from its beginning to its end */
+const PHASES = 24;
+const cloths = new Map<string, HTMLCanvasElement[]>();
 whenFlagLoads(() => cloths.clear());
 
-function clothOf(owner: string): HTMLCanvasElement {
-  let cloth = cloths.get(owner);
-  if (!cloth) {
-    cloth = document.createElement('canvas');
-    [cloth.width, cloth.height] = [WIDE * SHARP, HIGH * SHARP];
-    const ctx = cloth.getContext('2d')!;
-    ctx.fillStyle = sideLook[owner]!.color;
-    ctx.fillRect(0, 0, cloth.width, cloth.height);
-    ctx.scale(SHARP, SHARP);
-    drawFlag(ctx, owner, 0, 0, WIDE, HIGH);
-    cloths.set(owner, cloth);
-  }
-  return cloth;
+/** The flag at one moment of its waving. Each column of it is moved up or down, and lit by how it slopes. */
+function clothOf(owner: string, phase: number): HTMLCanvasElement {
+  let own = cloths.get(owner);
+  if (!own) cloths.set(owner, (own = []));
+  if (own[phase]) return own[phase];
+  const flat = document.createElement('canvas');
+  [flat.width, flat.height] = [WIDE * SHARP, HIGH * SHARP];
+  const from = flat.getContext('2d')!;
+  from.fillStyle = sideLook[owner]!.color;
+  from.fillRect(0, 0, flat.width, flat.height);
+  from.scale(SHARP, SHARP);
+  drawFlag(from, owner, 0, 0, WIDE, HIGH);
+
+  const cloth = document.createElement('canvas');
+  [cloth.width, cloth.height] = [flat.width + 2 * SHARP, (HIGH + 2 * ROOM) * SHARP];
+  const ctx = cloth.getContext('2d')!;
+  const way = (x: number): number => (phase / PHASES) * Math.PI * 2 - (x / flat.width) * 7.6;
+  const columns = (draw: (x: number, y: number) => void): void => {
+    for (let x = 0; x < flat.width; x++) draw(x + SHARP, ROOM * SHARP + Math.sin(way(x)) * 1.8 * SHARP * (x / flat.width));
+  };
+  ctx.fillStyle = 'rgba(14, 12, 8, 0.9)';
+  columns((x, y) => ctx.fillRect(x - SHARP * 0.9, y - SHARP * 0.9, SHARP * 1.8, flat.height + SHARP * 1.8));
+  columns((x, y) => {
+    ctx.drawImage(flat, x - SHARP, 0, 1, flat.height, x, y, 1, flat.height);
+    const light = Math.cos(way(x - SHARP)) * ((x - SHARP) / flat.width);
+    ctx.fillStyle = light > 0 ? `rgba(255, 255, 255, ${0.24 * light})` : `rgba(0, 0, 0, ${-0.34 * light})`;
+    ctx.fillRect(x, y, 1, flat.height);
+  });
+  return (own[phase] = cloth);
 }
 
 export function drawObjectiveRing(ctx: CanvasRenderingContext2D, center: Point, owner: string | null): void {
@@ -39,16 +59,6 @@ export function drawObjectiveRing(ctx: CanvasRenderingContext2D, center: Point, 
   ring(HEX_SIZE - 3.2, 'rgba(14, 14, 10, 0.55)', 7);
   ring(HEX_SIZE - 3.2, 'rgba(255, 250, 232, 0.95)', 4.8);
   ring(HEX_SIZE - 3.2, color, 3);
-  // Short marks at the corners, as on a sight
-  ctx.beginPath();
-  for (const { x, y } of hexCorners(center, HEX_SIZE - 3.2)) {
-    const [dx, dy] = [center.x - x, center.y - y];
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + dx * 0.16, y + dy * 0.16);
-  }
-  ctx.strokeStyle = 'rgba(255, 250, 232, 0.95)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
 }
 
 /** `time` is in seconds. */
@@ -81,22 +91,6 @@ export function drawObjectiveFlag(ctx: CanvasRenderingContext2D, center: Point, 
     ctx.stroke();
     return;
   }
-  const cloth = clothOf(owner);
-  const SLICES = 14;
-  const wide = WIDE / SLICES;
-  const wave = (i: number): number => Math.sin(time * 3.1 - i * 0.55 + center.x) * 1.7 * (i / SLICES);
-  ctx.beginPath();
-  for (let i = 0; i <= SLICES; i++) ctx.lineTo(x + 1.5 + i * wide, top + 1 + wave(i));
-  for (let i = SLICES; i >= 0; i--) ctx.lineTo(x + 1.5 + i * wide, top + 1 + HIGH + wave(i));
-  ctx.closePath();
-  ctx.strokeStyle = 'rgba(14, 12, 8, 0.9)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  for (let i = 0; i < SLICES; i++) {
-    const y = top + 1 + wave(i);
-    ctx.drawImage(cloth, (i * cloth.width) / SLICES, 0, cloth.width / SLICES, cloth.height, x + 1.5 + i * wide, y, wide + 0.3, HIGH);
-    const light = Math.cos(time * 3.1 - i * 0.55 + center.x) * (i / SLICES);
-    ctx.fillStyle = light > 0 ? `rgba(255, 255, 255, ${0.2 * light})` : `rgba(0, 0, 0, ${-0.3 * light})`;
-    ctx.fillRect(x + 1.5 + i * wide, y, wide + 0.3, HIGH);
-  }
+  const turn = ((time * 0.5 + center.x / 100) % 1 + 1) % 1;
+  ctx.drawImage(clothOf(owner, Math.floor(turn * PHASES)), x + 0.5, top + 1 - ROOM, WIDE + 2, HIGH + 2 * ROOM);
 }

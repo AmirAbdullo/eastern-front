@@ -132,7 +132,7 @@ export function drawFocus(ctx: CanvasRenderingContext2D, hex: Hex, exists: (hex:
   ctx.fillStyle = 'rgba(255, 252, 226, 0.12)';
   ctx.fill();
   ctx.strokeStyle = 'rgba(16, 16, 10, 0.6)';
-  ctx.lineWidth = 3.8;
+  ctx.lineWidth = 3.2;
   ctx.stroke();
   ctx.strokeStyle = 'rgba(255, 253, 240, 0.95)';
   ctx.lineWidth = 1.7;
@@ -148,13 +148,13 @@ export function drawFocus(ctx: CanvasRenderingContext2D, hex: Hex, exists: (hex:
     }
   });
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 3.2;
+  ctx.lineWidth = 2.6;
   ctx.stroke();
 }
 
 /* ---------- Attacks ---------- */
 
-const span = ([low, high]: readonly [number, number]): string => (low === high ? `−${low}` : `−${low}–${high}`);
+const span = ([low, high]: readonly [number, number]): string => (high === 0 ? '0' : low === high ? `−${low}` : `${low === 0 ? '' : '−'}${low}–${high}`);
 
 /** Four corners around an enemy that can be attacked. They breathe slowly, and close in on the one that is picked. */
 export function drawTarget(ctx: CanvasRenderingContext2D, hex: Hex, picked: boolean, time: number): void {
@@ -196,39 +196,45 @@ function burst(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, s
   }
 }
 
-/** A small iron plate above the enemy with what an attack would cost it, and when it is picked, what it would cost the attacker. */
+/**
+ * A small iron plate below the enemy with what an attack would cost it, where it hides no HP of its neighbors. When it is
+ * picked, the plate stands above it, and also says what it would cost the attacker.
+ */
 export function drawForecast(ctx: CanvasRenderingContext2D, hex: Hex, { dealt, taken, destroys }: Forecast, picked: boolean, attacker: string, target: string): void {
   const { x, y } = at(hex);
-  const size = picked ? 1.22 : 1;
+  const size = picked ? 1.22 : 0.95;
   ctx.save();
-  ctx.translate(x, y - 39);
+  ctx.translate(x, picked ? y - 41 : y + 38);
   ctx.scale(size, size);
   ctx.font = `400 14px ${DISPLAY}`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   const parts = [{ nation: target, text: span(dealt), color: '#ffb39d', end: destroys }];
-  if (picked) parts.push({ nation: attacker, text: taken[1] === 0 ? '0' : span(taken), color: '#ece6d6', end: 'no' });
-  const widths = parts.map(({ text, end }) => 18 + ctx.measureText(text).width + (end === 'no' ? 0 : 12));
+  if (picked) parts.push({ nation: attacker, text: span(taken), color: '#ece6d6', end: 'no' });
+  /** The flag is only needed where two numbers stand side by side. */
+  const flag = picked ? 15 : 0;
+  const widths = parts.map(({ text, end }) => flag + 3 + ctx.measureText(text).width + (end === 'no' ? 0 : 12));
   const wide = widths.reduce((sum, width) => sum + width, 0) + 6 + (parts.length - 1) * 7;
   const [left, high] = [-wide / 2, 17];
   ctx.beginPath();
   // Cut corners, like every plate in the game
-  for (const [px, py] of [[left + 3, -high / 2], [-left - 3, -high / 2], [-left, -high / 2 + 3], [-left, high / 2 - 3], [-left - 3, high / 2], [4, high / 2], [0, high / 2 + 4], [-4, high / 2], [left + 3, high / 2], [left, high / 2 - 3], [left, -high / 2 + 3]] as const) ctx.lineTo(px, py);
+  const tip = picked ? [[4, high / 2], [0, high / 2 + 4], [-4, high / 2]] as const : [];
+  for (const [px, py] of [[left + 3, -high / 2], [-left - 3, -high / 2], [-left, -high / 2 + 3], [-left, high / 2 - 3], [-left - 3, high / 2], ...tip, [left + 3, high / 2], [left, high / 2 - 3], [left, -high / 2 + 3]] as const) ctx.lineTo(px, py);
   ctx.closePath();
   ctx.fillStyle = 'rgba(18, 21, 20, 0.94)';
   ctx.fill();
-  ctx.strokeStyle = picked ? '#e2c27c' : 'rgba(226, 194, 124, 0.55)';
+  ctx.strokeStyle = picked ? '#e2c27c' : 'rgba(236, 122, 95, 0.8)';
   ctx.lineWidth = 0.9;
   ctx.stroke();
   let from = left + 4;
   parts.forEach(({ nation, text, color, end }, i) => {
-    drawFlag(ctx, nation, from, -4, 12, 8);
+    if (picked) drawFlag(ctx, nation, from, -4, 12, 8);
     ctx.font = `400 14px ${DISPLAY}`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     ctx.fillStyle = color;
-    ctx.fillText(text, from + 15, 0.9);
-    if (end !== 'no') burst(ctx, from + 15 + ctx.measureText(text).width + 7, 0, 5.2, end === 'yes');
+    ctx.fillText(text, from + flag, 0.9);
+    if (end !== 'no') burst(ctx, from + flag + ctx.measureText(text).width + 7, 0, 5.2, end === 'yes');
     from += widths[i]!;
     if (i < parts.length - 1) {
       ctx.fillStyle = 'rgba(226, 194, 124, 0.4)';

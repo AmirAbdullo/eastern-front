@@ -40,22 +40,28 @@ export function drawMuzzle(ctx: CanvasRenderingContext2D, at: Point, heading: nu
   ctx.save();
   ctx.translate(at.x, at.y);
   ctx.rotate((heading * Math.PI) / 180);
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = Math.min(strength * 1.7, 1);
+  const alpha = Math.min(strength * 1.7, 1);
   const long = size * (2.1 + 0.8 * hash(seed, 1));
-  for (const [color, r] of [['#ff7a1c', 1], ['#ffc65a', 0.72], ['#fffbe2', 0.42]] as const) {
-    const s = r * (0.7 + 0.3 * strength);
+  const tongue = (s: number, wide: number): void => {
     ctx.beginPath();
-    ctx.moveTo(-0.35 * size * s, 0);
-    ctx.lineTo(0.12 * size * s, -0.75 * size * s);
-    ctx.lineTo(0.5 * size * s, -0.24 * size * s);
-    ctx.lineTo(long * s, 0);
-    ctx.lineTo(0.5 * size * s, 0.24 * size * s);
-    ctx.lineTo(0.12 * size * s, 0.75 * size * s);
-    ctx.closePath();
-    ctx.fillStyle = color;
+    ctx.moveTo(-0.3 * size * s, 0);
+    ctx.quadraticCurveTo(0.1 * size, -wide * size * s, 0.55 * size * s, -0.36 * wide * size * s);
+    ctx.quadraticCurveTo(long * 0.6 * s, -0.2 * wide * size * s, long * s, 0);
+    ctx.quadraticCurveTo(long * 0.6 * s, 0.2 * wide * size * s, 0.55 * size * s, 0.36 * wide * size * s);
+    ctx.quadraticCurveTo(0.1 * size, wide * size * s, -0.3 * size * s, 0);
     ctx.fill();
-  }
+  };
+  // Red fire that fades out to its tip, with white heat in the middle
+  const flame = ctx.createLinearGradient(0, 0, long, 0);
+  flame.addColorStop(0, `rgba(255, 176, 60, ${alpha})`);
+  flame.addColorStop(0.5, `rgba(250, 118, 26, ${0.85 * alpha})`);
+  flame.addColorStop(1, 'rgba(236, 80, 16, 0)');
+  ctx.fillStyle = flame;
+  tongue(0.75 + 0.25 * strength, 1);
+  ctx.fillStyle = `rgba(255, 246, 206, ${alpha})`;
+  tongue(0.42 + 0.16 * strength, 0.9);
+  ctx.globalCompositeOperation = 'lighter';
+  puff(ctx, sprites().spark, size * 0.15, 0, size * 1.15, 0.9 * alpha, seed);
   ctx.restore();
 }
 
@@ -174,6 +180,20 @@ export function drawImpact(ctx: CanvasRenderingContext2D, at: Point, size: numbe
   }
 }
 
+/** Bullets that hit the ground one after the other, all around */
+function drawSpatter(ctx: CanvasRenderingContext2D, at: Point, size: number, part: number, seed: number): void {
+  const { dirt, dust } = sprites();
+  for (let i = 0; i < 9; i++) {
+    const age = (part - i * 0.035) / 0.6;
+    if (age <= 0 || age >= 1) continue;
+    const angle = hash(seed, i, 21) * TAU;
+    const far = size * (0.6 + 1.3 * hash(seed, i, 22));
+    const [x, y] = [at.x + Math.cos(angle) * far, at.y + 4 + Math.sin(angle) * far * 0.55];
+    puff(ctx, oneOf(dust, seed, i), x + 3 * age, y - 2 * age, size * (0.25 + 0.4 * out(age)), 0.6 * (1 - age), i);
+    puff(ctx, oneOf(dirt, seed, i), x, y - size * 0.55 * out(age), size * (0.16 + 0.16 * out(age)), 0.95 * (1 - age), i * 2);
+  }
+}
+
 /** A shell on armor: a hard flash, a shower of sparks and a little dark smoke */
 export function drawHit(ctx: CanvasRenderingContext2D, at: Point, size: number, part: number, seed: number): void {
   const { fire, spark } = sprites();
@@ -283,5 +303,6 @@ export function drawFlak(ctx: CanvasRenderingContext2D, at: Point, part: number,
 export function drawBlastOf(ctx: CanvasRenderingContext2D, { at, part, seed, size, on }: Extract<Effect, { kind: 'blast' }>): void {
   if (on === 'fire') drawExplosion(ctx, at, size, part, seed);
   else if (on === 'armor') drawHit(ctx, at, size, part, seed);
+  else if (size <= 12) drawSpatter(ctx, at, size, part, seed);
   else drawImpact(ctx, at, size, part, seed);
 }
