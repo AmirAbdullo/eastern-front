@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { tutorialWorld, worldOf } from '../../scripts/campaigns';
 import { createCampaign } from '../core/campaign/world';
 import type { Advice } from '../render/coach';
-import type { Desk } from './lessons';
+import { INFANTRY, type Desk } from './lessons';
 
 /** The card without a page: what it shows, and its buttons. */
 let shown: Advice | null = null;
@@ -10,7 +10,7 @@ let answer: (id: string) => void;
 vi.mock('../render/coach', () => ({
   createCoach: (listener: typeof answer) => {
     answer = listener;
-    return { show: (advice: Advice | null) => (shown = advice), sit() {}, place: () => null, follow() {} };
+    return { show: (advice: Advice | null) => (shown = advice), sit() {}, place: () => ({}), follow() {} };
   },
 }));
 vi.stubGlobal('document', { querySelector: () => null, body: null });
@@ -73,5 +73,18 @@ describe('the card', () => {
     press('leave');
     expect(shown).toBeNull();
     expect(leave).toHaveBeenCalledWith(false);
+  });
+
+  it('keeps what a lesson points to in sight, also when the panel grows, and else leaves the map alone', () => {
+    const lesson = desk({ world: tutorialWorld, campaign: createCampaign(tutorialWorld, 7), looked: true });
+    const reveal = vi.fn();
+    teacher.beginLessons({ pause() {}, clear() {}, reveal, leave() {} });
+    teacher.teach(lesson);
+    press('next');
+    teacher.teach(lesson);
+    expect(reveal.mock.calls.map(([province]) => province)).toEqual([INFANTRY]);
+    teacher.teach({ ...lesson, selected: 'stavropol' });
+    teacher.teach({ ...lesson, selected: 'stavropol' });
+    expect(reveal).toHaveBeenCalledTimes(2);
   });
 });

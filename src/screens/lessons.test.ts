@@ -4,11 +4,11 @@ import { tutorialWorld as world, worldOf } from '../../scripts/campaigns';
 import { playTick } from '../ai/strategic';
 import { applyOrder } from '../core/campaign/orders';
 import type { Order } from '../core/campaign/types';
-import { armyIn, createCampaign } from '../core/campaign/world';
+import { armyIn, createCampaign, provincesOf } from '../core/campaign/world';
 import page from '../../index.html?raw';
 import panel from '../render/campaignPanel.ts?raw';
 import { hasText } from '../text';
-import { cardOf, hintNow, hints, lessonNow, lessons, opening, regionOf, type Desk } from './lessons';
+import { cardOf, hintNow, hints, INFANTRY, lessonNow, lessons, markOf, opening, TANKS, type Desk } from './lessons';
 
 const start = (more: Partial<Desk> = {}): Desk => ({
   world, campaign: applyOrder(createCampaign(world, 7), world, 'ussr', opening).state, player: 'ussr', screen: 'campaign', selected: null, chosen: 0, looked: false,
@@ -23,12 +23,24 @@ const run = (desk: Desk, ticks: number): Desk => {
   for (let i = 0; i < ticks; i++) campaign = playTick(campaign, desk.world, strategicWeights, (side) => side !== desk.player).state;
   return { ...desk, campaign };
 };
+/** The state with some provinces in the hands of the player. */
+const take = (desk: Desk, ...provinces: string[]): Desk => ({
+  ...desk, campaign: { ...desk.campaign, holders: { ...desk.campaign.holders, ...Object.fromEntries(provinces.map((id) => [id, desk.player])) } },
+});
 
 describe('the lessons', () => {
-  it('have their texts, and every region they point to is there', () => {
-    for (const { id, region } of lessons) {
+  it('have their texts, and every province they point to is there', () => {
+    for (const { id, province, then } of lessons) {
       expect(hasText(`lesson.${id}`) && hasText(`lesson.${id}.text`), id).toBe(true);
-      if (region) expect(world.scenario.regions[region], region).toBeDefined();
+      for (const one of [province, then]) if (typeof one === 'string') expect(world.scenario.provinces[one], one).toBeDefined();
+    }
+  });
+
+  it('begin with armies of the player where they point to', () => {
+    for (const province of [INFANTRY, TANKS]) {
+      const army = armyIn(start().campaign, province);
+      expect(army.length).toBeGreaterThan(2);
+      expect(army.every(({ side }) => side === 'ussr')).toBe(true);
     }
   });
 
@@ -40,7 +52,7 @@ describe('the lessons', () => {
     }
   });
 
-  it('let go of the region when the button is only there without one', () => {
+  it('let go of the province when the button is only there without one', () => {
     for (const { show, clears } of lessons) if (show === '[data-action=organize]') expect(clears).toBe(true);
   });
 
@@ -50,16 +62,18 @@ describe('the lessons', () => {
     expect(lessonNow(desk, 1)).toBe(at('look'));
     desk = { ...desk, looked: true };
     expect(lessonNow(desk, 1)).toBe(at('pick'));
-    desk = { ...desk, selected: 'krasnodar', chosen: 4 };
+    desk = { ...desk, selected: INFANTRY, chosen: 4 };
     expect(lessonNow(desk, 1)).toBe(at('attack'));
-    desk = march(desk, 'krasnodar', 'rostov');
+    desk = march(desk, INFANTRY, 'rostov');
     expect(lessonNow(desk, 1)).toBe(at('pincer'));
-    desk = march(desk, 'stavropol', 'rostov');
+    desk = march(desk, TANKS, 'rostov');
     expect(lessonNow(desk, 1)).toBe(at('time'));
     desk = run(desk, 1);
     expect(lessonNow(desk, at('time'))).toBe(at('zoomIn'));
     // There is a battle to zoom in on as soon as time has passed.
-    desk = give(desk, { type: 'fight', region: 'rostov' });
+    const battle = markOf(desk, at('zoomIn'))!;
+    expect(desk.campaign.battles[battle]).toBeDefined();
+    desk = give(desk, { type: 'fight', province: battle });
     expect(lessonNow(desk, at('zoomIn'))).toBe(at('battle.pick'));
     const unit = desk.campaign.hexBattle!.state.units.find(({ side }) => side === 'ussr')!;
     desk = { ...desk, screen: 'battle', pickedInBattle: unit.id };
@@ -80,8 +94,10 @@ describe('the lessons', () => {
     expect(lessonNow(desk, at('lines'))).toBe(at('train'));
     desk = give(desk, { type: 'train', region: 'stalingrad', unitType: 'infantry' });
     expect(lessonNow(desk, at('train'))).toBe(at('take'));
+    desk = take(desk, 'rostov');
+    expect(lessonNow(desk, at('take'))).toBe(at('state'));
     desk = { ...desk, campaign: { ...desk.campaign, owners: { ...desk.campaign.owners, rostov: 'ussr' } } };
-    expect(lessonNow(desk, at('take'))).toBe(at('plan'));
+    expect(lessonNow(desk, at('state'))).toBe(at('plan'));
     desk = give(desk, { type: 'organize' });
     expect(lessonNow(desk, at('plan'))).toBe(at('finish'));
     desk = { ...desk, campaign: { ...desk.campaign, winner: 'ussr' } };
@@ -89,10 +105,23 @@ describe('the lessons', () => {
   });
 
   it('do not hold up a player who runs ahead', () => {
-    const desk = run(march(start(), 'krasnodar', 'rostov'), 4);
+    const desk = run(march(start(), INFANTRY, 'rostov'), 4);
     expect(lessonNow(desk, 1)).toBe(at('zoomIn'));
-    const taken = { ...desk, campaign: { ...desk.campaign, owners: { ...desk.campaign.owners, rostov: 'ussr' } } };
-    expect(lessonNow(taken, 1)).toBe(at('production'));
+    expect(lessonNow(take(desk, 'rostov'), 1)).toBe(at('production'));
+  });
+
+  it('count an attack on any province around the city', () => {
+    const near = markOf(run(march(start(), INFANTRY, 'rostov'), 1), at('zoomIn'))!;
+    expect(near).not.toBe('rostov');
+    const desk = march({ ...start(), looked: true }, INFANTRY, near);
+    expect(lessonNow(desk, at('attack'))).toBe(at('pincer'));
+    expect(lessonNow(run(desk, 1), at('pincer'))).toBe(at('zoomIn'));
+  });
+
+  it('lead from the city to what the enemy still holds of its state', () => {
+    const desk = take(start(), ...provincesOf(world, 'rostov').filter((id) => id !== 'rostov-2'));
+    expect(markOf(desk, at('state'))).toBe('rostov-2');
+    expect(markOf(take(desk, 'rostov-2'), at('state'))).toBeNull();
   });
 
   it('still teach the attack to a player who presses Play first', () => {
@@ -101,7 +130,7 @@ describe('the lessons', () => {
     expect(lessonNow({ ...early, looked: true }, 1)).toBe(at('pick'));
     // Time has passed, but not for the attack that is ordered now.
     let desk: Desk = { ...early, looked: true, paused: true };
-    desk = march(march(desk, 'krasnodar', 'rostov'), 'stavropol', 'rostov');
+    desk = march(march(desk, INFANTRY, 'rostov'), TANKS, 'rostov');
     expect(lessonNow(desk, 1)).toBe(at('time'));
     expect(lessonNow({ ...desk, paused: false }, 1)).toBe(at('time'));
     expect(lessonNow({ ...run(desk, 1), paused: false }, 1)).toBe(at('zoomIn'));
@@ -112,9 +141,9 @@ describe('the lessons', () => {
     expect(lessonNow(start(), at('time'))).toBe(at('time'));
     expect(lessonNow({ ...start(), paused: false }, at('time'))).toBe(at('production'));
     // The battle was over before the player looked at it.
-    expect(lessonNow(march(start(), 'krasnodar', 'rostov'), at('zoomIn'))).toBe(at('production'));
+    expect(lessonNow(march(start(), INFANTRY, 'rostov'), at('zoomIn'))).toBe(at('production'));
     // The army of the lesson has gone somewhere else.
-    const units = start().campaign.units.map((unit) => (unit.region === 'krasnodar' ? { ...unit, region: 'stalingrad' } : unit));
+    const units = start().campaign.units.map((unit) => (unit.province === INFANTRY ? { ...unit, province: 'stalingrad' } : unit));
     expect(lessonNow({ ...start(), campaign: { ...start().campaign, units } }, at('pick'))).toBe(at('pincer'));
   });
 
@@ -124,10 +153,10 @@ describe('the lessons', () => {
   });
 
   it('point back to an army that is no longer picked', () => {
-    expect(regionOf({ selected: 'krasnodar', chosen: 4 }, at('attack'))).toBe('rostov');
-    expect(regionOf({ selected: null, chosen: 0 }, at('attack'))).toBe('krasnodar');
-    expect(regionOf({ selected: 'krasnodar', chosen: 0 }, at('attack'))).toBe('krasnodar');
-    expect(regionOf({ selected: null, chosen: 0 }, at('take'))).toBe('rostov');
+    expect(markOf(start({ selected: INFANTRY, chosen: 4 }), at('attack'))).toBe('rostov');
+    expect(markOf(start(), at('attack'))).toBe(INFANTRY);
+    expect(markOf(start({ selected: INFANTRY }), at('attack'))).toBe(INFANTRY);
+    expect(markOf(start(), at('take'))).toBe('rostov');
   });
 
   it('show the way back to a battle that was left, and stay out of later ones', () => {
