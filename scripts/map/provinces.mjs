@@ -45,7 +45,8 @@ export const countFor = (area, city) => {
 
 /**
  * Divides some regions, given by number from 1. `label` has the region of every cell. Returns for each region its provinces: the cell
- * each grew from, the land that hangs together with it, and its islands. The first is the one with the region's city.
+ * each grew from, the land that hangs together with it, and its islands. The first is the one with the region's city. A region's
+ * `towns` each get one as well: the cell `start` of the town, and on a wide river the cell `side` on its bank.
  */
 export function divide({ label, land, rivers, wide: wideRivers, heights, ground, regions }, numbers) {
   const wanted = new Set(numbers);
@@ -115,7 +116,7 @@ export function divide({ label, land, rivers, wide: wideRivers, heights, ground,
         });
       }
       const smallest = Math.min(least, BANK);
-      const banks = hasWalls && piece.area > smallest * 2 ? banksOf(piece.cells, wideRivers, smallest, region) : [];
+      const banks = hasWalls && piece.area > smallest * 2 ? banksOf(piece.cells, wideRivers, smallest, [region, ...region.towns]) : [];
       pieces.push(...(banks.length > 1 ? banks.map((own) => ({ cells: own, area: areaIn(own), border: 0, isBank: true })) : [piece]));
     }
     pieces.forEach((piece, k) => { for (const cell of piece.cells) pieceAt[cell] = k + 1; });
@@ -128,8 +129,10 @@ export function divide({ label, land, rivers, wide: wideRivers, heights, ground,
         .map((cell) => ({ cell, far: kilometers(spot, placeOf(cell)) })).reduce((best, one) => (one.far < best.far ? one : best), { far: ISLAND });
       start = close.cell ?? start;
     }
-    const home = pieceOf(start);
-    const own = new Set(pieces.filter((piece) => piece === home || piece.isBank || piece.area > least || (piece.area > CUT_OFF && piece.border > LONG)));
+    /** The spots that stay where they are: the city, and the towns with a province of their own. */
+    const fixed = new Set([start, ...region.towns.map((town) => town.start)]);
+    const settled = new Set([...fixed].map(pieceOf));
+    const own = new Set(pieces.filter((piece) => settled.has(piece) || piece.isBank || piece.area > least || (piece.area > CUT_OFF && piece.border > LONG)));
     /** For islands that are large enough together, the largest of them: it is a province, and the others belong to it. */
     const largestOf = new Map();
     for (const group of archipelagos(pieces.filter((piece) => !own.has(piece) && piece.border === 0))) {
@@ -142,7 +145,8 @@ export function divide({ label, land, rivers, wide: wideRivers, heights, ground,
     let seeds = [];
     for (const piece of own) {
       const most = Math.max(Math.round(piece.area / normal), 1);
-      const mine = [piece === home ? start : middleOf(piece.cells)];
+      const [first, ...later] = [...fixed].filter((seed) => pieceOf(seed) === piece);
+      const mine = [first ?? middleOf(piece.cells)];
       for (const cell of piece.cells) cost[cell] = Infinity;
       spread([[mine[0], mine[0]]], number);
       // Always the spot that is farthest from those there are
@@ -155,21 +159,25 @@ export function divide({ label, land, rivers, wide: wideRivers, heights, ground,
       for (let round = 0; round < ROUNDS[Number(size > 3 * LARGE)] && most > 1; round++) {
         const groups = new Map(mine.map((seed) => [seed, []]));
         for (const cell of piece.cells) groups.get(root[cell])?.push(cell);
-        mine.splice(0, mine.length, ...mine.map((seed) => (seed === start ? seed : middleOf(groups.get(seed)))));
+        mine.splice(0, mine.length, ...mine.map((seed) => (seed === first ? seed : middleOf(groups.get(seed)))));
         for (const cell of piece.cells) cost[cell] = Infinity;
         spread(mine.map((seed) => [seed, seed]), number);
       }
+      // The other towns come on top: they only take land from those around them, or a small region would lose provinces for them.
+      mine.push(...later);
+      spread(later.map((seed) => [seed, seed]), number);
       seeds.push(...mine);
     }
 
-    // A city on a wide river begins with the land on its bank, or its neighbors would take that.
-    const landing = start === region.start && region.side !== null ? cellsBetween(start, region.side).filter((cell) => root[cell] === start) : [];
+    // A city or town on a wide river begins with the land on its bank, or its neighbors would take that.
+    const landing = [region, ...region.towns].filter((town) => fixed.has(town.start) && town.side !== null)
+      .flatMap((town) => cellsBetween(town.start, town.side).filter((cell) => root[cell] === town.start));
     dealOut([...seeds, ...landing], (cell) => (label[cell] === number ? pieceAt[cell] : 0), (cell) => hasWalls && wideRivers[cell] === 1, root);
     let groups = new Map(seeds.map((seed) => [seed, []]));
     for (const cell of cells) if (groups.has(root[cell]) && cost[cell] < Infinity) groups.get(root[cell]).push(cell);
     // Small ones go to the neighbor they share the longest border with.
     for (;;) {
-      const [smallest] = [...groups].filter(([seed, list]) => seed !== start && pieceOf(seed).cells.length > list.length && areaIn(list) < normal * SLIVER)
+      const [smallest] = [...groups].filter(([seed, list]) => !fixed.has(seed) && pieceOf(seed).cells.length > list.length && areaIn(list) < normal * SLIVER)
         .sort((a, b) => a[1].length - b[1].length);
       if (!smallest) break;
       const [seed, list] = smallest;
@@ -241,9 +249,10 @@ function archipelagos(islands) {
 
 /**
  * The banks of the wide rivers in a piece of land, each with half of the river. One that is too small for a province goes to the bank
- * it touches most, and so does the land between two arms. A city right at the river, on the cell `start`, has the bank of the cell `side`.
+ * it touches most, and so does the land between two arms. A city or town right at the river, on the cell `start`, has the bank of the
+ * cell `side`.
  */
-export function banksOf(cells, wide, least, { start: city, side }) {
+export function banksOf(cells, wide, least, towns) {
   const bankAt = new Map(cells.map((cell) => [cell, 0]));
   const banks = [];
   const add = (cell, mark) => {
@@ -257,7 +266,9 @@ export function banksOf(cells, wide, least, { start: city, side }) {
     for (const cell of banks[mark - 1]) around(cell, (other) => { if (bankAt.get(other) === 0 && !wide[other]) add(other, mark); });
   }
   if (banks.length < 2) return [cells];
-  if (bankAt.get(city) === 0 && bankAt.get(side) > 0) for (const cell of cellsBetween(city, side)) if (bankAt.get(cell) === 0) add(cell, bankAt.get(side));
+  for (const { start, side } of towns) {
+    if (bankAt.get(start) === 0 && bankAt.get(side) > 0) for (const cell of cellsBetween(start, side)) if (bankAt.get(cell) === 0) add(cell, bankAt.get(side));
+  }
   const edge = banks.flat();
   for (const cell of edge) {
     around(cell, (other) => {
