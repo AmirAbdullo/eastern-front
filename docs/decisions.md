@@ -325,7 +325,7 @@ Dates with provinces, in 4 games from 1936 and 7 each from 1939 and 1941 (the mi
 - **Everything is drawn in code** (`src/render/terrain.ts`, `pieces.ts`, `models/`), with colors in `data/look.ts` and equipment in `data/equipment.ts`. The only pictures that are loaded are the flags, which are SVG drawings of our own in `data/flags/`, one for each country ([flags.md](flags.md)). There are no emblems of parties or units. [STYLE.md](../STYLE.md) has the rules for new pictures.
 - **Models are baked, not drawn live.** One tank was tried both ways first. Drawn as vector art it looked right only from the side, and 300 units took 5.8 ms a frame. As a low-poly model, turned into pictures by our own small renderer (`models/bake.ts`), it looks right in every direction and 300 units take 1 ms.
 - **No Three.js for the models.** Three.js is a large library for models that need baking only once. So the game looks the same on computers without WebGL. Baking runs in a worker; where that fails it runs on the page, a few milliseconds at a time. Until a picture is ready, the closest one that is takes its place.
-- **Pictures are kept up to 20 million pixels** (80 MB). After that, the ones unused for the longest go.
+- **Pictures are kept up to 20 million pixels** (80 MB), or more with better graphics: `bakery` in `data/graphics.json`. After that, the ones unused for the longest go.
 - **What a battle looks like is worked out next to the rules, not in them.** `src/render/stage.ts` compares the state before and after with the events, and makes a timeline of turns, moves, shots and hits. Rules and saves know nothing about it, so wrecks are gone after the page is reloaded.
 - **Colors:** slate for Germany, red for the USSR, green for the Allies. Slate replaces the old blue, which was close to the sea. White text passes AA on all three, and a test keeps it so.
 - **Ships are only a picture** for armies that cross the sea. There are no fleets in the rules.
@@ -355,6 +355,15 @@ How it works and how to change it is in [sound.md](sound.md). Why it is so:
 - **While nothing can be heard, the audio is suspended**: muted, in a hidden tab, or a few seconds after the last sound when the music is off.
 - Loudness is set in the data in decibels, and the synthesizer brings every sound there. So the mix is a list of numbers and not the result of trying.
 - Nobody has listened to it yet. It was judged from the measured signal.
+
+## PC only, since December 2026
+
+- **PC only from now on.** The bar is 60 fps at 1080p and 1440p, and desktop Lighthouse 95. Older results for phones in this file are history.
+- **Narrow layouts stay,** because browser zoom on a PC makes narrow windows. Up to 600 pixels only what would be unusable otherwise has rules of its own: the production board, two pieces of news at once, covers without pictures.
+- **The settings of the graphics are not on the start screen's way.** They load when the settings open for the first time, after 400 ms the settings open without them.
+- **The preset comes from the name of the graphics card,** until it is measured. A card that is not in the list gets "medium".
+- **What a setting does not do yet says so.** The menu writes "soon" beside it, instead of hiding it or pretending.
+- **Motion can be set for this game alone.** Some people switch animations off for all of Windows, but want to see the sea move here, or the other way around.
 
 ## Limits for now, on purpose
 

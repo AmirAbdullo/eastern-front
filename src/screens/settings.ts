@@ -35,7 +35,7 @@ export function showSwitches(): void {
   for (const input of motions) input.checked = input.value === motion();
   for (const button of fullscreen) {
     showSwitch(button, desktop ? desktop.isFullscreen() : document.fullscreenElement !== null);
-    // iPhones have no full screen for pages.
+    // A page inside another one may not have it.
     button.hidden = !desktop && !document.fullscreenEnabled;
   }
   const levels = volumes();

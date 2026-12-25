@@ -663,12 +663,8 @@
   }
 }
 
+/* A page that is zoomed in a lot: here is only what would run out of the board otherwise. */
 @media (max-width: 600px) {
-  .board {
-    border-width: 8px;
-    border-image-width: 28px;
-  }
-
   .resources li {
     padding: 0.4rem 0.45rem 0.5rem;
   }
@@ -741,11 +737,5 @@
 
   :is(.card-found, .preset-about, .motion-about, .soon-about) {
     padding-inline: 0;
-  }
-
-  .toggle .state {
-    font-size: 0;
-    min-width: 2.4rem;
-    padding: 0;
   }
 }
