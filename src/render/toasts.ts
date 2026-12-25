@@ -6,7 +6,7 @@ import { element, flaggedLine } from './parts';
 /** The picture of each kind of news, here and in the list of dispatches. */
 export const newsIcons: Readonly<Record<NewsKind, IconName>> = {
   war: 'war', peace: 'peace', battle: 'battle', battleWon: 'battleWon', battleLost: 'battleLost', regionTaken: 'regionTaken',
-  regionLost: 'regionLost', region: 'flag', focus: 'focus', unit: 'training', faction: 'faction', capitulation: 'whiteFlag',
+  regionLost: 'regionLost', region: 'flag', advance: 'moves', retreat: 'retreat', focus: 'focus', unit: 'training', faction: 'faction', capitulation: 'whiteFlag',
   supply: 'supply', factory: 'factory', aid: 'aid', plan: 'check', info: 'info',
 };
 
@@ -21,10 +21,10 @@ export interface Toasts {
 }
 
 /**
- * Short news at the top right of the map. The screen already reads the same words out, so these are not a live province,
+ * Short news at the top right of the map. The screen already reads the same words out, so these are not a live region,
  * and the list in the panel keeps them.
  */
-export function createToasts(host: HTMLElement, go: (region: string) => void): Toasts {
+export function createToasts(host: HTMLElement, go: (province: string) => void): Toasts {
   /** What is on the screen, the oldest first, with the time each has left. */
   const shown: { readonly node: HTMLElement; left: number }[] = [];
   let paused = false;

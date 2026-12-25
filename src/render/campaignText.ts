@@ -1,4 +1,4 @@
-import type { ArmyGroup, CampaignState, CampaignUnit, World } from '../core/campaign/types';
+import type { ArmyGroup, CampaignRules, CampaignState, CampaignUnit, World } from '../core/campaign/types';
 import { dayOf } from '../core/campaign/world';
 import { t } from '../text';
 
@@ -33,6 +33,20 @@ export function meanOrg(units: readonly CampaignUnit[]): number {
 /** How a battle leans, in percent. It never promises anything. */
 export function leanPercent(share: number): number {
   return Math.min(Math.max(Math.round(share * 100), 1), 99);
+}
+
+/** Shares as whole percents. Whoever holds anything has at least one, and together they are always 100. */
+export function sharePercents(shares: readonly (readonly [side: string, share: number])[]): (readonly [side: string, percent: number])[] {
+  const small = shares.slice(1).map(([side, share]) => [side, Math.max(Math.round(share * 100), 1)] as const);
+  const rest = small.reduce((sum, [, percent]) => sum - percent, 100);
+  return shares[0] ? [[shares[0][0], rest], ...small] : [];
+}
+
+/** What a kind of ground does to infantry, as changes from open ground: how fast it marches in, and how well it holds out there. */
+export function groundEffect({ battle, ground }: CampaignRules, terrain: string): { march: number; defense: number } {
+  const { like, speed, defense = 1 } = ground[terrain]!;
+  const { cover } = battle.terrain[like]!;
+  return { march: speed - 1, defense: (1 + (cover.foot ?? 0)) * defense - 1 };
 }
 
 /** "Moscow", or "Moscow and Alexandria" */

@@ -11,12 +11,12 @@ import type { SavedCampaign } from '../core/campaign/save';
 import { canGuard, frontProvinces } from '../core/campaign/groups';
 import type { ArmyGroup, CampaignEvent, CampaignState, CampaignUnit, Order, World } from '../core/campaign/types';
 import {
-  areEnemies, areFriends, armyIn, createCampaign, dayOf, isThere, neighborsOf, onGround, provinceDef, regionDef, regionOf, sharesVictory, suppliedProvinces,
+  areEnemies, areFriends, armyIn, createCampaign, dayOf, isThere, neighborsOf, onGround, provinceDef, regionOf, sharesVictory, suppliedProvinces,
   ticksPerDay,
 } from '../core/campaign/world';
 import { liesInSnow } from '../render/battle/season';
 import type { Point } from '../core/hex';
-import { createCampaignPanel, type News, type NewsKind, type Tool } from '../render/campaignPanel';
+import { createCampaignPanel, type News, type Tool } from '../render/campaignPanel';
 import { countDays, countUnits, dateOf, groupName, leanPercent, meanOrg, shortDate, totalHp } from '../render/campaignText';
 import { listenToMap } from '../render/input';
 import { useFlagsOf, whenFlagLoads } from '../render/flags';
@@ -28,14 +28,15 @@ import { createTip } from '../render/tip';
 import { createToasts } from '../render/toasts';
 import { reducedMotion } from '../render/motion';
 import { createMover } from '../render/mover';
-import { DOT_REACH, isFar } from '../render/overview';
+import { DOT_REACH, goalCities, isFar } from '../render/overview';
 import { placeName } from '../render/placeNames';
 import { PIECE } from '../render/pieces';
 import { badgeSpot } from '../render/plans';
 import { createFocusBoard } from '../render/focusBoard';
 import { createProductionBoard } from '../render/productionBoard';
 import { ask } from '../render/question';
-import { isInside, isWater, type WorldShapes } from '../render/regionShapes';
+import { provinceAtSpot } from '../render/provinceFinder';
+import { seenFrom, type WorldShapes } from '../render/regionShapes';
 import { standsOf, type Stand } from '../render/stands';
 import { createMapStage } from '../render/mapStage';
 import { createViewport } from '../render/viewport';
@@ -45,6 +46,7 @@ import { t } from '../text';
 import { pausesForBattles } from './pausing';
 import { battleOpens, dropMatch, openMatch, pickedInBattle } from './battle';
 import { createClock } from './clock';
+import { createNewsroom, type Newsroom } from './news';
 import { store } from './saves';
 import { loadBattlegrounds } from './battlegrounds';
 import { opening } from './lessons';
@@ -58,8 +60,6 @@ const RIM = 70;
 /** While time runs, the panel and the save follow at most this often. The map follows every frame. */
 const PANEL_MS = 220;
 const SAVE_MS = 6000;
-/** Battles that cost both sides less than this together are not worth a line in the report. */
-const SKIRMISH = 5;
 /** How far the front may be from the capital for the campaign to open there, in map units. */
 const CLOSE = 700;
 /** The report keeps this many lines. */
@@ -80,11 +80,11 @@ let shapes: WorldShapes;
 let campaign: CampaignState = newState();
 /** The side the person plays; the computer plays the others. Null until they choose. */
 let player: string | null = null;
-/** The region the player picked: with an army of theirs, a city that can train, or a battle. */
+/** The province the player picked: with an army of theirs, in a state that can train, or with a battle. */
 let selected: string | null = null;
 /** The units that follow the next order. */
 let chosenIds: ReadonlySet<string> = new Set();
-/** The army the player picked, instead of a region or units. */
+/** The army the player picked, instead of a province or units. */
 let groupId: string | null = null;
 /** What the next stroke on the map is for, and the provinces it has gone over. */
 let tool: Tool | null = null;
@@ -93,6 +93,8 @@ let focus: string | null = null;
 /** Where the arrow keys are. */
 let cursor: string = campaign.units[0]!.province;
 let report: readonly News[] = [];
+/** Decides what of all that happens the player hears about. Null until a campaign is played. */
+let newsroom: Newsroom | null = null;
 /** How much of the next tick has passed, for smooth marches. */
 let part = 0;
 let panelAt = 0;
@@ -131,9 +133,13 @@ const panel = createCampaignPanel(screen, campaignRules, {
     look(id);
     viewport.show(centerOf(id), RIM);
   },
-  toggleUnit(id) {
+  toggleUnits(ids) {
     const next = new Set(chosenIds);
-    if (!next.delete(id)) next.add(id);
+    const leaving = ids.every((id) => next.has(id));
+    for (const id of ids) {
+      if (leaving) next.delete(id);
+      else next.add(id);
+    }
     chosenIds = next;
     refresh();
   },
@@ -237,7 +243,7 @@ const focuses = createFocusBoard(document.querySelector<HTMLDialogElement>('#foc
 function tick(): void {
   const result = playTick(campaign, world, strategicWeights, (side) => side !== player);
   campaign = result.state;
-  if (result.events.length > 0) tell(result.events);
+  tell(result.events);
   if (campaign.winner || isGone()) finish();
 }
 
@@ -319,7 +325,7 @@ function redraw(): void {
   });
 }
 
-/** A ring on the region that a lesson is about. */
+/** A ring on the province that a lesson is about. */
 const mark = element('div', 'region-mark');
 mark.hidden = true;
 canvas.after(mark);
@@ -379,7 +385,7 @@ export async function startTutorial(): Promise<void> {
   location.hash = 'campaign';
 }
 
-/** Room for a piece and its name around the middle of a region, in pixels. */
+/** Room for a piece and its name around the middle of a province, in pixels. */
 const PIECE_ROOM = 60;
 
 function reveal(region: string, card: DOMRect): void {
@@ -429,6 +435,7 @@ function refresh(): void {
     path: pathNow(),
     hungry: hungryUnits(),
     focus,
+    far: isFar(viewport.camera),
     report,
     paused: clock.paused,
     speed: clock.speed,
@@ -515,7 +522,7 @@ function chosen(): CampaignUnit[] {
 }
 
 let planned: { state: CampaignState; ids: ReadonlySet<string>; to: string; path: string[] | null } | null = null;
-/** The way the picked units would take to the region in focus. */
+/** The way the picked units would take to the province in focus. */
 function pathNow(): string[] | null {
   if (focus === null || chosenIds.size === 0) return null;
   if (planned?.state !== campaign || planned.ids !== chosenIds || planned.to !== focus) {
@@ -527,7 +534,7 @@ function pathNow(): string[] | null {
   return planned.path;
 }
 
-/** Picks units of the player: all of a piece on the map, or everybody in a region who is not on the way. */
+/** Picks units of the player: all of a piece on the map, or everybody in a province who is not on the way. */
 function choose(units: readonly CampaignUnit[]): void {
   dropGroup();
   chosenIds = new Set(units.map(({ id }) => id));
@@ -560,7 +567,7 @@ function select(id: string | null): void {
   refresh();
 }
 
-/** Shows a region or its battle, without picking an army. */
+/** Shows a province or its battle, without picking an army. */
 function look(id: string): void {
   dropGroup();
   chosenIds = new Set();
@@ -583,7 +590,7 @@ function pickGroup(id: string): void {
 
 /* ---------- Drawing fronts and plans ---------- */
 
-/** What a stroke over some provinces means. One region is a tap, which adds to what is there. */
+/** What a stroke over some provinces means. One province is a tap, which adds to what is there. */
 function finishStroke(provinces: readonly string[]): void {
   const group = pickedGroup();
   if (!group || !tool || provinces.length === 0) return;
@@ -636,23 +643,37 @@ function finishStroke(provinces: readonly string[]): void {
   panel.announce(t(tool === 'front' ? 'group.noFront' : 'group.noTarget'));
 }
 
+/** Where the stroke that is being drawn was last. */
+let penAt: Point | null = null;
+/** So far apart, in pixels, a stroke looks for provinces. */
+const STROKE_STEP = 3;
+
 function stroke(at: Point | null | 'drop'): void {
-  if (at === 'drop') drawn = [];
+  if (at === 'drop') [drawn, penAt] = [[], null];
   else if (at === null) {
     const provinces = drawn;
-    drawn = [];
+    [drawn, penAt] = [[], null];
     finishStroke(provinces);
   } else {
-    const id = provinceAt(at);
-    if (id !== null && !drawn.includes(id)) {
-      drawn = [...drawn, id];
-      focus = cursor = id;
+    // A quick hand skips places, so everything on the way since the last step counts.
+    const from = penAt ?? at;
+    const steps = Math.ceil(Math.hypot(at.x - from.x, at.y - from.y) / STROKE_STEP);
+    const over = new Set(drawn);
+    for (let i = steps === 0 ? 0 : 1; i <= steps; i++) {
+      const share = steps === 0 ? 1 : i / steps;
+      const id = provinceAt({ x: from.x + (at.x - from.x) * share, y: from.y + (at.y - from.y) * share });
+      if (id !== null) over.add(id);
+    }
+    penAt = at;
+    if (over.size > drawn.length) {
+      drawn = [...over];
+      focus = cursor = drawn.at(-1)!;
     }
   }
   redraw();
 }
 
-/** A tap, a click or Enter on a region: pick the army there, or send the picked one. */
+/** A tap, a click or Enter on a province: pick the army there, or send the picked one. */
 function activate(id: string): void {
   focus = cursor = id;
   const own = armyIn(campaign, id).some((unit) => unit.side === player);
@@ -661,7 +682,7 @@ function activate(id: string): void {
   else select(id);
 }
 
-/** Sends the picked units to a region, also when an army of ours is there already. */
+/** Sends the picked units to a province, also when an army of ours is there already. */
 function sendTo(id: string): void {
   const units = chosen();
   if (units.length === 0 || campaign.winner) return;
@@ -777,123 +798,21 @@ function playMatch(): void {
 /* ---------- News ---------- */
 
 function tell(events: readonly CampaignEvent[]): void {
-  const news = [...describeWars(events), ...events.flatMap(describeEvent)];
-  if (news.length > 0) {
-    // Without the year, which the calendar shows.
-    const day = shortDate(dayOf(world, campaign.tick)).replace(/ \d+$/, '');
-    report = [...report, ...news.map((one) => ({ ...one, day }))].slice(-MOST_NEWS);
-    toasts.show(news);
-    panel.announce(plain(news.map(({ text }) => text).join(' ')));
+  const news = newsroom?.follow(events, campaign) ?? [];
+  if (news.length === 0) return;
+  // Without the year, which the calendar shows.
+  const day = shortDate(dayOf(world, campaign.tick)).replace(/ \d+$/, '');
+  report = [...report, ...news.map((one) => ({ ...one, day }))].slice(-MOST_NEWS);
+  // Whoever stops for battles needs to hear which one it is.
+  const stops = pausesForBattles() && news.some(({ kind }) => kind === 'battle');
+  const loud = news.filter(({ quiet, kind }) => !quiet || (stops && kind === 'battle'));
+  if (loud.length > 0) {
+    toasts.show(loud);
+    panel.announce(plain(loud.map(({ text }) => text).join(' ')));
   }
-  for (const event of events) playEvent(event);
-  const mine = events.some((event) => event.type === 'battleStarted' && isOurs(event.attacker, event.defender));
-  if (!mine) return;
-  if (pausesForBattles() && !clock.paused) togglePause(true);
-}
-
-/** What the player hears of their own war. Each sound waits a while before it comes again, however fast time runs. */
-function playEvent(event: CampaignEvent): void {
-  if (event.type === 'war' && isOurs(event.side, event.on)) play('warDeclared');
-  else if (event.type === 'battleStarted' && isOurs(event.attacker, event.defender)) play('battleStarts');
-  else if (event.type === 'regionTaken' && isOurs(event.side)) play('regionTaken');
-  else if (event.type === 'regionTaken' && isOurs(event.from)) play('regionLost');
-  else if (event.type === 'built' && isOurs(event.side)) play('factoryDone');
-  else if (event.type === 'focusDone' && isOurs(event.side)) play('focusDone');
-}
-
-/** On the map of the world, only capitals matter to those who have nothing to do with it. */
-const isMinor = (region: string, ...sides: readonly string[]): boolean =>
-  world.scenario.majors !== undefined && !isOurs(...sides) && !Object.values(world.scenario.capitals ?? {}).includes(region);
-
-const isOurs = (...sides: readonly string[]): boolean => player !== null && sides.includes(player);
-
-/** A few names, and how many more there are. */
-function names(sides: readonly string[]): string {
-  const most = 4;
-  const all = sides.map((id) => named(id));
-  const list = all.length > most ? [...all.slice(0, most - 1), t('campaignReport.others', { count: all.length - most + 1 })] : all;
-  return new Intl.ListFormat('en-GB').format(list);
-}
-
-/** Alliances go to war together, so everybody who attacks the same countries on the same day shares a line. */
-function describeWars(events: readonly CampaignEvent[]): News[] {
-  const foes = new Map<string, string[]>();
-  for (const event of events) if (event.type === 'war') foes.set(event.side, [...(foes.get(event.side) ?? []), event.on]);
-  const wars = new Map<string, { sides: string[]; on: string[] }>();
-  for (const [side, on] of foes) {
-    const war = wars.get(on[0]!);
-    if (war) war.sides.push(side);
-    else wars.set(on[0]!, { sides: [side], on });
-  }
-  return [...wars.values()].map(({ sides, on }) => ({
-    kind: 'war',
-    text: sides.length === 1 && on.length === 1
-      ? t('campaignReport.war', { side: names(sides), enemy: names(on) }) : t('campaignReport.wars', { sides: names(sides), enemies: names(on) }),
-    province: null,
-  }));
-}
-
-/** What the player hears about: their own war, and cities that change hands anywhere. */
-function describeEvent(event: CampaignEvent): News[] {
-  const side = (id: string) => named(id);
-  const ours = (id: string) => player !== null && areFriends(campaign, player, id);
-  const line = (kind: NewsKind, key: string, province: string | null, vars: Record<string, string | number> = {}): News[] => [
-    { kind, text: t(`campaignReport.${key}`, { ...vars, region: province === null ? '' : placeName(province) }), province },
-  ];
-  switch (event.type) {
-    case 'battleStarted':
-      // The map shows it. Only somebody who stops for battles needs to hear which one it is.
-      if (!isOurs(event.attacker, event.defender) || !pausesForBattles()) return [];
-      return line('battle', 'started', event.province, { side: side(event.attacker), enemy: side(event.defender) });
-    case 'battleEnded':
-      if (!isOurs(event.attacker, event.defender) || event.attackerLoss + event.defenderLoss < SKIRMISH) return [];
-      return line(event.won === ours(event.attacker) ? 'battleWon' : 'battleLost', event.won ? 'won' : 'lost', event.province, {
-        side: side(event.attacker), enemy: side(event.defender),
-        hp: Math.round(event.attackerLoss), enemyHp: Math.round(event.defenderLoss),
-      });
-    case 'captured':
-      return [];
-    case 'regionTaken': {
-      const { home } = regionDef(world, event.region);
-      if (!campaign.factories[event.region] && !isOurs(event.side, home)) return [];
-      if (isMinor(event.region, event.side, home)) return [];
-      return line(ours(event.side) ? 'regionTaken' : ours(event.from) ? 'regionLost' : 'region', 'captured', event.region, { side: side(event.side) });
-    }
-    case 'planDone': {
-      const group = campaign.groups.find(({ id }) => id === event.group);
-      return group && isOurs(event.side) ? line('plan', 'planDone', event.province, { army: groupName(group) }) : [];
-    }
-    case 'trapped':
-      if (world.scenario.majors && !isOurs(event.side)) return [];
-      return line('supply', 'trapped', event.province, { side: side(event.side), units: countUnits(event.units) });
-    case 'aid':
-      if (world.scenario.majors && !isOurs(event.side)) return [];
-      return line('aid', 'aid', null, { side: side(event.side) });
-    case 'built':
-      return isOurs(event.side) ? line('factory', 'built', event.region) : [];
-    case 'arrived':
-      // What the others train shows on the map. In the report it would only be noise.
-      if (!isOurs(event.side)) return [];
-      return line('unit', 'arrived', event.region, { type: t(`unit.${event.unitType}`) });
-    case 'focusDone':
-      return isOurs(event.side) ? line('focus', 'focusDone', null, { focus: t(`focus.${event.focus}`) }) : [];
-    case 'joined':
-      return line('faction', 'joined', null, { side: side(event.side), faction: t(`faction.${event.faction}`) });
-    case 'guaranteed':
-      if (world.scenario.majors && !isOurs(event.side, event.other)) return [];
-      return line('faction', 'guaranteed', null, { side: side(event.side), other: side(event.other) });
-    case 'annexed':
-      return line('capitulation', 'annexed', null, { side: side(event.side), other: side(event.other) });
-    case 'capitulated':
-      return line('capitulation', 'capitulated', null, { side: side(event.side) });
-    case 'handedOver':
-      if (isMinor(event.region, event.side, regionDef(world, event.region).home)) return [];
-      return line(ours(event.side) ? 'regionTaken' : 'region', 'handedOver', event.region, { side: side(event.side) });
-    case 'war':
-    case 'hexBattle':
-    case 'won':
-      return [];
-  }
+  // Each sound waits a while before it comes again, however fast time runs.
+  for (const { sound } of news) if (sound) play(sound);
+  if (stops && !clock.paused) togglePause(true);
 }
 
 /* ---------- Starting and loading ---------- */
@@ -930,6 +849,7 @@ function open(next: Pick<SavedCampaign, 'campaign'> & { readonly player: string 
   useFlagsOf(world.scenario.startDate);
   shapes = shapesOf(campaign.scenarioId);
   report = [];
+  newsroom = player === null ? null : createNewsroom(world, player, campaign);
   toasts.clear();
   part = 0;
   mover.reset();
@@ -1007,29 +927,29 @@ function pieceUnder(at: Point): { battle: string } | { stand: Stand } | null {
 
 function provinceUnder(at: Point): string | null {
   const piece = pieceUnder(at);
-  if (piece) return 'battle' in piece ? piece.battle : piece.stand.province;
-  return provinceAt(at);
+  if (piece && 'battle' in piece) return piece.battle;
+  // The name of a city covers the dots of the others, but never hides the player's own units.
+  if (piece && piece.stand.side === player) return piece.stand.province;
+  return cityUnder(at) ?? piece?.stand.province ?? provinceAt(at);
 }
 
-/** The region of a spot on the map, whatever stands there. */
-function provinceAt(at: Point): string | null {
-  const point = viewport.toMap(at);
-  for (const [id, { outline }] of shapes.provinces) {
-    if (isInside(outline, point) && !isWater(shapes, point)) return id;
+/** From far away the names of the cities that decide the war are bigger than their provinces, so they count as well. */
+function cityUnder(at: Point): string | null {
+  const { scale, x, y } = viewport.camera;
+  if (!isFar(viewport.camera)) return null;
+  // The name is above the star, or below it where that is crowded.
+  let closest: { id: string | null; away: number } = { id: null, away: 23 };
+  for (const id of goalCities(world)) {
+    const { city } = shapes.regions.get(id)!;
+    const [dx, dy] = [at.x - (city.x * scale + x), at.y - (city.y * scale + y)];
+    if (Math.abs(dx) < Math.max(4 * placeName(id).length, 10) && Math.abs(dy) < closest.away) closest = { id, away: Math.abs(dy) };
   }
-  // Small islands are hard to hit, so next to one is close enough.
-  const reach = Math.max(ISLAND, 12 / viewport.camera.scale);
-  for (const [id, shape] of shapes.provinces) {
-    if (near(point, shape.center, reach) && isIsland(id)) return id;
-  }
-  return null;
+  return closest.id;
 }
 
-/** Whether no other region is next to one over land. */
-const isIsland = (id: string): boolean => {
-  const { neighbors, sea = [] } = provinceDef(world, id);
-  return Object.keys(neighbors).length === sea.length;
-};
+/** The province of a spot on the map, whatever stands there. */
+const provinceAt = (at: Point): string | null =>
+  provinceAtSpot(shapes, viewport.toMap(at), Math.max(ISLAND, 12 / viewport.camera.scale));
 
 /** The army whose number on the map is under the finger. */
 function groupUnder(at: Point): string | null {
@@ -1110,20 +1030,24 @@ const ARROWS: Readonly<Record<string, Point>> = {
   ArrowDown: { x: 0, y: 1 },
 };
 
-/** The closest region in a direction, seen from another one. */
+/** The neighbor of a province in a direction. Where there is only sea, whatever comes next on the other side. */
 function provinceToward(from: string, direction: Point): string {
   const start = centerOf(from);
-  let best = { id: from, score: Infinity };
-  for (const [id, { center }] of shapes.provinces) {
-    const dx = center.x - start.x;
-    const dy = center.y - start.y;
-    const ahead = dx * direction.x + dy * direction.y;
-    const aside = Math.abs(dx * direction.y - dy * direction.x);
-    if (ahead <= 0 || aside > ahead) continue;
-    const score = ahead + 1.5 * aside;
-    if (score < best.score) best = { id, score };
-  }
-  return best.id;
+  const { sea = [] } = provinceDef(world, from);
+  const closest = (ids: Iterable<string>): string | null => {
+    let best: { id: string | null; score: number } = { id: null, score: Infinity };
+    for (const id of ids) {
+      const { x, y } = seenFrom(shapes, start, centerOf(id));
+      const [dx, dy] = [x - start.x, y - start.y];
+      const ahead = dx * direction.x + dy * direction.y;
+      const aside = Math.abs(dx * direction.y - dy * direction.x);
+      if (ahead <= 0 || aside > ahead) continue;
+      const score = ahead + 1.5 * aside;
+      if (score < best.score) best = { id, score };
+    }
+    return best.id;
+  };
+  return closest(neighborsOf(world, from).filter((id) => !sea.includes(id))) ?? closest(shapes.provinces.keys()) ?? from;
 }
 
 canvas.addEventListener('keydown', (event) => {
@@ -1167,7 +1091,7 @@ document.addEventListener('keydown', (event) => {
   event.preventDefault();
 });
 
-/** The panel already puts the cursor's region and what an order there would do into words. */
+/** The panel already puts the cursor's province and what an order there would do into words. */
 function describeCursor(): string {
   const { terrain } = provinceDef(world, cursor);
   const where = t('cursor.region', {
@@ -1175,12 +1099,14 @@ function describeCursor(): string {
     terrain: t(`terrain.${terrain}`),
     side: t(`side.${campaign.holders[cursor]}`),
   });
+  const region = regionOf(world, cursor);
+  const state = region === cursor ? [] : [t('cursor.state', { state: placeName(region) })];
   const army = armyIn(campaign, cursor);
   const orders = [...screen.querySelectorAll('.details .order')].map((line) => line.textContent);
   const who = army.length > 0 ? [`${countUnits(army.length)}, ${totalHp(army)} HP`] : [];
   const lean = balances().get(cursor);
   const battle = lean === undefined ? [] : [t('cursor.battle', { percent: leanPercent(lean) })];
-  return [where, ...who, ...battle, ...orders].join('. ');
+  return [where, ...state, ...who, ...battle, ...orders].join('. ');
 }
 
 screen.querySelector('[data-action=overview]')!.addEventListener('click', overview);
