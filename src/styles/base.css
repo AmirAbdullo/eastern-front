@@ -16,9 +16,13 @@ body {
   display: none !important;
 }
 
+:root {
+  /* The panel at the side of a map, or 0 where it lies below. The teacher's card and the banners keep clear of it. */
+  --side-panel: min(21rem, 42vw);
+}
+
 /* Every screen lies on the same table, so that one can fade over the other. */
 .screen {
-  --side-panel: 21rem;
   position: absolute;
   inset: 0;
   display: grid;
@@ -179,9 +183,21 @@ a {
   white-space: nowrap;
 }
 
-@media (max-width: 900px) {
-  .screen {
+/* After a map it would stand below the window, and the page could scroll by a pixel. */
+main > .for-readers {
+  top: 0;
+}
+
+/*
+ * Narrow and upright: the panel goes below the map. A phone on its side has no height for that, so it keeps the panel at
+ * the side; low.css has the rest for low windows. The same question is asked wherever this layout is meant.
+ */
+@media (max-width: 900px) and (max-aspect-ratio: 4/3) {
+  :root {
     --side-panel: 0rem;
+  }
+
+  .screen {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
   }

@@ -34,10 +34,10 @@
   display: grid;
   grid-template:
     'masthead masthead' auto
+    'note note' auto
     'space space' minmax(1rem, 1fr)
     'menu campaigns' auto
-    'menu briefing' auto
-    'note note' auto
+    'menu briefing' minmax(auto, 22rem)
     'consent consent' auto / 16rem minmax(0, 1fr);
   gap: 0 1.75rem;
   padding: clamp(1rem, 3.2vh, 3rem) clamp(1.5rem, 4vw, 6rem);
@@ -281,10 +281,11 @@
 
 /* ---------- The briefing, and who to play ---------- */
 
+/* As high as the longest text needs, for all of them, so that the folders do not jump when another one is picked. */
 .briefing {
   display: grid;
   grid-area: briefing;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 1.5rem;
   margin-top: 1rem;
   padding: 0.6rem 0.9rem 0.8rem;
@@ -336,6 +337,12 @@
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 }
 
+/* The plates of a few countries fill the height. */
+.nations:has(.few) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
 .briefing .sides {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -348,6 +355,7 @@
 
 .briefing .nation-plate {
   min-height: 5.25rem;
+  padding-inline: 0.2rem;
 }
 
 .briefing .few .nation-plate {
@@ -374,6 +382,8 @@
 
 #title .note {
   margin-top: 0.75rem;
+  /* Brought into view, it stops below the menu button. */
+  scroll-margin-top: 4.5rem;
   padding: 0.5rem 0.9rem;
   border-left: 3px solid var(--amber);
   background: var(--iron-face);
@@ -408,6 +418,43 @@
 
 /* ---------- Narrower, or lower ---------- */
 
+/* A laptop: everything in one window. */
+@media (min-width: 1241px) and (max-height: 800px) {
+  .title-box {
+    padding-block: 1rem;
+  }
+
+  .game-name {
+    font-size: clamp(5rem, 12vh, 6rem);
+  }
+
+  .dossier-year {
+    font-size: 2.5rem;
+  }
+
+  .photo {
+    margin-top: 0.4rem;
+  }
+
+  .photo .picture {
+    aspect-ratio: 1 / 0.42;
+    object-fit: contain;
+  }
+
+  .briefing {
+    margin-top: 0.6rem;
+    padding-block: 0.35rem 0.4rem;
+  }
+
+  .orders {
+    gap: 0.35rem;
+  }
+
+  .orders :is(.rules, .countries) {
+    line-height: 1.25;
+  }
+}
+
 @media (max-width: 1240px) {
   /* One column. What the game is opened for comes first, the rest of the menu last. */
   .title-box {
@@ -429,6 +476,14 @@
     flex: 1 0 100%;
   }
 
+  .masthead {
+    order: -2;
+  }
+
+  #title .note {
+    order: -1;
+  }
+
   .title-menu .main-button {
     order: 0;
     margin: 1rem 0 0;
@@ -440,6 +495,7 @@
   }
 
   .briefing {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
     order: 1;
   }
 
@@ -448,7 +504,7 @@
     order: 2;
   }
 
-  #title :is(.note, .consent) {
+  .consent {
     order: 3;
   }
 }

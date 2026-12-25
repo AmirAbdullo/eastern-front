@@ -178,7 +178,7 @@ tr + tr {
   border-top: 1px solid rgb(255 255 255 / 0.1);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 900px) and (max-aspect-ratio: 4/3) {
   #battle aside {
     display: grid;
     grid-template:
@@ -280,7 +280,7 @@ tr + tr {
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 600px) and (max-aspect-ratio: 4/3) {
   /* The flag says enough, next to a turn and a button. */
   #battle .side {
     gap: 0.3rem;

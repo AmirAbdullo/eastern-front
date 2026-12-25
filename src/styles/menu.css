@@ -47,7 +47,7 @@
 .menu-list :is(a, button) {
   justify-content: flex-start;
   gap: 0.7rem;
-  min-height: 2.5rem;
+  min-height: max(2.5rem, var(--press));
   border-color: transparent;
   background: none;
   box-shadow: none;

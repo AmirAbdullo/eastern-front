@@ -329,7 +329,7 @@ button.news:not(:disabled):active {
   font-weight: 700;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 900px) and (max-aspect-ratio: 4/3) {
   #campaign aside {
     gap: 0.45rem;
     max-height: 48dvh;
@@ -400,7 +400,7 @@ button.news:not(:disabled):active {
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 600px) and (max-aspect-ratio: 4/3) {
   #campaign .details {
     max-height: 10rem;
   }
