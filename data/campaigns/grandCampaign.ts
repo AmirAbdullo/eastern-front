@@ -24,7 +24,7 @@ export const grandCampaign: CampaignScenario = {
   },
   // Swedish ore and Romanian oil; the Urals and Baku; America and the Empire
   imports: {
-    germany: { steel: 8, oil: 2, rubber: 2 },
+    germany: { steel: 6, oil: 2, rubber: 2 },
     ussr: { steel: 14, oil: 8, rubber: 2 },
     allies: { steel: 6, oil: 6, rubber: 8 },
   },

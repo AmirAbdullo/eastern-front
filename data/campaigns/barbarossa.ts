@@ -22,7 +22,7 @@ export const barbarossa: CampaignScenario = {
   ],
   // Germany's west and Swedish ore; the Urals and Baku
   imports: {
-    germany: { steel: 16, oil: 5, rubber: 5 },
+    germany: { steel: 13, oil: 5, rubber: 4 },
     ussr: { steel: 14, oil: 8, rubber: 2 },
   },
   stock: { germany: { guns: 40, artillery: 12, tanks: 24, planes: 13 } },

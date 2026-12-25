@@ -8,7 +8,7 @@ const sailing = (km: number): number => Math.round(km <= 900 ? km : 900 + (km - 
 /** Lines of bunkers along a border, with the city behind them, and rocks in the sea. */
 const lines: Readonly<Record<string, number>> = {
   metz: 1.8, nancy: 1, reims: 0.3, liege: 0.4, cologne: 0.5, frankfurt: 0.4, stuttgart: 0.5, gibraltar: 1.5, malta: 1, singapore: 0.3,
-  viipuri: 0.7, leningrad: 0.3, sevastopol: 0.5, iwojima: 0.8, okinawa: 0.6,
+  viipuri: 0.7, leningrad: 1.5, sevastopol: 0.5, iwojima: 0.8, okinawa: 0.6,
 };
 
 /** Land that keeps everybody out: mountain passes with few roads. */
