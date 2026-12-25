@@ -199,13 +199,13 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 
 ### Balance of the three campaigns in Europe
 
-The AI on all sides, 32 campaigns each.
+The AI on all sides: 80 campaigns of each of the first two, 40 of the third.
 
 | Campaign | Won by | Ends (middle) |
 |---|---|---|
-| Eastern Front, 1941 | Germany 63%, USSR 37% | March 1942 |
-| Western Front, 1944 | Allies 66%, Germany 34% | March 1945 |
-| Grand Campaign, 1941 | Germany 50%, USSR and Allies 50% | May 1942 |
+| Eastern Front, 1941 | Germany 46%, USSR 54% | June 1942 |
+| Western Front, 1944 | Allies 51%, Germany 49% | May 1945 |
+| Grand Campaign, 1941 | Germany 48%, USSR and Allies 52% | Nov 1942 |
 
 ### Balance of the world
 

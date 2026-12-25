@@ -331,3 +331,69 @@ The website is 5 MB for playing offline, from 1.2 MB. The installer for Windows 
 - **Nobody new has played the tutorial.** Scripts played it to the end with mouse and touch. The 15 minutes are an estimate.
 - **Slow computers wait a moment.** With the processor slowed 4 times, the title does not answer for about a second while the map is prepared. It was almost four.
 - **Not tried on real devices:** phones, touchpads, two screens, a laptop with a weak graphics chip.
+
+## Provinces (tag `provinces-1`)
+
+The map has two levels now, as in Hearts of Iron: 345 states, made of 2,560 provinces. Units march and fight from province to province. Factories, resources and the right to the land stay with the states.
+
+**Old saves no longer open.** A unit "in Kiev" could be in any of Kiev's provinces, so I did not translate them. The title says so and leaves the old save alone until you start a new campaign.
+
+### Before and after
+
+Left before, right after. The USSR in April 1942: islands of whole regions before, one continuous front now. Stripes show land that is only occupied.
+
+![War in the east](docs/provinces/war.jpg)
+
+![Start in 1939](docs/provinces/campaign.jpg)
+
+![The world](docs/provinces/world.jpg)
+
+![A battle](docs/provinces/battle.jpg)
+
+From far away to close up. Borders of provinces fade in as you zoom, and from far away only states are left.
+
+![Three zooms](docs/provinces/zoom.jpg)
+
+### What is in
+
+- **Made by a script.** `scripts/map/` cuts every state along rivers, mountains and coasts. Each province knows its terrain, state, neighbors, rivers between them and points for towns. Germany has between 40 and 70. Nine places people look for, such as Kalinin, El Alamein, Dunkirk and Monte Cassino, always get one of their own.
+- **Movement, fronts, battles and supply** work on provinces. A state changes its owner when the last province of the old one and its friends is lost. Until then both get their share of its output.
+- **Hex battles** are made from the ground of the province: its rivers, woods, hills, coast and towns.
+- **Armies and arrows.** An arrow borrows the province where it crosses the border, sends units ahead and keeps enough at home. The front of an army that is disbanded or merged goes to another one.
+- **Everything moved over:** the computer players, battle plans, all campaigns and start dates, automatic battles, the tutorial and the simulator.
+
+### Balance
+
+The computer on all sides.
+
+| Campaign | Games | Won by |
+|---|---|---|
+| Eastern Front, 1941 | 80 | USSR 43, Germany 37 |
+| Western Front, 1944 | 80 | Allies 41, Germany 39 |
+| Grand Campaign, 1941 | 40 | USSR and Allies 21, Germany 19 |
+
+### Does history still rhyme?
+
+Four games from 1936, seven from 1939 and seven from 1941. The full table is in [docs/decisions.md](docs/decisions.md).
+
+| Event | Really | From 1936 | From 1939 | From 1941 |
+|---|---|---|---|---|
+| Poland falls | Oct 1939 | Sept or Oct 1939 | Oct 1939 to Feb 1940 | |
+| France falls | June 1940 | Dec 1940 to Feb 1941 | April to Dec 1940 | |
+| Germany attacks the USSR | June 1941 | June 1941, always | June 1941, always | at the start |
+| Pearl Harbor | Dec 1941 | Dec 1941, always | Dec 1941, always | Dec 1941, always |
+| Germany gives up | May 1945 | March 1943 to May 1944 | Sept 1943 to Aug 1944 | May 1943 to April 1944 |
+| The war ends | Aug 1945 | Jan to Aug 1945 | Aug 1944 to 1948 | July 1944 to Feb 1947 |
+
+It rhymes until the end of 1941. After that, Germany falls nine months to two years early, and in 4 of the 18 games the war with Japan goes on into 1947 or 1948.
+
+### Reviewed and repaired
+
+Three rounds of reviewers played, measured and tried to break the rules, the map and the screens. The last one caught a mistake in a repair of the round before: an arrow started in the middle of a war sent nobody in 26 of 102 cases. It is 7 now, as before that repair. All 922 tests pass.
+
+### Limits
+
+- **Slow processors have more to do.** This PC shows the map as fast as before. With the processor slowed 4 times, the start screen's map appears about 2.5 seconds later, and a war at the highest speed runs at about 14 frames a second instead of 26.
+- **Arrows in the first days of Barbarossa are more careful than before the last round:** 20 of 40 attacked within 60 days instead of 28, because the front keeps more units. As many reached their goal within one.
+- **Arrows to Africa** can wait for months until somebody has sailed there.
+- **Some large rivers cross a province** instead of bordering it, for example the Mekong at Can Tho. [docs/map.md](docs/map.md) has the list.
