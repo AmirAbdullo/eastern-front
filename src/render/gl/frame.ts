@@ -1,6 +1,6 @@
 import { Container, Mesh, Shader, type Renderer, type WebGLRenderer } from 'pixi.js';
 import type { Size } from '../camera';
-import { graphics, type Quality } from '../graphics';
+import type { Quality } from '../graphics';
 import type { WorldScene } from '../worldView';
 import { quad } from './geometry';
 import { lampProgram } from './shaders/post';
@@ -23,15 +23,26 @@ export interface FrameInfo {
   /** Seconds for what flickers and runs, or null when `still`. */
   readonly time: number | null;
   readonly sky: Sky;
+  /** What counts now. It stays the same object until a setting changes, so `!==` says whether one did. */
   readonly graphics: Quality;
   readonly timing: Timing;
   /** Pixels of the canvas for each CSS pixel. */
   readonly resolution: number;
   /** Map units under one CSS pixel: `uPixel`. */
   readonly pixel: number;
-  /** Map units under one pixel of the target of `surface`, and of that of `drawing`: `uTexel`. */
+  /** Map units under one pixel of the target of `surface`, of `drawing` and of `glow`: `uTexel`. */
   readonly surfaceTexel: number;
   readonly drawingTexel: number;
+  readonly glowTexel: number;
+  /** The part of the map that the targets show, in map units like those of `WorldShapes`. Larger than the view while the world is bent. */
+  readonly area: Area;
+}
+
+export interface Area {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 /** What a layer says after its update. That the camera moved is known without it. */
@@ -69,6 +80,8 @@ export interface Frame {
   readonly screen: Container;
   /** What layers need to prepare themselves. Changes nothing, so another map may show meanwhile. */
   look(scene: WorldScene, now: number, still: boolean): FrameInfo;
+  /** Other settings. What depends on them is made anew by the next `fit`, and layers find them in `FrameInfo`. */
+  setQuality(next: Quality): void;
   /** Makes the targets as large as the view. */
   fit(view: Size): void;
   /** Starts a frame that will show: size, time and light. Then the layers get their update. */
@@ -83,7 +96,7 @@ export interface Frame {
 /** Sharper than this costs a lot and nobody sees it. */
 const SHARPEST = 2;
 
-export function createFrame(renderer: WebGLRenderer): Frame {
+export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
   const sky = createSky();
   const timing = createTiming(renderer.gl);
   // Nothing on it can be clicked: the canvas of the screen listens. Without this, PixiJS looks for it at every move of the mouse.
@@ -103,12 +116,17 @@ export function createFrame(renderer: WebGLRenderer): Frame {
     drawing,
     glow,
     screen,
-    look({ camera: { scale } }, now, still) {
+    setQuality(next) {
+      quality = next;
+    },
+    look({ camera: { scale, x, y }, view: { width, height } }, now, still) {
       const resolution = Math.min(devicePixelRatio, SHARPEST);
       const pixel = 1 / scale;
       return {
         renderer, now, passed: Math.min(Math.max(now - last, 0), 100), still, time: still ? null : (now / 1000) % 3600,
-        sky, graphics: graphics(), timing, resolution, pixel, surfaceTexel: pixel / resolution, drawingTexel: pixel / resolution,
+        sky, graphics: quality, timing, resolution, pixel,
+        surfaceTexel: pixel / resolution, drawingTexel: pixel / resolution, glowTexel: pixel / resolution,
+        area: { left: -x / scale, top: -y / scale, width: width / scale, height: height / scale },
       };
     },
     fit({ width, height }) {

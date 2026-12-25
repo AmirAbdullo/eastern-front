@@ -74,4 +74,11 @@ describe('lines as ribbons', () => {
     showSome(some, all, []);
     expect([...some.indexBuffer.data]).toEqual([0, 0, 0]);
   });
+
+  it('says how far along a river it is from its source, and 1 everywhere on other lines', () => {
+    const points = [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 10 }];
+    const { attributes: { aShare } } = ribbons([{ points, grows: true }, { points }]).geometry;
+    const shares = Array.from({ length: 12 }, (_, i) => aShare!.buffer.data[(i * aShare!.stride! + aShare!.offset!) / 4]);
+    expect(shares).toEqual([0, 0, 0.75, 0.75, 1, 1, 1, 1, 1, 1, 1, 1]);
+  });
 });

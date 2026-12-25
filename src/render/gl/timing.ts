@@ -6,7 +6,11 @@
 export type Pass = 'field' | 'surface' | 'glow' | 'drawing' | 'composite' | 'screen';
 
 export interface Timing {
-  /** Runs what draws a part of the frame, and may ask the card how long that took. */
+  /**
+   * Runs what draws a part of the frame, and may ask the card how long that took. The same part may come more than once in a
+   * frame (`field` does, for its two pictures): their times are added up. Outside of a frame, as while a map is prepared, it
+   * only draws.
+   */
   measure(pass: Pass, draw: () => void): void;
   /** Milliseconds for each part, as means over the last answers. Empty when the card does not say. */
   read(): ReadonlyMap<Pass, number>;

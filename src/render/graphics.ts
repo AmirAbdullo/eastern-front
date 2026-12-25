@@ -1,11 +1,13 @@
 import presets from '../../data/graphics.json';
+import { storage } from '../storage';
 
 /*
  * How much the graphics card is asked to do. Here is what the settings, the menu, the check of the graphics card and the
- * guard over the frame rate have in common. (Package E. So far everybody gets "high", and nothing is stored.)
+ * guard over the frame rate have in common. (Package E. So far every graphics card counts as one for "high", and there is no
+ * menu.) It loads with the map: nothing on the start screen may import it.
  */
 
-/** What a preset consists of. The numbers are in data/graphics.json. */
+/** What a preset consists of. The numbers are in data/graphics.json. Section 2.7 of docs/graphics-plan.md says who acts on each. */
 export interface Quality {
   /** Pixels of the ground for each pixel of the screen, and the most it may have. Names and counters are always sharp. */
   readonly scale: number;
@@ -36,36 +38,101 @@ export interface Quality {
 }
 
 export type Preset = keyof typeof presets;
+type Own = Partial<Quality>;
 
-let [preset, own]: ['auto' | Preset, Partial<Quality>] = ['auto', {}];
-const listeners = new Set<() => void>();
+/** From the one that asks for the least. */
+const order = Object.keys(presets) as Preset[];
+const KEY = 'eastern-front.graphics';
 
-/** The graphics card, and the preset that suits it. */
-export function found(): { readonly card: string; readonly preset: Preset } {
-  return { card: '', preset: 'high' };
+let card = '';
+/** How many presets lower than chosen, because the graphics card could not do it. Forgotten when the page closes. */
+let lowered = 0;
+let [preset, own] = stored();
+let now = workOut();
+const listeners = new Set<(next: Quality) => void>();
+
+/** Only what makes sense: a file or another version of the game may have left anything there. */
+function stored(): ['auto' | Preset, Own] {
+  try {
+    const { v, preset: name, own: parts } = JSON.parse(storage.getItem(KEY) ?? '{}') as { v?: unknown; preset?: unknown; own?: unknown };
+    if (v !== 1) return ['auto', {}];
+    const known = Object.entries((parts ?? {}) as object).filter(([key, value]) => {
+      const values = order.map((each) => presets[each][key as keyof Quality] as unknown);
+      return values.includes(value) || (typeof value === 'number' && value > 0 && typeof values[0] === 'number');
+    });
+    return [order.includes(name as Preset) ? (name as Preset) : 'auto', Object.fromEntries(known)];
+  } catch {
+    return ['auto', {}];
+  }
 }
 
-/** What counts now: the preset, with what the player changed in it. */
+function workOut(): Quality {
+  const from = order.indexOf(preset === 'auto' ? found().preset : preset);
+  return Object.freeze({ ...(presets[order[Math.max(from - lowered, 0)]!] as Quality), ...own });
+}
+
+/** Tells whoever listens, if anything is different at all. */
+function refresh(): void {
+  const next = workOut();
+  if ((Object.keys(next) as (keyof Quality)[]).every((key) => next[key] === now[key])) return;
+  now = next;
+  for (const listener of listeners) listener(now);
+}
+
+function keep(): void {
+  lowered = 0;
+  try {
+    storage.setItem(KEY, JSON.stringify({ v: 1, preset, own }));
+  } catch {
+    // Then the choice holds until the page closes.
+  }
+  refresh();
+}
+
+/** What counts now: the preset, with what the player changed in it. It is the same object until something in it changes. */
 export function graphics(): Quality {
-  return { ...(presets[preset === 'auto' ? found().preset : preset] as Quality), ...own };
+  return now;
 }
 
 /** What the player picked. With parts of their own, the preset is only where these started from. */
-export function picked(): { readonly preset: 'auto' | Preset; readonly own: Partial<Quality> } {
+export function picked(): { readonly preset: 'auto' | Preset; readonly own: Own } {
   return { preset, own };
+}
+
+/** The graphics card, and the preset that suits it. No name before the first map loads. */
+export function found(): { readonly card: string; readonly preset: Preset } {
+  return { card, preset: 'high' };
+}
+
+/** The map tells the name of the graphics card, and how many pixels the screen has, before it asks for `graphics()`. */
+export function foundCard(name: string, _pixels: number): void {
+  card = name;
+  refresh();
 }
 
 export function setPreset(next: 'auto' | Preset): void {
   [preset, own] = [next, {}];
-  for (const listener of listeners) listener();
+  keep();
 }
 
 export function setPart<K extends keyof Quality>(key: K, value: Quality[K]): void {
   own = { ...own, [key]: value };
-  for (const listener of listeners) listener();
+  keep();
 }
 
-/** Whoever keeps something that depends on the settings asks for `graphics()` again when this calls. */
-export function whenGraphicsChange(listener: () => void): void {
+/**
+ * One preset lower, because the graphics card was lost again or is too slow. It lasts until the page closes or the player
+ * picks something, and what they changed themselves stays. Returns false when there is nothing lower.
+ */
+export function stepDown(): boolean {
+  if (order.indexOf(preset === 'auto' ? found().preset : preset) - lowered <= 0) return false;
+  lowered++;
+  refresh();
+  return true;
+}
+
+/** Calls whenever `graphics()` is another object. Returns what ends that. */
+export function whenGraphicsChange(listener: (next: Quality) => void): () => void {
   listeners.add(listener);
+  return () => listeners.delete(listener);
 }

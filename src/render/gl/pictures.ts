@@ -14,7 +14,11 @@ import { detailTile, SIZE } from './tiles';
  * The new ones are single pixels that say "nothing special here", so shaders can be written against them at once.)
  */
 
-/** What each holds is in section 2.1 of docs/graphics-plan.md. All but `detail` and `noise` cover the whole world. */
+/**
+ * What each holds is in section 2.1 of docs/graphics-plan.md. All but `detail` and `noise` cover the whole world. These objects
+ * stay the same for as long as the set is there, so shaders and layers may keep them: when a picture comes later, or other
+ * settings ask for another one, only what is in them and their size change.
+ */
 export interface Pictures {
   /** Slopes to the right and down, as meters of height for each meter of the way. Read with `open2(v, 0.06)`. */
   readonly slopes: TextureSource;
@@ -38,7 +42,7 @@ export interface Pictures {
   readonly insetArea: readonly [left: number, top: number, width: number, height: number];
   /** How far these have faded in. They come after the first map shows. */
   readonly ready: { readonly slopes: number; readonly detail: number; readonly inset: number };
-  /** What the map is painted with until the new shaders are there: deleted in stage 2. */
+  /** What the map is painted with until the new shaders are there: deleted in stage 2, and `tiles` in stage 3. */
   readonly old: OldPictures;
 }
 
@@ -54,17 +58,22 @@ export interface PictureSet {
   readonly pictures: Pictures;
   /** Hands what the first map needs to the graphics card, in pieces with room for others in between. */
   steps(renderer: Renderer): Generator<void>;
-  /** Once a frame while a map shows: one small piece of what comes later, and the fading in. Returns whether there is more to do. */
+  /** Other settings: fetches what they need, and gives back what nobody needs any more. The old pictures show until the new ones are there. */
+  change(next: Quality): void;
+  /** Once a frame while a map shows: one small piece of what comes later, and the fading in. Returns whether there is more to do, also while something is on its way. */
   later(scene: WorldScene, frame: FrameInfo): boolean;
   destroy(): void;
 }
 
-async function pictureFrom(url: string): Promise<ImageSource> {
+async function bitmapFrom(url: string): Promise<ImageBitmap> {
   const answer = await fetch(url);
   if (!answer.ok) throw new Error(`${url}: ${answer.status}`);
-  const resource = await createImageBitmap(await answer.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  return createImageBitmap(await answer.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+}
+
+async function pictureFrom(url: string): Promise<ImageSource> {
   return new ImageSource({
-    resource, alphaMode: 'no-premultiply-alpha', autoGenerateMipmaps: true, scaleMode: 'linear', mipmapFilter: 'linear', maxAnisotropy: 4,
+    resource: await bitmapFrom(url), alphaMode: 'no-premultiply-alpha', autoGenerateMipmaps: true, scaleMode: 'linear', mipmapFilter: 'linear', maxAnisotropy: 4,
     addressMode: 'clamp-to-edge',
   });
 }
@@ -94,12 +103,15 @@ const plain = (format: 'r8unorm' | 'rg8unorm' | 'rgba8unorm', ...pixel: number[]
 const DETAILS = 11;
 
 /** Ready when the first map can be made. `largest` is the largest texture that the graphics card takes. */
-export async function loadPictures(_graphics: Quality, largest: number): Promise<PictureSet> {
+export async function loadPictures(graphics: Quality, largest: number): Promise<PictureSet> {
   const { deviceMemory = 8 } = navigator as { deviceMemory?: number };
   // Weak devices get the smaller picture: the large one takes 160 MB of their memory.
-  const small = largest < 8192 || deviceMemory < 4 || Math.min(screen.width, screen.height) < 600;
+  const weak = largest < 8192 || deviceMemory < 4 || Math.min(screen.width, screen.height) < 600;
+  const landFor = ({ pictures: size }: Quality): string => (weak || size === 'half' ? landSmallUrl : landUrl);
+  /** Which land is there or on its way, and how much is on its way. */
+  let [wanted, coming] = [landFor(graphics), 0];
   const [land, cover, sea, coast, tiles] = await Promise.all([
-    pictureFrom(small ? landSmallUrl : landUrl), pictureFrom(coverUrl), pictureFrom(seaUrl), pictureFrom(coastUrl), tileFrom(),
+    pictureFrom(wanted), pictureFrom(coverUrl), pictureFrom(seaUrl), pictureFrom(coastUrl), tileFrom(),
   ]);
   const old = { land, cover, sea, coast, tiles };
   const fresh = {
@@ -127,7 +139,21 @@ export async function loadPictures(_graphics: Quality, largest: number): Promise
         yield;
       }
     },
-    later: () => false,
+    change(next) {
+      const url = landFor(next);
+      if (url === wanted) return;
+      wanted = url;
+      coming++;
+      void bitmapFrom(url).then((resource) => {
+        // Changed again meanwhile, or the graphics card is gone
+        if (url !== wanted || land.destroyed) return resource.close();
+        const before = land.resource as ImageBitmap;
+        land.resource = resource;
+        land.update();
+        before.close();
+      }).catch((error: unknown) => console.warn('The other picture of the land did not come.', error)).finally(() => { coming--; });
+    },
+    later: () => coming > 0,
     destroy() {
       for (const picture of [...Object.values(old), ...Object.values(fresh)]) picture.destroy();
     },

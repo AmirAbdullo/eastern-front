@@ -34,6 +34,12 @@ export const program = (name: string, vertex: string, fragment: string): GlProgr
   GlProgram.from({ name, vertex, fragment: `#version 300 es\nprecision highp float;\nprecision highp int;\n${fragment}`, preferredFragmentPrecision: 'highp' });
 
 /**
+ * What a program draws into. `surface` gets light, clouds and night, `drawing` lies over it as it is, and `glow` is added.
+ * Colors for `drawing` and `glow` are written as those of the screen (sRGB). What goes into `surface` ends with `ground`.
+ */
+export type Target = 'surface' | 'drawing' | 'glow';
+
+/**
  * How large things are. `uPixel`: map units under one CSS pixel, for everything whose size the eye judges, such as the least
  * width of a line, dashes, stripes, and what fades with the zoom. `uTexel`: map units under one pixel of the target that is
  * drawn into, only for edges that have to be one such pixel soft.
@@ -80,6 +86,22 @@ vec3 fromOklab(vec3 lab) {
   vec3 lms = mat3(1.0, 1.0, 1.0, 0.3963377774, -0.1055613458, -0.0894841775, 0.2158037573, -0.0638541728, -1.2914855480) * lab;
   return mat3(4.0767416621, -1.2684380046, -0.0041960863, -3.3077115913, 2.6097574011, -0.7034186147, 0.2309699292, -0.3413193965, 1.7076147010) * (lms * lms * lms);
 }
+`;
+
+/**
+ * Whether the target of `surface` holds linear light. This is the only place that decides it: it becomes true in the same
+ * commit in which gl/frame.ts gives `surface` a target of its own. Until then all of it goes to the canvas, in the colors of
+ * the screen.
+ */
+const LINEAR = false;
+
+/**
+ * The last step of every program that draws into `surface`: takes linear light, and gives what the target wants, multiplied
+ * with `alpha`. Brings `colorSpace` with it, so take only one of the two.
+ */
+export const ground = `
+${colorSpace}
+vec4 ground(vec3 lit, float alpha) { return vec4(${LINEAR ? 'lit' : 'toSrgb(lit)'} * alpha, alpha); }
 `;
 
 /** Slopes and distances from the coast are stored so that small values stay exact: `v = 128 + 127 * s / (abs(s) + k)`. This reads them. */

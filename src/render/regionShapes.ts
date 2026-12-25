@@ -1,6 +1,7 @@
 import { provinceFacts } from '../../data/map/provinces';
 import { regionFacts } from '../../data/map/regions';
 import { GROUND_SIZE, grounds, map, type Ground } from '../../data/map';
+import { flowOf } from '../../data/map/flows';
 import { decodeArcs, decodeLine, decodeRuns, decodeSteps, ringsOf, type Arc } from '../../data/map/lines';
 import { locate, mapEdges, project, type Edges } from '../../data/map/projection';
 import { towns } from '../../data/map/towns';
@@ -45,7 +46,10 @@ export interface Layer {
 export interface River {
   /** Smaller numbers are bigger rivers. */
   readonly rank: number;
+  /** The way the water flows. */
   readonly line: readonly Point[];
+  /** Whether it begins at its source, and not where another line ends. */
+  readonly source: boolean;
 }
 
 export interface Town {
@@ -140,7 +144,10 @@ export function* readWorld(): Generator<void, Whole> {
     middles: decodeSteps(map.middles),
     land: map.land.map(decodeLine),
     lakes: map.lakes.map(decodeLine),
-    rivers: map.rivers.map(([rank, line]) => ({ rank, line: round(decodeLine(line)) })),
+    rivers: map.rivers.map(([rank, text], i) => {
+      const [line, { source, backward }] = [round(decodeLine(text)), flowOf(i)];
+      return { rank, line: backward ? line.toReversed() : line, source };
+    }),
     ground: decodeRuns(map.ground, GROUND_COLS * GROUND_ROWS),
   });
 }
@@ -235,7 +242,7 @@ export function buildShapes(view: Edges = mapEdges, played: (id: string) => bool
       return dry && idOf(a) === null && idOf(b) === null && countryOf(a) !== countryOf(b) && isNear(line);
     }),
     layers: [{ is: 'land', shapes: near(world.land) }, { is: 'water', shapes: near(world.lakes) }],
-    rivers: world.rivers.flatMap(({ rank, line }) => near([line]).map((seen) => ({ rank, line: seen }))),
+    rivers: world.rivers.flatMap(({ rank, line, source }) => near([line]).map((seen) => ({ rank, line: seen, source }))),
     groundAt: ({ x, y }) => {
       const [lon, lat] = locate(x + left, y + top);
       const [col, row] = [Math.floor((lon - mapEdges.west) / GROUND_SIZE), Math.floor((mapEdges.north - lat) / GROUND_SIZE)];

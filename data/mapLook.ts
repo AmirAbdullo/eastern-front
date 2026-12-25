@@ -85,6 +85,28 @@ export const sea = {
   foam: '#dbe9e6',
 } as const;
 
+/** Something that repeats and drifts over the map. */
+export interface Drift {
+  /** Map units until it repeats. */
+  readonly across: number;
+  /** Where it goes, in degrees: 0 is to the right and 90 down. */
+  readonly toward: number;
+  /** Map units in a second. */
+  readonly speed: number;
+}
+
+/**
+ * The waves of the sea, the long ones first. The clock of the light (gl/sky.ts) hands each one to the shaders as how far it has
+ * gone, a share of `across` in both directions: `uFlow.xy`, `uFlow.zw`, `uFlow2.xy`, `uFlow2.zw`. So a program reads the picture
+ * at `vAt / across - uFlow.xy`, with `across` from here.
+ */
+export const waves: readonly [Drift, Drift, Drift, Drift] = [
+  { across: 610, toward: 27, speed: 2.9 }, { across: 420, toward: 118, speed: 2.4 }, { across: 97, toward: 64, speed: 3.2 }, { across: 70, toward: -20, speed: 2.7 },
+];
+
+/** Two sheets of clouds, in `uWind.xy` and `uWind.zw`. Their shadows go with them. */
+export const clouds: readonly [Drift, Drift] = [{ across: 5200, toward: 12, speed: 14 }, { across: 2100, toward: -8, speed: 19 }];
+
 export const river = { color: '#3d7488', ice: '#a9bcc6' } as const;
 
 /**

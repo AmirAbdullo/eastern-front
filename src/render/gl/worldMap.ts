@@ -2,7 +2,7 @@ import 'pixi.js/unsafe-eval';
 import '@fontsource/libre-caslon-text/latin-400.css';
 import '@fontsource/libre-caslon-text/latin-400-italic.css';
 import { WebGLRenderer } from 'pixi.js';
-import { graphics } from '../graphics';
+import { foundCard, graphics, type Quality } from '../graphics';
 import { FONT } from '../pieces';
 import type { WorldShapes } from '../regionShapes';
 import type { WorldScene } from '../worldView';
@@ -16,6 +16,7 @@ import { createOrders } from './orders';
 import { loadPictures } from './pictures';
 import { createRelief } from './relief';
 import { createScenery } from './scenery';
+import { createBasis, type Basis } from './view';
 
 /** The map drawn by the graphics card. There is one for all screens, because a page can only have a few of these. */
 export interface GlMap {
@@ -27,6 +28,8 @@ export interface GlMap {
   prepare(scene: WorldScene): boolean;
   /** Draws a frame of a map that is prepared. With `still` nothing moves by itself. Returns whether something is still changing. */
   draw(scene: WorldScene, now: number, still: boolean): boolean;
+  /** Other settings. Everything that depends on them follows by itself, some of it over the next frames, so the map has to be drawn again. */
+  setQuality(next: Quality): void;
   /** New pictures of models are there, or of flags. */
   renew(all: boolean): void;
   /** Something went wrong with the graphics card, and nothing will show any more. */
@@ -35,6 +38,23 @@ export interface GlMap {
 
 /** As long as steps are shorter than this many milliseconds, several of them share a frame. */
 const STEP = 8;
+
+/** What the graphics card is called, or nothing in browsers that keep that to themselves. */
+function nameOf(gl: WebGL2RenderingContext): string {
+  const more = gl.getExtension('WEBGL_debug_renderer_info');
+  return String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
+}
+
+/** What each map has for itself. `layers` are in their order from the bottom up. */
+interface Kept {
+  readonly basis: Basis;
+  readonly layers: readonly MapLayer[];
+}
+
+function forget({ basis, layers }: Kept): void {
+  for (const layer of layers) layer.destroy();
+  basis.destroy();
+}
 
 /** Null when this device has no graphics card that is fit for it. */
 export async function createGlMap(): Promise<GlMap | null> {
@@ -48,7 +68,9 @@ export async function createGlMap(): Promise<GlMap | null> {
   if (!gl) return null;
   // A name in the wrong letters is better than no map.
   const fonts = Promise.allSettled([`400 20px ${SERIF}`, `italic 400 20px ${SERIF}`, `700 13px ${FONT}`].map((font) => document.fonts.load(font)));
-  const world = await loadPictures(graphics(), gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
+  foundCard(nameOf(gl), screen.width * screen.height * devicePixelRatio ** 2);
+  let quality = graphics();
+  const world = await loadPictures(quality, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
   await fonts;
   const { pictures } = world;
 
@@ -60,18 +82,18 @@ export async function createGlMap(): Promise<GlMap | null> {
     lost = true;
     onLost();
     // Nothing of it is needed any more, and it would hold on to hundreds of megabytes.
-    for (const part of [...[...maps.values()].flat(), names, armies, orders, frame, relief]) part.destroy();
+    for (const kept of maps.values()) forget(kept);
+    for (const part of [names, armies, orders, frame, relief]) part.destroy();
     renderer.destroy();
     world.destroy();
   });
 
   forgetLabels();
-  const bakery = createBakery();
+  const bakery = createBakery(quality.bakery);
   const [names, armies, orders] = [createNames(bakery), createArmies(bakery), createOrders(bakery)];
-  const frame = createFrame(renderer);
+  const frame = createFrame(renderer, quality);
   const relief = createRelief(renderer, pictures);
-  /** The layers that each map has for itself, from the bottom up. */
-  const maps = new Map<WorldShapes, readonly MapLayer[]>();
+  const maps = new Map<WorldShapes, Kept>();
   let shown: readonly MapLayer[] | null = null;
 
   /** Puts the layers of a map where they belong, from the bottom up. */
@@ -90,21 +112,24 @@ export async function createGlMap(): Promise<GlMap | null> {
     const { state, shapes, world: rules } = scene;
     yield* world.steps(renderer);
     const { sky } = frame.look(scene, 0, true);
-    const layers = [yield* createGround(shapes, pictures, relief, sky), yield* createScenery(shapes, pictures, sky)];
+    const basis = yield* createBasis(shapes, sky);
+    const layers = [yield* createGround(basis, pictures, relief), yield* createScenery(basis, pictures)];
     // Two at most: the campaign that is open, and the one on the title
     if (maps.size > 1) {
       const [oldest, old] = [...maps][0]!;
-      if (shown === old) {
+      if (shown === old.layers) {
         for (const spot of [frame.surface, frame.drawing, frame.glow]) spot.removeChildren();
         shown = null;
       }
-      for (const layer of old) layer.destroy();
+      forget(old);
       maps.delete(oldest);
     }
     // Kept from here on, also when somebody looks at another map before the rest is done.
-    maps.set(shapes, layers);
+    maps.set(shapes, { basis, layers });
     yield;
-    for (const layer of layers) layer.update(scene, frame.look(scene, 0, true));
+    const info = frame.look(scene, 0, true);
+    basis.update(info);
+    for (const layer of layers) layer.update(scene, info);
     yield;
     yield* prepareLabels(state, shapes, rules);
     if (!warm) yield* warmUp(scene, layers);
@@ -151,15 +176,23 @@ export async function createGlMap(): Promise<GlMap | null> {
     },
     draw(scene, now, still) {
       if (lost) return false;
-      const layers = maps.get(scene.shapes)!;
+      const { basis, layers } = maps.get(scene.shapes)!;
       const info = frame.begin(scene, now, still);
       show(layers);
+      basis.update(info);
       // All of them, also when the first one says that there is more.
       const loading = [world.later(scene, info), relief.step(info)].includes(true);
       const changed = update(layers, scene, info);
       frame.end(scene, info, changed);
       const behind = bakery.sweep();
       return loading || changed.more || behind;
+    },
+    setQuality(next) {
+      if (lost || next === quality) return;
+      quality = next;
+      frame.setQuality(next);
+      world.change(next);
+      bakery.setMost(next.bakery);
     },
     renew: bakery.renew,
     whenLost(callback) {

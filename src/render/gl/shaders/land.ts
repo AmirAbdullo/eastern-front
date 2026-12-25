@@ -1,4 +1,4 @@
-import { areaVertex, program, sky, view } from './common';
+import { areaVertex, ground, program, sky, view } from './common';
 
 /** The land: what grows there, and whose it is. */
 export const landProgram = () => program('land', areaVertex, `
@@ -13,7 +13,7 @@ uniform sampler2D uCountries;
 uniform vec4 uFieldArea;
 uniform float uPolitics;
 uniform float uPulse;
-${view}${sky}
+${view}${sky}${ground}
 float light(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
 out vec4 color;
 void main() {
@@ -69,6 +69,6 @@ void main() {
   seen += vec3(1.0, 0.42, 0.13) * heat * heat * (0.22 + 0.36 * own) * breath;
   // The picked province, the one under the cursor, and the rest of their states
   seen = mix(seen, seen * 1.12 + vec3(0.1, 0.085, 0.04), region.g);
-  color = vec4(seen, 1.0);
+  color = ground(toLinear(seen), 1.0);
 }
 `);

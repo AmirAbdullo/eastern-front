@@ -1,4 +1,4 @@
-import { plainVertex, program, sky, view } from './common';
+import { ground, plainVertex, program, sky, view } from './common';
 
 /** The sea and the lakes. */
 export const waterProgram = () => program('water', plainVertex, `
@@ -7,7 +7,7 @@ uniform sampler2D uSea;
 uniform sampler2D uCoast;
 uniform sampler2D uTiles;
 uniform float uTurn;
-${view}${sky}
+${view}${sky}${ground}
 out vec4 color;
 float swell(vec2 at) {
   float t = uTime * uTurn;
@@ -33,6 +33,6 @@ void main() {
   float surf = smoothstep(0.0, 0.1, run) * (1.0 - smoothstep(0.1, 0.32, run)) * exp(-away * 0.07) * smoothstep(1.0, 3.0, away);
   float foam = 1.0 - smoothstep(width * 0.25, width, away);
   sea = mix(sea, vec3(0.86, 0.93, 0.92), clamp(surf * 0.42 * near + foam * 0.3 * mid, 0.0, 0.7));
-  color = vec4(sea, 1.0);
+  color = ground(toLinear(sea), 1.0);
 }
 `);

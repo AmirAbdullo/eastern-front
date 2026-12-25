@@ -54,17 +54,26 @@ function load(): void {
     loading = false;
   };
   setTimeout(done, PATIENCE);
-  asked = import('./gl/worldMap')
-    .then(({ createGlMap }) => createGlMap())
-    .then((map) => {
+  asked = Promise.all([import('./gl/worldMap'), import('./graphics')])
+    .then(async ([{ createGlMap }, { graphics, stepDown, whenGraphicsChange }]) => {
+      const map = await createGlMap();
       if (!map) return;
       shared = map;
+      const stopListening = whenGraphicsChange((next) => {
+        map.setQuality(next);
+        redrawAll();
+      });
+      // They may have changed while it was made.
+      map.setQuality(graphics());
       since = performance.now();
       map.whenLost(() => {
         shared = null;
+        stopListening();
         map.canvas.remove();
         redrawAll();
         if (tries < 0 || performance.now() - since > LASTED) tries = 0;
+        // Lost again so soon: it may have been too much for it.
+        else stepDown();
         askAgain();
       });
     })

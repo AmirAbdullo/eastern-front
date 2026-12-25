@@ -10,6 +10,11 @@ import type { FrameInfo } from './frame';
 
 export interface Sky {
   readonly group: UniformGroup;
+  /**
+   * The day whose season shows, as `uDay`. Whoever mixes colors by season on the processor takes this one and not `when.day`:
+   * for people who want no motion it only moves on twice a month.
+   */
+  readonly day: number;
   /** Once for each frame that shows, before the layers. */
   update(when: When, frame: FrameInfo): void;
 }
@@ -35,7 +40,7 @@ export function createSky(): Sky {
     /** Linear light. On flat, open land, both together are white at ten in the morning. */
     uSunColor: vec3(1, 1, 1),
     uSkyColor: vec3(0, 0, 0),
-    /** How far waves (two sets of two directions) and clouds have drifted, as shares of their pictures. */
+    /** How far each of `waves` in data/mapLook.ts has drifted, two to a vector, as a share of its `across`, and the same for `clouds`. */
     uFlow: vec4(),
     uFlow2: vec4(),
     uWind: vec4(),
@@ -48,6 +53,7 @@ export function createSky(): Sky {
   });
   return {
     group,
+    get day() { return group.uniforms.uDay as number; },
     update({ day }, { time, graphics: { shadows, water, clouds } }) {
       const { uniforms } = group;
       uniforms.uDay = day;

@@ -88,6 +88,8 @@ export interface Line {
   readonly points: readonly Point[];
   readonly value?: number;
   readonly closed?: boolean;
+  /** It begins thin, as a river does at its source: `aShare` goes from 0 at its first point to 1 at its last one. On all other lines it is 1. */
+  readonly grows?: boolean;
 }
 
 /** How far a line turns away from another one that ends where it starts, from 0 for straight on to pi for back again. */
@@ -140,15 +142,20 @@ export interface Parts {
 /** Corners sharper than this would stick out far. */
 const LONGEST_MITER = 1.8;
 
+/**
+ * `aPosition` and `aOffset` (map units), `aSide` (-1 or 1), `aAlong` (map units from the first point), `aValue` (what the line
+ * came with) and `aShare` (see `grows`). A program only names the ones it needs.
+ */
 export function* ribbonSteps(lines: readonly Line[]): Generator<void, Parts> {
   const data: number[] = [];
   const triangles: number[] = [];
   const spans: [number, number][] = [];
-  for (const { points, value = 1, closed = false } of lines) {
+  for (const { points, value = 1, closed = false, grows = false } of lines) {
     const start = triangles.length;
     const path = points.filter(({ x, y }, i) => i === 0 || x !== points[i - 1]!.x || y !== points[i - 1]!.y);
     if (closed && path.length > 2) path.push(path[0]!);
-    const first = data.length / 7;
+    const first = data.length / 8;
+    const whole = grows ? path.reduce((sum, { x, y }, i) => (i === 0 ? 0 : sum + Math.hypot(x - path[i - 1]!.x, y - path[i - 1]!.y)), 0) : 0;
     let along = 0;
     const normal = (i: number): Point | null => {
       const [a, b] = [path[i], path[i + 1]];
@@ -164,7 +171,7 @@ export function* ribbonSteps(lines: readonly Line[]): Generator<void, Parts> {
       const long = Math.hypot(middle.x, middle.y) || 1;
       const [nx, ny] = [middle.x / long, middle.y / long];
       const miter = Math.min(1 / Math.max(nx * a.x + ny * a.y, 0.2), LONGEST_MITER);
-      for (const side of [-1, 1]) data.push(point.x, point.y, nx * miter, ny * miter, side, along, value);
+      for (const side of [-1, 1]) data.push(point.x, point.y, nx * miter, ny * miter, side, along, value, whole > 0 ? along / whole : 1);
       if (i > 0) {
         const at = first + i * 2;
         triangles.push(at - 2, at - 1, at, at - 1, at + 1, at);
@@ -176,11 +183,12 @@ export function* ribbonSteps(lines: readonly Line[]): Generator<void, Parts> {
   const buffer = vertices(new Float32Array(data));
   const geometry = new Geometry({
     attributes: {
-      aPosition: { buffer, format: 'float32x2', stride: 28, offset: 0 },
-      aOffset: { buffer, format: 'float32x2', stride: 28, offset: 8 },
-      aSide: { buffer, format: 'float32', stride: 28, offset: 16 },
-      aAlong: { buffer, format: 'float32', stride: 28, offset: 20 },
-      aValue: { buffer, format: 'float32', stride: 28, offset: 24 },
+      aPosition: { buffer, format: 'float32x2', stride: 32, offset: 0 },
+      aOffset: { buffer, format: 'float32x2', stride: 32, offset: 8 },
+      aSide: { buffer, format: 'float32', stride: 32, offset: 16 },
+      aAlong: { buffer, format: 'float32', stride: 32, offset: 20 },
+      aValue: { buffer, format: 'float32', stride: 32, offset: 24 },
+      aShare: { buffer, format: 'float32', stride: 32, offset: 28 },
     },
     indexBuffer: indices(new Uint32Array(triangles)),
   });

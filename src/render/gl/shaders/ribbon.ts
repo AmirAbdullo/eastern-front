@@ -1,10 +1,17 @@
-import { place, plainVertex, program, scales } from './common';
+import { ground, place, plainVertex, program, scales, type Target } from './common';
+
+/** Colors come as those of the screen. */
+const paint = (target: Target) => (target === 'surface'
+  ? { more: ground, color: (a: string) => `ground(toLinear(uColor4.rgb), ${a})` }
+  : { more: '', color: (a: string) => `vec4(uColor4.rgb * ${a}, ${a})` });
+
 
 /**
  * Lines as ribbons. `uWidth` is in map units and `uLeast` in CSS pixels, and the wider one counts. `uAppear` and `uDash` are
- * in CSS pixels, too. A dash is how far it is to the next one, how long it is, and how fast it runs.
+ * in CSS pixels, too. A dash is how far it is to the next one, how long it is, and how fast it runs. There is one program for
+ * each kind of target: `strokeOf` in gl/view.ts takes the right one.
  */
-export const ribbonProgram = () => program('ribbon', `#version 300 es
+export const ribbonProgram = (target: Target = 'drawing') => program(target === 'surface' ? 'ribbon on the ground' : 'ribbon', `#version 300 es
 in vec2 aPosition;
 in vec2 aOffset;
 in float aSide;
@@ -41,7 +48,7 @@ uniform vec4 uColor4;
 uniform vec3 uDash;
 uniform float uSoft;
 uniform float uTime;
-${scales}
+${scales}${paint(target).more}
 out vec4 color;
 void main() {
   float cover = uSoft > 0.0 ? pow(max(1.0 - abs(vSide) / max(vHalf, 0.001), 0.0), uSoft) : clamp(vHalf - abs(vSide) + 0.5, 0.0, 1.0);
@@ -51,13 +58,14 @@ void main() {
     cover *= clamp(at * sharp + 0.5, 0.0, 1.0) * clamp((uDash.y - at) * sharp + 0.5, 0.0, 1.0);
   }
   float a = uColor4.a * cover * vSeen;
-  color = vec4(uColor4.rgb * a, a);
+  color = ${paint(target).color('a')};
 }
 `);
 
 /** Everything in one color. As a mask the color does not matter. */
-export const flatProgram = () => program('flat', plainVertex, `
+export const flatProgram = (target: Target = 'drawing') => program(target === 'surface' ? 'flat on the ground' : 'flat', plainVertex, `
 uniform vec4 uColor4;
+${paint(target).more}
 out vec4 color;
-void main() { color = vec4(uColor4.rgb * uColor4.a, uColor4.a); }
+void main() { color = ${paint(target).color('uColor4.a')}; }
 `);

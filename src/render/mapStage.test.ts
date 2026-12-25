@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import presets from '../../data/graphics.json';
 import type { WorldScene } from './worldView';
 
 const createGlMap = vi.fn();
@@ -24,6 +25,7 @@ function glMap(steps = 0) {
     prepare: () => steps-- <= 0,
     draw: vi.fn(() => false),
     renew: () => {},
+    setQuality: vi.fn(),
     whenLost: (callback: () => void) => { lose = callback; },
     lose: () => lose(),
   };
@@ -32,7 +34,8 @@ function glMap(steps = 0) {
 /** Draws whenever it is asked to, as a screen does. */
 async function open(say?: (empty: boolean) => void) {
   vi.resetModules();
-  const { createMapStage } = await import('./mapStage');
+  // The settings are fetched for real, and no clock here waits for that.
+  const [{ createMapStage }] = await Promise.all([import('./mapStage'), import('./graphics')]);
   const stage = createMapStage(canvas, () => queueMicrotask(() => stage.draw(scene, 0)), say);
   stage.draw(scene, 0);
   await vi.advanceTimersByTimeAsync(10);
@@ -118,6 +121,27 @@ describe('the map on the graphics card', () => {
     expect(createGlMap).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(5100);
     expect(second.draw).toHaveBeenCalled();
+  });
+
+  it('hears of other settings as long as it is there, and asks for less when it was lost twice', async () => {
+    const [first, second, third] = [glMap(), glMap(), glMap()];
+    createGlMap.mockResolvedValueOnce(first).mockResolvedValueOnce(second).mockResolvedValue(third);
+    await open();
+    const { graphics, setPreset } = await import('./graphics');
+    setPreset('ultra');
+    expect(first.setQuality).toHaveBeenLastCalledWith(graphics());
+    first.draw.mockClear();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(first.draw).toHaveBeenCalled();
+    const heard = first.setQuality.mock.calls.length;
+    first.lose();
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(graphics()).toEqual(presets.ultra);
+    second.lose();
+    expect(graphics()).toEqual(presets.high);
+    await vi.advanceTimersByTimeAsync(5100);
+    expect(third.setQuality).toHaveBeenLastCalledWith(presets.high);
+    expect(first.setQuality).toHaveBeenCalledTimes(heard);
   });
 
   it('stops asking a graphics card that never comes back', async () => {
