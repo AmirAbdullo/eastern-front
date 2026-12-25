@@ -73,8 +73,10 @@ await withChrome(async (open) => {
   await page.until("location.hash === '#battle'", 'the battle');
   await sleep(4000);
   await lesson('Your units on the ground');
-  if (page.errors.length > 0) {
-    console.log(page.errors);
+  // Chrome says this about every reload of an address with a #, and nothing is wrong.
+  const errors = page.errors.filter((text) => !text.startsWith('Autofocus processing was blocked'));
+  if (errors.length > 0) {
+    console.log(errors);
     process.exitCode = 1;
   }
 });
