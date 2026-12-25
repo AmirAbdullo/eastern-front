@@ -332,12 +332,15 @@ export function sharesOf({ holders }: Pick<CampaignState, 'holders'>, world: Wor
   return [...counts].map(([side, count]) => [side, count / own.length] as const).toSorted((a, b) => b[1] - a[1]);
 }
 
-/** A region goes to a new owner once the old one and its friends have lost every province of it. Returns who that is, or null. */
+/**
+ * A region goes to a new owner once the old one and its friends have lost every province of it, or once the old one has no land
+ * left anywhere. Returns who that is, or null.
+ */
 export function heirOf(state: Pick<CampaignState, 'holders' | 'owners' | 'homes' | 'factions'>, world: World, region: string): string | null {
-  if (heldShare(state, world, region) > 0) return null;
+  if (isThere(state, world, state.owners[region]!) && heldShare(state, world, region) > 0) return null;
   const holder = state.holders[region]!;
   const home = state.homes[region]!;
-  return areFriends({ factions: state.factions, wars: [] }, home, holder) ? home : holder;
+  return isThere(state, world, home) && areFriends({ factions: state.factions, wars: [] }, home, holder) ? home : holder;
 }
 
 const contacts = new WeakMap<object, readonly (readonly [string, string])[]>();
@@ -423,7 +426,7 @@ export function trainingProblem(
   unitType: string,
 ): 'notHome' | 'type' | 'busy' | 'men' | 'equipment' | null {
   const def = regionDef(world, region);
-  if (state.owners[region] !== side || state.holders[region] !== side || state.homes[region] !== side || !def.factories) return 'notHome';
+  if (state.owners[region] !== side || state.holders[region] !== side || state.homes[region] !== side || !state.factories[region]) return 'notHome';
   if (def.trains && !def.trains.includes(unitType)) return 'type';
   const busy = state.training.filter((order) => order.region === region).length;
   if (busy >= world.rules.trainLimit) return 'busy';
@@ -434,42 +437,56 @@ export function trainingProblem(
 
 /* ---------- Supply ---------- */
 
-const knownSupply = new WeakMap<object, WeakMap<object, Map<string, ReadonlySet<string>>>>();
+type Supplying = Pick<CampaignState, 'holders' | 'homes' | 'factories' | 'factions' | 'wars'>;
+
+const knownSources = new WeakMap<object, readonly string[]>();
+/** Every list of sources there has been, so that the same regions are always the same list. */
+const sourceLists = new Map<string, readonly string[]>();
+
+/** The regions with factories. One more factory somewhere seldom changes which ones that are. */
+function sourcesOf({ factories }: Pick<CampaignState, 'factories'>): readonly string[] {
+  let sources = knownSources.get(factories);
+  if (sources) return sources;
+  const found = Object.keys(factories).filter((id) => factories[id]! > 0);
+  const key = found.join();
+  sources = sourceLists.get(key);
+  if (!sources) sourceLists.set(key, (sources = found));
+  knownSources.set(factories, sources);
+  return sources;
+}
+
+interface KnownSupply {
+  readonly sources: readonly string[];
+  readonly bySide: Map<string, ReadonlySet<string>>;
+}
+const knownSupply = new WeakMap<object, WeakMap<object, KnownSupply>>();
 
 /**
  * Provinces a side can supply: its own and its friends', joined through such provinces to a home city with factories.
- * Remembered until a province changes hands, since it is asked for all the time.
+ * Remembered until a province changes hands or a city gets its first factories, since it is asked for all the time.
  */
-export function suppliedProvinces(
-  { holders, homes, factions, wars }: Pick<CampaignState, 'holders' | 'homes' | 'factions' | 'wars'>,
-  world: World,
-  side: string,
-): ReadonlySet<string> {
+export function suppliedProvinces(state: Supplying, world: World, side: string): ReadonlySet<string> {
+  const { holders, factions } = state;
   let byFactions = knownSupply.get(holders);
   if (!byFactions) knownSupply.set(holders, (byFactions = new WeakMap()));
-  let bySide = byFactions.get(factions);
-  if (!bySide) byFactions.set(factions, (bySide = new Map()));
+  const sources = sourcesOf(state);
+  let known = byFactions.get(factions);
+  if (known?.sources !== sources) byFactions.set(factions, (known = { sources, bySide: new Map() }));
   const key = factions[side] ?? side;
-  let supplied = bySide.get(key);
-  if (!supplied) bySide.set(key, (supplied = supplyReach({ holders, homes, factions, wars }, world, side)));
+  let supplied = known.bySide.get(key);
+  if (!supplied) known.bySide.set(key, (supplied = supplyReach(state, world, side)));
   return supplied;
 }
 
 /** The same, worked out afresh, and also for the case that the side has lost one of its provinces. */
-export function supplyReach(
-  { holders, homes, factions, wars }: Pick<CampaignState, 'holders' | 'homes' | 'factions' | 'wars'>,
-  world: World,
-  side: string,
-  without?: string,
-): ReadonlySet<string> {
-  const relations = { factions, wars };
-  const { regions, sides } = world.scenario;
-  const friends = new Set([side, ...sides.filter((other) => areFriends(relations, other, side))]);
+export function supplyReach(state: Supplying, world: World, side: string, without?: string): ReadonlySet<string> {
+  const { holders, homes } = state;
+  const friends = new Set([side, ...world.scenario.sides.filter((other) => areFriends(state, other, side))]);
   const { ids, number, links } = atlasOf(world);
   const found = new Set<string>();
   const queue: number[] = [];
-  for (const id in regions) {
-    if (id === without || !regions[id]!.factories || !friends.has(holders[id]!) || !friends.has(homes[id]!)) continue;
+  for (const id of sourcesOf(state)) {
+    if (id === without || !friends.has(holders[id]!) || !friends.has(homes[id]!)) continue;
     found.add(id);
     queue.push(number.get(id)!);
   }

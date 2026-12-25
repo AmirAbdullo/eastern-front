@@ -198,12 +198,17 @@ export function carryOut(state: CampaignState, world: World, side: string, def: 
   return state;
 }
 
+/** Where new factories or troops go: to the region that is meant for them, or to the main one while the enemy has its city. */
+function siteFor(state: CampaignState, world: World, side: string, wanted: string | undefined): string | null {
+  const open = wanted !== undefined && state.owners[wanted] === side && areFriends(state, side, state.holders[wanted]!);
+  return open ? wanted : mainRegion(state, world, side);
+}
+
 function apply(state: CampaignState, world: World, side: string, effect: FocusEffect, events: CampaignEvent[]): CampaignState {
   switch (effect.type) {
     case 'factories': {
-      const { region: wanted, count } = effect;
-      const at = wanted !== undefined && state.owners[wanted] === side ? wanted : mainRegion(state, world, side);
-      return at === null ? state : { ...state, factories: addTo(state.factories, { [at]: count }) };
+      const at = siteFor(state, world, side, effect.region);
+      return at === null ? state : { ...state, factories: addTo(state.factories, { [at]: effect.count }) };
     }
     case 'equipment': {
       const own = state.industry[side]!;
@@ -211,7 +216,7 @@ function apply(state: CampaignState, world: World, side: string, effect: FocusEf
     }
     case 'units': {
       const { region: wanted, unitType, count } = effect;
-      const at = wanted !== undefined && state.owners[wanted] === side ? wanted : mainRegion(state, world, side);
+      const at = siteFor(state, world, side, wanted);
       if (at === null) return state;
       const raised = { ...state.raised };
       const nation = world.scenario.regions[at]!.nation ?? side;

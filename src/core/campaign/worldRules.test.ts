@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { attackersOf, hitOn, isSurprised, skillOf } from './combat';
 import { canGuard } from './groups';
-import { joinProblem, mustGiveUp, warProblem } from './politics';
-import { canEnter } from './route';
+import { joinProblem, mustGiveUp, shareLost, warProblem } from './politics';
+import { canEnter, daysTo } from './route';
 import { give, holding, idsIn, pass, placed, testWorld } from './testWorld';
 import type { CampaignRules, CampaignScenario, CampaignState, World } from './types';
 import { areFriends, createCampaign, hasWon, menFor, sharesVictory, trainingProblem } from './world';
@@ -60,6 +60,19 @@ describe('giving up', () => {
     const freed = holding(w, state, 'blue', 'blueCity', 'blueField', 'middle');
     expect(pass(w, freed, 1).state.fallen).toEqual([]);
   });
+
+  it('needs most of the country back before it can happen again, not only the capital', () => {
+    const { w, s } = begin({ factions: { blue: 'votes', green: 'votes' } }, { redCity: { foot: 1 } });
+    const { state } = pass(w, placed(holding(w, s, 'red', 'blueCity'), 'redCity', 'blueCity'), 1);
+    // The army is gone from the city, and red still has the middle, where a tenth of the country's factories are.
+    const capital = holding(w, { ...state, units: [] }, 'blue', 'blueCity');
+    expect(shareLost(capital, w, 'blue')).toBeLessThan(0.2);
+    expect(pass(w, capital, 1).state.fallen).toEqual([]);
+    const { middle } = w.scenario.regions;
+    const rich = { ...w, scenario: { ...w.scenario, regions: { ...w.scenario.regions, middle: { ...middle!, factories: 30 } } } };
+    expect(shareLost(capital, rich, 'blue')).toBeGreaterThan(0.2);
+    expect(pass(rich, capital, 1).state.fallen).toEqual(['blue']);
+  });
 });
 
 describe('ships', () => {
@@ -80,6 +93,24 @@ describe('ships', () => {
     expect(canEnter(wide.s, wide.w, 'blue', 'middle', 'redField')).toBe(false);
     const narrow = straits(true);
     expect(canEnter(narrow.s, narrow.w, 'blue', 'middle', 'redField')).toBe(true);
+  });
+
+  it('take days to load before a landing, but not for a strait, a friend or wings', () => {
+    const tree = { landing: { branch: 'military' as const, at: [0, 0] as const, days: 5, effects: [{ type: 'boost' as const, stat: 'landing' as const, by: 0.5 }] } };
+    /** How many days longer the way over the water gets when ships take 12 days to load. */
+    const longer = (narrow: boolean, type = 'foot', { done = [] as string[], own = false } = {}) => {
+      const { w } = straits(narrow);
+      const days = (loading: number) => {
+        const scenario = { ...w.scenario, loading, focuses: { red: { tree: 'tree', done } } };
+        const world = { scenario, rules: { ...w.rules, focuses: { tree } } };
+        const s = createCampaign(world);
+        return daysTo(own ? holding(world, s, 'red', 'middle') : s, world, 'red', type, 'redField', 'middle');
+      };
+      return days(12) - days(0);
+    };
+    expect(longer(false)).toBeCloseTo(12);
+    expect(longer(false, 'foot', { done: ['landing'] })).toBeCloseTo(8);
+    expect([longer(true), longer(false, 'foot', { own: true }), longer(false, 'wing')]).toEqual([0, 0, 0]);
   });
 });
 

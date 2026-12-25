@@ -3,7 +3,7 @@ import { advance } from './advance';
 import { forecast } from './combat';
 import { applyOrder } from './orders';
 import { findRoute } from './route';
-import { give, holding, idsIn, pass, placed, testWorld } from './testWorld';
+import { give, holding, idsIn, pass, placed, testRules, testWorld } from './testWorld';
 import { FULL_ORG, type CampaignState, type World } from './types';
 import {
   areEnemies, areFriends, armyIn, createCampaign, dayOf, hourOf, sharesVictory, suppliedProvinces, trainingProblem,
@@ -185,6 +185,15 @@ describe('battles', () => {
     expect(lean(four, 'middle', cut)).toBeLessThan(lean(four));
   });
 
+  it('get help from wings as far away as the rules say', () => {
+    const losses = (airRange: number) => {
+      const { w, s } = begin({ redCity: { wing: 1 }, redField: { foot: 3 }, middle: { foot: 3 } }, { combat: { ...testRules.combat, airRange } });
+      return pass(w, go(w, s, 'redField', 'middle'), 1).state.battles.middle!.defenderLoss;
+    };
+    // It is two provinces from the city to the battle.
+    expect(losses(2)).toBeGreaterThan(losses(1) * 1.1);
+  });
+
   it('cannot be started by a side that is surprised, which also defends badly', () => {
     const surprised = { side: 'blue', hp: 8, org: 50, until: '1941-01-15' };
     const { w, s } = begin({ redField: { foot: 1 }, middle: { foot: 4 } }, {}, { surprised });
@@ -266,6 +275,19 @@ describe('training', () => {
     expect(() => give(w, full, 'red', order)).toThrow(/busy/);
   });
 
+  it('and supply come from cities that got their factories later, too', () => {
+    const { w, s } = begin({ redWood: { foot: 1 } });
+    // Only the wood is left of red's country, and nothing was made there at the start.
+    const last = holding(w, s, 'blue', 'redCity', 'redField');
+    expect(trainingProblem(last, w, 'red', 'redWood', 'foot')).toBe('notHome');
+    expect(suppliedProvinces(last, w, 'red').size).toBe(0);
+    const built = { ...last, factories: { ...last.factories, redWood: 2 } };
+    expect(trainingProblem(built, w, 'red', 'redWood', 'foot')).toBeNull();
+    expect(suppliedProvinces(built, w, 'red')).toEqual(new Set(['redWood']));
+    // What was known about the land before is not mixed up with it.
+    expect(suppliedProvinces(last, w, 'red').size).toBe(0);
+  });
+
   it('stops where the enemy marches in', () => {
     const { w, s } = begin({ redField: { fast: 1 } });
     const training = give(w, s, 'blue', { type: 'train', region: 'middle', unitType: 'fast' });
@@ -299,5 +321,18 @@ describe('a beaten pocket', () => {
     const cut = placed(holding(w, s, 'red', 'blueField', 'blueWood'), 'redCity', 'blueField');
     const { events } = pass(w, go(w, cut, 'redField', 'middle'), 20);
     expect(events).toContainEqual({ type: 'trapped', side: 'blue', province: 'middle', units: 1 });
+  });
+
+  it('does so even with a province of its own next door, when that is cut off as well', () => {
+    const { regions } = testWorld({}).scenario;
+    const poor = { ...regions, middle: { home: 'blue' } };
+    const { w, s } = begin({ redCity: { foot: 1 }, redField: { foot: 5 }, middle: { foot: 1 } }, {}, { regions: poor });
+    const beaten = (state: CampaignState) => pass(w, go(w, state, 'redField', 'middle'), 20);
+    const cut = beaten(placed(holding(w, s, 'red', 'blueField'), 'redCity', 'blueField'));
+    expect(cut.events).toContainEqual({ type: 'trapped', side: 'blue', province: 'middle', units: 1 });
+    // With a way to a city, it gets away.
+    const { state, events } = beaten(s);
+    expect(events.some(({ type }) => type === 'trapped')).toBe(false);
+    expect(state.units.filter(({ side }) => side === 'blue')).toHaveLength(1);
   });
 });

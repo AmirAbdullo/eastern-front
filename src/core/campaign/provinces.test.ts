@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { nextRandom } from '../random';
 import { forecast, hitOn } from './combat';
-import { factoriesOf, outputShare, resourcesOf } from './industry';
+import { carryOut } from './focus';
+import { factoriesOf, outputShare, resourcesOf, trimLines } from './industry';
 import { applyOrder } from './orders';
 import { capitulate, takeRegions } from './politics';
 import { daysTo, findRoute } from './route';
 import { readSave, writeSave } from './save';
 import { give, holding, idsIn, pass, placed, stateWorld } from './testWorld';
-import type { CampaignEvent, CampaignScenario, CampaignState, Order, World } from './types';
+import type { CampaignEvent, CampaignScenario, CampaignState, FocusDef, Order, World } from './types';
 import {
   areEnemies, areFriends, armyIn, createCampaign, hasWon, heirOf, heldShare, neighborsOf, provincesOf, sharesOf, suppliedProvinces, trainingProblem,
 } from './world';
@@ -126,6 +127,78 @@ describe('a region', () => {
     expect(state.owners).toEqual({ redCity: 'red', town: 'green', blueCity: 'red' });
     expect(provincesOf(w, 'town').map((id) => state.holders[id])).toEqual(['green', 'red', 'green', 'green']);
     expect(state.units).toEqual([]);
+  });
+});
+
+describe('a country without any land', () => {
+  /** Green stands with blue and has the town, but only its city is still in the hands of a friend. */
+  const lost = (city: string, rest: string) => {
+    const { w, s } = begin({ 'redCity-1': { fast: 1 }, 'blueCity-1': { foot: 1 } }, {}, {
+      ...three, wars: [['red', 'blue'], ['red', 'green']], factions: { blue: 'them', green: 'them' },
+    });
+    const owned = { ...s, owners: { ...s.owners, town: 'green' }, homes: { ...s.homes, town: 'green' } };
+    const holders = { ...owned.holders, 'town': city, 'town-1': rest, 'town-2': rest, 'town-3': rest };
+    return { w, s: { ...owned, holders } };
+  };
+
+  it('leaves its regions to whoever has the city, and friends leave that the rest', () => {
+    const { w, s } = lost('blue', 'red');
+    expect(heirOf(s, w, 'town')).toBe('blue');
+    const { state, events } = pass(w, s, 1);
+    expect(taken(events)).toEqual([{ type: 'regionTaken', side: 'blue', from: 'green', region: 'town' }]);
+    // It still belongs there by right, and red keeps what it has.
+    expect([state.owners.town, state.homes.town, state.holders['town-1']]).toEqual(['blue', 'green', 'red']);
+    expect(factoriesOf(state, w, 'blue')).toBe(65);
+    const enemy = lost('red', 'blue');
+    expect(heirOf(enemy.s, enemy.w, 'town')).toBe('red');
+  });
+
+  it('leaves what it had occupied to the country it belongs to, when that is a friend of whoever has the city', () => {
+    const { w, s } = begin({}, {}, {
+      sides: ['red', 'blue', 'green', 'pink'], wars: [['red', 'blue']], factions: { red: 'us', green: 'us', blue: 'them', pink: 'them' },
+    });
+    // Blue is gone, and its friend pink still holds a province of the town.
+    const all = holding(w, holding(w, s, 'red', ...provincesOf(w, 'blueCity'), 'town', 'town-1', 'town-2'), 'pink', 'town-3');
+    const free = {
+      ...all, owners: { ...all.owners, town: 'blue' }, homes: { ...all.homes, town: 'green' }, holders: { ...all.holders, 'blueCity-2': 'green' },
+    };
+    expect(heirOf(free, w, 'town')).toBe('green');
+    expect(heirOf({ ...free, holders: all.holders }, w, 'town')).toBe('red');
+  });
+
+  it('keeps its regions as long as it has land somewhere', () => {
+    const { w, s } = lost('blue', 'red');
+    const there = { ...s, holders: { ...s.holders, 'blueCity-2': 'green' } };
+    expect(heirOf(there, w, 'town')).toBeNull();
+    expect(pass(w, there, 1).state.owners.town).toBe('green');
+  });
+});
+
+describe('what a focus sends to a region', () => {
+  const def: FocusDef = {
+    branch: 'military', at: [0, 0], days: 5,
+    effects: [{ type: 'units', unitType: 'foot', count: 2, region: 'town' }, { type: 'factories', count: 3, region: 'town' }],
+  };
+  const sent = (s: CampaignState, w: World) => {
+    const state = carryOut(s, w, 'blue', def, []);
+    return { state, at: state.units.map(({ province }) => province), built: Object.keys(state.factories).filter((id) => state.factories[id] !== s.factories[id]) };
+  };
+
+  it('goes there while we or a friend have its city', () => {
+    const { w, s } = begin({}, {}, { ...three, wars: [['red', 'blue']], factions: { blue: 'them', green: 'them' } });
+    expect(sent(s, w)).toMatchObject({ at: ['town', 'town'], built: ['town'] });
+    expect(sent(holding(w, s, 'green', 'town'), w)).toMatchObject({ at: ['town', 'town'], built: ['town'] });
+  });
+
+  it('goes to another city when the enemy has that one, and the campaign can still be saved', () => {
+    const { w, s } = begin({});
+    const fallen = holding(w, s, 'red', 'town');
+    expect(fallen.owners.town).toBe('blue');
+    const { state, at, built } = sent(fallen, w);
+    expect([at, built]).toEqual([['blueCity', 'blueCity'], ['blueCity']]);
+    const industry = { ...state.industry, blue: trimLines(state, w, 'blue') };
+    const save = { player: 'red', campaign: { ...state, industry } };
+    expect(readSave(writeSave(save), [w])).toEqual(save);
   });
 });
 
