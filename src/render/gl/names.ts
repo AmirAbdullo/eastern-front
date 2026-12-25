@@ -274,7 +274,7 @@ export function createNames(bakery: Bakery): Names {
         const write = (free: typeof isFree, always = false) => ways.some((dy) => put(`region ${id}`, text, style, spot.x, spot.y + dy, always, star, free));
         const written = write(isFree) || ((star !== null || important) && write(isNearlyFree)) || (important && write(isFree, true));
         // A city without a name still has its dot, or nobody would know where its factories are.
-        const dotted = written || goal || (factories > 0 && isNearlyFree(around(spot.x, spot.y, DOT, DOT), star));
+        const dotted = written || goal || (factories > 0 && isFree(around(spot.x, spot.y, DOT, DOT), star));
         if (!busy && !over && dotted && onScreen(spot)) wanted.set(`mark ${id}`, { texture: markOf(goal, resolution), ...spot });
       }
       for (const { country, at } of shapes.abroad) {

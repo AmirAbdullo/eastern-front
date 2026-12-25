@@ -50,7 +50,7 @@ function look(army: Point | null): (what: string) => Point | null {
     camera: { scale: 1, x: view.width / 2 - place.x, y: view.height / 2 - place.y }, selected: null, chosen: new Set(), balances: new Map(),
   } as unknown as WorldScene;
   createNames(bakery).update(scene, 1, 1e6);
-  const near = written.map(({ key, x, y }) => ({ key, x: x - view.width / 2, y: y - view.height / 2 })).filter(({ x, y }) => Math.hypot(x, y) < 60);
+  const near = written.map(({ key, x, y }) => ({ key, x: x - view.width / 2, y: y - view.height / 2 })).filter(({ x, y }) => Math.hypot(x, y) < 40);
   return (what) => near.find(({ key }) => key.startsWith(what)) ?? null;
 }
 
@@ -79,5 +79,12 @@ describe('the name of a city', () => {
     expect(find(name)).toBeNull();
     expect(find('mark false')).toMatchObject({ x: 0, y: 0 });
     expect(find('plate 2')!.x).toBeLessThan(-10);
+  });
+
+  it('leaves no dot behind on the soldiers of an army', () => {
+    const find = look({ x: 0, y: 8 });
+    expect(find(name)).toBeNull();
+    expect(find('mark false')).toBeNull();
+    expect(find('plate 2')).not.toBeNull();
   });
 });
