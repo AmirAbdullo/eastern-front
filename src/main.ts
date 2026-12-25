@@ -13,9 +13,9 @@ for (const node of document.querySelectorAll<HTMLElement>('[data-label]')) {
 
 // After the texts are in place, because the screens fill in the rest right away.
 // All at once: one after the other, each would cost a slow phone a round trip.
-const [{ currentCampaign, loadCampaign, showCampaign }, { matchOpen }, { stored }, { countScreen }, { showStatistics }, { showPlace }, { showTitle }] = await Promise.all([
+const [{ currentCampaign, hearCampaign, loadCampaign, showCampaign }, { hearBattle, matchOpen }, { stored }, { countScreen }, { showStatistics }, { showPlace }, { showTitle }, { setScene }] = await Promise.all([
   import('./screens/campaign'), import('./screens/battle'), import('./screens/saves'), import('./analytics'),
-  import('./screens/about'), import('./screens/menu'), import('./screens/title'),
+  import('./screens/about'), import('./screens/menu'), import('./screens/title'), import('./sound'),
 ]);
 
 /* ---------- The address says which screen is open ---------- */
@@ -47,6 +47,9 @@ function route(): void {
   for (const screen of screens) screen.hidden = screen.id !== SCREENS[address];
   if (address === 'title') showTitle();
   if (address === 'campaign' || address === 'battle') showCampaign();
+  if (SCREENS[address] === 'battle') hearBattle();
+  else if (address === 'campaign') hearCampaign();
+  else setScene('title');
   showStatistics();
   showPlace(address);
   countScreen(address);

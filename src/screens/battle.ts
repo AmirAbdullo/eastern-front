@@ -22,7 +22,8 @@ import { createTip } from '../render/tip';
 import { reducedMotion } from '../render/motion';
 import { createStage } from '../render/stage';
 import { createViewport } from '../render/viewport';
-import { play } from '../sound';
+import { tensionOf } from '../audio/tension';
+import { play, setScene } from '../sound';
 import { t } from '../text';
 import { count } from '../analytics';
 import { createPace } from './pace';
@@ -141,7 +142,13 @@ function refresh(): void {
     report,
     touch,
   });
+  if (!screen.hidden) hearBattle();
   redraw();
+}
+
+/** The music of the battle, as tense as the battle is. */
+export function hearBattle(): void {
+  setScene('battle', tensionOf(battle, ruleset, player));
 }
 
 /* ---------- What the player can do ---------- */
@@ -245,7 +252,7 @@ function perform(action: BattleAction): string {
   const how = pace.skipping ? 'skip' : reducedMotion() ? 'still' : 'play';
   showing = stage.show(before, battle, result.events, performance.now(), how);
   if (!pace.skipping) playSounds(action, result.events);
-  if (battle.victory && player !== null) play(battle.victory.side === player ? 'won' : 'lost');
+  if (battle.victory && player !== null) play(battle.victory.side === player ? 'battleWon' : 'battleLost', { delay: showing / 1000 });
   return tell(before, result.events);
 }
 
@@ -266,8 +273,18 @@ function order(action: Exclude<BattleAction, { type: 'endTurn' }>): void {
 }
 
 function playSounds(action: BattleAction, events: readonly BattleEvent[]): void {
-  if (events.some(({ type }) => type === 'hit')) play(action.type === 'strike' ? 'strike' : 'shot');
-  else if (events.some(({ type }) => type === 'moved')) play('move');
+  if (action.type === 'endTurn') {
+    play('turn');
+    return;
+  }
+  const unit = action.type === 'strike' ? null : unitById(battle, action.unitId);
+  const guns = unit && unitTypeDef(ruleset, unit.type).range[1] > 1;
+  const tracks = unit && unitTypeDef(ruleset, unit.type).moveClass === 'tracked';
+  if (events.some(({ type }) => type === 'hit')) {
+    play(unit ? (guns ? 'howitzer' : tracks ? 'tankGun' : 'rifle') : 'plane');
+    const gone = events.some(({ type }) => type === 'destroyed');
+    play(gone ? 'destroyed' : unit && !guns ? 'impactGround' : 'explosion', { delay: unit ? (guns ? 0.8 : 0.28) : 0.7 });
+  } else if (events.some(({ type }) => type === 'moved')) play(tracks ? 'engine' : guns ? 'wheels' : 'boots');
 }
 
 /** Puts the events into words. Names come from the state before, since a unit may be gone now. */
