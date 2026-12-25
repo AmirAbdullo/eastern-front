@@ -927,20 +927,24 @@ function pieceUnder(at: Point): { battle: string } | { stand: Stand } | null {
 
 function provinceUnder(at: Point): string | null {
   const piece = pieceUnder(at);
-  if (piece) return 'battle' in piece ? piece.battle : piece.stand.province;
-  return cityUnder(at) ?? provinceAt(at);
+  if (piece && 'battle' in piece) return piece.battle;
+  // The name of a city covers the dots of the others, but never hides the player's own units.
+  if (piece && piece.stand.side === player) return piece.stand.province;
+  return cityUnder(at) ?? piece?.stand.province ?? provinceAt(at);
 }
 
 /** From far away the names of the cities that decide the war are bigger than their provinces, so they count as well. */
 function cityUnder(at: Point): string | null {
   const { scale, x, y } = viewport.camera;
   if (!isFar(viewport.camera)) return null;
+  // The name is above the star, or below it where that is crowded.
+  let closest: { id: string | null; away: number } = { id: null, away: 23 };
   for (const id of goalCities(world)) {
     const { city } = shapes.regions.get(id)!;
     const [dx, dy] = [at.x - (city.x * scale + x), at.y - (city.y * scale + y)];
-    if (Math.abs(dx) < Math.max(4 * placeName(id).length, 10) && dy > -23 && dy < 10) return id;
+    if (Math.abs(dx) < Math.max(4 * placeName(id).length, 10) && Math.abs(dy) < closest.away) closest = { id, away: Math.abs(dy) };
   }
-  return null;
+  return closest.id;
 }
 
 /** The province of a spot on the map, whatever stands there. */

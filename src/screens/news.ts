@@ -40,6 +40,8 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
   /** Units that got ready since the last summary: how many of each type, and where the last one was. */
   let ready = new Map<string, number>();
   let readyAt = '';
+  /** Units that had nowhere to go today. A pocket falls piece by piece, and one line tells of all of it. */
+  let trapped = new Map<string, { side: string; province: string; units: number }>();
 
   const isOurs = (...sides: readonly (string | undefined)[]): boolean => sides.includes(player);
   /** On the map of the world, only capitals matter to those who have nothing to do with it. */
@@ -105,11 +107,11 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
         return group && isOurs(event.side) ? [line('plan', 'planDone', event.province, { army: groupName(group) })] : [];
       }
       case 'trapped': {
-        const { side, province } = event;
-        const same = events.filter((other) => other.type === 'trapped' && other.side === side && other.province === province) as (typeof event)[];
-        const units = same.reduce((sum, other) => sum + other.units, 0);
-        if (same[0] !== event || (!isOurs(side) && (majors || units < 2))) return [];
-        return [line('supply', 'trapped', province, { side: named(side), units: countUnits(units) })];
+        const { side, province, units } = event;
+        if (majors && !isOurs(side)) return [];
+        const key = `${side} ${province}`;
+        trapped.set(key, { side, province, units: units + (trapped.get(key)?.units ?? 0) });
+        return [];
       }
       case 'aid':
         return majors && !isOurs(event.side) ? [] : [line('aid', 'aid', null, { side: named(event.side) })];
@@ -142,6 +144,14 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
     }
   }
 
+  /** Who was destroyed today. A single unit of the others is no news. */
+  function countTrapped(): News[] {
+    const news = [...trapped.values()].filter(({ side, units }) => isOurs(side) || units > 1)
+      .map(({ side, province, units }) => line('supply', 'trapped', province, { side: named(side), units: countUnits(units) }));
+    trapped = new Map();
+    return news;
+  }
+
   /** What has added up in a week: land taken and lost, and new units. Only for the dispatches. */
   function sumUp(state: CampaignState): News[] {
     const counts = { advance: new Map<string, number>(), retreat: new Map<string, number>() };
@@ -167,6 +177,7 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
   return {
     follow(events, state) {
       const news = [...describeWars(events, player), ...events.flatMap((event) => describe(event, events, state))];
+      if (state.tick % ticksPerDay(world) === 0) news.push(...countTrapped());
       // Land that goes over with a signature is no advance.
       if (events.some(({ type }) => type === 'capitulated' || type === 'annexed' || type === 'handedOver')) week = { ...week, holders: state.holders };
       if (state.tick - week.tick < WEEK * ticksPerDay(world)) return news;

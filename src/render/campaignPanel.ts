@@ -308,7 +308,7 @@ export function createCampaignPanel(
     line.dataset.tip = `terrain.${terrain}`;
     const { march, defense } = groundEffect(world.rules, terrain);
     const facts = [
-      ...(points ? [fact('star', t('province.points'), String(points), 'points')] : []),
+      ...(points ? [fact('star', t(points === 1 ? 'province.point' : 'province.points'), String(points), 'points')] : []),
       ...(march !== 0 ? [fact('moves', t('province.march'), CHANGE.format(march), `terrain.${terrain}`)] : []),
       ...(defense !== 0 ? [fact('shield', t('province.defense'), CHANGE.format(defense), `terrain.${terrain}`)] : []),
       ...(fort && areFriends(state, homeOf(state, world, id), state.holders[id]!) ? [fact('fortress', t('province.fort'), CHANGE.format(fort), 'fort')] : []),
@@ -328,7 +328,7 @@ export function createCampaignPanel(
   function describeState(world: World, state: CampaignState, region: string, titled: boolean): HTMLElement {
     const { resources = {} } = regionDef(world, region);
     const [owner, home] = [state.owners[region]!, state.homes[region]!];
-    const node = element('section', 'state');
+    const node = element('section', 'state-box');
     if (titled) node.append(element('h3', 'kicker', t('state.title', { state: regionName(region) })));
     const line = flaggedLine('p', 'state-owner', t(owner === home ? 'state.owner' : 'state.occupied', { side: named(owner), home: t(`side.${home}`) }), 16);
     line.classList.toggle('occupied', owner !== home);
