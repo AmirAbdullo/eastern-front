@@ -10,7 +10,7 @@ export const barbarossa: CampaignScenario = {
   wars: [['germany', 'ussr']],
   goals: { germany: ['moscow'], ussr: ['berlin'] },
   // Germany surges first, and the Soviet cities, which make more, turn the tide if they hold.
-  surprised: { side: 'ussr', hp: 9, org: 60, until: '1941-08-10' },
+  surprised: { side: 'ussr', hp: 9, org: 60, until: '1941-08-24' },
   focuses: {
     germany: { tree: 'germany', done: doneBy('germany', 'ger.standards', 'ger.guns', 'ger.heavy', 'ger.forts', 'ger.fullEconomy', 'ger.ships') },
     ussr: { tree: 'ussr', done: doneBy('ussr', 'sov.oil', 'sov.homeFront', 'sov.eastward', 'sov.tankCity', 'sov.standards', 'sov.airfields', 'sov.winter', 'sov.deep', 'sov.guards') },
@@ -22,7 +22,7 @@ export const barbarossa: CampaignScenario = {
   ],
   // Germany's west and Swedish ore; the Urals and Baku
   imports: {
-    germany: { steel: 13, oil: 5, rubber: 4 },
+    germany: { steel: 15, oil: 6, rubber: 5 },
     ussr: { steel: 14, oil: 8, rubber: 2 },
   },
   stock: { germany: { guns: 40, artillery: 12, tanks: 24, planes: 13 } },

@@ -11,7 +11,7 @@ export const overlord: CampaignScenario = {
   goals: { allies: ['berlin'], germany: [] },
   landings: ['allies'],
   // Nobody in Germany expects them in Normandy.
-  surprised: { side: 'germany', hp: 9, org: 60, until: '1944-06-20' },
+  surprised: { side: 'germany', hp: 9, org: 60, until: '1944-06-24' },
   deadline: { date: '1945-05-08', winner: 'germany' },
   focuses: {
     allies: { tree: 'usa', done: doneBy('usa', 'usa.standards', 'usa.guns', 'usa.motors', 'usa.armies') },
