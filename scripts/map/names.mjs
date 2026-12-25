@@ -1,6 +1,6 @@
 // What provinces are called: after the most important town in them, by the name it had then.
 import { cellAt, read, unwrap } from './grid.mjs';
-import { thenCalled } from './thenCalled.ts';
+import { notThen, thenCalled } from './thenCalled.ts';
 import textEnglish from '../../data/textEnglish.json' with { type: 'json' };
 
 /** Towns with at least this many people today count for something in a war. */
@@ -8,29 +8,43 @@ const TOWN = 150_000;
 
 /** Gives each province its `name`, null without a town, `points` for what is there, and moves its place to the town. */
 export function nameProvinces(facts, { province, regions, towns }) {
-  const found = facts.map(() => []);
-  const provinceAt = (at) => facts[province[cellAt(at)] - 1];
-  const add = (at, name, weight, known) => {
-    const number = province[cellAt(at)];
-    // A town on the coast may be a cell out at sea, which belongs to its province as well.
-    if (number > 0) found[number - 1].push({ at: [unwrap(at[0]), at[1]], name, weight, known });
+  const found = [];
+  // A town on the coast may be a cell out at sea, which belongs to its province as well.
+  const numberAt = (at) => province[cellAt(at)] - 1;
+  const add = (at, name, weight, people, known) => {
+    const number = numberAt(at);
+    if (number >= 0) found.push({ number, at: [unwrap(at[0]), at[1]], name, weight, people, known });
   };
+  for (const [id, at] of Object.entries(towns)) add(at, textEnglish[`town.${id}`], 0, 0, true);
   for (const { geometry, properties } of read('ne_10m_populated_places_simple.json').features) {
-    const name = properties.nameascii ?? properties.name;
-    const own = regions[provinceAt(geometry.coordinates)?.region]?.id;
-    add(geometry.coordinates, thenCalled[`${own} ${name}`] ?? thenCalled[properties.name] ?? thenCalled[name] ?? properties.name, properties.pop_max, false);
+    const own = regions[facts[numberAt(geometry.coordinates)]?.region]?.id;
+    const { name, nameascii, pop_max: people } = properties;
+    const keys = [`${own} ${nameascii ?? name}`, name, nameascii];
+    const later = keys.find((key) => key in notThen);
+    if (later !== undefined) {
+      if (notThen[later]) add(geometry.coordinates, notThen[later], people, 0, false);
+      continue;
+    }
+    add(geometry.coordinates, thenCalled[keys.find((key) => key in thenCalled)] ?? name, people, people, false);
   }
-  for (const [id, at] of Object.entries(towns)) add(at, textEnglish[`town.${id}`], 0, true);
-  const taken = new Set(Object.keys(towns).map((id) => textEnglish[`town.${id}`]));
+
+  // Of two towns with the same name, the one that is known has it, and else the bigger one.
+  const taken = new Set([...regions.map(({ id }) => textEnglish[`region.${id}`]), ...Object.keys(towns).map((id) => textEnglish[`town.${id}`])]);
+  const best = new Map();
+  for (const town of found.toSorted((a, b) => b.known - a.known || b.weight - a.weight)) {
+    if (best.has(town.number) || facts[town.number].isMain || (!town.known && taken.has(town.name))) continue;
+    best.set(town.number, town);
+    taken.add(town.name);
+  }
+  const most = facts.map(() => 0);
+  for (const { number, people } of found) most[number] = Math.max(most[number], people);
   return facts.map((fact, i) => {
-    const { isMain, region } = fact;
-    if (isMain) return { ...fact, name: null, points: fact.terrain === 'city' ? 10 : 5 };
-    const best = found[i].filter(({ name, known }) => known || !taken.has(name)).sort((a, b) => b.known - a.known || b.weight - a.weight)[0];
-    if (best) taken.add(best.name);
-    if (!best) return { ...fact, name: null, points: 0 };
-    const city = regions[region].city;
+    if (fact.isMain) return { ...fact, name: null, points: fact.terrain === 'city' ? 10 : 5 };
+    const town = best.get(i);
+    if (!town) return { ...fact, name: null, points: 0 };
+    const { city } = regions[fact.region];
     // Right at the edge of the big city it is a part of it.
-    if (Math.hypot(best.at[0] - unwrap(city[0]), best.at[1] - city[1]) < 0.05) return { ...fact, name: null, points: 0 };
-    return { ...fact, at: best.at, name: best.name, points: best.known || best.weight >= TOWN * 4 ? 2 : best.weight >= TOWN ? 1 : 0 };
+    if (Math.hypot(town.at[0] - unwrap(city[0]), town.at[1] - city[1]) < 0.05) return { ...fact, name: null, points: 0 };
+    return { ...fact, at: town.at, name: town.name, points: town.known || most[i] >= TOWN * 4 ? 2 : most[i] >= TOWN ? 1 : 0 };
   });
 }

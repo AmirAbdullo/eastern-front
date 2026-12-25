@@ -171,7 +171,8 @@ export function growRegions({ land, rivers, heights, ground, days, names }) {
     if (!others.includes(name)) others.push(name);
     for (const cell of piece) label[cell] = -1 - others.indexOf(name);
   }
-  tidy(label, land, regions, keys);
+  // Twice, for pieces that only then touch the mainland of the other region
+  for (let round = 0; round < 2; round++) tidy(label, land, regions);
   reachOut(label, land);
   return { label, regions: regions.map(({ key, ...region }) => ({ ...region, owners: keyNames[key] })), others, scraps, outside };
 }
@@ -180,7 +181,7 @@ export function growRegions({ land, rivers, heights, ground, days, names }) {
 const PATCH = 60_000;
 
 /** Pieces that a region took across the water, on land where another one of the same country is, go to that one. */
-function tidy(label, land, regions, keys) {
+function tidy(label, land, regions) {
   const roots = new Set(regions.map(({ start }) => start));
   const done = new Uint8Array(CELLS);
   for (let cell = 0; cell < CELLS; cell++) {
@@ -195,7 +196,7 @@ function tidy(label, land, regions, keys) {
       around(one, (other, side) => {
         if (side === 2 || land[other] !== 1) return;
         if (label[other] !== label[cell]) {
-          if (label[other] > 0 && keys[other] === keys[one]) touched.set(label[other], (touched.get(label[other]) ?? 0) + 1);
+          if (label[other] > 0 && regions[label[other] - 1].key === regions[label[cell] - 1].key) touched.set(label[other], (touched.get(label[other]) ?? 0) + 1);
         } else if (!done[other]) {
           done[other] = 1;
           piece.push(other);

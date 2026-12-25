@@ -19,8 +19,6 @@ import { lineOf, spotIn, riverSnapper, roomInside, simplify, traceBorders } from
 
 /** Shorter borders look like corners on the map, and nobody marches across them. In kilometers. */
 const MIN_BORDER = 10;
-/** Rivers from this strength on have to be crossed under fire, where most of a border follows them. */
-const WIDE_RIVER = 4;
 
 const shores = readShores();
 const land = readLand(shores);
@@ -69,7 +67,9 @@ const HIGHEST = 3600;
 const nearWater = spreadFrom((cell) => land[cell] !== 1 || rivers.strength[cell] >= 5, 16);
 const isEasy = (cell) => (ground[cell] !== WATERLESS || nearWater[cell] === 1) && heights[cell] < HIGHEST;
 
-const arcs = traceBorders(province, land, isEasy, (cell) => rivers.strength[cell] >= WIDE_RIVER);
+const mainland = new Uint8Array(CELLS);
+for (const { mainland: own } of provinces) for (const cell of own) mainland[cell] = 1;
+const arcs = traceBorders(province, land, { isEasy, isRiver: (cell) => rivers.crossed[cell] === 1, isMainland: (cell) => mainland[cell] === 1 });
 const snap = riverSnapper(drawnRivers.map(({ line }) => line));
 const lines = arcs.map((arc) => lineOf(arc, snap));
 
@@ -97,7 +97,7 @@ const onLand = (x, y) => boxed.some(({ ring, left, right, top, bottom }) => x > 
 const isDry = ([x, y]) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => onLand(x + dx, y + dy));
 const isSwamp = ([lon, lat]) => swamps.some(([west, south, east, north]) => lon > west && lon < east && lat > south && lat < north);
 const isCoast = (cell) => [cell - 1, cell + 1, cell - COLS, cell + COLS].some((next) => land[next] === 0);
-const facts = nameProvinces(provinces.map(({ id, region, seed, cells }) => {
+const facts = nameProvinces(provinces.map(({ id, region, seed, cells, mainland: main }) => {
   const share = [0, 0, 0, 0, 0, 0, 0];
   let [size, green] = [0, 0];
   for (const cell of cells) {
@@ -109,13 +109,13 @@ const facts = nameProvinces(provinces.map(({ id, region, seed, cells }) => {
   const isMain = id === of;
   const at = isMain ? city : placeOf(seed);
   return {
-    id, region, isMain, at, size, cells, coast: cells.filter(isCoast),
+    id, region, isMain, at, size, cells, main, coast: cells.filter(isCoast),
     terrain: isMain && bigCities.includes(of) ? 'city' : steepSpecks.includes(of) ? 'hills' : isSwamp(at) ? 'marsh' : groundOf(share.map((part) => part / size), green / size, Math.abs(at[1]) < 24),
   };
 }), { province, regions, towns });
 
 const { links, crossings } = linkUp({ arcs, facts, regions, roads, lanes, straits, least: MIN_BORDER });
-const spots = facts.map(({ cells, at }) => spotIn(cells, room, at, isDry));
+const spots = facts.map(({ main, at }) => spotIn(main, room, at, isDry));
 
 /* ---------- The ground, coarser: what most of a square of half a degree is ---------- */
 

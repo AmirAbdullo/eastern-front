@@ -10,8 +10,9 @@ const OCEAN = 1000;
 
 export function linkUp({ arcs, facts, regions, roads, lanes, straits, least }) {
   const pairs = new Map();
-  for (const { left, right, length, easy, wet } of arcs) {
-    if (left <= 0 || right <= 0 || left === right || length === 0) continue;
+  for (const { left, right, length, easy, wet, isMain } of arcs) {
+    // Nobody walks from an island of one province to the mainland of another.
+    if (left <= 0 || right <= 0 || left === right || length === 0 || !isMain) continue;
     const key = left < right ? `${left} ${right}` : `${right} ${left}`;
     const pair = pairs.get(key) ?? { a: Math.min(left, right) - 1, b: Math.max(left, right) - 1, length: 0, easy: 0, wet: 0 };
     pair.length += length;

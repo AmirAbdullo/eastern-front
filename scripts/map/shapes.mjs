@@ -7,8 +7,9 @@ const LINE = COLS + 1;
 const cornerAt = (corner) => project([-170 + (corner % LINE) * SIZE, TOP - Math.floor(corner / LINE) * SIZE]);
 
 /** Every border as one line from one meeting point of three to the next, with the numbers on its left and right, how many
- * kilometers of it are dry, how many of those an army can cross, and how many run along a river. */
-export function traceBorders(label, land, isEasy, isRiver = () => false) {
+ * kilometers of it are dry, how many of those an army can cross, how many run along a river, and whether any of it is
+ * between the mainland of both and not on an island. */
+export function traceBorders(label, land, { isEasy, isRiver, isMainland }) {
   const at = (col, row) => (col < 0 || row < 0 || col >= COLS || row >= ROWS ? 0 : label[row * COLS + col]);
   const dry = (col, row) => col >= 0 && row >= 0 && col < COLS && row < ROWS && land[row * COLS + col] === 1;
   // For each corner, a bit for each direction in which a border leaves it: east, south, west, north
@@ -42,15 +43,18 @@ export function traceBorders(label, land, isEasy, isRiver = () => false) {
     let length = 0;
     let easy = 0;
     let wet = 0;
+    let isMain = false;
     for (;;) {
       used[corner] |= 1 << way;
       const [x, y] = [corner % LINE, Math.floor(corner / LINE)];
       const sides = [[x, y - 1, x, y], [x - 1, y, x, y], [x - 1, y - 1, x - 1, y], [x - 1, y - 1, x, y - 1]][way];
       if (dry(sides[0], sides[1]) && dry(sides[2], sides[3])) {
         const km = way % 2 ? HIGH : WIDE[Math.min(y, ROWS - 1)];
+        const [one, other] = [sides[1] * COLS + sides[0], sides[3] * COLS + sides[2]];
         length += km;
-        if (isEasy(sides[1] * COLS + sides[0]) || isEasy(sides[3] * COLS + sides[2])) easy += km;
-        if (isRiver(sides[1] * COLS + sides[0]) || isRiver(sides[3] * COLS + sides[2])) wet += km;
+        if (isEasy(one) || isEasy(other)) easy += km;
+        if (isRiver(one) || isRiver(other)) wet += km;
+        isMain ||= isMainland(one) && isMainland(other);
       }
       corner += STEP[way];
       used[corner] |= 1 << ((way + 2) % 4);
@@ -58,7 +62,7 @@ export function traceBorders(label, land, isEasy, isRiver = () => false) {
       if (corner === start || isNode(corner)) break;
       way = [0, 1, 2, 3].find((next) => next !== (way + 2) % 4 && ways[corner] & (1 << next));
     }
-    arcs.push({ left, right, corners, length, easy, wet });
+    arcs.push({ left, right, corners, length, easy, wet, isMain });
   };
   for (const nodes of [true, false]) {
     for (let corner = 0; corner < ways.length; corner++) {
