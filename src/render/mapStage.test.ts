@@ -30,10 +30,10 @@ function glMap(steps = 0) {
 }
 
 /** Draws whenever it is asked to, as a screen does. */
-async function open() {
+async function open(say?: (empty: boolean) => void) {
   vi.resetModules();
   const { createMapStage } = await import('./mapStage');
-  const stage = createMapStage(canvas, () => queueMicrotask(() => stage.draw(scene, 0)));
+  const stage = createMapStage(canvas, () => queueMicrotask(() => stage.draw(scene, 0)), say);
   stage.draw(scene, 0);
   await vi.advanceTimersByTimeAsync(10);
 }
@@ -57,6 +57,32 @@ describe('the map on the graphics card', () => {
     await vi.advanceTimersByTimeAsync(50);
     expect(map.draw).toHaveBeenCalled();
     expect(drawWorld).not.toHaveBeenCalled();
+  });
+
+  it('says that its place is empty when that takes a while, until the first picture', async () => {
+    const say = vi.fn();
+    let ready = false;
+    const map = { ...glMap(), prepare: () => ready };
+    createGlMap.mockResolvedValue(map);
+    await open(say);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(say).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(say.mock.calls).toEqual([[true]]);
+    ready = true;
+    await vi.advanceTimersByTimeAsync(20);
+    expect(map.draw).toHaveBeenCalled();
+    expect(say.mock.calls).toEqual([[true], [false]]);
+    // The plain map would only add work to a computer that is slow already.
+    expect(drawWorld).not.toHaveBeenCalled();
+  });
+
+  it('says nothing when it is there quickly', async () => {
+    const say = vi.fn();
+    createGlMap.mockResolvedValue(glMap(3));
+    await open(say);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(say).not.toHaveBeenCalled();
   });
 
   it('comes back after it was lost, and the plain one shows until then', async () => {

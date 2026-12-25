@@ -351,6 +351,7 @@
   "map.label": "Battle map",
   "map.help": "Arrow keys move the cursor. Enter selects a unit, moves it, or attacks. N goes to the next unit that can act. Escape clears the selection. Plus and minus zoom.",
   "map.overview": "Whole map, or back to the close view",
+  "map.drawing": "Drawing the map",
   "map.zoomIn": "Zoom in",
   "map.zoomOut": "Zoom out",
   "turn.number": "Turn {turn}",

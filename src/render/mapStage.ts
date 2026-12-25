@@ -77,16 +77,37 @@ function load(): void {
     });
 }
 
+/** Whoever waits longer than this for the first picture is told what for. A shorter wait would only make words flash up. */
+const SAY_AFTER = 300;
+
 /** While nothing happens, the sea still moves, but not at the full rate of the screen. */
 const IDLE_MS = 30;
 
-export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void): MapStage {
+/** `say` hears whether the place of the map has been empty for a while, and when it no longer is. */
+export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void, say: (empty: boolean) => void = () => {}): MapStage {
   let [clear, waiting] = [false, 0];
+  /** The plain map is on the canvas. */
+  let plain = false;
+  let [saying, said] = [0, false];
   redraws.add(redraw);
+
+  function setEmpty(empty: boolean): void {
+    if (empty) {
+      saying ||= window.setTimeout(() => say((said = true)), SAY_AFTER);
+      return;
+    }
+    clearTimeout(saying);
+    saying = 0;
+    if (said) say((said = false));
+  }
+
   return {
     draw(scene, now) {
       // On a screen that is closed. The picture is with the open one.
-      if (canvas.offsetParent === null) return false;
+      if (canvas.offsetParent === null) {
+        setEmpty(false);
+        return false;
+      }
       load();
       const ctx = canvas.getContext('2d')!;
       if (!shared) {
@@ -95,14 +116,19 @@ export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void): M
         // The plain map would only flash up for a moment while the other one is on its way.
         if (!loading) drawWorld(ctx, scene, canvas.width / scene.view.width);
         else ctx.clearRect(0, 0, canvas.width, canvas.height);
+        plain = !loading;
+        setEmpty(loading);
         return false;
       }
       // Until this map can show, what is there stays: the one before, the plain one, or nothing.
       if (!shared.prepare(scene)) {
+        // The title and the campaign share one picture, so it may still be with the other one.
+        setEmpty(!plain && shared.canvas.nextElementSibling !== canvas);
         // Not in the very next frame, or clicks and timers would have to wait after all.
         setTimeout(redraw);
         return false;
       }
+      setEmpty(false);
       const { canvas: picture } = shared;
       if (picture.nextElementSibling !== canvas) canvas.before(picture);
       const { style } = picture;
@@ -114,7 +140,7 @@ export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void): M
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         canvas.classList.add('is-clear');
-        clear = true;
+        [clear, plain] = [true, false];
       }
       const still = reducedMotion();
       const more = shared.draw(scene, now, still);

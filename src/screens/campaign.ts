@@ -283,7 +283,9 @@ const viewport = createViewport(
   redraw,
 );
 
-const stage = createMapStage(canvas, redraw);
+const stage = createMapStage(canvas, redraw, (waiting) => {
+  screen.querySelector('.map-wait')!.textContent = waiting ? t('map.drawing') : '';
+});
 
 /** Moves the pieces to where they belong, and remembers where they are seen. */
 const mover = createMover();
