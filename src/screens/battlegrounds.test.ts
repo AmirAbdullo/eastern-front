@@ -14,13 +14,13 @@ describe('real ground for battles', () => {
     beforeAll(loadBattlegrounds);
 
     it('exists for every attack that a campaign allows, with land for both sides', () => {
-      const missing = campaigns.flatMap(({ scenario }) => Object.entries(scenario.regions).flatMap(([region, { neighbors }]) =>
+      const missing = campaigns.flatMap(({ scenario }) => Object.entries(scenario.provinces).flatMap(([province, { neighbors }]) =>
         Object.keys(neighbors).filter((from) => {
-          const real = battleground(region, from);
+          const real = battleground(province, from);
           if (!real) return true;
           const land = (from: number, to: number) => real.rows.flatMap((row) => row.slice(from, to)).filter((id) => id !== 'sea').length;
           return land(0, 6) < 30 || land(13, 19) < 30;
-        }).map((from) => `${scenario.id}: ${from} to ${region}`)));
+        }).map((from) => `${scenario.id}: ${from} to ${province}`)));
       expect(missing).toEqual([]);
     });
 

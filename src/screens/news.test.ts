@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { campaignRules } from '../../data/campaigns/campaignRules';
+import { barbarossa } from '../../data/campaigns/barbarossa';
+import type { CampaignEvent, CampaignState, World } from '../core/campaign/types';
+import { createCampaign, provincesOf, ticksPerDay } from '../core/campaign/world';
+import { createNewsroom } from './news';
+
+const world: World = { scenario: barbarossa, rules: campaignRules };
+const start = createCampaign(world, 1);
+const week = 7 * ticksPerDay(world);
+const smolensk = provincesOf(world, 'smolensk');
+
+/** The start, some ticks later, with other holders of some provinces. */
+const later = (ticks: number, provinces: readonly string[] = []): CampaignState =>
+  ({ ...start, tick: start.tick + ticks, holders: { ...start.holders, ...Object.fromEntries(provinces.map((id) => [id, 'germany'])) } });
+const captured = (province: string): CampaignEvent => ({ type: 'captured', side: 'germany', from: province, province });
+const newsroom = () => createNewsroom(world, 'germany', start);
+const fields = smolensk.filter((id) => id !== 'smolensk');
+/** Nobody stands there and it is no city, so a battle for it is a small one. */
+const quietField = fields.find((id) => !start.units.some(({ province }) => province === id))!;
+
+describe('the news', () => {
+  it('say nothing about single provinces, and sum them up after a week', () => {
+    const { follow } = newsroom();
+    expect(follow(fields.slice(0, 3).map(captured), later(1, fields.slice(0, 3)))).toEqual([]);
+    const [sum, ...more] = follow([], later(week, fields.slice(0, 3)));
+    expect(sum).toMatchObject({ kind: 'advance', quiet: true });
+    expect(sum!.text).toContain('3');
+    expect(more).toEqual([]);
+    // The next week starts from there.
+    expect(follow([], later(2 * week, fields.slice(0, 3)))).toEqual([]);
+  });
+
+  it('tell of a city that falls while the rest of its state holds out', () => {
+    const news = newsroom().follow([captured('smolensk')], later(1, ['smolensk']));
+    expect(news).toMatchObject([{ kind: 'regionTaken', province: 'smolensk', sound: 'regionTaken' }]);
+  });
+
+  it('tell of a state only once when its city is the last to fall', () => {
+    const events: CampaignEvent[] = [captured('smolensk'), { type: 'regionTaken', side: 'germany', from: 'ussr', region: 'smolensk' }];
+    expect(newsroom().follow(events, later(1, smolensk))).toHaveLength(1);
+  });
+
+  it('leave out small battles, but not those that turn out bloody', () => {
+    const battle = { province: quietField, attacker: 'germany', defender: 'ussr' };
+    const { follow } = newsroom();
+    expect(follow([{ type: 'battleStarted', ...battle }], later(1))).toEqual([]);
+    expect(follow([{ type: 'battleEnded', ...battle, won: true, attackerLoss: 2, defenderLoss: 6 }], later(2))).toEqual([]);
+    expect(follow([{ type: 'battleEnded', ...battle, won: true, attackerLoss: 20, defenderLoss: 60 }], later(3))).toMatchObject([{ kind: 'battleWon' }]);
+  });
+
+  it('announce a battle for a city, but not again when it flares up the next day', () => {
+    const event: CampaignEvent = { type: 'battleStarted', province: 'smolensk', attacker: 'germany', defender: 'ussr' };
+    const { follow } = newsroom();
+    expect(follow([event], later(1))).toMatchObject([{ kind: 'battle', sound: 'battleStarts' }]);
+    expect(follow([event], later(5))).toEqual([]);
+    expect(follow([event], later(4 * week))).toHaveLength(1);
+  });
+
+  it('put all new units of a week into one line', () => {
+    const { follow } = newsroom();
+    const arrived: CampaignEvent = { type: 'arrived', side: 'germany', region: 'berlin', unitType: 'infantry' };
+    expect(follow([arrived, arrived], later(1))).toEqual([]);
+    expect(follow([arrived], later(week))).toMatchObject([{ kind: 'unit', quiet: true }]);
+  });
+});
