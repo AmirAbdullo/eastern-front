@@ -4,9 +4,9 @@ import type { ProvinceBattle } from '../core/campaign/types';
 import { createCampaign, provinceDef } from '../core/campaign/world';
 import { shapesOf } from '../screens/shapes';
 import { worldOf } from '../screens/worlds';
-import { drawPiece, outlineOf } from './pieces';
+import { drawPiece, numberIn, outlineOf } from './pieces';
 import { standsOf, type Stand } from './stands';
-import { battleMarks, type WorldScene } from './worldView';
+import { battleAt, battleMarks, marksOn, type WorldScene } from './worldView';
 
 vi.mock('./models/sprites', () => ({ spriteOf: () => null }));
 vi.mock('./flags', () => ({ drawFlag: () => {} }));
@@ -20,11 +20,13 @@ describe('the outline of a counter', () => {
   it('has room for its base, its plate and both of its bars', () => {
     vi.stubGlobal('Path2D', class {});
     const painted: number[][] = [];
+    const written: { x: number; y: number }[] = [];
     const known: Record<string, unknown> = {
       globalAlpha: 1,
       ellipse: (x: number, y: number, wide: number, high: number) => painted.push([x - wide, y - high, x + wide, y + high]),
       roundRect: (x: number, y: number, width: number, height: number) => painted.push([x, y, x + width, y + height]),
       fillRect: (x: number, y: number, width: number, height: number) => painted.push([x, y, x + width, y + height]),
+      fillText: (_: string, x: number, y: number) => written.push({ x, y }),
     };
     const ctx = new Proxy(known, { get: (all, key: string) => all[key] ?? (() => {}) }) as unknown as CanvasRenderingContext2D;
     drawPiece(ctx, { x: 0, y: 0 }, { side: 'germany', model: 'infantry', text: '9', health: 1, order: 1, selected: false, pile: 9 }, 2);
@@ -32,6 +34,8 @@ describe('the outline of a counter', () => {
     const { x, y, width, height } = outlineOf({ x: 0, y: 0 }, 1);
     expect(painted.length).toBeGreaterThan(5);
     expect(painted.filter(([left, top, right, bottom]) => left! < x || top! < y || right! > x + width || bottom! > y + height)).toEqual([]);
+    const number = numberIn(outlineOf({ x: 0, y: 0 }, 1));
+    expect(written.map((at) => at.x > number.x && at.x < number.x + number.width && at.y > number.y && at.y < number.y + number.height)).toEqual([true]);
   });
 });
 
@@ -55,6 +59,33 @@ describe('the marks of battles', () => {
     const least = Math.min(...marks.flatMap((a, i) => marks.slice(0, i).map((b) => Math.hypot(a.x - b.x, a.y - b.y) * scale)));
     expect(marks.length).toBeGreaterThan(0);
     expect(least).toBeGreaterThan(14);
+  });
+
+  it('never go away while the map comes closer, and never touch', () => {
+    let before: string[] = [];
+    for (let scale = 0.05; scale < 2.5; scale *= 1.02) {
+      const now = battleMarks(sceneAt(scale));
+      expect(before.filter((id) => !now.has(id)), `zoom ${scale}`).toEqual([]);
+      before = [...now.keys()];
+      const boxes = marksOn(sceneAt(scale));
+      const least = Math.min(...boxes.flatMap((a, i) => boxes.slice(0, i).map((b) => Math.hypot(a.x - b.x, a.y - b.y))));
+      expect(least, `zoom ${scale}`).toBeGreaterThan(boxes[0]!.width * 0.999);
+    }
+    expect(before.length).toBeGreaterThan(places.length / 2);
+  });
+
+  it.each([0.5, 1, 2.5])('are the only ones that a tap finds, at zoom %d', (scale) => {
+    const scene = sceneAt(scale);
+    const shown = battleMarks(scene);
+    for (const [id, at] of shown) expect(battleAt(scene, at)).toBe(id);
+    // Where all the others would be if there was room for them
+    const hidden = places.filter((id) => !shown.has(id));
+    expect(hidden.length).toBeGreaterThan(0);
+    for (const id of hidden) {
+      const alone = { ...scene, balances: new Map([[id, 0.5]]) };
+      const found = battleAt(scene, battleMarks(alone).get(id)!);
+      expect(found === null || shown.has(found)).toBe(true);
+    }
   });
 
   it('leave out those of others before that of the player, and never the picked one', () => {

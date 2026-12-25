@@ -5,7 +5,9 @@ import { createCampaign } from '../core/campaign/world';
 import { shapesOf } from '../screens/shapes';
 import { worldOf } from '../screens/worlds';
 import { meet } from './layer';
-import { BADGE, badgeSize, badgeSpot, frontLines, middleOf, placeBadges } from './plans';
+import { numberIn, plateIn } from './pieces';
+import { BADGE, badgeBox, badgeSize, badgeSpot, drawBadges, frontLines, middleOf, placeBadges } from './plans';
+import { provinceAtSpot } from './provinceFinder';
 import type { WorldScene } from './worldView';
 
 const world = worldOf('world1939');
@@ -50,6 +52,41 @@ describe('the number of an army', () => {
     const plate = middle.y - 30;
     const spot = placeBadges(sceneAt(1), [{ x: middle.x - 5000, y: plate - 5000, width: 10_000, height: 10_000 }]).get('1')!;
     expect(spot.y).toBeLessThan(plate - BADGE / 2);
+  });
+
+  it('goes a little behind a front that is full of counters, on its own side', () => {
+    const line = frontLines(state, shapes, group).flat();
+    const counters = line.map(({ x, y }) => ({ x: x - 8, y: y - 24, width: 16, height: 32 }));
+    const spot = placeBadges(sceneAt(1), counters).get('1')!;
+    expect(line).not.toContainEqual(spot);
+    expect(counters.some((counter) => meet(plateIn(counter), badgeBox(spot, 1)))).toBe(false);
+    expect(start.holders[provinceAtSpot(shapes, spot)!]).toBe('germany');
+  });
+
+  it('rather hides the flag of a counter than its number when there is no room at all', () => {
+    // One plate over all of the country, with its number to the right of the middle
+    const counter = { x: middle.x - 9000, y: middle.y - 15_000, width: 18_000, height: 20_000 };
+    const spot = placeBadges(sceneAt(1), [counter]).get('1')!;
+    expect(meet(plateIn(counter), badgeBox(spot, 1))).toBe(true);
+    expect(meet(numberIn(counter), badgeBox(spot, 1))).toBe(false);
+  });
+
+  it.each([0.3, 0.7, 1.4, 2.5])('takes exactly the room that was kept for it on the plain map, at zoom %d', (scale) => {
+    const drawn: { x: number; width: number }[] = [];
+    let box = { x: 0, width: 0 };
+    const known: Record<string, unknown> = {
+      lineWidth: 0,
+      roundRect: (x: number, _: number, width: number) => (box = { x, width }),
+      stroke: () => drawn.push({ x: box.x - (known.lineWidth as number) / 2, width: box.width + (known.lineWidth as number) }),
+    };
+    const ctx = new Proxy(known, { get: (all, key: string) => all[key] ?? (() => {}) }) as unknown as CanvasRenderingContext2D;
+    const kept = badgeBox(placeBadges(sceneAt(scale), []).get('1')!, scale);
+    drawBadges(ctx, { ...sceneAt(scale), group: '1' });
+    expect(drawn).toHaveLength(2);
+    expect(drawn[0]!.x).toBeCloseTo(kept.x);
+    expect(drawn[0]!.width).toBeCloseTo(kept.width);
+    // The one that is not picked has a thinner rim.
+    expect(drawn[1]!.width).toBeLessThan(kept.width);
   });
 
   it('is in the middle after all when the front has no room', () => {

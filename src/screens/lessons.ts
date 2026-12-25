@@ -11,6 +11,9 @@ export interface Desk {
   readonly selected: string | null;
   /** How many units wait for an order. */
   readonly chosen: number;
+  /** The army that is picked, and what the next stroke on the map draws for it. */
+  readonly group: string | null;
+  readonly tool: string | null;
   /** The player has moved or zoomed the map themself. */
   readonly looked: boolean;
   readonly paused: boolean;

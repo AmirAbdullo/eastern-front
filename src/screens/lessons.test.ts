@@ -12,7 +12,7 @@ import { cardOf, hintNow, hints, INFANTRY, lessonNow, lessons, markOf, opening, 
 
 const start = (more: Partial<Desk> = {}): Desk => ({
   world, campaign: applyOrder(createCampaign(world, 7), world, 'ussr', opening).state, player: 'ussr', screen: 'campaign', selected: null, chosen: 0, looked: false,
-  paused: true, board: null, pickedInBattle: null, hungry: 0, ...more,
+  paused: true, board: null, pickedInBattle: null, hungry: 0, group: null, tool: null, ...more,
 });
 const at = (id: string) => lessons.findIndex((lesson) => lesson.id === id);
 const give = (desk: Desk, order: Order): Desk => ({ ...desk, campaign: applyOrder(desk.campaign, desk.world, desk.player, order).state });

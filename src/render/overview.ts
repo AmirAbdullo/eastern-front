@@ -16,7 +16,7 @@ import { battleMarks, pieceOf, type WorldScene } from './worldView';
  */
 
 /** Below this zoom there is no room for the names of provinces and for counters. */
-const FAR = 0.46;
+export const FAR = 0.46;
 
 export const isFar = ({ scale }: Pick<Camera, 'scale'>): boolean => scale < FAR;
 

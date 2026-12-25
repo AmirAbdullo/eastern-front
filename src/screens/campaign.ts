@@ -32,7 +32,7 @@ import { firstClash, waysTo, type Way } from '../render/orderText';
 import { DOT_REACH, goalCities, isFar } from '../render/overview';
 import { placeList, placeName } from '../render/placeNames';
 import { PIECE } from '../render/pieces';
-import { badgeSpot } from '../render/plans';
+import { badgeBox, badgeSpot } from '../render/plans';
 import { createFocusBoard } from '../render/focusBoard';
 import { createProductionBoard } from '../render/productionBoard';
 import { ask } from '../render/question';
@@ -41,7 +41,7 @@ import { seenFrom, type WorldShapes } from '../render/regionShapes';
 import { gather, standsOf, type Stand } from '../render/stands';
 import { createMapStage } from '../render/mapStage';
 import { createViewport } from '../render/viewport';
-import { battleSpot, pieceSize } from '../render/worldView';
+import { battleAt, pieceSize } from '../render/worldView';
 import { play, setScene } from '../sound';
 import { t } from '../text';
 import { pausesForBattles } from './pausing';
@@ -52,6 +52,7 @@ import { store } from './saves';
 import { loadBattlegrounds } from './battlegrounds';
 import { opening } from './lessons';
 import { beginLessons, inLessons, regionToMark, stopLessons, teach } from './teacher';
+import { inSight } from './inSight';
 import { shapesOf } from './shapes';
 import { tutorialWorld, worldOf, worlds } from './worlds';
 
@@ -362,7 +363,7 @@ setInterval(() => {
   // The title of a battle has the screen for itself.
   const playing = player !== null && (inBattle ? !battleOpens() : !screen.hidden) && (inLessons() || currentCampaign() !== null);
   teach(!playing ? null : {
-    world, campaign, player: player!, screen: inBattle ? 'battle' : 'campaign', selected, chosen: chosenIds.size, looked,
+    world, campaign, player: player!, screen: inBattle ? 'battle' : 'campaign', selected, chosen: chosenIds.size, group: groupId, tool, looked,
     paused: clock.paused,
     board: document.querySelector('#production[open]') ? 'production' : document.querySelector('#focuses[open]') ? 'focuses' : null,
     pickedInBattle: inBattle ? pickedInBattle() : null,
@@ -396,25 +397,14 @@ export async function startTutorial(): Promise<void> {
   location.hash = 'campaign';
 }
 
-/** Room for a piece and its name around the middle of a province, in pixels. */
-const PIECE_ROOM = 60;
-
 function reveal(region: string, card: DOMRect): void {
   const { scale, x, y } = viewport.camera;
   const { width, height } = viewport.size;
   const box = canvas.getBoundingClientRect();
   const { x: mapX, y: mapY } = centerOf(region);
   const at = { x: mapX * scale + x, y: mapY * scale + y };
-  const rim = RIM * scale;
-  const seen = at.x > rim && at.x < width - rim && at.y > rim && at.y < height - rim;
-  // Where it should be: where it is, or in the middle, but in both cases not under the card.
-  const to = seen ? { ...at } : { x: width / 2, y: height / 2 };
-  const [right, top, bottom] = [card.right - box.x, card.top - box.y, card.bottom - box.y];
-  if (to.x < right + PIECE_ROOM && to.y < bottom + PIECE_ROOM && to.y > top - PIECE_ROOM) {
-    // On a phone the card is as wide as the map, so there is only room below it.
-    if (card.width > width / 2) to.y = (bottom + height) / 2;
-    else to.x = right + PIECE_ROOM;
-  }
+  const onMap = ({ x: left, y: top, width: wide, height: high }: DOMRect) => ({ x: left - box.x, y: top - box.y, width: wide, height: high });
+  const to = inSight(at, viewport.size, RIM * scale, onMap(card), onMap(screen.querySelector('.zoom')!.getBoundingClientRect()));
   if (to.x !== at.x || to.y !== at.y) viewport.center({ x: mapX + (width / 2 - to.x) / scale, y: mapY + (height / 2 - to.y) / scale });
 }
 
@@ -959,8 +949,9 @@ function pieceUnder(at: Point): { battle: string } | { stand: Stand } | null {
       .toSorted((a, b) => Number(b.side === player) - Number(a.side === player) || away(a) - away(b));
     return closest ? { stand: closest } : null;
   }
-  const battle = Object.keys(campaign.battles).find((id) => near(point, battleSpot({ stands: seenStands, shapes }, id), 14));
-  if (battle !== undefined) return { battle };
+  // Only where a mark shows: a battle that has none yet would be a surprise.
+  const battle = battleAt({ state: campaign, stands: seenStands, shapes, balances: balances(), selected, player, camera: viewport.camera }, point);
+  if (battle !== null) return { battle };
   const [stand] = counters.filter((piece) => near(point, piece.at, (PIECE / 2 + 2) * pieceSize(scale))).toSorted((a, b) => away(a) - away(b));
   return stand ? { stand } : null;
 }
@@ -996,7 +987,7 @@ function groupUnder(at: Point): string | null {
   const point = viewport.toMap(at);
   const found = campaign.groups.find((group) => {
     const spot = group.side === player && badgeSpot(campaign, shapes, group);
-    return spot && near(point, spot, isFar(viewport.camera) ? 8 / viewport.camera.scale : 15);
+    return spot && near(point, spot, badgeBox(spot, viewport.camera.scale).width / 2);
   });
   return found?.id ?? null;
 }

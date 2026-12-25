@@ -77,6 +77,27 @@ describe('the map on the graphics card', () => {
     expect(drawWorld).not.toHaveBeenCalled();
   });
 
+  it('says the same on a screen that opens when the map is loaded already, but still at work', async () => {
+    let ready = true;
+    const map = { ...glMap(), prepare: () => ready };
+    createGlMap.mockResolvedValue(map);
+    // The title: the picture is with its canvas from now on.
+    await open();
+    expect(map.draw).toHaveBeenCalledTimes(1);
+    ready = false;
+    const say = vi.fn();
+    const { createMapStage } = await import('./mapStage');
+    const stage = createMapStage({ ...canvas } as HTMLCanvasElement, () => queueMicrotask(() => stage.draw(scene, 0)), say);
+    stage.draw(scene, 0);
+    await vi.advanceTimersByTimeAsync(290);
+    expect(say).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(20);
+    expect(say.mock.calls).toEqual([[true]]);
+    ready = true;
+    await vi.advanceTimersByTimeAsync(20);
+    expect(say.mock.calls).toEqual([[true], [false]]);
+  });
+
   it('says nothing when it is there quickly', async () => {
     const say = vi.fn();
     createGlMap.mockResolvedValue(glMap(3));

@@ -18,7 +18,7 @@ vi.stubGlobal('document', { querySelector: () => null, body: null });
 const world = worldOf('barbarossa');
 const desk = (more: Partial<Desk> = {}): Desk => ({
   world, campaign: createCampaign(world, 3), player: 'ussr', screen: 'campaign', selected: null, chosen: 0, looked: false,
-  paused: true, board: null, pickedInBattle: null, hungry: 0, ...more,
+  paused: true, board: null, pickedInBattle: null, hungry: 0, group: null, tool: null, ...more,
 });
 const press = (id: string) => {
   expect(shown!.answers.map((one) => one.id)).toContain(id);
@@ -86,5 +86,13 @@ describe('the card', () => {
     teacher.teach({ ...lesson, selected: 'stavropol' });
     teacher.teach({ ...lesson, selected: 'stavropol' });
     expect(reveal).toHaveBeenCalledTimes(2);
+    // An army of the player and a tool for it move the map or change the panel as well.
+    const more = { ...lesson, selected: 'stavropol', group: 'ussr-1' };
+    teacher.teach(more);
+    teacher.teach(more);
+    expect(reveal).toHaveBeenCalledTimes(3);
+    teacher.teach({ ...more, tool: 'arrow' });
+    teacher.teach({ ...more, tool: 'arrow' });
+    expect(reveal).toHaveBeenCalledTimes(4);
   });
 });
