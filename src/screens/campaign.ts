@@ -6,7 +6,7 @@ import { strategicWeights } from '../../data/strategicAi';
 import { playTick } from '../ai/strategic';
 import { count } from '../analytics';
 import { attackersOf, forecast } from '../core/campaign/combat';
-import { applyOrder, canFight, routeFor } from '../core/campaign/orders';
+import { applyOrder, canFight } from '../core/campaign/orders';
 import type { SavedCampaign } from '../core/campaign/save';
 import { canGuard, frontProvinces } from '../core/campaign/groups';
 import type { ArmyGroup, CampaignEvent, CampaignState, CampaignUnit, Order, World } from '../core/campaign/types';
@@ -17,7 +17,7 @@ import {
 import { liesInSnow } from '../render/battle/season';
 import type { Point } from '../core/hex';
 import { createCampaignPanel, type News, type Tool } from '../render/campaignPanel';
-import { countDays, countUnits, dateOf, groupName, leanPercent, meanOrg, shortDate, totalHp } from '../render/campaignText';
+import { countDays, countFront, countUnits, dateOf, groupName, leanPercent, meanOrg, shortDate, splitText, totalHp } from '../render/campaignText';
 import { listenToMap } from '../render/input';
 import { useFlagsOf, whenFlagLoads } from '../render/flags';
 import { whenBaked } from '../render/models/sprites';
@@ -28,8 +28,9 @@ import { createTip } from '../render/tip';
 import { createToasts } from '../render/toasts';
 import { reducedMotion } from '../render/motion';
 import { createMover } from '../render/mover';
+import { firstClash, waysTo, type Way } from '../render/orderText';
 import { DOT_REACH, goalCities, isFar } from '../render/overview';
-import { placeName } from '../render/placeNames';
+import { placeList, placeName } from '../render/placeNames';
 import { PIECE } from '../render/pieces';
 import { badgeSpot } from '../render/plans';
 import { createFocusBoard } from '../render/focusBoard';
@@ -84,6 +85,8 @@ let player: string | null = null;
 let selected: string | null = null;
 /** The units that follow the next order. */
 let chosenIds: ReadonlySet<string> = new Set();
+/** The units picked first. The list stays with them, so that whoever was left behind can come along again. */
+let offeredIds: ReadonlySet<string> = new Set();
 /** The army the player picked, instead of a province or units. */
 let groupId: string | null = null;
 /** What the next stroke on the map is for, and the provinces it has gone over. */
@@ -146,7 +149,8 @@ const panel = createCampaignPanel(screen, campaignRules, {
   selectGroup: pickGroup,
   organize() {
     order({ type: 'organize' });
-    panel.announce(t('group.organized', { count: campaign.groups.length }));
+    const armies = campaign.groups.filter(({ side }) => side === player).length;
+    panel.announce(t(armies === 1 ? 'group.organized.one' : 'group.organized.other', { count: armies }));
   },
   assign(group) {
     const units = chosen();
@@ -300,7 +304,8 @@ function redraw(): void {
     if (reducedMotion()) mover.reset();
     const { stands, settled } = mover.update(standsNow(), shapes, now);
     seenStands = stands;
-    const path = pathNow();
+    // Over the picked units themselves, nobody is asking for a way.
+    const [way] = chosen().some(({ province }) => province === focus) ? [] : (waysNow() ?? []);
     const more = stage.draw(
       {
         state: campaign,
@@ -314,7 +319,7 @@ function redraw(): void {
         chosen: groupId === null ? chosenIds : groupUnits(),
         group: groupId,
         drawn,
-        path: path && path.length > 0 ? [chosen()[0]!.province, ...path] : [],
+        path: way ? [way.from, ...way.steps] : [],
         focus,
         hungry: new Set(stands.filter(({ units }) => hungryUnits().has(units[0]!.id)).map(({ key }) => key)),
         balances: balances(),
@@ -432,9 +437,10 @@ function refresh(): void {
     player,
     selected,
     chosen: chosen(),
+    places: placesNow(),
     group,
     tool,
-    path: pathNow(),
+    ways: waysNow(),
     hungry: hungryUnits(),
     focus,
     far: isFar(viewport.camera),
@@ -523,39 +529,44 @@ function chosen(): CampaignUnit[] {
   return chosenIds.size === 0 ? [] : campaign.units.filter((unit) => chosenIds.has(unit.id));
 }
 
-let planned: { state: CampaignState; ids: ReadonlySet<string>; to: string; path: string[] | null } | null = null;
-/** The way the picked units would take to the province in focus. */
-function pathNow(): string[] | null {
+let planned: { state: CampaignState; ids: ReadonlySet<string>; to: string; ways: Way[] | null } | null = null;
+/** The ways the picked units would take to the province in focus. */
+function waysNow(): Way[] | null {
   if (focus === null || chosenIds.size === 0) return null;
   if (planned?.state !== campaign || planned.ids !== chosenIds || planned.to !== focus) {
-    const units = chosen();
-    const walkers = onGround(world, units);
-    const path = focus === units[0]?.province ? null : routeFor(campaign, world, walkers.length > 0 ? walkers : units, focus);
-    planned = { state: campaign, ids: chosenIds, to: focus, path };
+    planned = { state: campaign, ids: chosenIds, to: focus, ways: waysTo(campaign, world, chosen(), focus) };
   }
-  return planned.path;
+  return planned.ways;
+}
+
+/** Where the units stand that the list is about. */
+function placesNow(): string[] {
+  const picked = campaign.units.filter(({ id }) => offeredIds.has(id) || chosenIds.has(id)).map(({ province }) => province);
+  return [...new Set(picked.length > 0 ? picked : selected === null ? [] : [selected])];
 }
 
 /** Picks units of the player: all of a piece on the map, or everybody in a province who is not on the way. */
 function choose(units: readonly CampaignUnit[]): void {
-  dropGroup();
-  chosenIds = new Set(units.map(({ id }) => id));
+  dropPicked();
+  chosenIds = offeredIds = new Set(units.map(({ id }) => id));
   selected = units[0]?.province ?? selected;
   if (selected !== null) focus = cursor = selected;
   refresh();
+  panel.scrollUp();
   panel.announce(t('army.selected', {
-    region: placeName(selected!), units: countUnits(chosenIds.size), hp: totalHp(chosen()),
+    region: placeList([...new Set(chosen().map(({ province }) => province))]), units: countUnits(chosenIds.size), hp: totalHp(chosen()),
   }));
 }
 
-function dropGroup(): void {
+/** Lets go of whatever is picked, before something else is. */
+function dropPicked(): void {
   groupId = tool = null;
   drawn = [];
+  chosenIds = offeredIds = new Set();
 }
 
 function select(id: string | null): void {
-  dropGroup();
-  chosenIds = new Set();
+  dropPicked();
   selected = id;
   if (id !== null) {
     focus = cursor = id;
@@ -567,22 +578,23 @@ function select(id: string | null): void {
     }
   }
   refresh();
+  panel.scrollUp();
 }
 
 /** Shows a province or its battle, without picking an army. */
 function look(id: string): void {
-  dropGroup();
-  chosenIds = new Set();
+  dropPicked();
   selected = focus = cursor = id;
   refresh();
+  panel.scrollUp();
 }
 
 function pickGroup(id: string): void {
-  dropGroup();
-  chosenIds = new Set();
+  dropPicked();
   selected = null;
   groupId = id;
   refresh();
+  panel.scrollUp();
   const group = pickedGroup();
   if (!group) return;
   const spot = badgeSpot(campaign, shapes, group);
@@ -617,7 +629,7 @@ function finishStroke(provinces: readonly string[]): void {
       order({ type: 'front', group: group.id, provinces: next });
       if (!tap) tool = null;
       refresh();
-      panel.announce(t('group.frontSet', { army: groupName(group), front: pickedGroup()!.front.length }));
+      panel.announce(t('group.frontSet', { army: groupName(group), front: countFront(pickedGroup()!.front.length) }));
       return;
     }
     case 'line':
@@ -689,16 +701,19 @@ function sendTo(id: string): void {
   const units = chosen();
   if (units.length === 0 || campaign.winner) return;
   focus = cursor = id;
-  if (!pathNow()?.length) {
+  const ways = waysNow();
+  if (!ways?.length) {
     refresh();
     panel.announce(t('march.noWay', { region: placeName(id) }));
     return;
   }
+  const clash = firstClash(campaign, world, units, ways);
   order({ type: 'move', unitIds: units.map((unit) => unit.id), to: id });
   play('order');
   play('march', { delay: 0.16 });
-  const attack = areEnemies(campaign, player!, campaign.holders[id]!) && onGround(world, armyIn(campaign, id)).length > 0;
-  panel.announce(t(attack ? 'army.sentToAttack' : 'army.sent', { units: countUnits(units.length), region: placeName(id) }));
+  panel.announce(t(!clash ? 'army.sent' : clash.province === id ? 'army.sentToAttack' : 'army.sentThrough', {
+    units: countUnits(units.length), region: placeName(id), place: clash ? placeName(clash.province) : '',
+  }));
 }
 
 function haltChosen(): void {
@@ -1103,13 +1118,13 @@ function describeCursor(): string {
     side: t(`side.${campaign.holders[cursor]}`),
   });
   const region = regionOf(world, cursor);
-  const state = region === cursor ? [] : [t('cursor.state', { state: placeName(region) })];
+  const state = [...(region === cursor ? [] : [t('cursor.state', { state: placeName(region) })]), ...splitText(campaign, world, cursor)];
   const army = armyIn(campaign, cursor);
   const orders = [...screen.querySelectorAll('.details .order')].map((line) => line.textContent);
   const who = army.length > 0 ? [`${countUnits(army.length)}, ${totalHp(army)} HP`] : [];
   const lean = balances().get(cursor);
   const battle = lean === undefined ? [] : [t('cursor.battle', { percent: leanPercent(lean) })];
-  return [where, ...state, ...who, ...battle, ...orders].join('. ');
+  return [where, ...state, ...who, ...battle, ...orders].map((line) => line!.replace(/\.$/, '')).join('. ');
 }
 
 screen.querySelector('[data-action=overview]')!.addEventListener('click', overview);

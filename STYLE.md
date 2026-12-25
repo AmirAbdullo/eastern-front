@@ -58,7 +58,7 @@ All of them are in `src/styles/tokens.css`. No other file makes up a new gray or
 ## Space
 
 - Steps of about 0.3 rem between things that belong together, 0.6 between groups, 0.9 to 1.4 at the edge of a panel. This is a strategy game: dense, but lined up.
-- The side panel is 21 rem wide. On a window up to 900 pixels wide that stands upright it lies under the map. A phone on its side keeps it at the side, and low windows let the whole panel scroll (`low.css`).
+- The side panel is 21 rem wide. On a window up to 900 pixels wide that stands upright it lies under the map, always equally high, so that the map never moves away under the pointer, and scrolls as a whole. A phone on its side keeps it at the side, and low windows let the whole panel scroll (`low.css`).
 - What can be pressed is at least `--press` high: 2.25 rem with a mouse, 2.75 rem (44 pixels) for fingers and on narrow screens.
 - A panel keeps its height when its content changes, so that lists do not jump under the mouse.
 

@@ -1,9 +1,46 @@
 /* The panel of the campaign: a dossier of what is picked, orders for it, and the lists */
 
+/* News slide in from beyond the edge. A phone would zoom out to show them there. */
+#campaign > main {
+  overflow: clip;
+}
+
+/* Only when a low window has no room for the least of everything. */
+#campaign aside {
+  overflow-y: auto;
+}
+
 #campaign .details {
   flex: 0 1 auto;
   min-height: 15.5rem;
   max-height: 34rem;
+}
+
+/* Room for two units and a bit of the next one, so that everybody sees who goes. The dossier gives way first. */
+#campaign .units {
+  min-height: calc(2.4 * var(--press));
+}
+
+#campaign .leading .details {
+  min-height: 10rem;
+}
+
+/* The names of the provinces, when units are picked from several */
+#campaign .several h2 {
+  font-size: var(--size-head);
+}
+
+.units .kicker {
+  padding: 0.35rem 0.2rem 0.1rem;
+}
+
+@media (max-height: 800px) {
+  /* Whoever gives orders reads the news later. The slips on the map still say what is new. */
+  #campaign .leading .dispatches,
+  /* The list says it too. */
+  #campaign .leading .details > .equipment {
+    display: none;
+  }
 }
 
 /* ---------- What a country is to the player ---------- */
@@ -377,26 +414,60 @@ button.news:not(:disabled):active {
 }
 
 @media (max-width: 900px) and (max-aspect-ratio: 4/3) {
+  /*
+   * Always the same height, whatever is in it: if it grew, the map above would move away under the pointer. It scrolls as
+   * a whole, with the dossier and the units first.
+   */
   #campaign aside {
     gap: 0.45rem;
-    max-height: 48dvh;
+    height: clamp(16rem, 38dvh, 26rem);
     padding: 0.6rem 0.75rem;
+    /* What gets the focus does not stop below the orders. */
+    scroll-padding-block: 3.5rem;
   }
 
-  #campaign .details {
+  #campaign aside > :is(*, .details, .units) {
+    flex: none;
+  }
+
+  #campaign .details,
+  #campaign .leading .details {
     min-height: 0;
-    max-height: max(12rem, 28dvh);
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  /* The two gauges share a line. */
+  #campaign .details {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 0.75rem;
+  }
+
+  #campaign .details > :not(.gauge) {
+    grid-column: 1 / -1;
+  }
+
+  /* What can be done with what is picked is always at hand. */
+  #campaign .actions {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    bottom: 0;
   }
 
   #campaign .list-title {
     display: none;
   }
 
-  /* One row that moves sideways */
+  /* Two rows that move sideways */
   #campaign .units {
-    flex: none;
+    grid-template-rows: repeat(2, auto);
     grid-auto-columns: max-content;
     grid-auto-flow: column;
+    min-height: 0;
     margin: 0;
     padding: 1px 1px 0.3rem;
     overflow: auto hidden;
@@ -404,6 +475,12 @@ button.news:not(:disabled):active {
 
   #campaign .units:empty {
     display: none;
+  }
+
+  /* The name of a province stands in front of its units. */
+  .units li:has(> .kicker) {
+    grid-row: span 2;
+    align-content: center;
   }
 
   .tools button:not(.run, .recruits, .disband) {
@@ -420,15 +497,17 @@ button.news:not(:disabled):active {
   }
 
   /* While something is drawn, the map gets the room. */
+  #campaign aside:has(.army.drawing) {
+    height: auto;
+    max-height: clamp(16rem, 38dvh, 26rem);
+  }
+
+  #campaign aside:has(.army.drawing) :is(.units, .dispatches),
   .army.drawing .stances,
   .army.drawing button:not([data-tool][aria-pressed='true']) {
     display: none;
   }
 
-  /* The slips at the top of the map say what is new. The list is here while nothing is picked. */
-  #campaign aside:not(:has(.note-paper)) .dispatches {
-    display: none;
-  }
 
   #campaign .dispatches > h2 {
     display: none;
@@ -448,8 +527,8 @@ button.news:not(:disabled):active {
 }
 
 @media (max-width: 600px) and (max-aspect-ratio: 4/3) {
-  #campaign .details {
-    max-height: 10rem;
+  #campaign .leading .details > .equipment {
+    display: none;
   }
 
   .dossier-head h2 {
