@@ -242,7 +242,21 @@ Dates in 8 games from each start (the middle one, and the range):
 - Service workers do not register in Claude's preview pane. Offline and updates were tested in Chrome.
 - Lighthouse on the production build: phone 98, 100, 100, 100 and desktop 100 in all four (performance, accessibility, best practices, SEO).
 - `npm audit` lists 4 moderate findings in build tools below `vite-plugin-pwa` (glob, minimatch). None of that code reaches the site.
-- App icons come from `public/logo.svg` through `npm run icons`.
+- All icons come from `public/logo.svg` through `npm run icons` (`scripts/icons.mjs`). For 16, 24 and 32 pixels there are drawings of their own in `desktop/icon/`, because the logo turns to mush there. The page links the 32 pixel drawing as its SVG icon for the same reason.
+
+## Desktop app
+
+[BUILD_DESKTOP.md](../BUILD_DESKTOP.md) is for whoever builds it.
+
+- **Electron, not Tauri,** although Tauri makes smaller apps. Tauri needs Rust and Microsoft's C++ Build Tools, with license terms that only the owner can accept.
+- **`desktop/` has its own `package.json`,** so the website and its CI never download Electron. It is plain JavaScript with types in comments (`npm --prefix desktop run check`), so there is no build step. The parts without Electron are in `desktop/lib/` and are tested by the normal `npm test`.
+- **All storage goes through `src/storage.ts`,** never `localStorage` directly. In the app the keys `eastern-front.campaign` and `eastern-front.campaign-<name>` become files in `saves/`, all other keys lines in `preferences.json`. It answers at once and throws, like localStorage, so the callers are the same. A save of 200 kB takes about 3 ms, with the wait until it is really on the disk.
+- **Quitting needs no code of its own:** the page gets `pagehide` as in a browser, and the write is finished before the window goes. A test in the real app confirmed it for the button and for closing the window.
+- **`data-only="desktop"` and `data-only="browser"`** in `index.html` show things in one of the two only. A text under `<key>.desktop` replaces `<key>` in the app.
+- **`app://game/` instead of `file://`,** so the page has the rights of a website, module scripts and workers run, and the security policy of the website applies. The app also blocks every request to the internet, so statistics are off there for good.
+- **A zip instead of a "portable" exe.** That kind unpacks 300 MB at every start, with nothing on the screen meanwhile, and brings along a helper program from 2019 that virus scanners dislike.
+- No automatic updates, no signing, no Steam SDK.
+- `npm audit` in `desktop/` lists findings in the packing tools (tar, minimatch, semver) with no newer electron-builder that fixes them. None of that code is in the app. The offered "fix" is an older electron-builder.
 
 ## Art
 

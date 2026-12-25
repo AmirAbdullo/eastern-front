@@ -37,6 +37,11 @@ Then open the address it shows.
 | `node scripts/run-milestones.mjs world1939 8` | Plays the world 8 times and prints when the big events happen, next to the real dates |
 | `node scripts/map/build.mjs` | Builds the map again from the sources, after `node scripts/map/fetch.mjs` |
 | `node scripts/run-tune.mjs 32 overlord '{"combat":{"landing":0.7}}'` | The same with other numbers, for balancing |
+| `npm run desktop` | Builds the desktop app; see [BUILD_DESKTOP.md](BUILD_DESKTOP.md) first |
+
+## Desktop app
+
+The game also comes as an app for Windows, in a window or full screen, with its saves as files. [BUILD_DESKTOP.md](BUILD_DESKTOP.md) says how to build the installer.
 
 ## Publishing
 

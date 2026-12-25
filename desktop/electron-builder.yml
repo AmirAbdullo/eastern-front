@@ -1,0 +1,83 @@
+# How the desktop app is packed. BUILD_DESKTOP.md has the commands.
+appId: com.amirabdullo.easternfront
+productName: Eastern Front
+copyright: Copyright © 2026 AmirAbdullo
+
+directories:
+  output: dist
+  buildResources: build
+
+files:
+  - main.js
+  - preload.cjs
+  - lib/*.js
+  - "!lib/*.test.js"
+  # The built game, and the two files of the project that the app reads as well.
+  - from: ..
+    to: .
+    filter:
+      - deploy/**/*
+      - firebase.json
+      - data/textEnglish.json
+      # Only the website needs these.
+      - "!deploy/{sw.js,workbox-*.js,manifest.webmanifest,robots.txt,sitemap.xml}"
+      - "!deploy/{pwa-,maskable-icon-,apple-touch-icon-}*.png"
+      # The game has no text in these scripts.
+      - "!deploy/**/*-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*"
+      - "!**/*.map"
+
+asar: true
+compression: normal
+electronLanguages: [en-US]
+npmRebuild: false
+# No updates by itself, and nothing is ever uploaded.
+publish: null
+
+# Switches in the program file itself, so that nobody can start other code with it.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+
+win:
+  icon: build/icon.ico
+  artifactName: Eastern-Front-${version}-windows.${ext}
+  target:
+    - target: nsis
+      arch: x64
+    # To play without installing. Not the "portable" kind, which unpacks 300 MB again at every start.
+    - target: zip
+      arch: x64
+  # Starts without asking for administrator rights.
+  requestedExecutionLevel: asInvoker
+
+nsis:
+  artifactName: Eastern-Front-Setup-${version}.${ext}
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  packElevateHelper: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Eastern Front
+  uninstallDisplayName: Eastern Front
+  differentialPackage: false
+  installerLanguages: [en_US]
+
+mac:
+  icon: build/icon.png
+  category: public.app-category.strategy-games
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+
+linux:
+  icon: build/icon.png
+  category: Game
+  target:
+    - target: AppImage
+      arch: x64
