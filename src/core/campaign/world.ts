@@ -442,8 +442,17 @@ export function suppliedProvinces(
   if (!bySide) byFactions.set(factions, (bySide = new Map()));
   const key = factions[side] ?? side;
   let supplied = bySide.get(key);
-  if (supplied) return supplied;
+  if (!supplied) bySide.set(key, (supplied = supplyReach({ holders, homes, factions, wars }, world, side)));
+  return supplied;
+}
 
+/** The same, worked out afresh, and also for the case that the side has lost one of its provinces. */
+export function supplyReach(
+  { holders, homes, factions, wars }: Pick<CampaignState, 'holders' | 'homes' | 'factions' | 'wars'>,
+  world: World,
+  side: string,
+  without?: string,
+): ReadonlySet<string> {
   const relations = { factions, wars };
   const { regions, sides } = world.scenario;
   const friends = new Set([side, ...sides.filter((other) => areFriends(relations, other, side))]);
@@ -451,12 +460,13 @@ export function suppliedProvinces(
   const found = new Set<string>();
   const queue: number[] = [];
   for (const id in regions) {
-    if (!regions[id]!.factories || !friends.has(holders[id]!) || !friends.has(homes[id]!)) continue;
+    if (id === without || !regions[id]!.factories || !friends.has(holders[id]!) || !friends.has(homes[id]!)) continue;
     found.add(id);
     queue.push(number.get(id)!);
   }
   const seen = new Uint8Array(ids.length);
   for (const at of queue) seen[at] = 1;
+  if (without !== undefined) seen[number.get(without)!] = 1;
   for (const at of queue) {
     for (const next of links[at]!) {
       if (seen[next]) continue;
@@ -467,6 +477,5 @@ export function suppliedProvinces(
       queue.push(next);
     }
   }
-  bySide.set(key, (supplied = found));
-  return supplied;
+  return found;
 }

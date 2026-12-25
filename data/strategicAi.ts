@@ -19,6 +19,7 @@ export const strategicWeights: StrategicWeights = {
   vital: 25,
   mass: 14,
   wary: 0.15,
+  coast: 8,
   far: 0.4,
   bully: { odds: 3, from: '1939-10-01' },
   stances: {

@@ -96,6 +96,8 @@ export interface CampaignScenario {
   };
   /** Share of its attack a unit keeps when it lands, where that differs from the rules. */
   readonly landing?: number;
+  /** Days that ships take to load before troops go ashore on a coast the enemy holds. It gives the other side time to get there. */
+  readonly loading?: number;
   /**
    * How well a side's troops are led, trained and equipped, from a date on: 1.2 is a fifth more out of every attack
    * and defense. This is where the war changes over the years. The first entry counts from the start.

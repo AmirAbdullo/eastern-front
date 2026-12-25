@@ -104,7 +104,11 @@ export function routeFor(
 ): string[] | null {
   const [first] = units;
   if (!first) return null;
-  const guarded = new Set(state.units.flatMap((unit) => (!isWing(world, unit) && areEnemies(state, unit.side, first.side) ? [unit.province] : [])));
+  // Only asked for when the way leads through the enemy, which it seldom does.
+  let enemies: Set<string> | undefined;
+  const guarded = () => (enemies ??= new Set(
+    state.units.flatMap((unit) => (!isWing(world, unit) && areEnemies(state, unit.side, first.side) ? [unit.province] : [])),
+  ));
   return findRoute(state, world, first.side, first.province, to, {
     wings: units.some((unit) => isWing(world, unit)), guarded,
   });

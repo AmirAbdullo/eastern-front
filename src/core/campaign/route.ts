@@ -74,7 +74,7 @@ export function findRoute(
   side: string,
   from: string | readonly string[],
   to: string,
-  { wings = false, guarded }: { wings?: boolean; guarded?: ReadonlySet<string> } = {},
+  { wings = false, guarded }: { wings?: boolean; guarded?: () => ReadonlySet<string> } = {},
 ): string[] | null {
   const starts = typeof from === 'string' ? [from] : from;
   if (starts.includes(to)) return [];
@@ -101,7 +101,7 @@ export function findRoute(
       if (cost + far >= best[next]!) continue;
       const friendly = areFriends(state, side, state.holders[other]!);
       if (!friendly && (wings || !canEnter(state, world, side, id, other))) continue;
-      const total = cost + far * (friendly ? 1 : guarded?.has(other) && next !== goal ? GUARDED_DETOUR : ENEMY_DETOUR);
+      const total = cost + far * (friendly ? 1 : next !== goal && guarded?.().has(other) ? GUARDED_DETOUR : ENEMY_DETOUR);
       if (total >= best[next]!) continue;
       best[next] = total;
       before[next] = here;
@@ -164,12 +164,13 @@ export function stepsTo(world: World, goals: readonly string[]): Steps {
 
 /** The time from the middle of a province to the next one, in days, at a speed in kilometers a day. */
 export function daysTo(state: Holdings, world: World, side: string, type: string, from: string, to: string): number {
-  const { neighbors, sea } = provinceDef(world, from);
-  const { rules } = world;
+  const { neighbors, sea, strait } = provinceDef(world, from);
+  const { rules, scenario } = world;
   const { air } = rules.battle.unitTypes[type]!;
   let speed = rules.speed[type]! * boost(state, world, side, 'speed', type);
   if (sea?.includes(to) && !air) speed = rules.seaSpeed;
   else if (!air) speed *= rules.ground[provinceDef(world, to).terrain]!.speed;
-  if (!areFriends(state, side, state.holders[to]!)) speed *= rules.enemyGround;
-  return neighbors[to]! / speed;
+  if (areFriends(state, side, state.holders[to]!)) return neighbors[to]! / speed;
+  const loading = sea?.includes(to) && !strait?.includes(to) && !air ? (scenario.loading ?? 0) / boost(state, world, side, 'landing') : 0;
+  return neighbors[to]! / (speed * rules.enemyGround) + loading;
 }

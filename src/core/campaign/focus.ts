@@ -20,7 +20,7 @@ type Doing = Pick<CampaignState, 'focus'>;
 
 /* ---------- What is done stays ---------- */
 
-const totals = new WeakMap<readonly string[], Map<string, number>>();
+const totals = new WeakMap<readonly string[], Map<string, Map<string, number>>>();
 
 /** What a side's focuses do to one of its numbers: 1.1 is a tenth more. Some only count for some unit types. */
 export function boost(state: Doing, world: World, side: string, stat: Stat, unitType = ''): number {
@@ -28,8 +28,9 @@ export function boost(state: Doing, world: World, side: string, stat: Stat, unit
   if (!done || done.length === 0) return 1;
   let known = totals.get(done);
   if (!known) totals.set(done, (known = new Map()));
-  const key = `${stat} ${unitType}`;
-  let sum = known.get(key);
+  let ofStat = known.get(stat);
+  if (!ofStat) known.set(stat, (ofStat = new Map()));
+  let sum = ofStat.get(unitType);
   if (sum === undefined) {
     sum = 1;
     const tree = treeOf(world, side);
@@ -38,7 +39,7 @@ export function boost(state: Doing, world: World, side: string, stat: Stat, unit
         if (effect.type === 'boost' && effect.stat === stat && (!effect.units || effect.units.includes(unitType))) sum += effect.by;
       }
     }
-    known.set(key, (sum = Math.max(sum, 0.1)));
+    ofStat.set(unitType, (sum = Math.max(sum, 0.1)));
   }
   return sum;
 }

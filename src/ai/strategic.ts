@@ -13,7 +13,7 @@ import type {
 } from '../core/campaign/types';
 import {
   areEnemies, areFriends, atlasOf, canInvade, contactsOf, dayOf, homeOf, isAtWar, isThere, isWing, menFor, neighborsOf, provinceDef, provincesOf,
-  provincesWithin, regionDef, sizeOf, suppliedProvinces, trainingProblem,
+  provincesWithin, regionDef, sizeOf, suppliedProvinces, supplyReach, trainingProblem,
 } from '../core/campaign/world';
 
 /** More steps than there are to anywhere. */
@@ -49,6 +49,8 @@ export interface StrategicWeights {
   readonly mass: number;
   /** How much a neutral army next door counts, against 1 for an enemy. */
   readonly wary: number;
+  /** Pull of a harbor town the enemy could land at. */
+  readonly coast: number;
   /** How much less a front counts for each step it is away from home, beyond the first two. */
   readonly far: number;
   /** How many times as strong a small country must be to attack a neighbor by itself, and from what day on. */
@@ -151,14 +153,26 @@ function addTo<T>(lists: Map<string, T[]>, key: string, item: T): void {
   else lists.set(key, [item]);
 }
 
-function lookAround(state: CampaignState, world: World, side: string, weights: StrategicWeights): Survey {
-  const { goals: allGoals } = world.scenario;
+type Places = Pick<Survey, 'armies' | 'bound'>;
+const knownPlaces = new WeakMap<CampaignState['units'], Places>();
+
+/** Who stands where, and who goes where. The same for everybody who looks at it before anything moves. */
+function placesOf({ units }: CampaignState, world: World): Places {
+  let found = knownPlaces.get(units);
+  if (found) return found;
   const armies = new Map<string, CampaignUnit[]>();
   const bound = new Map<string, CampaignUnit[]>();
-  for (const unit of state.units) {
+  for (const unit of units) {
     addTo(armies, unit.province, unit);
     if (unit.path.length > 0 && !isWing(world, unit)) addTo(bound, unit.path[0]!, unit);
   }
+  knownPlaces.set(units, (found = { armies, bound }));
+  return found;
+}
+
+function lookAround(state: CampaignState, world: World, side: string, weights: StrategicWeights): Survey {
+  const { goals: allGoals } = world.scenario;
+  const { armies, bound } = placesOf(state, world);
   const isEnemy = new Map(world.scenario.sides.map((id) => [id, areEnemies(state, side, id)]));
   const { majors, capitals = {} } = world.scenario;
   let front = frontProvinces(state, world, side);
@@ -468,12 +482,12 @@ function hangTogether({ state, world }: Survey, places: readonly string[], witho
 
 /** Power of the enemies that lose their supply when we take a province. */
 function cutOff(survey: Survey, province: string): number {
-  const { state, world, side } = survey;
+  const { state, world } = survey;
   const enemy = state.holders[province]!;
   const next = neighborsOf(world, province).filter((id) => state.holders[id] === enemy);
   if (next.length < 2 || hangTogether(survey, next, province)) return 0;
   const before = suppliedProvinces(state, world, enemy);
-  const after = suppliedProvinces({ ...state, holders: { ...state.holders, [province]: side } }, world, enemy);
+  const after = supplyReach(state, world, enemy, province);
   if (before.size - after.size <= 1) return 0;
   let total = 0;
   for (const [id, army] of survey.armies) {
@@ -513,9 +527,16 @@ function deploy(survey: Survey, busy: ReadonlySet<string>): Order[] {
     if (!areFriends(state, side, state.holders[id]!) || ground(survey, id).length > 0) continue;
     const enemies = coming.filter((unit) => areEnemies(state, side, unit.side));
     if (enemies.length === 0) continue;
-    facing.set(id, (facing.get(id) ?? 0) + INTERCEPT * power(survey, enemies));
+    const landing = enemies.some((unit) => provinceDef(world, id).sea?.includes(unit.province));
+    facing.set(id, (facing.get(id) ?? 0) + (landing ? 2 : 1) * INTERCEPT * power(survey, enemies));
     if (!places.includes(id)) places.push(id);
   }
+  // Towns on a coast where the enemy could land: whoever holds them can throw back a landing.
+  const harbors = new Set(places.filter((id) => {
+    const { points = 0, sea = [], strait } = provinceDef(world, id);
+    return points > 1 && sea.some((far) => !strait?.includes(far) && areEnemies(state, side, state.holders[far]!) &&
+      canInvade(state, world, state.holders[far]!, far, id));
+  }));
   const goalSteps = goals.map((goal) => stepsTo(world, [goal]));
   const nearest = goalSteps.map((steps) => Math.min(...front.map((id) => steps.get(id) ?? NEVER)));
   const toFront = stepsTo(world, front);
@@ -525,8 +546,9 @@ function deploy(survey: Survey, busy: ReadonlySet<string>): Order[] {
     const pull = front.includes(id) && goals.length > 0 ? weights.mass / (1 + behind) : 0;
     const friends = ground(survey, id).filter((unit) => !survey.mine(unit) && !areEnemies(state, side, unit.side));
     const line = front.includes(id) || !homes ? weights.line : weights.line * 0.4;
+    const coast = harbors.has(id) ? weights.coast : 0;
     const pressed = neighborsOf(world, id).some((near) => victims.includes(state.holders[near]!)) ? weights.mass : 0;
-    const need = pressed + line + weights.threat * (facing.get(id) ?? 0) + pull + 
+    const need = pressed + coast + line + weights.threat * (facing.get(id) ?? 0) + pull +
       (vital.includes(id) ? weights.vital / Math.max(toFront.get(id) ?? NEVER, 1) : 0);
     const away = homes ? 1 + weights.far * Math.max((homes.get(id) ?? 9) - 2, 0) : 1;
     return [id, Math.max((need - power(survey, friends) * 0.7) / away, homes ? 0.05 : 0.2)];
@@ -592,8 +614,17 @@ function settleFor(demand: Map<string, number>, total: number): number {
   return asked;
 }
 
-/** The connected pieces of friendly land, by a number for each province in one. */
+const knownPieces = new WeakMap<object, WeakMap<object, Map<string, ReadonlyMap<string, number>>>>();
+
+/** The connected pieces of friendly land, by a number for each province in one. Remembered until a province changes hands. */
 function piecesOf({ state, world, side }: Survey): ReadonlyMap<string, number> {
+  let byFactions = knownPieces.get(state.holders);
+  if (!byFactions) knownPieces.set(state.holders, (byFactions = new WeakMap()));
+  let known = byFactions.get(state.factions);
+  if (!known) byFactions.set(state.factions, (known = new Map()));
+  const key = state.factions[side] ?? side;
+  const before = known.get(key);
+  if (before) return before;
   const friends = new Set(world.scenario.sides.filter((other) => areFriends(state, side, other)));
   const pieces = new Map<string, number>();
   let count = 0;
@@ -609,6 +640,7 @@ function piecesOf({ state, world, side }: Survey): ReadonlyMap<string, number> {
       }
     }
   }
+  known.set(key, pieces);
   return pieces;
 }
 

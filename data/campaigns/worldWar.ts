@@ -71,6 +71,7 @@ const common = {
   surrender: { exiles: ['france', 'netherlands', 'belgium', 'luxembourg', 'uk'], limits: { ussr: 0.6, china: 0.95, usa: 0.6, japan: 0.35, italy: 0.3 } },
   followers: { slovakia: 'germany', hungary: 'germany', romania: 'germany', bulgaria: 'germany', finland: 'germany' },
   landing: 0.35,
+  loading: 12,
   landings: ['uk', 'usa', 'japan', 'italy'],
   // Trade with countries that are not at war, and synthetic goods
   imports: {
