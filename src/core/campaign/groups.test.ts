@@ -205,7 +205,8 @@ describe('plans', () => {
     const w = testWorld({ redField: { foot: 2 } }, {}, three);
     const s = marchTo(w, createCampaign(w), ['middle', 'blueField']);
     const events: CampaignEvent[] = [];
-    // Green helps itself first, and red has nothing yet.
+    // Green helps itself first, and red has nothing yet. Not even if green took all of it: that was no success.
+    lookAfterFronts(s, holding(w, s, 'green', 'middle', 'blueField'), w, events);
     const shared = lookAfterFronts(s, holding(w, s, 'green', 'blueField'), w, events);
     expect([events, shared.groups[0]!.running]).toEqual([[], true]);
     const { state, events: later } = pass(w, give(w, shared, 'red', { type: 'move', unitIds: idsIn(s, 'redField'), to: 'middle' }), 9);
