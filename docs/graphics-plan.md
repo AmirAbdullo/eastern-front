@@ -506,7 +506,7 @@ Everyone, before every merge: `node scripts/look/outcomes.mjs`, `npx tsc --noEmi
 | Lossy planes show blocks in the slopes | quality 90 (about 50% larger [E]), or a blur of .7 texel before encoding | A |
 | The title gets slow | it waits only for climate, depth, coast, biomes and heights. Slopes, bake and detail come after idle, and so does the service worker. Below 95: `title-map.webp` instead | A; E for the title |
 | Memory on cards with 4 GB | `stepDown()` when an allocation fails (`OUT_OF_MEMORY`) | C |
-| The name of a country comes out garbled: letters of JAPAN were missing in 1 of 54 views of the build of stage 0, and in none of 55 before it. Never seen again, cause unknown | save the picture, and look at how `engrave` in `labels.ts` paints and uploads while several pages are busy | E |
+| The name of a country comes out garbled: letters of JAPAN were missing in 1 of 54 views of the build of stage 0, and in none of 55 before it. Never seen again, cause unknown. Reading `labels.ts` showed nothing. Four pages at once painted 2800 names the way `engrave` does and read them back from the card: all were whole | save the picture when it shows again. Untested idea: `willReadFrequently: true` for the canvas in `engrave`, so that Chrome paints the letters without the graphics card | E |
 | Everybody needs `campaign.ts` | D owns it, others send patches | D |
 | The rules change by accident | identical automatic campaigns are a condition for every merge | everyone, E compares |
 
@@ -524,13 +524,13 @@ The game is for the PC. Nobody tests phones any more, but nothing that works in 
 | `src/render/gl/pictures.ts:107-109` | `deviceMemory` and screens under 600 | A1 |
 | `src/render/gl/pictures.ts:5`, `scripts/map/paint.mjs:210-211` | `land-small.webp`. Low needs it until the painted pictures go | A, stage 2 |
 | `docs/map.md:64` | "Phones get the small one" | A, stage 2 |
-| `src/render/layer.ts:19` | 7 M pixels → 16 M | E3 |
-| `src/render/models/sprites.ts:25,157` | 20 M pixels → `bakery` of the preset. `gl/bakery.ts` has it already | E3 |
-| `src/screens/title.ts:89-93` | no photos under 601 px | E3 |
-| `src/styles/tokens.css:75` | `any-pointer: coarse` → `pointer: coarse`: laptops with a touch screen get buttons for fingers today | E3 |
-| `title.css:554`, `topbar.css:272`, `toasts.css:108`, `boards.css:615`, `battle-panel.css:283`, `campaign-panel.css:529` in `src/styles` | blocks for 600 px that only polish. One at a time, with a look at 375 px | E3 |
-| `index.html:89`, `data/textEnglish.json:38` | `about.installPhone` | E3 |
-| `NEXT_STEPS.md:13-15`, `STYLE.md:61,103` | trying it on a phone, lines about phones | E3 |
+| `src/render/layer.ts:19` | 7 M pixels → 16 M | E3, done |
+| `src/render/models/sprites.ts:25,157` | 20 M pixels → `bakery` of the preset. `gl/bakery.ts` has it already | E3, done |
+| `src/screens/title.ts:89-93` | no photos under 601 px | E3, done |
+| `src/styles/tokens.css:75` | `any-pointer: coarse` → `pointer: coarse`: laptops with a touch screen get buttons for fingers today | E3, done |
+| `title.css:554`, `topbar.css:272`, `toasts.css:108`, `boards.css:615`, `battle-panel.css:283`, `campaign-panel.css:529` in `src/styles` | blocks for 600 px that only polish. What stays: the production board, two pieces of news at once and covers without pictures, which are unusable at 375 px otherwise | E3, done |
+| `index.html:89`, `data/textEnglish.json:38` | `about.installPhone` | E3, done |
+| `NEXT_STEPS.md:13-15`, `STYLE.md:61,103` | trying it on a phone, lines about phones | E3, done |
 
 Old Lighthouse results for phones in `docs/decisions.md` stay as history. E adds: "PC only from now on. The bar is 60 fps at 1080p and 1440p, and desktop Lighthouse 95."
 
