@@ -1,0 +1,129 @@
+import type { CampaignState, Order, World } from '../core/campaign/types';
+import { frontRegions } from '../core/campaign/groups';
+import { armyIn, isAtWar } from '../core/campaign/world';
+
+/** What a teacher sees of a game: the state, and where the player is looking. */
+export interface Desk {
+  readonly world: World;
+  readonly campaign: CampaignState;
+  readonly player: string;
+  readonly screen: 'campaign' | 'battle';
+  readonly selected: string | null;
+  /** How many units wait for an order. */
+  readonly chosen: number;
+  /** The player has moved or zoomed the map themself. */
+  readonly looked: boolean;
+  readonly paused: boolean;
+  /** The board that is open on top of the map. */
+  readonly board: 'production' | 'focuses' | null;
+  /** The unit picked on the battle map. */
+  readonly pickedInBattle: string | null;
+  /** Units without supply. */
+  readonly hungry: number;
+}
+
+export interface Lesson {
+  /** Its texts are `lesson.<id>` and `lesson.<id>.text`. */
+  readonly id: string;
+  /** What the lesson is about, as a selector: it gets a brass ring. */
+  readonly show?: string;
+  /** The same for a region on the map. */
+  readonly region?: string;
+  /** Time stops when the lesson begins. The player can start it again. */
+  readonly holds?: boolean;
+  /** Only reading: a button leads on. */
+  readonly read?: boolean;
+  /** The player has done what it asks for, or it no longer matters. */
+  done?(desk: Desk): boolean;
+}
+
+/** Before the first lesson: the player trains the first unit, not the staff. */
+export const opening: Order = { type: 'staff', training: false };
+
+const mine = ({ campaign, player }: Desk, region: string) => armyIn(campaign, region).filter(({ side }) => side === player);
+const marching = (desk: Desk, from: string, to: string) => mine(desk, from).some(({ path }) => path.includes(to));
+const holds = ({ campaign, player }: Desk, region: string) => campaign.owners[region] === player;
+const started = ({ campaign }: Desk) => campaign.tick > 0;
+/** The first battle for the city is on or behind them, or the city has fallen without one. */
+const fought = (desk: Desk) => desk.campaign.hexBattle !== null || holds(desk, 'rostov');
+const inBattle = ({ campaign }: Desk) => campaign.hexBattle?.state;
+
+/**
+ * The guided first quarter of an hour, in the campaign of data/campaigns/rostov.ts. Every lesson asks for one thing and
+ * goes on by itself as soon as it is done. Nothing is locked: whoever runs ahead passes the lessons they no longer need.
+ */
+export const lessons: readonly Lesson[] = [
+  { id: 'welcome', read: true, holds: true },
+  { id: 'look', holds: true, done: (desk) => desk.looked || started(desk) },
+  {
+    id: 'pick', region: 'krasnodar', holds: true,
+    done: (desk) => (desk.selected === 'krasnodar' && desk.chosen > 0) || marching(desk, 'krasnodar', 'rostov') || started(desk),
+  },
+  { id: 'attack', region: 'rostov', holds: true, done: (desk) => marching(desk, 'krasnodar', 'rostov') || started(desk) },
+  { id: 'pincer', region: 'stavropol', holds: true, done: (desk) => marching(desk, 'stavropol', 'rostov') || started(desk) },
+  { id: 'time', show: '[data-action=toggle-pause]', done: started },
+  {
+    id: 'zoomIn', region: 'rostov', holds: true, show: '[data-action=fight]',
+    done: fought,
+  },
+  { id: 'battle.pick', done: (desk) => !inBattle(desk) || desk.pickedInBattle !== null || acted(desk) },
+  { id: 'battle.act', done: (desk) => !inBattle(desk) || acted(desk) },
+  { id: 'battle.end', show: '[data-action=end-turn]', done: (desk) => (inBattle(desk)?.turn ?? 9) > 1 },
+  { id: 'battle.win', done: (desk) => !inBattle(desk) },
+  { id: 'production', show: '[data-action=open-production]', holds: true, done: (desk) => desk.board === 'production' },
+  { id: 'lines', holds: true, done: (desk) => desk.board !== 'production' },
+  { id: 'train', region: 'stalingrad', holds: true, show: '[data-action=train]', done: ({ campaign, player }) => campaign.training.some(({ side }) => side === player) },
+  { id: 'take', region: 'rostov', done: (desk) => holds(desk, 'rostov') },
+  { id: 'plan', show: '[data-action=organize]', holds: true, done: ({ campaign, player }) => campaign.groups.some(({ side }) => side === player) },
+  { id: 'finish', region: 'stalino', done: ({ campaign }) => campaign.winner !== null },
+  { id: 'over', read: true },
+];
+
+/** In a battle of the campaign, whether the player has moved or attacked. */
+function acted(desk: Desk): boolean {
+  const state = inBattle(desk);
+  if (!state) return false;
+  const { unitTypes } = desk.world.rules.battle;
+  return state.turn > 1 || state.victory !== null || state.units.some(({ side, attacked, movesLeft, type }) =>
+    side === desk.player && (attacked || movesLeft < unitTypes[type]!.movement));
+}
+
+/** Where the class stands: `from` is the first lesson that may still be open. Lessons only ever go forward. */
+export function lessonNow(desk: Desk, from: number): number {
+  let at = from;
+  while (at < lessons.length - 1 && lessons[at]!.done?.(desk)) at++;
+  return at;
+}
+
+/* ---------- Hints: short advice when something comes up for the first time in any campaign ---------- */
+
+export interface Hint {
+  /** Its texts are `hint.<id>` and `hint.<id>.text`. */
+  readonly id: string;
+  readonly show?: string;
+  when(desk: Desk): boolean;
+}
+
+/** The first one that fits is shown. Each of them once, ever. */
+export const hints: readonly Hint[] = [
+  { id: 'hexBattle', when: ({ screen, campaign }) => screen === 'battle' && campaign.hexBattle !== null },
+  { id: 'begin', show: '[data-action=toggle-pause]', when: ({ screen, campaign, paused }) => screen === 'campaign' && campaign.tick === 0 && paused },
+  { id: 'fight', when: (desk) => desk.screen === 'campaign' && Object.values(desk.campaign.battles).some(({ attacker, defender }) => attacker === desk.player || defender === desk.player) },
+  { id: 'units', when: ({ screen, chosen, campaign }) => screen === 'campaign' && chosen > 0 && campaign.tick > 0 },
+  { id: 'supply', when: ({ screen, hungry }) => screen === 'campaign' && hungry > 0 },
+  {
+    id: 'focus', show: '[data-action=open-focuses]',
+    when: ({ screen, campaign, player, world }) => screen === 'campaign' && campaign.tick > 8 && !!world.scenario.focuses?.[player] &&
+      campaign.focus[player]?.current === null && !campaign.industry[player]?.staff.focuses,
+  },
+  {
+    id: 'armies',
+    when: ({ screen, campaign, player, world }) => screen === 'campaign' && campaign.tick > 40 && isAtWar(campaign, world, player) &&
+      campaign.groups.some(({ side, plan }) => side === player && plan === null) && frontRegions(campaign, world, player).length > 0,
+  },
+  { id: 'production', show: '[data-action=open-production]', when: ({ screen, campaign }) => screen === 'campaign' && campaign.tick > 120 },
+];
+
+export function hintNow(desk: Desk, seen: ReadonlySet<string>): Hint | null {
+  return hints.find(({ id, when }) => !seen.has(id) && when(desk)) ?? null;
+}

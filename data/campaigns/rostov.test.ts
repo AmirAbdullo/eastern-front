@@ -4,12 +4,13 @@ import { playTick } from '../../src/ai/strategic';
 import { applyOrder } from '../../src/core/campaign/orders';
 import { armyIn, createCampaign, ticksPerDay } from '../../src/core/campaign/world';
 import type { CampaignState } from '../../src/core/campaign/types';
+import { opening } from '../../src/screens/lessons';
 import { strategicWeights } from '../strategicAi';
 import { testRandomPlay } from './playTests';
 
 /** Someone new: both armies next to the city attack it, and go on to the next one when it has fallen. Nothing else. */
 function beginner(seed: number): { state: CampaignState; rostov: number; days: number } {
-  let state = createCampaign(world, seed);
+  let state = applyOrder(createCampaign(world, seed), world, 'ussr', opening).state;
   let rostov = 0;
   const send = (from: readonly string[], to: string): void => {
     const unitIds = from.flatMap((region) => armyIn(state, region)).filter(({ side, path }) => side === 'ussr' && path.length === 0).map(({ id }) => id);
