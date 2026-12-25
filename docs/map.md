@@ -4,10 +4,10 @@ The map is made from open geodata by a script. Nobody drew a coast or a border b
 
 ```
 node scripts/map/fetch.mjs   # downloads the sources to .map-sources/ (not in the repository)
-node scripts/map/build.mjs   # writes data/map/regions.ts, drawing.json and battles.json, in about 40 seconds
+node scripts/map/build.mjs   # writes data/map/regions.ts, provinces.json, drawing.json and battles.json, in about 45 seconds
 ```
 
-The three files are in the repository, so you only need this to change the map.
+The four files are in the repository, so you only need this to change the map.
 
 ## Sources
 
@@ -27,14 +27,20 @@ Some lines in OpenHistoricalMap have a license of their own, [CC BY 4.0](https:/
 
 Not used, because their licenses do not fit: CShapes 2.0 (no commercial use), historical-basemaps (GPL) and Euratlas (paid).
 
-## From data to regions
+## States and provinces
+
+The map has two levels. **States** (called `region` in the code) have a city, factories, resources and an owner. **Provinces** are the small pieces a state is made of: armies stand on them, march from one to the next, and fight over them. There are 345 states and 2529 provinces. The province with the city of a state has the same id as the state (`berlin`), the others are numbered (`berlin-1`).
+
+## From data to provinces
 
 1. **Projection** (`data/map/projection.ts`): Miller, cut in the Pacific. North is up everywhere, which suits a map you scroll around on, and Europe is not blown up as much as with Mercator.
 2. **Ground** (`ground.mjs`): the world as cells of 0.05 degrees. Each knows its height, what grows there, and whose land it was on 1 January 1936, 1 September 1939 and 22 June 1941.
 3. **Regions** (`grow.mjs`): `places.ts` lists the 345 regions, each with its city. A region grows from there until it meets the next one. Borders between countries are walls. Rivers and slopes take longer to cross, so that is where regions meet.
-4. **Facts** (`regions.ts`): owners on the three days, terrain from the most common ground, neighbors with the distance between their cities.
-5. **Drawing** (`shapes.mjs`): coasts, borders and rivers as simplified lines that neighbors share, so there are no gaps.
-6. **Battle maps** (`battles.mjs`): for each region and each side an attack can come from, 19 by 13 hexes of about 10 km around the city, with the rivers, woods, hills and coast that are there.
+4. **Provinces** (`provinces.mjs`): each state is cut into pieces of about the same size, smaller in Europe and larger where hardly anybody fought. They grow from the city and from spots spread evenly around it, and meet at rivers, ridges and coasts, because those take long to cross. No border is drawn by hand.
+5. **Facts**: `regions.ts` has the city of each state and its owners on the three days. `provinces.json` has for each province its state, terrain, victory points (where a town is) and name, and the links between provinces, with the distance, rivers, straits and sea lanes (`links.mjs`, and `data/map/lanes.ts` for the lanes).
+6. **Names** (`names.mjs`): the largest town in a province, as it was called then (`thenCalled.ts`). A province without one is named by where it is, such as “Berlin, north”.
+7. **Drawing** (`shapes.mjs`): coasts, borders and rivers as simplified lines that neighbors share, so there are no gaps.
+8. **Battle maps** (`battles.mjs`): for each province and each side an attack can come from, 19 by 13 hexes of about 10 km around its town, with the rivers, woods, hills and coast that are there.
 
 `data/campaigns/borders.test.ts` compares who owns what in each campaign with the borders of that day, and lists every exception with its reason.
 
