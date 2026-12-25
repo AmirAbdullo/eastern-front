@@ -18,8 +18,10 @@ import {
   countDays, countUnits, createCampaignPanel, dateOf, groupName, leanPercent, meanOrg, regionName, totalHp, type News, type Tool,
 } from '../render/campaignPanel';
 import { listenToMap } from '../render/input';
+import { useFlagsOf, whenFlagLoads } from '../render/flags';
 import { whenBaked } from '../render/models/sprites';
-import { element } from '../render/parts';
+import { named, plain } from '../render/named';
+import { element, flaggedLine, nationChips } from '../render/parts';
 import { equipmentRow } from '../render/pictures';
 import { createTip } from '../render/tip';
 import { reducedMotion } from '../render/motion';
@@ -264,6 +266,7 @@ const viewport = createViewport(
 const mover = createMover();
 let seenStands: readonly Stand[] = [];
 whenBaked(() => redraw());
+whenFlagLoads(() => redraw());
 
 function redraw(): void {
   frame ||= requestAnimationFrame((now) => {
@@ -350,7 +353,8 @@ function updateTip(): void {
   const health = Math.round((100 * totalHp(units)) / units.reduce((sum, { type }) => sum + campaignRules.battle.unitTypes[type]!.hp, 0));
   const org = meanOrg(units);
   tip.show(mouse!, `${side} ${units.map(({ id }) => id).join()} ${health} ${org}`, () => [
-    element('strong', '', t('tip.army', { side: t(`side.${side}`), units: countUnits(units.length) })),
+    flaggedLine('strong', '', t('tip.army', { side: named(side), units: countUnits(units.length) }), 16),
+    ...nationChips(side, units),
     equipmentRow(units, 64),
     element('p', '', t('tip.strength', { health, org })),
   ]);
@@ -584,6 +588,11 @@ function order(next: Order): readonly CampaignEvent[] {
 /** Whether the player's country is off the map. */
 const isGone = (): boolean => player !== null && !isThere(campaign, world, player);
 
+/** The title may have shown the flags of another year. */
+export function showCampaign(): void {
+  useFlagsOf(world.scenario.startDate);
+}
+
 /** The campaign being played, or null before the first one and after the end. */
 export function currentCampaign(): SavedCampaign | null {
   return player === null || campaign.winner || isGone() ? null : { player, campaign };
@@ -593,14 +602,17 @@ export function currentCampaign(): SavedCampaign | null {
 async function declareWar(on: string): Promise<void> {
   if (player === null) return;
   const { events } = applyOrder(campaign, world, player, { type: 'declare', on });
-  const foes = events.flatMap((event) => (event.type === 'war' && event.side === player ? [t(`side.${event.on}`)] : []));
+  const foes = events.flatMap((event) => (event.type === 'war' && event.side === player ? [named(event.on)] : []));
   const answer = await ask(document.querySelector<HTMLDialogElement>('#campaign-question')!, {
-    title: t('declare.title', { side: t(`side.${on}`) }),
+    title: t('declare.title', { side: named(on) }),
     lines: [t('declare.text', { sides: new Intl.ListFormat('en-GB').format(foes) })],
     answers: [{ id: 'peace', text: t('declare.no') }, { id: 'war', text: t('declare.yes') }],
     dismiss: 'peace',
   });
-  if (answer === 'war') tell(order({ type: 'declare', on }));
+  if (answer !== 'war') return;
+  tell(order({ type: 'declare', on }));
+  // The news should not wait until time runs again.
+  refresh();
 }
 
 /* ---------- Battles on the hex map ---------- */
@@ -668,7 +680,7 @@ function tell(events: readonly CampaignEvent[]): void {
   const news = [...describeWars(events), ...events.flatMap(describeEvent)];
   if (news.length > 0) {
     report = [...report, ...news].slice(-MOST_NEWS);
-    panel.announce(news.map(({ text }) => text).join(' '));
+    panel.announce(plain(news.map(({ text }) => text).join(' ')));
   }
   const mine = events.some((event) => event.type === 'battleStarted' && isOurs(event.attacker, event.defender));
   if (!mine) return;
@@ -688,7 +700,7 @@ const isOurs = (...sides: readonly string[]): boolean => player !== null && side
 /** A few names, and how many more there are. */
 function names(sides: readonly string[]): string {
   const most = 4;
-  const all = sides.map((id) => t(`side.${id}`));
+  const all = sides.map((id) => named(id));
   const list = all.length > most ? [...all.slice(0, most - 1), t('campaignReport.others', { count: all.length - most + 1 })] : all;
   return new Intl.ListFormat('en-GB').format(list);
 }
@@ -712,7 +724,7 @@ function describeWars(events: readonly CampaignEvent[]): News[] {
 
 /** What the player hears about: their own war, and cities that change hands anywhere. */
 function describeEvent(event: CampaignEvent): News[] {
-  const side = (id: string) => t(`side.${id}`);
+  const side = (id: string) => named(id);
   const line = (key: string, region: string | null, vars: Record<string, string | number> = {}): News[] => [
     { text: t(`campaignReport.${key}`, { ...vars, region: region === null ? '' : regionName(region) }), region },
   ];
@@ -796,6 +808,7 @@ function open(next: SavedCampaign): void {
   dropMatch();
   ({ campaign, player } = next);
   world = worldOf(campaign.scenarioId);
+  useFlagsOf(world.scenario.startDate);
   shapes = shapesOf(campaign.scenarioId);
   report = [];
   part = 0;

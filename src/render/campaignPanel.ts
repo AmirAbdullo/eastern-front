@@ -1,4 +1,3 @@
-import { sideLook } from '../../data/look';
 import { attackersOf, forecast, isSurprised, skillOf } from '../core/campaign/combat';
 import { daysLeft, treeOf } from '../core/campaign/focus';
 import { factoriesFor, factoriesOf, needsOf, supplyOf } from '../core/campaign/industry';
@@ -11,12 +10,15 @@ import {
   trainingProblem,
 } from '../core/campaign/world';
 import { t } from '../text';
+import { fill, flagged } from './flags';
+import { named } from './named';
 import { colorOf } from './plans';
-import { element, part, sideButton, symbolIcon, unitName } from './parts';
+import { element, flaggedLine, nationChips, part, showSide, sideButton, symbolIcon, unitName } from './parts';
 import { equipmentRow } from './pictures';
 
 /** One line of the report, and the region it is about. */
 export interface News {
+  /** Its countries are `named()`, so that they show with their flags. */
   readonly text: string;
   readonly region: string | null;
 }
@@ -219,8 +221,7 @@ export function createCampaignPanel(
     purse.hidden = player === null;
     if (player === null) focusButton.hidden = true;
     if (player === null) return;
-    badge.textContent = t(`side.${player}`);
-    badge.style.setProperty('--side', sideLook[player]!.color);
+    showSide(badge, player);
     updatePurse(world, state, player);
     updateFocus(world, state, player);
   }
@@ -286,7 +287,7 @@ export function createCampaignPanel(
     join.hidden = !faction || joinProblem(state, world, player!, faction) !== null;
     if (!declare.hidden) {
       declare.dataset.on = other!;
-      declare.textContent = t('country.declare', { side: t(`side.${other}`) });
+      fill(declare, flagged(t('country.declare', { side: named(other!) }), 16));
     }
     if (!join.hidden) {
       join.dataset.faction = faction!;
@@ -302,10 +303,10 @@ export function createCampaignPanel(
     const gives = Object.keys(resources).map((kind) => `${t(`resource.${kind}`)} ${resources[kind]}`);
     const lines = [
       element('h2', '', regionName(id)),
-      element('p', 'stats', t('region.ground', {
-        nation: t(`nation.${nation ?? home}`),
+      flaggedLine('p', 'stats', t('region.ground', {
+        nation: named(nation ?? home, 'nation'),
         terrain: t(`terrain.${terrain}`),
-        side: t(`side.${state.owners[id]}`),
+        side: named(state.owners[id]!),
       })),
     ];
     const owner = state.owners[id]!;
@@ -319,9 +320,9 @@ export function createCampaignPanel(
     const army = armyIn(state, id);
     for (const side of new Set(army.map((unit) => unit.side))) {
       const units = army.filter((unit) => unit.side === side);
-      lines.push(element('p', 'stats', t('region.army', {
-        side: t(`side.${side}`), units: countUnits(units.length), hp: totalHp(units), org: meanOrg(units),
-      })));
+      lines.push(flaggedLine('p', 'stats', t('region.army', {
+        side: named(side), units: countUnits(units.length), hp: totalHp(units), org: meanOrg(units),
+      })), ...nationChips(side, units));
     }
     if (army.length > 0) lines.push(equipmentRow(army, 52, true));
     if (army.some((unit) => hungry.has(unit.id) && (player === null || unit.side === player))) {
@@ -352,8 +353,8 @@ export function createCampaignPanel(
     const { balance, days } = forecast(state, world, attackers, defenders, region);
     const ours = player !== null && areFriends(state, player, defender) ? defender : attacker;
     const lean = ours === attacker ? balance : 1 - balance;
-    const row = (side: string, units: readonly CampaignUnit[], lost: number) => element('p', 'stats', t('battle.army', {
-      side: t(`side.${side}`), units: countUnits(units.length), hp: totalHp(units), org: meanOrg(units), lost: Math.round(lost),
+    const row = (side: string, units: readonly CampaignUnit[], lost: number) => flaggedLine('p', 'stats', t('battle.army', {
+      side: named(side), units: countUnits(units.length), hp: totalHp(units), org: meanOrg(units), lost: Math.round(lost),
     }));
     return [
       element('h2', '', t('battle.title', { region: regionName(region) })),
@@ -690,8 +691,8 @@ export function createCampaignPanel(
     if (news === reported) return;
     reported = news;
     reportBox.replaceChildren(...news.map(({ text, region }) => {
-      if (region === null) return element('p', '', text);
-      const button = element('button', 'news', text) as HTMLButtonElement;
+      if (region === null) return flaggedLine('p', '', text);
+      const button = flaggedLine('button', 'news', text) as HTMLButtonElement;
       button.type = 'button';
       button.dataset.action = 'show-news';
       button.addEventListener('click', () => actions.selectBattle(region));

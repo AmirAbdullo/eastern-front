@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { kitOf, modelTypes } from '../../../data/equipment';
-import { lineLook, nationLook } from '../../../data/look';
+import { flags } from '../../../data/flags';
+import { lineLook } from '../../../data/look';
 import { ruleset } from '../../../data/ruleset';
 import { bake, type Picture } from './bake';
 import { modelOf, productMesh } from './index';
@@ -23,7 +24,7 @@ const flat = (mesh: Mesh, heading = 0) => solid(bake(mesh, { heading, scale: 8, 
 describe('models', () => {
   it('has one for every unit type in the rules, for every country', () => {
     for (const type of Object.keys(ruleset.unitTypes)) expect(modelTypes).toContain(type);
-    for (const nation of Object.keys(nationLook)) {
+    for (const nation of Object.keys(flags)) {
       for (const type of modelTypes) {
         const { poses, wreck, muzzles } = modelOf(type, nation);
         expect(poses.length, `${nation} ${type}`).toBeGreaterThan(0);

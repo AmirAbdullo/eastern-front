@@ -246,7 +246,7 @@ Dates in 8 games from each start (the middle one, and the range):
 
 ## Art
 
-- **Everything is drawn in code** (`src/render/terrain.ts`, `pieces.ts`, `models/`), with colors in `data/look.ts` and equipment in `data/equipment.ts`. No pictures are loaded and no emblems are used: the small flags are plain color bands, and the Soviet one is plain red. [STYLE.md](../STYLE.md) has the rules for new pictures.
+- **Everything is drawn in code** (`src/render/terrain.ts`, `pieces.ts`, `models/`), with colors in `data/look.ts` and equipment in `data/equipment.ts`. The only pictures that are loaded are the flags, which are SVG drawings of our own in `data/flags/`, one for each country ([flags.md](flags.md)). There are no emblems of parties or units. [STYLE.md](../STYLE.md) has the rules for new pictures.
 - **Models are baked, not drawn live.** One tank was tried both ways first. Drawn as vector art it looked right only from the side, and 300 units took 5.8 ms a frame. As a low-poly model, turned into pictures by our own small renderer (`models/bake.ts`), it looks right in every direction and 300 units take 1 ms.
 - **No Three.js and no WebGL.** Three.js is a large library for models that need baking only once. So the game looks the same on computers without WebGL. Baking runs in a worker; where that fails it runs on the page, a few milliseconds at a time. Until a picture is ready, the closest one that is takes its place.
 - **Pictures are kept up to 20 million pixels** (80 MB). After that, the ones unused for the longest go.

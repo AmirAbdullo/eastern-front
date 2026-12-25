@@ -1,6 +1,6 @@
 /**
  * How things in the ruleset look. The rules never read this file. Everything is drawn in code:
- * plain silhouettes and generic national colors, no insignia.
+ * plain silhouettes and generic national colors, no insignia. The flags are in flags.ts.
  */
 
 import type { Ground } from './map';
@@ -24,9 +24,6 @@ export interface SideLook {
   /** Tint of the land it holds. */
   readonly land: string;
 }
-
-/** Bands from the top down or from left to right, or a cross on a plain ground. */
-export type NationLook = readonly ['down' | 'across' | 'cross', ...string[]];
 
 export const terrainLook: Readonly<Record<string, TerrainLook>> = {
   plains: { ground: '#d6cf9f', ink: '#b5ab74', light: '#e2dcb2', pattern: 'fields' },
@@ -140,52 +137,4 @@ export const sideLook: Readonly<Record<string, SideLook>> = {
   mongolia: { color: '#96493a', land: '#d9a68a' },
   brazil: { color: '#2f7040', land: '#8fcb8d' },
   mexico: { color: '#6b6a2e', land: '#c0c188' },
-};
-
-export const nationLook: Readonly<Record<string, NationLook>> = {
-  germany: ['down', '#26282b', '#f3f0e4', '#9aa3ab'],
-  ussr: ['down', '#e0402f'],
-  uk: ['cross', '#2c4a7c', '#f3f0e4', '#c2433b'],
-  usa: ['down', '#2c4a7c', '#f3f0e4', '#c2433b', '#f3f0e4', '#c2433b'],
-  france: ['across', '#2f5597', '#f3f0e4', '#c2433b'],
-  vichy: ['across', '#6d7f9c', '#dedacb', '#a8706a'],
-  italy: ['across', '#3f7f4a', '#f3f0e4', '#c2433b'],
-  belgium: ['across', '#26282b', '#f0c53c', '#c2433b'],
-  netherlands: ['down', '#c2433b', '#f3f0e4', '#2f5597'],
-  denmark: ['cross', '#c2433b', '#f3f0e4'],
-  poland: ['down', '#f3f0e4', '#c2433b'],
-  czechoslovakia: ['down', '#f3f0e4', '#2f5597', '#c2433b'],
-  hungary: ['down', '#c2433b', '#f3f0e4', '#3f7f4a'],
-  romania: ['across', '#2f5597', '#f0c53c', '#c2433b'],
-  bulgaria: ['down', '#f3f0e4', '#3f7f4a', '#c2433b'],
-  yugoslavia: ['down', '#2f5597', '#f3f0e4', '#c2433b'],
-  greece: ['down', '#4a7fb5', '#f3f0e4', '#4a7fb5', '#f3f0e4', '#4a7fb5'],
-  finland: ['cross', '#f3f0e4', '#2f5597'],
-  norway: ['cross', '#c2433b', '#2f5597', '#f3f0e4'],
-  sweden: ['cross', '#2f5597', '#f0c53c'],
-  austria: ['down', '#c2433b', '#f3f0e4', '#c2433b'],
-  estonia: ['down', '#4a7fb5', '#26282b', '#f3f0e4'],
-  latvia: ['down', '#8c3a44', '#f3f0e4', '#8c3a44'],
-  lithuania: ['down', '#f0c53c', '#3f7f4a', '#c2433b'],
-  slovakia: ['down', '#f3f0e4', '#2f5597', '#c2433b'],
-  luxembourg: ['down', '#c2433b', '#f3f0e4', '#6fa8cf'],
-  switzerland: ['cross', '#c2433b', '#f3f0e4'],
-  spain: ['down', '#c2433b', '#f0c53c', '#c2433b'],
-  portugal: ['across', '#3f7f4a', '#c2433b', '#c2433b'],
-  turkey: ['down', '#c2433b'],
-  persia: ['down', '#3f7f4a', '#f3f0e4', '#c2433b'],
-  mongolia: ['across', '#c2433b', '#2f5597', '#c2433b'],
-  albania: ['down', '#c2433b', '#26282b'],
-  ethiopia: ['down', '#3f7f4a', '#f0c53c', '#c2433b'],
-  siam: ['down', '#c2433b', '#f3f0e4', '#2c4a7c', '#f3f0e4', '#c2433b'],
-  brazil: ['down', '#3f7f4a', '#f0c53c', '#3f7f4a'],
-  mexico: ['across', '#3f7f4a', '#f3f0e4', '#c2433b'],
-  china: ['down', '#2f5597', '#c2433b', '#c2433b'],
-  japan: ['down', '#f3f0e4', '#c2433b', '#f3f0e4'],
-  canada: ['across', '#c2433b', '#f3f0e4', '#c2433b'],
-  india: ['down', '#d9822b', '#f3f0e4', '#3f7f4a'],
-  australia: ['down', '#2c4a7c', '#f0c53c'],
-  newzealand: ['down', '#2c4a7c', '#f3f0e4', '#2c4a7c'],
-  southafrica: ['down', '#d9822b', '#f3f0e4', '#2c4a7c'],
-  cuba: ['down', '#2f5597', '#f3f0e4', '#2f5597', '#f3f0e4', '#2f5597'],
 };

@@ -44,7 +44,7 @@ The shape has to be recognized at 40 pixels, so true scale comes second.
 From back to front: shadow, round base, model, plate, bars.
 
 - **Base:** the color of the side with a white rim. The more units, the thicker.
-- **Plate:** the small flag and a number, which is HP for a unit and the number of units for an army.
+- **Plate:** the national flag and a number, which is HP for a unit and the number of units for an army.
 - **Strength bar:** green above 60%, yellow above 30%, then red. Its length says the same without color. Below it a thin pale bar shows organization, on the map of the campaign and only from close up.
 - **Air wings** of an army are a small plane over its shoulder.
 - **Done for this turn:** a gray wash over model and base, never see-through.
@@ -65,6 +65,6 @@ Equipment stands on a light patch of ground, in the same light and from the same
 
 ## Never
 
-- No Nazi symbols, no runes, no emblems of units or parties. Flags are plain bands of color, and the Soviet one is plain red.
+- No swastikas or other Nazi symbols, no runes, no emblems of units or parties. This holds for the national flags too, at every size: [docs/flags.md](docs/flags.md) says what is shown instead.
 - No text or numbers on models.
 - No photos, no pictures from elsewhere.

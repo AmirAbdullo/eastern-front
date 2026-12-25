@@ -1,4 +1,4 @@
-import { element } from './parts';
+import { element, flaggedLine } from './parts';
 
 export interface Answer<T extends string> {
   readonly id: T;
@@ -30,7 +30,7 @@ export function ask<T extends string>(
       dialog.close();
       resolve(id);
     };
-    const title = element('h2', '', question.title);
+    const title = flaggedLine('h2', '', question.title, 20);
     title.id = `${dialog.id}-title`;
     title.tabIndex = -1;
     // The title, not a button, so that a stray Enter or Space cannot decide anything.
@@ -47,7 +47,7 @@ export function ask<T extends string>(
       }),
     );
     dialog.setAttribute('aria-labelledby', title.id);
-    dialog.replaceChildren(title, ...question.lines.map((line) => element('p', '', line)), buttons);
+    dialog.replaceChildren(title, ...question.lines.map((line) => flaggedLine('p', '', line, 16)), buttons);
 
     const { dismiss } = question;
     const { signal } = done;

@@ -7,7 +7,8 @@ import { hexKey, sameHex, type Hex } from '../core/hex';
 import type { Reach } from '../core/movement';
 import type { BattleState, Ruleset, Unit, Wing } from '../core/types';
 import { t } from '../text';
-import { element, fullName, part, showReport, sideButton, symbolIcon, unitName } from './parts';
+import { named } from './named';
+import { element, flaggedLine, fullName, part, showReport, showSide, sideButton, symbolIcon, unitName } from './parts';
 import { equipmentRow } from './pictures';
 
 export interface PanelView {
@@ -262,9 +263,9 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
     return state.sides.map((id) => {
       const count = state.objectives.filter(({ owner }) => owner === id).length;
       const text = t(state.limits ? 'flags.strength' : 'flags.count', {
-        side: t(`side.${id}`), count, total, hp: armyHp(state.units, id), limit: breakingPoint(state, id) ?? 0,
+        side: named(id), count, total, hp: armyHp(state.units, id), limit: breakingPoint(state, id) ?? 0,
       });
-      const item = element('li', '', text);
+      const item = flaggedLine('li', '', text);
       item.style.setProperty('--side', sideLook[id]!.color);
       return item;
     });
@@ -279,8 +280,7 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
       turn.textContent = last === undefined
         ? t('turn.number', { turn: state.turn })
         : t('turn.numberOf', { turn: Math.min(state.turn, last), last });
-      side.textContent = t(`side.${state.activeSide}`);
-      side.style.setProperty('--side', sideLook[state.activeSide]!.color);
+      showSide(side, state.activeSide);
       flags.replaceChildren(...describeFlags(state));
       details.replaceChildren(...describe(view));
       showReport(report, view.report);

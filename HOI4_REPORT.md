@@ -218,3 +218,17 @@ I left out CShapes 2.0, historical-basemaps and Euratlas because of their licens
 - **Forests and deserts** are from 2003 satellite data, so about right, not exact.
 - On coasts with little room, the city sits near the edge of its battle map.
 - Luxembourg, Metz and Nancy are close together, and their signs overlap at medium zoom.
+
+## National flags
+
+Every country now has its real flag, 45 in all, each drawn for this game as a vector picture.
+
+![All flags](docs/flags/all.png)
+
+- **Where:** on the buttons that choose a country, in the top bar, in news and war questions, in the descriptions of regions, battles and focuses, in tooltips, and on every piece on the maps. The tooltip of an army also shows which countries its units come from.
+- **Germany** flies the black-white-red tricolor of 1933 to 1935. There is no swastika and no other Nazi symbol anywhere.
+- **Small sizes:** 19 flags with fine details have a second, bolder drawing, so that the hammer and sickle can still be seen at 16 pixels. Straight stripes land on whole pixels.
+- **South Africa** has its red merchant ensign, because its national flag of that time is seen as a symbol of apartheid. **Spain** has the flag of the republic in the 1936 campaign.
+- The news about a war you declare now shows at once. Before, it waited until time ran again.
+
+[docs/flags.md](docs/flags.md) lists every flag with its years, sources and doubts, and says how to add or change one.

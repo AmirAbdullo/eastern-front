@@ -2,7 +2,7 @@ import { daysLeft, focusStatus, isMet, treeOf, type FocusStatus } from '../core/
 import type { CampaignState, World } from '../core/campaign/types';
 import { t } from '../text';
 import { conditionText, effectsText } from './focusText';
-import { element, part } from './parts';
+import { element, flaggedLine, part } from './parts';
 
 export interface FocusActions {
   pick(focus: string | null): void;
@@ -113,7 +113,7 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
     if (looking === null) return;
     const def = tree[looking]!;
     const status = focusStatus(state, world, player, looking);
-    const lines = [element('h3', '', t(`focus.${looking}`)), element('p', '', effectsText(def))];
+    const lines = [element('h3', '', t(`focus.${looking}`)), flaggedLine('p', '', effectsText(def))];
     const open = (def.needs ?? []).filter((id) => !['done', 'pointless'].includes(focusStatus(state, world, player, id)));
     const unmet = (def.when ?? []).filter((condition) => !isMet(state, world, player, condition));
     const names = (ids: readonly string[]) => new Intl.ListFormat('en-GB').format(ids.map((id) => t(`focus.${id}`)));
@@ -123,7 +123,7 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
         ...unmet.map((condition) => t('focus.when', { condition: conditionText(condition) })),
         ...(def.excludes ? [t('focus.excludes', { focuses: names(def.excludes) })] : []),
       ];
-      if (conditions.length > 0) lines.push(element('p', 'conditions', conditions.join(' ')));
+      if (conditions.length > 0) lines.push(flaggedLine('p', 'conditions', conditions.join(' ')));
     } else lines.push(element('p', 'conditions', t(`focusAbout.${status}`)));
     about.replaceChildren(...lines);
     start.textContent = status === 'current' ? t('focus.stop') : t('focus.start', { days: def.days });

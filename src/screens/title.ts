@@ -2,6 +2,7 @@ import { loadMap, map } from '../../data/map';
 import { BadSaveError, readSave, type SavedCampaign } from '../core/campaign/save';
 import { createCampaign, dayOf } from '../core/campaign/world';
 import { countriesOf, countryList, dateOf, longDate, regionList, taskText } from '../render/campaignPanel';
+import { useFlagsOf, whenFlagLoads } from '../render/flags';
 import { whenBaked } from '../render/models/sprites';
 import { element, part, sideButton } from '../render/parts';
 import { ask } from '../render/question';
@@ -71,6 +72,7 @@ pick(picked.scenario.id);
 
 function pick(id: string): void {
   picked = worldOf(id);
+  useFlagsOf(picked.scenario.startDate);
   for (const choice of choices) choice.input.checked = choice.id === id;
   const { sides, playable = sides, factions = {}, surprised, aid = [] } = picked.scenario;
   part(screen, 'intro').textContent = t(`campaign.${id}.intro`);
@@ -142,6 +144,7 @@ function draw(): void {
 
 new ResizeObserver(draw).observe(canvas);
 whenBaked(draw);
+whenFlagLoads(draw);
 void document.fonts.load('700 13px "Sofia Sans Condensed Variable"').then(draw);
 
 /* ---------- What the player can do ---------- */

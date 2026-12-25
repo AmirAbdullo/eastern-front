@@ -1,4 +1,5 @@
-import { nationLook, sideLook, unitLook } from '../../data/look';
+import { sideLook, unitLook } from '../../data/look';
+import { drawFlag } from './flags';
 import type { Point } from '../core/hex';
 import { onScreen } from './models/bake';
 import { modelOf } from './models';
@@ -183,33 +184,6 @@ export function drawSmallPiece(ctx: CanvasRenderingContext2D, center: Point, pie
   ctx.stroke();
   drawModel(ctx, { x: center.x, y: center.y + 4 }, model, nation, 0, heading ?? AT_EASE, pixels);
   drawBar(ctx, center.x - 15, center.y + 17, 30, 4.5, health, healthColor(health));
-}
-
-/** A tiny flag in the country's colors. */
-function drawFlag(ctx: CanvasRenderingContext2D, nation: string, x: number, y: number, width: number, height: number): void {
-  const look = nationLook[nation];
-  if (!look) return;
-  const [kind, ...colors] = look;
-  if (kind === 'cross') {
-    ctx.fillStyle = colors[0]!;
-    ctx.fillRect(x, y, width, height);
-    colors.slice(1).forEach((color, i) => {
-      const thick = i === 0 ? 2.8 : 1.2;
-      ctx.fillStyle = color;
-      ctx.fillRect(x, y + (height - thick) / 2, width, thick);
-      ctx.fillRect(x + (width - thick) / 2, y, thick, height);
-    });
-  } else {
-    colors.forEach((color, i) => {
-      const part = i / colors.length;
-      ctx.fillStyle = color;
-      if (kind === 'down') ctx.fillRect(x, y + height * part, width, height * (1 - part));
-      else ctx.fillRect(x + width * part, y, width * (1 - part), height);
-    });
-  }
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-  ctx.lineWidth = 0.7;
-  ctx.strokeRect(x, y, width, height);
 }
 
 

@@ -142,6 +142,45 @@ header {
   font-weight: 700;
 }
 
+/* Flags are as high as the place needs, and as wide as their country made them. */
+.flag {
+  display: inline-block;
+  margin: 0 0.3em 0 0.1em;
+  vertical-align: -0.12em;
+  /* Black stripes on a dark panel and white ones on a light plate both need an edge. */
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.35);
+}
+
+.with-flag {
+  white-space: nowrap;
+}
+
+.side .flag {
+  margin: 0 0.5rem 0 0;
+  vertical-align: -0.18em;
+}
+
+.flag-pair {
+  display: flex;
+  flex: none;
+  gap: 0.3rem;
+}
+
+.flag-pair .flag {
+  margin: 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.75rem;
+  margin: 0.3rem 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-soft);
+  font-size: 0.9375rem;
+}
+
 .flags {
   display: flex;
   gap: 1rem;
@@ -724,6 +763,14 @@ tr + tr {
 
 .title-box .sides button {
   flex: 1 1 11rem;
+  justify-content: start;
+  text-align: left;
+}
+
+/* As wide as the longest flags, so that the names stand below each other. */
+.title-box .flag-pair {
+  justify-content: center;
+  min-width: 3.9rem;
 }
 
 .main-button {
@@ -1223,8 +1270,18 @@ tr + tr {
   padding: 1rem 1.25rem 1.25rem;
   border: 2px solid var(--pencil);
   background: var(--panel);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
   text-align: center;
   transform: translateX(-50%);
+}
+
+.banner .sides {
+  flex-wrap: wrap;
+}
+
+.banner .sides button {
+  flex: 1 1 9rem;
 }
 
 .banner h2 {
@@ -1297,8 +1354,13 @@ tr + tr {
 }
 
 .sides button {
+  display: flex;
   flex: 1;
-  padding: 0 1rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0.8rem;
+  line-height: 1.15;
   background: var(--side);
   color: #fff;
   font-weight: 700;
@@ -1326,7 +1388,8 @@ tr + tr {
 }
 
 @media (max-width: 900px) {
-  .screen {
+  .screen,
+  #campaign {
     --side-panel: 0rem;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
@@ -1349,6 +1412,7 @@ tr + tr {
   /* Below the menu button. */
   .banner {
     top: 4.25rem;
+    max-height: calc(100dvh - 5rem);
   }
 
   aside {
@@ -1487,6 +1551,18 @@ tr + tr {
   @media (max-width: 600px) {
     .topbar .speed {
       flex: 1;
+    }
+
+    /* Leaves room for the clock beside it. */
+    .topbar .side {
+      padding: 0.2rem 0.4rem;
+    }
+
+    .topbar .flag {
+      width: auto;
+      height: 0.75rem;
+      margin-right: 0.3rem;
+      vertical-align: -0.05em;
     }
 
     .topbar .date {

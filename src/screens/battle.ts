@@ -13,6 +13,7 @@ import type { ActionResult, BattleAction, BattleEvent, BattleState, Unit, Wing }
 import { HEX_SIZE, HEX_WIDTH, mapBounds } from '../render/camera';
 import { listenToMap } from '../render/input';
 import { drawMap } from '../render/mapView';
+import { whenFlagLoads } from '../render/flags';
 import { whenBaked } from '../render/models/sprites';
 import { createPanel } from '../render/panel';
 import { element, fullName, unitName } from '../render/parts';
@@ -94,6 +95,7 @@ const panel = createPanel(screen, ruleset, {
 let frame = 0;
 const viewport = createViewport(canvas, () => mapBounds(battle.map), armyCenter, redraw);
 whenBaked(redraw);
+whenFlagLoads(redraw);
 
 function redraw(): void {
   frame ||= requestAnimationFrame((now) => {

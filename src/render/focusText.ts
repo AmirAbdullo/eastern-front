@@ -1,13 +1,14 @@
 import type { FocusCondition, FocusDef, FocusEffect } from '../core/campaign/types';
 import { t } from '../text';
 import { longDate } from './campaignPanel';
+import { named } from './named';
 
 const list = (items: readonly string[]): string => new Intl.ListFormat('en-GB').format(items);
 
 const amounts = (prefix: string, table: Readonly<Record<string, number>>): string =>
   list(Object.keys(table).map((id) => `${table[id]} ${t(`${prefix}.${id}`).toLowerCase()}`));
 
-/** What an effect does, in a few words. */
+/** What an effect does, in a few words. The countries in it can show with their flags. */
 export function effectText(effect: FocusEffect): string {
   switch (effect.type) {
     case 'boost': {
@@ -25,26 +26,26 @@ export function effectText(effect: FocusEffect): string {
     case 'units':
       return t('effect.units', { count: effect.count, type: t(`unit.${effect.unitType}`).toLowerCase() });
     case 'send':
-      return t('effect.send', { amounts: amounts('line', effect.equipment), sides: list(effect.to.map((id) => t(`side.${id}`))) });
+      return t('effect.send', { amounts: amounts('line', effect.equipment), sides: list(effect.to.map((id) => named(id))) });
     case 'war':
-      return t('effect.war', { side: t(`side.${effect.on}`) });
+      return t('effect.war', { side: named(effect.on) });
     case 'annex':
-      return t('effect.annex', { side: t(`side.${effect.side}`) });
+      return t('effect.annex', { side: named(effect.side) });
     case 'take':
     {
       const regions = list(effect.regions.map((id) => t(`region.${id}`)));
-      return effect.to ? t('effect.give', { regions, side: t(`side.${effect.to}`) }) : t('effect.take', { regions });
+      return effect.to ? t('effect.give', { regions, side: named(effect.to) }) : t('effect.take', { regions });
     }
     case 'invite':
-      return t('effect.invite', { side: t(`side.${effect.side}`), faction: t(`faction.${effect.faction}`) });
+      return t('effect.invite', { side: named(effect.side), faction: t(`faction.${effect.faction}`) });
     case 'join':
       return t('effect.join', { faction: t(`faction.${effect.faction}`) });
     case 'enterWars':
-      return t('effect.enterWars', { side: t(`side.${effect.with}`) });
+      return t('effect.enterWars', { side: named(effect.with) });
     case 'ships':
       return t('effect.ships');
     case 'guarantee':
-      return t('effect.guarantee', { side: t(`side.${effect.side}`) });
+      return t('effect.guarantee', { side: named(effect.side) });
   }
 }
 
@@ -53,11 +54,11 @@ export function conditionText(condition: FocusCondition): string {
     case 'date':
       return t('when.date', { date: longDate(condition.from) });
     case 'atWar':
-      return condition.on ? t('when.atWarWith', { side: t(`side.${condition.on}`) }) : t('when.atWar');
+      return condition.on ? t('when.atWarWith', { side: named(condition.on) }) : t('when.atWar');
     case 'atPeace':
-      return condition.on ? t('when.atPeaceWith', { side: t(`side.${condition.on}`) }) : t('when.atPeace');
+      return condition.on ? t('when.atPeaceWith', { side: named(condition.on) }) : t('when.atPeace');
     case 'fallen':
-      return t('when.fallen', { side: t(`side.${condition.side}`) });
+      return t('when.fallen', { side: named(condition.side) });
     case 'holds':
       return t('when.holds', { region: t(`region.${condition.region}`) });
   }

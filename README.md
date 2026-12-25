@@ -54,6 +54,10 @@ The map is built from open data by a script. [docs/map.md](docs/map.md) says how
 - Heights: ETOPO1 by NOAA. Land cover: MODIS MCD12Q1 by NASA, through GIBS.
 - Borders: [OpenHistoricalMap](https://www.openhistoricalmap.org) contributors, CC0. Some lines are CC BY 4.0: Spain by CNIG, Slovenia by GURS, Norway by Kartverket.
 
+### Flags
+
+All flags are drawn for this game after written descriptions, with no pictures from elsewhere. [docs/flags.md](docs/flags.md) lists every flag with its years and what was read for it, and says how to add one.
+
 ### Font
 
 Sofia Sans Condensed, under the SIL Open Font License.
