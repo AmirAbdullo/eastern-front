@@ -8,14 +8,15 @@ export interface GroundJob {
   readonly id: number;
   readonly state: Pick<BattleState, 'map' | 'objectives'>;
   readonly pixels: number;
+  readonly snow: boolean;
 }
 
 const scope = self as unknown as { postMessage(message: unknown, transfer: Transferable[]): void };
 
-addEventListener('message', ({ data: { id, state, pixels } }: MessageEvent<GroundJob>) => {
+addEventListener('message', ({ data: { id, state, pixels, snow } }: MessageEvent<GroundJob>) => {
   const { seed, ...layout } = layoutOf(state);
   const fields = fieldsOf(state, { seed, ...layout });
   scope.postMessage({ id, fields }, []);
-  for (const band of paintGround(fields, seed, pixels)) scope.postMessage({ id, band }, [band.data.buffer]);
+  for (const band of paintGround(fields, seed, pixels, snow)) scope.postMessage({ id, band }, [band.data.buffer]);
   scope.postMessage({ id, done: true }, []);
 });

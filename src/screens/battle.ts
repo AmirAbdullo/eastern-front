@@ -60,6 +60,7 @@ export interface Match {
   /** For the title before the battle and the report after it. */
   readonly place: string;
   readonly date: string;
+  readonly snow: boolean;
   /** The player wants to take the place, and does not hold it. */
   readonly attacks: boolean;
   play(action: BattleAction): ActionResult;
@@ -163,6 +164,7 @@ function redraw(): void {
     const actor = selectedUnit() ?? selectedWing();
     const painting = board.draw(viewport.ctx, {
       state: battle,
+      snow: match?.snow ?? false,
       camera,
       view: viewport.size,
       pixelRatio: viewport.pixelRatio,
@@ -423,7 +425,7 @@ function newBattle(side: string): void {
 
 /** Shows the title of the battle, and then lets it start. */
 function begin(again: boolean): void {
-  board.prepare(battle);
+  board.prepare(battle, match?.snow ?? false);
   hud.cover();
   opening = {
     again,
@@ -699,5 +701,5 @@ screen.querySelector('[data-action=zoom-out]')!.addEventListener('click', () => 
 
 // Numbers are drawn into the frame of the map once, so the letters have to be there first.
 void Promise.all(['700 13px "Sofia Sans Condensed Variable"', '400 13px "League Gothic Variable"'].map((font) => document.fonts.load(font)))
-  .then(() => board.prepare(battle), () => {}).then(redraw);
+  .then(() => board.prepare(battle, match?.snow ?? false), () => {}).then(redraw);
 refresh();

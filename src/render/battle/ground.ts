@@ -256,7 +256,7 @@ export interface Band {
 export const pictureSize = (area: Rect, pixels: number): readonly [number, number] => [Math.round(area.width * pixels), Math.round(area.height * pixels)];
 
 /** Paints the ground with so many pixels for each map unit, a band at a time, so that others get their turn in between. */
-export function* paintGround(fields: Fields, seed: number, pixels: number): Generator<Band> {
+export function* paintGround(fields: Fields, seed: number, pixels: number, snow = false): Generator<Band> {
   const { area, cols } = fields;
   const [width, height] = pictureSize(area, pixels);
   const { grain, cloud } = noiseTiles();
@@ -394,17 +394,30 @@ export function* paintGround(fields: Fields, seed: number, pixels: number): Gene
           light = mix(light, 1, part * 0.6);
         }
 
+        if (snow) {
+          // The wind has left it thin on furrows, crests and yards, and thick in the hollows. What is below still shows a little.
+          const thin = smoothstep(0.35, 0.9, 0.5 - 0.5 * wide + 0.3 * g) * 0.35 + 0.3 * smoothstep(0.4, 0.7, city) + 0.34 * smoothstep(0.35, 0.6, forest);
+          const cover = 0.85 - thin - 0.18 * c * (hill > 0.1 ? 1.6 : 1);
+          const deep = 0.965 + 0.035 * wide;
+          r += (232 * deep - r) * cover;
+          gr += (238 * deep - gr) * cover;
+          b += (243 * deep - b) * cover;
+        }
+
         // The river: a dark green bank, mud, then water that is deeper in the middle
         if (river < 26) {
           const half = RIVER + 1.6 * c;
-          const lush = 1 - smoothstep(half + 2, half + 12, river + 3 * c);
-          r += (104 - r) * lush * 0.75;
-          gr += (128 - gr) * lush * 0.75;
-          b += (70 - b) * lush * 0.75;
+          if (!snow) {
+            const lush = 1 - smoothstep(half + 2, half + 12, river + 3 * c);
+            r += (104 - r) * lush * 0.75;
+            gr += (128 - gr) * lush * 0.75;
+            b += (70 - b) * lush * 0.75;
+          }
+          // Mud along the water, or ice
           const mud = 1 - smoothstep(half + 0.8, half + 3.2, river);
-          r += (168 - r) * mud * 0.9;
-          gr += (150 - gr) * mud * 0.9;
-          b += (108 - b) * mud * 0.9;
+          r += ((snow ? 196 : 168) - r) * mud * 0.9;
+          gr += ((snow ? 212 : 150) - gr) * mud * 0.9;
+          b += ((snow ? 222 : 108) - b) * mud * 0.9;
           const wet = 1 - smoothstep(half - 0.5, half + 0.7, river);
           if (wet > 0) {
             const deep = 1 - smoothstep(0, half, river);
@@ -419,7 +432,7 @@ export function* paintGround(fields: Fields, seed: number, pixels: number): Gene
         // The coast: dunes, dry sand, wet sand, then water that gets deeper
         if (sea > 0.08) {
           const s = sea + 0.012 * c;
-          const sand = smoothstep(0.12, 0.22, s + 0.02 * g);
+          const sand = smoothstep(0.12, 0.22, s + 0.02 * g) * (snow ? smoothstep(0.24, 0.42, s + 0.03 * g) : 1);
           r += (222 + 8 * g - r) * sand;
           gr += (203 + 8 * g - gr) * sand;
           b += (154 + 7 * g - b) * sand;

@@ -1,6 +1,7 @@
 import { campaignRules } from '../../data/campaigns/campaignRules';
 import settings from '../../data/settings.json';
 import { loadMap } from '../../data/map';
+import { locate } from '../../data/map/projection';
 import { strategicWeights } from '../../data/strategicAi';
 import { playTick } from '../ai/strategic';
 import { count } from '../analytics';
@@ -13,6 +14,7 @@ import {
   areEnemies, areFriends, armyIn, createCampaign, dayOf, isThere, neighborsOf, onGround, regionDef, sharesVictory, suppliedRegions,
   ticksPerDay,
 } from '../core/campaign/world';
+import { liesInSnow } from '../render/battle/season';
 import type { Point } from '../core/hex';
 import {
   countDays, countUnits, createCampaignPanel, dateOf, groupName, leanPercent, meanOrg, regionName, shortDate, totalHp, type News, type NewsKind,
@@ -743,6 +745,7 @@ function playMatch(): void {
     title: t('battle.title', { region: regionName(region) }),
     place: regionName(region),
     date: dateOf(campaign.tick, world),
+    snow: liesInSnow(dayOf(world, campaign.tick), locate(centerOf(region).x, centerOf(region).y)),
     attacks: side === attacker,
     player: side,
     state: campaign.hexBattle!.state,

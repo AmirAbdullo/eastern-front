@@ -45,6 +45,10 @@ export const churchOf = (at: Point, angle: number): House =>
 export const worksOf = (at: Point, angle: number): House =>
   ({ at, angle, kind: 'works', long: 15, deep: 8.4, high: 5.4, roof: 1.6, walls: [170, 112, 88], tiles: [118, 118, 114] });
 
+/** The same house with snow on its roof */
+export const inSnow = (house: House): House =>
+  ({ ...house, tiles: house.tiles.map((value, i) => value + ([226, 232, 240][i]! - value) * 0.8) as unknown as Tint });
+
 type Spot = readonly [x: number, y: number, z: number];
 
 function shape(ctx: CanvasRenderingContext2D, at: Point, color: string, ...spots: readonly Spot[]): void {

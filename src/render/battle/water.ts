@@ -102,8 +102,13 @@ function drawFlow(ctx: CanvasRenderingContext2D, river: readonly Point[], time: 
 }
 
 /** `time` is in seconds. */
-export function drawWater(ctx: CanvasRenderingContext2D, { layout, fields }: Diorama, time: number): void {
+export function drawWater(ctx: CanvasRenderingContext2D, { map, layout, fields }: Diorama, time: number): void {
   if (!fields) return;
+  const area = groundArea(map);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(area.x, area.y, area.width, area.height);
+  ctx.clip();
   const { surf, shore, glints } = waterOf(fields, layout.seed);
   ctx.lineCap = 'round';
   if (shore) {
@@ -138,6 +143,7 @@ export function drawWater(ctx: CanvasRenderingContext2D, { layout, fields }: Dio
   }
   ctx.lineWidth = 0.9;
   for (const river of layout.rivers) drawFlow(ctx, river, time);
+  ctx.restore();
 }
 
 /** Shadows of clouds that drift over the land */

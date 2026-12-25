@@ -1,0 +1,19 @@
+import { describe, expect, it } from 'vitest';
+import { liesInSnow } from './season';
+
+describe('snow on the battlefield', () => {
+  it('lies in Russia in winter, and not in summer', () => {
+    const moscow = [37.6, 55.7] as const;
+    expect(liesInSnow('1941-12-05', moscow)).toBe(true);
+    expect(liesInSnow('1941-11-20', moscow)).toBe(true);
+    expect(liesInSnow('1942-01-31', moscow)).toBe(true);
+    expect(liesInSnow('1942-04-02', moscow)).toBe(false);
+    expect(liesInSnow('1941-06-22', moscow)).toBe(false);
+  });
+
+  it('stays away from the south', () => {
+    for (const [lon, lat] of [[32.9, 24], [12.5, 41.9], [2.2, 41.4], [103.8, 1.3], [151, -33.9]] as const) {
+      expect(liesInSnow('1943-01-10', [lon, lat])).toBe(false);
+    }
+  });
+});

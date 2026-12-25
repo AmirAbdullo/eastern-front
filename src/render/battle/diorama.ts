@@ -53,7 +53,7 @@ function hire(): Worker | null {
 }
 
 /** `changed` is called when more of it can be drawn. */
-export function createDiorama(state: BattleState, changed: () => void): Diorama {
+export function createDiorama(state: BattleState, snow: boolean, changed: () => void): Diorama {
   const { map, objectives } = state;
   const ground = { map, objectives };
   const layout = layoutOf(ground);
@@ -71,14 +71,14 @@ export function createDiorama(state: BattleState, changed: () => void): Diorama 
   const scars = new Set<number>();
 
   const id = ++serial;
-  const job: GroundJob = { id, state: ground, pixels: PIXELS };
+  const job: GroundJob = { id, state: ground, pixels: PIXELS, snow };
   /** Without a worker, the same bands come from here. */
   let own: Generator<Band> | null = null;
   const byHand = (): void => {
     waiting.delete(id);
     bands = [];
     fields = fieldsOf(ground, layout);
-    own = paintGround(fields, layout.seed, PIXELS);
+    own = paintGround(fields, layout.seed, PIXELS, snow);
     changed();
   };
   const helper = hire();
@@ -121,7 +121,7 @@ export function createDiorama(state: BattleState, changed: () => void): Diorama 
     ctx.beginPath();
     ctx.rect(inner.x, inner.y, inner.width, inner.height);
     ctx.clip();
-    yield* paintScenery(ctx, ground, fields!, layout);
+    yield* paintScenery(ctx, ground, fields!, layout, snow);
     ctx.restore();
     drawFrame(ctx, map);
     ready = true;

@@ -162,7 +162,8 @@ export function setScene(next: Scene, tense = 0): void {
 
 export function setVolume(channel: Channel, value: number): void {
   keepVolume(channel, value);
-  if (up) engine?.mixer.setVolume(channel, gainOf(volumes()[channel]));
+  // While the audio sleeps, the master stays shut until it wakes. The others have to know right away.
+  if (up || channel !== 'master') engine?.mixer.setVolume(channel, gainOf(volumes()[channel]));
   wake();
 }
 

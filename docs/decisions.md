@@ -283,6 +283,18 @@ Dates in 8 games from each start (the middle one, and the range):
 - **Ships are only a picture** for armies that cross the sea. There are no fleets in the rules.
 - **The ground is painted once and copied** (`src/render/layer.ts`), a bit larger than the screen. It is painted again when a region changes hands, or after zooming or dragging far. On the Grand Campaign map that cut a frame of dragging from about 36 ms to 12.
 
+## The look of a hex battle
+
+- **Canvas 2D, not PixiJS.** The ground is one large picture that is painted once, pixel by pixel, in a worker. Everything on top is a few hundred small pictures. That runs at the full rate of the screen at 1920 x 1080, also with the processor slowed down to a quarter, and one way of drawing needs no fallback.
+- **The ground tells the truth about the rules.** Roads never cross water except over a city hex, because only there can units cross. Woods, hills and towns end where their hexes end, with soft edges.
+- **Fire and smoke have no memory.** Each effect is worked out from how far along it is and one number, so there are no particles to keep, move or clean up.
+- **The stage gives cues** for sounds, for the kick of the camera and for the red edge. The screen reacts to them, and stays silent and still when the player skips ahead.
+- **At most one pulse of red in 420 milliseconds**, far from what can harm people with epilepsy. With less motion it is a calm tint.
+- **Losses can be told apart without color:** the player's stand on a red tag with notches, the enemy's are plain numbers.
+- **The report counts next to the rules.** `src/render/battle/tally.ts` watches the events. The browser keeps the count of an open battle, so it survives a reload. Without it, the report counts from the reload on.
+- **Medals are invented.** No cross, no five-pointed star, and ribbons in colors that were not used that way.
+- **Snow** lies where winters are cold, by date and place. It changes nothing in the rules.
+
 ## Sound
 
 How it works and how to change it is in [sound.md](sound.md). Why it is so:

@@ -4,7 +4,7 @@ import type { BattleState } from '../../core/types';
 import { HEX_SIZE } from '../camera';
 import { trace } from '../trace';
 import { farmed, hedgeAt, sample, type Fields } from './ground';
-import { churchOf, drawHouse, drawHouseShade, houseOf, worksOf, type House } from './houses';
+import { churchOf, drawHouse, drawHouseShade, houseOf, inSnow, worksOf, type House } from './houses';
 import { RIVER, type Bridge, type Layout } from './layout';
 import { nursery, plant, type Stamp } from './plants';
 import { hash, valueNoise } from './random';
@@ -84,9 +84,9 @@ function townOf(state: Ground, fields: Fields, layout: Layout, streets: readonly
   return houses;
 }
 
-function plantsOf(fields: Fields, layout: Layout, streets: readonly Point[][]): Standing[] {
+function plantsOf(fields: Fields, layout: Layout, streets: readonly Point[][], snow: boolean): Standing[] {
   const { seed, roads } = layout;
-  const { firs, leafy, bushes, rocks, hay, reeds, tallShade, shortShade, spotShade } = nursery();
+  const { firs, leafy, bushes, rocks, hay, reeds, tallShade, shortShade, spotShade } = nursery(snow);
   const { area, forest, hills, city, sea, river } = fields;
   const plants: Standing[] = [];
   const pick = (from: readonly Stamp[], n: number): Stamp => from[Math.floor(n * from.length)]!;
@@ -156,7 +156,7 @@ function plantsOf(fields: Fields, layout: Layout, streets: readonly Point[][]): 
 
 /* ---------- Drawing ---------- */
 
-function drawRoads(ctx: CanvasRenderingContext2D, { roads }: Layout, streets: readonly Point[][]): void {
+function drawRoads(ctx: CanvasRenderingContext2D, { roads }: Layout, streets: readonly Point[][], snow: boolean): void {
   const all = (lines: readonly (readonly Point[])[], color: string, width: number): void => {
     ctx.beginPath();
     for (const line of lines) trace(ctx, line);
@@ -166,9 +166,9 @@ function drawRoads(ctx: CanvasRenderingContext2D, { roads }: Layout, streets: re
   };
   all(streets, 'rgba(66, 54, 38, 0.45)', 5.4);
   all(roads, 'rgba(60, 48, 28, 0.42)', 6.6);
-  all(streets, '#bdb196', 4);
-  all(roads, '#cdb98a', 5);
-  all(roads, '#dccb9f', 2.8);
+  all(streets, snow ? '#c9c7c0' : '#bdb196', 4);
+  all(roads, snow ? '#b7ac98' : '#cdb98a', 5);
+  all(roads, snow ? '#cfc8ba' : '#dccb9f', 2.8);
   // Ruts of wheels
   ctx.save();
   ctx.setLineDash([5, 2.4, 9, 1.8]);
@@ -255,15 +255,15 @@ function drawRim(ctx: CanvasRenderingContext2D, state: Ground, { area }: Fields)
   ctx.fill('nonzero');
 }
 
-export function* paintScenery(ctx: CanvasRenderingContext2D, state: Ground, fields: Fields, layout: Layout): Generator<void> {
+export function* paintScenery(ctx: CanvasRenderingContext2D, state: Ground, fields: Fields, layout: Layout, snow = false): Generator<void> {
   ctx.lineCap = ctx.lineJoin = 'round';
   const streets = streetsOf(state, layout);
-  drawRoads(ctx, layout, streets);
+  drawRoads(ctx, layout, streets, snow);
   for (const bridge of layout.bridges) drawBridge(ctx, bridge);
   yield;
   const houses = townOf(state, fields, layout, streets);
   yield;
-  const standing: Standing[] = [...plantsOf(fields, layout, streets), ...houses.map((house) => ({ ...house.at, house }))];
+  const standing: Standing[] = [...plantsOf(fields, layout, streets, snow), ...houses.map((house) => ({ ...house.at, house: snow ? inSnow(house) : house }))];
   standing.sort((a, b) => a.y - b.y);
   yield;
   ctx.fillStyle = 'rgba(20, 26, 24, 0.4)';
