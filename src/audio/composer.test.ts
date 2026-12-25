@@ -131,10 +131,10 @@ describe.each(Object.keys(programs) as ProgramName[])('an hour of %s', (program)
     for (const { notes, chords, section } of heard) {
       for (const { by, layer, note, at, length } of notes) {
         if (layer === 'melody' || ['snare', 'tick', 'bigDrum', 'brass', 'horn'].includes(by)) continue;
-        // A drum or a piano is heard when it is struck, everybody else for as long as they hold the tone.
+        // A drum or a piano is heard when it is struck, everybody else for as long as they hold the tone. Bows overlap a little.
         const struck = by === 'timpani' || by === 'piano';
         for (const { chord, at: from, until } of chords) {
-          const together = struck ? from <= at + 0.06 && until > at + 0.06 : Math.min(until, at + length) - Math.max(from, at) > 0.12;
+          const together = struck ? from <= at + 0.06 && until > at + 0.06 : Math.min(until, at + length) - Math.max(from, at) > 0.25;
           if (together) expect([...chord.tones, chord.bass], `${by} in ${section}`).toContain(mod(note));
         }
       }

@@ -21,7 +21,7 @@ const PLACES: Readonly<Partial<Record<InstrumentName, number>>> = {
 /** What a program needs before it can begin. */
 export function playersOf(name: ProgramName): InstrumentName[] {
   if (name === 'battle') return ['strings', 'staccato', 'timpani', 'bigDrum', 'tick', 'snare', 'tremolo', 'brass', 'horn', 'swell'];
-  return ['strings', 'cello', 'piano', 'horn', 'timpani', 'bigDrum', 'swell', ...(name === 'war' ? ['snare' as const] : [])];
+  return ['strings', 'cello', 'piano', 'horn', 'timpani', 'timpaniRoll', 'bigDrum', 'swell', ...(name === 'war' ? ['snare' as const] : [])];
 }
 
 function playNote(context: BaseAudioContext, bank: Bank, note: Note, at: number, out: AudioNode): void {
@@ -45,7 +45,7 @@ function playNote(context: BaseAudioContext, bank: Bank, note: Note, at: number,
     from = tone.loop[0] + Math.random() * (tone.loop[1] - tone.loop[0]) * 0.9;
   }
   source.start(at, from);
-  source.stop(end + note.fall * 2);
+  source.stop(end + note.fall * 3);
   source.onended = () => level.disconnect();
 }
 
@@ -102,7 +102,8 @@ export function createPlayer(mixer: Mixer, bank: Bank, first: ProgramName, tensi
   far.connect(mixer.music.far);
 
   const wanted = (layer: LayerName): number => volumeAt((programs[program] as Program).layers[layer], tense);
-  const layers = Object.fromEntries((Object.keys(seats) as LayerName[]).map((name) => {
+  // On the map the program can change between peace and war, which have the same groups.
+  const layers = Object.fromEntries((Object.keys(programs[first].layers) as LayerName[]).map((name) => {
     const seat = seats[name];
     const input = context.createGain();
     input.gain.value = wanted(name);

@@ -257,10 +257,16 @@ Dates in 8 games from each start (the middle one, and the range):
 
 ## Sound
 
-- **No audio files.** `data/sounds.ts` describes each sound as a few tones and bursts of noise, and `src/sound.ts` plays them with Web Audio. Nothing to license or download, and the security policy stays as strict as it was.
-- Buttons click, orders and moves rustle, new battles and air strikes boom (at most one boom in 4 seconds), and a win or a loss has a short tune. When the player skips ahead, only the final tune plays.
-- **The switch is in the menu** and is remembered in the browser. Sound is on at first, but browsers only let it start after the first click or key.
-- A test checks the recipes. How they sound was judged from the measured signal, not by ear, so give them a listen.
+How it works and how to change it is in [sound.md](sound.md). Why it is so:
+
+- **No audio files, and no sound library.** Sounds are recipes (`data/sounds.ts`), the music is a score (`data/music.ts`), and `src/audio/` turns both into samples with its own small synthesizer. Nothing to license or download, and the security policy stays as strict as it was.
+- **Samples are made once, in a worker, and then only played.** A chord of our strings is forty bowed strings with vibrato, each through eight resonances. Playing back what was made before, at other pitches, takes one source for each note. It also means that the whole orchestra can be tested without a browser.
+- **The music is composed while it plays, not looped.** A player spends hours on the map. The composer picks sections, players and keys by rules, and leads the voices anew each time. Tests let it play for an hour and check every note against its chord.
+- **The battle is one piece in layers.** Everybody plays all the time, and the tension only opens and closes the groups, on the beat. So it can change at any moment without a seam.
+- **Everything runs at 32,000 samples a second.** The sounds are dark, with next to nothing above 12 kHz, and it saves a third of the work and the memory.
+- **While nothing can be heard, the audio is suspended**: muted, in a hidden tab, or a few seconds after the last sound when the music is off.
+- Loudness is set in the data in decibels, and the synthesizer brings every sound there. So the mix is a list of numbers and not the result of trying.
+- Nobody has listened to it yet. It was judged from the measured signal.
 
 ## Limits for now, on purpose
 

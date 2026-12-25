@@ -39,12 +39,24 @@ export interface Passage {
   readonly chords: readonly { readonly chord: Chord; readonly at: number; readonly until: number }[];
 }
 
+/** A passage before anybody has written its notes. */
+interface Plan {
+  readonly section: Passage['section'];
+  readonly arrangement: Passage['arrangement'];
+  readonly chords: readonly Placed[];
+  readonly beats: number;
+  /** Beats before the section itself begins. */
+  readonly lead: number;
+}
+
 export interface Composer {
   /** The next passage. The program may change from one to the next, as when war breaks out. */
   next(program: ProgramName): Passage;
 }
 
 const STEPS_IN_BAR = 16;
+/** Beats until the second half of a melody. */
+const HALF = 16;
 const PATTERN_LOUD: Readonly<Record<string, number>> = { X: 1, x: 0.66, o: 0.36, 5: 0.7 };
 /** The middle of the three upper voices: under the melody, or above one that is low. */
 const MIDDLE = 58;
@@ -95,7 +107,7 @@ export function createComposer(seed: number): Composer {
     const fit = (name: SectionName) => follows(last?.chord ?? null, readChords(sections[name].chords, key)[0]!.chord);
     const free = program.sections.filter((name) => name !== 'theme' && fit(name));
     // What was played last comes back as late as possible.
-    for (let back = Math.min(recent.length, program.sections.length >> 1); back > 0; back--) {
+    for (let back = program.sections.length >> 1; back > 0; back--) {
       const fresh = free.filter((name) => !recent.slice(-back).includes(name));
       if (fresh.length > 0) return pick(fresh);
     }
@@ -117,14 +129,14 @@ export function createComposer(seed: number): Composer {
     next(name) {
       const program: Program = programs[name];
       const battle = program.arrangements.length === 0;
-      let passage: { section: Passage['section']; chords: Placed[]; beats: number; arrangement: Passage['arrangement'] };
+      let passage: Plan;
       if (left === 0 && !battle) {
         // A quiet place between two keys: home for a moment, then the door to the next one.
         const from = key;
         key = pick(keys.filter((each) => each !== key));
         left = sectionsInAKey[0] + Math.floor(random() * (sectionsInAKey[1] - sectionsInAKey[0] + 1));
         const door = readChords('Asus4 | A', key).map((placed) => ({ ...placed, at: placed.at + 8 }));
-        passage = { section: 'still', arrangement: 'still', beats: 16, chords: [{ chord: chordOf('Dm', from), at: 0, beats: 8 }, ...door] };
+        passage = { section: 'still', arrangement: 'still', beats: 16, lead: 0, chords: [{ chord: chordOf('Dm', from), at: 0, beats: 8 }, ...door] };
       } else {
         left -= battle ? 0 : 1;
         const [section, set] = !begun && program.first ? program.first : [nextSection(program), null];
@@ -132,14 +144,17 @@ export function createComposer(seed: number): Composer {
         sinceTheme = section === 'theme' ? 0 : sinceTheme + 1;
         recent = [...recent, section].slice(-3);
         if (arrangement !== 'battle') played = [...played, arrangement].slice(-2);
-        const chords = readChords(sections[section].chords, key);
+        // Out of silence, the strings and a drum open the door first.
+        const lead = begun || battle ? 0 : BEATS_IN_BAR;
+        const chords = readChords(sections[section].chords, key)
+          .map(({ chord, at, beats }, i) => (i === 0 ? { chord, at, beats: beats + lead } : { chord, at: at + lead, beats }));
         let beats = chords.at(-1)!.at + chords.at(-1)!.beats;
         // At home, one may stay a little longer.
         if (!battle && chords.at(-1)!.chord.leading === null && random() < 0.6) {
           chords[chords.length - 1] = { ...chords.at(-1)!, beats: chords.at(-1)!.beats + BEATS_IN_BAR };
           beats += BEATS_IN_BAR;
         }
-        passage = { section, arrangement, chords, beats };
+        passage = { section, arrangement, chords, beats, lead };
       }
       begun = true;
       const tempo = program.tempo * (battle ? 1 : 0.97 + random() * 0.06);
@@ -151,7 +166,7 @@ export function createComposer(seed: number): Composer {
 }
 
 function write(
-  { section, arrangement, chords, beats }: { section: Passage['section']; arrangement: Passage['arrangement']; chords: Placed[]; beats: number },
+  { section, arrangement, chords, beats, lead }: Plan,
   key: number, tempo: number, random: () => number, before: Voicing | null,
 ): { passage: Passage; voicing: Voicing } {
   const battle = arrangement === 'battle';
@@ -173,6 +188,7 @@ function write(
 
   /* The chords in the strings. A tone that stays is held, as players would. */
   const bed = plan?.bed ?? { loud: 0.42 };
+  const early = (0.17 * tempo) / 60;
   for (let voice = 0; voice < 4; voice++) {
     let from = 0;
     chords.forEach((placed, i) => {
@@ -181,16 +197,17 @@ function write(
       if (!bed.breathe && voicings[i + 1]?.[voice] === note) return;
       const loud = bed.loud * [1, 0.86, 0.8, 0.86][voice]!;
       const layer = voice === 0 ? 'bass' : 'bed';
-      // Slow bows begin a little early, so that they are there on the beat.
-      add(layer, 'strings', note, from, end, loud, bed.breathe ? 1 : 0.7, bed.breathe ? 1.3 : 0.9, 0.05);
+      // Slow bows begin a little early and end a little late, or there would be a hole between two chords.
+      const [begin, stop] = [Math.max(from - early, 0), Math.min(end + early / 2, beats)];
+      add(layer, 'strings', note, begin, stop, loud, bed.breathe ? 0.8 : 0.5, bed.breathe ? 1.1 : 0.8, 0.04);
       // The double basses, an octave below the cellos
-      if (voice === 0 && note >= 38) add(layer, 'strings', note - 12, from, end, loud * 0.55, 0.9, 1, 0.05);
+      if (voice === 0 && note >= 38) add(layer, 'strings', note - 12, begin, stop, loud * 0.55, 0.6, 0.9, 0.04);
       from = end;
     });
   }
 
   /* The melody, and who takes over. */
-  const line = section === 'still' ? [] : readLine(sections[section].melody, key);
+  const line = section === 'still' ? [] : readLine(sections[section].melody, key).map((tune) => ({ ...tune, at: tune.at + lead }));
   const sing = ({ by, loud, octave = 0 }: Voice, layer: LayerName, from: number, to: number): void => {
     for (const tune of line) {
       if (tune.at < from || tune.at >= to) continue;
@@ -203,8 +220,8 @@ function write(
       }
     }
   };
-  if (plan?.melody) sing(plan.melody, 'melody', 0, plan.answer ? 16 : Infinity);
-  if (plan?.answer) sing(plan.answer, 'melody', 16, Infinity);
+  if (plan?.melody) sing(plan.melody, 'melody', 0, plan.answer ? HALF + lead : Infinity);
+  if (plan?.answer) sing(plan.answer, 'melody', HALF + lead, Infinity);
 
   /* Broken chords on the piano. */
   if (plan?.piano) {
@@ -255,7 +272,11 @@ function write(
       notes.push({ at, length: SWELL_PEAK, by: 'swell', note, loud: loud * (0.92 + random() * 0.16), layer, rise: 0.02, fall: 0.5 });
     }
   };
-  for (const bar of plan?.swells ?? []) swell('brass', bar, 0.5);
+  for (const bar of plan?.swells ?? []) swell('brass', bar + lead / BEATS_IN_BAR, 0.5);
+  if (lead > 0) {
+    const peak = time(lead);
+    notes.push({ at: Math.max(peak - ROLL_PEAK, 0), length: Math.min(ROLL_PEAK, peak), skip: Math.max(ROLL_PEAK - peak, 0), by: 'timpaniRoll', note: atLeast(38, chords[0]!.chord.bass), loud: 0.3, layer: 'drums', rise: 0.3, fall: 1 });
+  }
 
   /* The battle: everybody plays all the time, and the tension decides who is heard. */
   if (battle) {

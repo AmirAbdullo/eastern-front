@@ -81,7 +81,7 @@ export const sounds = {
   },
   // A switch on an iron panel: the spring gives, then it snaps in
   click: {
-    loud: -27, variants: 4, vary: [0.05, 0.15], most: 3, gap: 50,
+    loud: -29, variants: 4, vary: [0.05, 0.15], most: 3, gap: 50,
     layers: [
       { from: 'noise', length: 0.012, volume: 0.45, filters: [band(2600, 0.9)] },
       { from: 'body', length: 0.05, volume: 0.35, partials: [[410, 1, 0.04], [1130, 0.5, 0.025], [2180, 0.25, 0.015]] },
@@ -148,7 +148,7 @@ export const sounds = {
   },
   // A column sets out: many boots, not quite together
   march: {
-    loud: -29, variants: 4, vary: [0.05, 0.15], most: 2, gap: 160, far: 0.14,
+    loud: -27, variants: 4, vary: [0.05, 0.15], most: 2, gap: 160, far: 0.14,
     layers: [
       {
         from: 'grains', length: 0.13, rise: 0.02, volume: 0.8, rate: 240, grain: 0.006, filters: [band(950, 0.6), low(2600)],
