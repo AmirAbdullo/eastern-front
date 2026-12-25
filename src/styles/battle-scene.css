@@ -4,8 +4,6 @@
  */
 
 #battle {
-  position: relative;
-  --display: 'League Gothic Variable', 'Sofia Sans Condensed Variable', sans-serif;
   --typed: 'Libre Caslon Text', Georgia, serif;
 }
 

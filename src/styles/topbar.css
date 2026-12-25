@@ -313,7 +313,16 @@
   }
 
   /* The board has the rest. */
-  .purse > span:not(:first-child) {
+  .focus-button:not([hidden]) + .purse > span:not(:first-child) {
     display: none;
+  }
+
+  .focus-button[hidden] + .purse {
+    grid-column: 1 / -1;
+  }
+
+  .focus-button[hidden] + .purse > span {
+    flex: 1;
+    justify-content: center;
   }
 }

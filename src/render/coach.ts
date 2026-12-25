@@ -18,6 +18,8 @@ export interface Coach {
   show(advice: Advice | null): void;
   /** Moves it to another place in the page: into a dialog that is open, because nothing outside of that can be used. */
   sit(host: HTMLElement, screen: string): void;
+  /** Where the card is on the page, or null while there is none. */
+  place(): DOMRect | null;
   /** Buttons come and go while time runs, so the ring has to look for its own again. */
   follow(): void;
 }
@@ -81,6 +83,7 @@ export function createCoach(answer: (id: string) => void): Coach {
       card.dataset.screen = screen;
       if (card.parentElement !== host) host.prepend(card);
     },
+    place: () => (card.hidden ? null : card.getBoundingClientRect()),
     follow: ring,
   };
 }

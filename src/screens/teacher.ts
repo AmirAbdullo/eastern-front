@@ -41,6 +41,8 @@ export function switchHints(on: boolean): void {
 /** What the teacher can do to the game. */
 export interface Class {
   pause(): void;
+  /** Moves the map so that a region can be seen next to the card. */
+  reveal(region: string, card: DOMRect): void;
   /** The tutorial is over, or the player has had enough. */
   leave(finished: boolean): void;
 }
@@ -61,6 +63,8 @@ const coach = createCoach((id) => {
 });
 let shown: string | null = null;
 let last: Desk | null = null;
+/** The region that the map has been moved for. */
+let revealed: string | null = null;
 
 export function beginLessons(next: Class): void {
   room = next;
@@ -86,7 +90,11 @@ export function stopLessons(): void {
 export const inLessons = (): boolean => at !== null;
 
 /** The region the lesson is about, for the map to mark. */
-export const regionToMark = (): string | null => (at === null ? null : lessons[at]!.region ?? null);
+export function regionToMark(): string | null {
+  if (at === null) return null;
+  const { region, then } = lessons[at]!;
+  return (then && last?.selected === region ? then : region) ?? null;
+}
 
 function lessonCard(index: number): Advice {
   const { id, show, read } = lessons[index]!;
@@ -117,6 +125,12 @@ export function teach(desk: Desk | null): void {
       if (holds) room?.pause();
       coach.show(lessonCard(at));
       shown = id;
+      revealed = null;
+    }
+    const [region, card] = [regionToMark(), coach.place()];
+    if (region !== null && region !== revealed && card && desk.screen === 'campaign') {
+      revealed = region;
+      room?.reveal(region, card);
     }
   } else {
     if (!wanted) hint = null;

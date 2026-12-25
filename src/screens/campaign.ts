@@ -364,6 +364,7 @@ export async function startTutorial(): Promise<void> {
   looked = false;
   beginLessons({
     pause: () => clock.paused || clock.setPaused(true),
+    reveal,
     leave(finished) {
       count('tutorial_end', { finished });
       closeCampaign();
@@ -372,6 +373,22 @@ export async function startTutorial(): Promise<void> {
   });
   count('tutorial_start', {});
   location.hash = 'campaign';
+}
+
+/** Room for a piece and its name around the middle of a region, in pixels. */
+const PIECE_ROOM = 60;
+
+function reveal(region: string, card: DOMRect): void {
+  const { scale, x, y } = viewport.camera;
+  const box = canvas.getBoundingClientRect();
+  const at = { x: centerOf(region).x * scale + x + box.x, y: centerOf(region).y * scale + y + box.y };
+  const covered = at.x < card.right + PIECE_ROOM && at.y < card.bottom + PIECE_ROOM && at.y > card.top - PIECE_ROOM;
+  // On a phone the card is as wide as the map, so there is only room below it.
+  const narrow = card.width > box.width / 2;
+  if (covered && narrow) viewport.pan(0, (card.bottom + box.bottom) / 2 - at.y);
+  else if (covered) viewport.pan(card.right + PIECE_ROOM - at.x, 0);
+  else viewport.show(centerOf(region), RIM);
+  redraw();
 }
 
 /** Takes the campaign off the table. The one that this browser keeps stays where it is. */
@@ -1036,6 +1053,16 @@ function groupUnder(at: Point): string | null {
   return found?.id ?? null;
 }
 
+function zoom(...how: Parameters<typeof viewport.zoom>): void {
+  looked = true;
+  viewport.zoom(...how);
+}
+
+function overview(): void {
+  looked = true;
+  viewport.overview(centerOf(cursor));
+}
+
 listenToMap(canvas, {
   drawing: () => tool !== null,
   stroke,
@@ -1084,10 +1111,7 @@ listenToMap(canvas, {
     tip.hide();
     viewport.pan(dx, dy);
   },
-  zoom(factor, at, direct) {
-    looked = true;
-    viewport.zoom(factor, at, direct);
-  },
+  zoom,
   release: viewport.release,
 });
 
@@ -1131,9 +1155,9 @@ canvas.addEventListener('keydown', (event) => {
       refresh();
     } else select(null);
   }
-  else if (event.key === '+' || event.key === '=') viewport.zoom(ZOOM_STEP);
-  else if (event.key === '-') viewport.zoom(1 / ZOOM_STEP);
-  else if (event.key.toLowerCase() === 'o') viewport.overview(centerOf(cursor));
+  else if (event.key === '+' || event.key === '=') zoom(ZOOM_STEP);
+  else if (event.key === '-') zoom(1 / ZOOM_STEP);
+  else if (event.key.toLowerCase() === 'o') overview();
   else if (event.key.toLowerCase() === 'n') selectNext();
   else if (event.key.toLowerCase() === 'a') selectNextGroup();
   else if (event.key.toLowerCase() === 'm') sendTo(cursor);
@@ -1171,9 +1195,9 @@ function describeCursor(): string {
   return [where, ...who, ...battle, ...orders].join('. ');
 }
 
-screen.querySelector('[data-action=overview]')!.addEventListener('click', () => viewport.overview(centerOf(cursor)));
-screen.querySelector('[data-action=zoom-in]')!.addEventListener('click', () => viewport.zoom(ZOOM_STEP));
-screen.querySelector('[data-action=zoom-out]')!.addEventListener('click', () => viewport.zoom(1 / ZOOM_STEP));
+screen.querySelector('[data-action=overview]')!.addEventListener('click', overview);
+screen.querySelector('[data-action=zoom-in]')!.addEventListener('click', () => zoom(ZOOM_STEP));
+screen.querySelector('[data-action=zoom-out]')!.addEventListener('click', () => zoom(1 / ZOOM_STEP));
 
 void document.fonts.load('700 13px "Sofia Sans Condensed Variable"').then(redraw);
 refresh();

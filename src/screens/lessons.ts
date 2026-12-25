@@ -29,6 +29,8 @@ export interface Lesson {
   readonly show?: string;
   /** The same for a region on the map. */
   readonly region?: string;
+  /** The region to go on with, once that one is picked. */
+  readonly then?: string;
   /** Time stops when the lesson begins. The player can start it again. */
   readonly holds?: boolean;
   /** Only reading: a button leads on. */
@@ -60,7 +62,7 @@ export const lessons: readonly Lesson[] = [
     done: (desk) => (desk.selected === 'krasnodar' && desk.chosen > 0) || marching(desk, 'krasnodar', 'rostov') || started(desk),
   },
   { id: 'attack', region: 'rostov', holds: true, done: (desk) => marching(desk, 'krasnodar', 'rostov') || started(desk) },
-  { id: 'pincer', region: 'stavropol', holds: true, done: (desk) => marching(desk, 'stavropol', 'rostov') || started(desk) },
+  { id: 'pincer', region: 'stavropol', then: 'rostov', holds: true, done: (desk) => marching(desk, 'stavropol', 'rostov') || started(desk) },
   { id: 'time', show: '[data-action=toggle-pause]', done: started },
   {
     id: 'zoomIn', region: 'rostov', holds: true, show: '[data-action=fight-battle]',

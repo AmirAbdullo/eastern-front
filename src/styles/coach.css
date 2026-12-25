@@ -157,6 +157,38 @@ dialog .coach {
 }
 
 @media (max-width: 900px) {
+  /* The map is small, so the step and the way out share a line. */
+  .coach:not([hidden]) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+  }
+
+  .coach-words,
+  .coach-answers:not(:has(.main-button)) {
+    grid-row: 1;
+    grid-column: 1 / -1;
+  }
+
+  .coach-words .kicker {
+    line-height: 2rem;
+  }
+
+  .coach-answers:not(:has(.main-button)) {
+    z-index: 1;
+    place-self: start end;
+    gap: 0 0.9rem;
+    margin: -0.35rem 0 0;
+    font-size: var(--size-small);
+  }
+
+  .coach-answers:has(.main-button) {
+    grid-column: 1 / -1;
+  }
+
+  .coach-progress {
+    display: none;
+  }
+
   .coach {
     top: calc(var(--bar, 3.5rem) + 0.4rem);
     left: 0.4rem;
@@ -183,13 +215,6 @@ dialog .coach {
     line-height: 1.35;
   }
 
-  .coach-progress {
-    margin-top: 0.4rem;
-  }
-
-  .coach-answers {
-    margin-top: 0.3rem;
-  }
 
   .coach .plain-button,
   .coach-answers .main-button {
