@@ -40,11 +40,13 @@ import { battleSpot, pieceSize } from '../render/worldView';
 import { play } from '../sound';
 import { storage } from '../storage';
 import { t } from '../text';
-import { dropMatch, openMatch } from './battle';
+import { dropMatch, openMatch, pickedInBattle } from './battle';
 import { createClock } from './clock';
 import { store } from './saves';
 import { loadBattlegrounds } from './battlegrounds';
-import { shapesOf, worldOf, worlds } from './worlds';
+import { opening } from './lessons';
+import { beginLessons, inLessons, regionToMark, stopLessons, teach } from './teacher';
+import { shapesOf, tutorialWorld, worldOf, worlds } from './worlds';
 
 const ZOOM_STEP = 1.3;
 /** Keeps what the camera shows this far from the rim, in map units. */
@@ -247,7 +249,7 @@ function finish(): void {
 function save(): void {
   savedAt = performance.now();
   // On the title, the campaign that this browser keeps is still waiting to go on.
-  if (player === null || saved === campaign) return;
+  if (player === null || saved === campaign || world === tutorialWorld) return;
   saved = campaign;
   store(currentCampaign());
 }
@@ -301,8 +303,76 @@ function redraw(): void {
       },
       now,
     );
+    placeMark();
     if (!settled || more) redraw();
   });
+}
+
+/** A ring on the region that a lesson is about. */
+const mark = element('div', 'region-mark');
+mark.hidden = true;
+canvas.after(mark);
+
+function placeMark(): void {
+  const id = regionToMark();
+  mark.hidden = id === null;
+  if (id === null) return;
+  const { scale, x, y } = viewport.camera;
+  const { center } = shapes.regions.get(id)!;
+  mark.style.setProperty('transform', `translate(${center.x * scale + x}px, ${center.y * scale + y}px)`);
+}
+
+/* ---------- Lessons and hints ---------- */
+
+/** The player has moved the map. */
+let looked = false;
+let marked: string | null = null;
+
+// Often enough for a lesson to follow what the player does, and rare enough to cost nothing.
+setInterval(() => {
+  const inBattle = location.hash === '#battle' && campaign.hexBattle !== null;
+  const playing = player !== null && (inBattle || !screen.hidden) && (inLessons() || currentCampaign() !== null);
+  teach(!playing ? null : {
+    world, campaign, player: player!, screen: inBattle ? 'battle' : 'campaign', selected, chosen: chosenIds.size, looked,
+    paused: clock.paused,
+    board: document.querySelector('#production[open]') ? 'production' : document.querySelector('#focuses[open]') ? 'focuses' : null,
+    pickedInBattle: inBattle ? pickedInBattle() : null,
+    hungry: campaign.units.filter(({ id, side }) => side === player && hungryUnits().has(id)).length,
+  });
+  if (marked !== regionToMark()) {
+    marked = regionToMark();
+    redraw();
+  }
+}, 250);
+
+/** The campaign with the lessons. It takes the place of no save, and is not saved itself. */
+export async function startTutorial(): Promise<void> {
+  save();
+  await loadMap();
+  world = tutorialWorld;
+  open({ player: world.scenario.playable![0]!, campaign: newState() });
+  order(opening);
+  looked = false;
+  beginLessons({
+    pause: () => clock.paused || clock.setPaused(true),
+    leave(finished) {
+      count('tutorial_end', { finished });
+      closeCampaign();
+      location.hash = 'title';
+    },
+  });
+  count('tutorial_start', {});
+  location.hash = 'campaign';
+}
+
+/** Takes the campaign off the table. The one that this browser keeps stays where it is. */
+function closeCampaign(): void {
+  for (const dialog of document.querySelectorAll('dialog[open]')) (dialog as HTMLDialogElement).close();
+  clock.setPaused(true);
+  dropMatch();
+  player = null;
+  world = worlds[0]!;
+  campaign = newState();
 }
 
 function refresh(): void {
@@ -598,7 +668,7 @@ export function showCampaign(): void {
 
 /** The campaign being played, or null before the first one and after the end. */
 export function currentCampaign(): SavedCampaign | null {
-  return player === null || campaign.winner || isGone() ? null : { player, campaign };
+  return player === null || campaign.winner || isGone() || world === tutorialWorld ? null : { player, campaign };
 }
 
 /** War cannot be taken back, so the player first sees with whom it would be. */
@@ -790,7 +860,11 @@ function describeEvent(event: CampaignEvent): News[] {
 
 /* ---------- Starting and loading ---------- */
 
+/** Whether there is anything to go back to on the campaign screen: also the tutorial, which is no save. */
+export const onTheTable = (): boolean => currentCampaign() !== null || (player !== null && inLessons());
+
 export async function newCampaign(id: string, side: string): Promise<void> {
+  if (id === tutorialWorld.scenario.id) return startTutorial();
   await loadMap();
   world = worldOf(id);
   open({ player: side, campaign: newState() });
@@ -812,6 +886,7 @@ export async function loadCampaign(save: SavedCampaign): Promise<void> {
 /** Puts a campaign on the map in place of the one before. */
 function open(next: SavedCampaign): void {
   dropMatch();
+  stopLessons();
   ({ campaign, player } = next);
   world = worldOf(campaign.scenarioId);
   useFlagsOf(world.scenario.startDate);
@@ -971,10 +1046,14 @@ listenToMap(canvas, {
   },
   pan(dx, dy) {
     mouse = null;
+    looked = true;
     tip.hide();
     viewport.pan(dx, dy);
   },
-  zoom: viewport.zoom,
+  zoom(factor, at, direct) {
+    looked = true;
+    viewport.zoom(factor, at, direct);
+  },
   release: viewport.release,
 });
 

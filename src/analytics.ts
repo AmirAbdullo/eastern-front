@@ -8,6 +8,8 @@ type GameEvent =
   | ['campaign_end', { campaign: string; side: string; won: boolean; days: number }]
   | ['battle_fought', { campaign: string }]
   | ['practice_start', { side: string }]
+  | ['tutorial_start', Record<string, never>]
+  | ['tutorial_end', { finished: boolean }]
   | ['app_install', Record<string, never>];
 
 declare global {

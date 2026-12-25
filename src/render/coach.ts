@@ -16,6 +16,8 @@ export interface Advice {
 export interface Coach {
   /** Shows a card, or takes it away. The same card again changes nothing. */
   show(advice: Advice | null): void;
+  /** Moves it to another place in the page: into a dialog that is open, because nothing outside of that can be used. */
+  sit(host: HTMLElement): void;
   /** Buttons come and go while time runs, so the ring has to look for its own again. */
   follow(): void;
 }
@@ -74,6 +76,9 @@ export function createCoach(answer: (id: string) => void): Coach {
       card.classList.remove('arrives');
       void card.offsetWidth;
       card.classList.add('arrives');
+    },
+    sit(host) {
+      if (card.parentElement !== host) host.append(card);
     },
     follow: ring,
   };

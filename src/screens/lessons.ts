@@ -101,29 +101,34 @@ export interface Hint {
   /** Its texts are `hint.<id>` and `hint.<id>.text`. */
   readonly id: string;
   readonly show?: string;
+  /** The screen it is for. */
+  readonly screen: Desk['screen'];
   when(desk: Desk): boolean;
 }
 
 /** The first one that fits is shown. Each of them once, ever. */
 export const hints: readonly Hint[] = [
-  { id: 'hexBattle', when: ({ screen, campaign }) => screen === 'battle' && campaign.hexBattle !== null },
-  { id: 'begin', show: '[data-action=toggle-pause]', when: ({ screen, campaign, paused }) => screen === 'campaign' && campaign.tick === 0 && paused },
-  { id: 'fight', when: (desk) => desk.screen === 'campaign' && Object.values(desk.campaign.battles).some(({ attacker, defender }) => attacker === desk.player || defender === desk.player) },
-  { id: 'units', when: ({ screen, chosen, campaign }) => screen === 'campaign' && chosen > 0 && campaign.tick > 0 },
-  { id: 'supply', when: ({ screen, hungry }) => screen === 'campaign' && hungry > 0 },
+  { id: 'hexBattle', screen: 'battle', when: ({ campaign }) => campaign.hexBattle !== null },
+  { id: 'begin', screen: 'campaign', show: '[data-action=toggle-pause]', when: ({ campaign, paused }) => campaign.tick === 0 && paused },
   {
-    id: 'focus', show: '[data-action=open-focuses]',
-    when: ({ screen, campaign, player, world }) => screen === 'campaign' && campaign.tick > 8 && !!world.scenario.focuses?.[player] &&
+    id: 'fight', screen: 'campaign',
+    when: ({ campaign, player }) => Object.values(campaign.battles).some(({ attacker, defender }) => attacker === player || defender === player),
+  },
+  { id: 'units', screen: 'campaign', when: ({ chosen, campaign }) => chosen > 0 && campaign.tick > 0 },
+  { id: 'supply', screen: 'campaign', when: ({ hungry }) => hungry > 0 },
+  {
+    id: 'focus', screen: 'campaign', show: '[data-action=open-focuses]',
+    when: ({ campaign, player, world }) => campaign.tick > 8 && !!world.scenario.focuses?.[player] &&
       campaign.focus[player]?.current === null && !campaign.industry[player]?.staff.focuses,
   },
   {
-    id: 'armies',
-    when: ({ screen, campaign, player, world }) => screen === 'campaign' && campaign.tick > 40 && isAtWar(campaign, world, player) &&
+    id: 'armies', screen: 'campaign',
+    when: ({ campaign, player, world }) => campaign.tick > 40 && isAtWar(campaign, world, player) &&
       campaign.groups.some(({ side, plan }) => side === player && plan === null) && frontRegions(campaign, world, player).length > 0,
   },
-  { id: 'production', show: '[data-action=open-production]', when: ({ screen, campaign }) => screen === 'campaign' && campaign.tick > 120 },
+  { id: 'production', screen: 'campaign', show: '[data-action=open-production]', when: ({ campaign }) => campaign.tick > 120 },
 ];
 
 export function hintNow(desk: Desk, seen: ReadonlySet<string>): Hint | null {
-  return hints.find(({ id, when }) => !seen.has(id) && when(desk)) ?? null;
+  return hints.find(({ id, screen, when }) => screen === desk.screen && !seen.has(id) && when(desk)) ?? null;
 }

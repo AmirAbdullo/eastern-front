@@ -508,6 +508,9 @@ function canStillDoAll(unit: Unit): boolean {
   return !unit.attacked && unit.movesLeft >= unitTypeDef(ruleset, unit.type).movement;
 }
 
+/** The unit in the player's hand. */
+export const pickedInBattle = (): string | null => selectedId;
+
 export function matchOpen(): boolean {
   return match !== null;
 }

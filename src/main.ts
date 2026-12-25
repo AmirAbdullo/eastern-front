@@ -16,7 +16,7 @@ settleIn();
 
 // After the texts are in place, because the screens fill in the rest right away.
 // All at once: one after the other, each would cost a slow phone a round trip.
-const [{ currentCampaign, loadCampaign, showCampaign }, { matchOpen }, { stored }, { countScreen }, { showStatistics }, { showPlace }, { showTitle }] = await Promise.all([
+const [{ loadCampaign, onTheTable, showCampaign }, { matchOpen }, { stored }, { countScreen }, { showStatistics }, { showPlace }, { showTitle }] = await Promise.all([
   import('./screens/campaign'), import('./screens/battle'), import('./screens/saves'), import('./analytics'),
   import('./screens/about'), import('./screens/menu'), import('./screens/title'),
 ]);
@@ -35,7 +35,7 @@ function destination(): string {
   if (!Object.hasOwn(SCREENS, wanted)) return 'title';
   if (wanted === 'practice') return matchOpen() ? 'battle' : 'practice';
   if (wanted === 'title' || wanted === 'about') return wanted;
-  if (!currentCampaign()) return wanted === 'campaign' && campaignShown() ? 'campaign' : 'title';
+  if (!onTheTable()) return wanted === 'campaign' && campaignShown() ? 'campaign' : 'title';
   return wanted === 'battle' && !matchOpen() ? 'campaign' : wanted;
 }
 

@@ -2,7 +2,7 @@ import { canInstall, install, onAppChange, update, updateReady } from '../pwa';
 import { part } from '../render/parts';
 import { listenForClicks, soundOn, switchSound } from '../sound';
 import { t } from '../text';
-import { currentCampaign, pausesForBattles, switchPause } from './campaign';
+import { currentCampaign, onTheTable, pausesForBattles, switchPause } from './campaign';
 import { savesWork } from './saves';
 
 const menu = document.querySelector<HTMLElement>('#menu')!;
@@ -19,7 +19,7 @@ const help = document.querySelector<HTMLDialogElement>('#help')!;
 const mayUpdate = (): boolean => updateReady() && (savesWork() || !currentCampaign());
 
 function refresh(): void {
-  toCampaign.hidden = currentCampaign() === null;
+  toCampaign.hidden = !onTheTable();
   installButton.hidden = !canInstall();
   updateButton.hidden = !mayUpdate();
   for (const [toggle, on] of [[soundButton, soundOn()], [pauseButton, pausesForBattles()]] as const) {
