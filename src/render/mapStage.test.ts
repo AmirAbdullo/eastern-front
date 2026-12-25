@@ -8,7 +8,8 @@ vi.mock('./gl/worldMap', () => ({ createGlMap }));
 vi.mock('./worldView', () => ({ drawWorld }));
 vi.mock('./flags', () => ({ whenFlagLoads: () => {} }));
 vi.mock('./models/sprites', () => ({ whenBaked: () => {} }));
-vi.mock('./motion', () => ({ reducedMotion: () => true }));
+let still = true;
+vi.mock('./motion', () => ({ reducedMotion: () => still }));
 
 /** The canvas of a screen, as far as the map needs one. */
 const canvas = {
@@ -40,6 +41,85 @@ async function open(say?: (empty: boolean) => void) {
   stage.draw(scene, 0);
   await vi.advanceTimersByTimeAsync(10);
 }
+
+describe('frames that are left out', () => {
+  beforeEach(() => {
+    still = false;
+    vi.stubGlobal('window', globalThis);
+    createGlMap.mockReset();
+  });
+  afterEach(() => {
+    still = true;
+    vi.unstubAllGlobals();
+  });
+
+  /** A screen that shows so many pictures a second. Returns in which of its frames the map was drawn, after the first ones. */
+  async function drawnOn(hertz: number, frames: number, more: boolean, change: (graphics: typeof import('./graphics')) => void = () => {}): Promise<number[]> {
+    vi.resetModules();
+    let asked: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => asked.push(callback));
+    const map = { ...glMap(), draw: vi.fn(() => more) };
+    createGlMap.mockResolvedValue(map);
+    const [{ createMapStage }, graphics] = await Promise.all([import('./mapStage'), import('./graphics')]);
+    change(graphics);
+    // As the screens do it: at most one drawing for each frame.
+    let waiting = false;
+    const redraw = (): void => {
+      if (waiting) return;
+      waiting = true;
+      requestAnimationFrame((now) => {
+        waiting = false;
+        if (stage.draw(scene, now)) redraw();
+      });
+    };
+    const own = { ...canvas, before: (picture: { nextElementSibling: unknown }) => { picture.nextElementSibling = own; } } as unknown as HTMLCanvasElement;
+    const stage = createMapStage(own, redraw);
+    redraw();
+    const drawn: number[] = [];
+    let before = 0;
+    for (let i = 0; i < frames + 60; i++) {
+      // A timer would take much longer than a frame here.
+      await new Promise<void>((done) => {
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = () => {
+          port1.close();
+          done();
+        };
+        port2.postMessage(null);
+      });
+      const now = asked;
+      asked = [];
+      // No screen is exact.
+      for (const callback of now) callback((i * 1000) / hertz + Math.sin(i * 7) * 0.4);
+      if (map.draw.mock.calls.length > before && i >= 60) drawn.push(i - 60);
+      before = map.draw.mock.calls.length;
+    }
+    return drawn;
+  }
+  const gaps = (drawn: readonly number[]) => [...new Set(drawn.slice(1).map((at, i) => at - drawn[i]!))];
+
+  it('draws the sea thirty times a second at rest, always the same number of frames apart', async () => {
+    expect(gaps(await drawnOn(60, 40, false))).toEqual([2]);
+    expect(gaps(await drawnOn(144, 60, false))).toEqual([5]);
+    expect(gaps(await drawnOn(180, 60, false))).toEqual([6]);
+  });
+
+  it('draws every frame while something changes', async () => {
+    expect(gaps(await drawnOn(180, 30, true))).toEqual([1]);
+  });
+
+  it('never draws more often than the settings allow', async () => {
+    const most = (fps: 30 | 60 | 120) => ({ setPart }: typeof import('./graphics')) => setPart('fps', fps);
+    expect(gaps(await drawnOn(60, 40, true, most(60)))).toEqual([1]);
+    expect(gaps(await drawnOn(144, 60, true, most(60)))).toEqual([3]);
+    expect(gaps(await drawnOn(180, 60, true, most(60)))).toEqual([3]);
+    expect(gaps(await drawnOn(180, 60, false, most(30)))).toEqual([6]);
+  });
+
+  it('draws the sea of the highest preset more often', async () => {
+    expect(gaps(await drawnOn(180, 60, false, ({ setPreset }) => setPreset('ultra')))).toEqual([3]);
+  });
+});
 
 describe('the map on the graphics card', () => {
   beforeEach(() => {

@@ -88,12 +88,8 @@ vec3 fromOklab(vec3 lab) {
 }
 `;
 
-/**
- * Whether the target of `surface` holds linear light. This is the only place that decides it: it becomes true in the same
- * commit in which gl/frame.ts gives `surface` a target of its own. Until then all of it goes to the canvas, in the colors of
- * the screen.
- */
-const LINEAR = false;
+/** Whether the target of `surface` holds linear light. This is the only place that decides it, and gl/frame.ts relies on it. */
+const LINEAR = true;
 
 /**
  * The last step of every program that draws into `surface`: takes linear light, and gives what the target wants, multiplied

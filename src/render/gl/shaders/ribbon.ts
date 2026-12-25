@@ -1,10 +1,22 @@
 import { ground, place, plainVertex, program, scales, type Target } from './common';
 
+/**
+ * Half a dark line in linear light looks thinner than half of it in the colors of the screen, and half a pale one stronger. All
+ * lines were picked on a screen, so on the ground their share is changed to one that looks the same there. That is exact on
+ * ground of a middle tone (0.48 of the screen is 0.2 in light) and close to it on any other.
+ */
+const evenly = `
+float evenly(vec3 c, float a) {
+  vec2 tone = vec2(dot(c, vec3(0.3, 0.59, 0.11)), 0.48);
+  vec3 lit = toLinear(vec3(tone, mix(tone.y, tone.x, a)));
+  return abs(lit.x - lit.y) < 0.01 ? a : clamp((lit.z - lit.y) / (lit.x - lit.y), 0.0, 1.0);
+}
+`;
+
 /** Colors come as those of the screen. */
 const paint = (target: Target) => (target === 'surface'
-  ? { more: ground, color: (a: string) => `ground(toLinear(uColor4.rgb), ${a})` }
+  ? { more: ground + evenly, color: (a: string) => `ground(toLinear(uColor4.rgb), evenly(uColor4.rgb, ${a}))` }
   : { more: '', color: (a: string) => `vec4(uColor4.rgb * ${a}, ${a})` });
-
 
 /**
  * Lines as ribbons. `uWidth` is in map units and `uLeast` in CSS pixels, and the wider one counts. `uAppear` and `uDash` are

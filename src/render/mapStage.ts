@@ -1,5 +1,6 @@
 import { reducedMotion } from './motion';
 import type { GlMap } from './gl/worldMap';
+import type { Quality } from './graphics';
 import { whenFlagLoads } from './flags';
 import { whenBaked } from './models/sprites';
 import { drawWorld, type WorldScene } from './worldView';
@@ -19,6 +20,8 @@ let shared: GlMap | null = null;
 /** Nobody has to wait longer than this for the map. */
 const PATIENCE = 5000;
 let loading = false;
+/** The settings, as soon as the map is loaded. */
+let settings: () => Pick<Quality, 'fps' | 'idle'> = () => ({ fps: 0, idle: 30 });
 const redraws = new Set<() => void>();
 const redrawAll = (): void => redraws.forEach((redraw) => redraw());
 whenBaked(() => shared?.renew(false));
@@ -59,6 +62,7 @@ function load(): void {
       const map = await createGlMap();
       if (!map) return;
       shared = map;
+      settings = graphics;
       const stopListening = whenGraphicsChange((next) => {
         map.setQuality(next);
         redrawAll();
@@ -89,12 +93,37 @@ function load(): void {
 /** Whoever waits longer than this for the first picture is told what for. A shorter wait would only make words flash up. */
 const SAY_AFTER = 300;
 
-/** While nothing happens, the sea still moves, but not at the full rate of the screen. */
-const IDLE_MS = 30;
+/**
+ * How long one picture of the screen lasts, from the times that frames began. Whoever leaves out frames has to count them:
+ * a timer meets the screen now a little early and now a little late, and what moves slowly stutters.
+ */
+export function createBeat() {
+  let gaps: number[] = [];
+  let last = 0;
+  return {
+    /** Once for each frame. The same one twice does not matter. */
+    saw(now: number): void {
+      const gap = now - last;
+      last = now;
+      if (gap > 2 && gap < 100) gaps = [...gaps.slice(-23), gap];
+    },
+    /** How many pictures the screen has shown in so many milliseconds. */
+    count(ms: number): number {
+      if (gaps.length === 0) return (ms * 60) / 1000;
+      // Some are longer because nobody asked for a frame in between. They count for nothing, and the others all the same.
+      const short = gaps.toSorted((a, b) => a - b)[Math.floor(gaps.length / 4)]!;
+      const single = gaps.filter((gap) => gap < short * 1.5);
+      return (ms * single.length) / single.reduce((sum, gap) => sum + gap, 0);
+    },
+  };
+}
 
 /** `say` hears whether the place of the map has been empty for a while, and when it no longer is. */
 export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void, say: (empty: boolean) => void = () => {}): MapStage {
-  let [clear, waiting] = [false, 0];
+  let clear = false;
+  const beat = createBeat();
+  /** When the last picture was drawn, how many frames of the screen nothing happens from now on, and whether they are being counted. */
+  let [drawn, left, counting] = [-Infinity, 0, false];
   /** The plain map is on the canvas. */
   let plain = false;
   let [saying, said] = [0, false];
@@ -110,8 +139,20 @@ export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void, sa
     if (said) say((said = false));
   }
 
+  /** Counts the frames that are left out while only the sea moves. That costs next to nothing, other than asking the screen for its next picture. */
+  function countDown(now: number): void {
+    beat.saw(now);
+    if (--left > 0) {
+      requestAnimationFrame(countDown);
+      return;
+    }
+    counting = false;
+    redraw();
+  }
+
   return {
     draw(scene, now) {
+      beat.saw(now);
       // On a screen that is closed. The picture is with the open one.
       if (canvas.offsetParent === null) {
         setEmpty(false);
@@ -139,11 +180,16 @@ export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void, sa
       }
       setEmpty(false);
       const { canvas: picture } = shared;
-      if (picture.nextElementSibling !== canvas) canvas.before(picture);
+      let fresh = !clear;
+      if (picture.nextElementSibling !== canvas) {
+        canvas.before(picture);
+        fresh = true;
+      }
       const { style } = picture;
       const box = [canvas.offsetLeft, canvas.offsetTop, canvas.offsetWidth, canvas.offsetHeight].map((value) => `${value}px`);
       if (style.left !== box[0] || style.top !== box[1] || style.width !== box[2] || style.height !== box[3]) {
         [style.left, style.top, style.width, style.height] = box as [string, string, string, string];
+        fresh = true;
       }
       if (!clear) {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -151,15 +197,19 @@ export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void, sa
         canvas.classList.add('is-clear');
         [clear, plain] = [true, false];
       }
+      const { fps, idle } = settings();
+      // At most as many as asked for: every third picture of a screen with 144 Hz makes 48, and every second one would be over 60.
+      const apart = fps === 0 ? 1 : Math.max(Math.ceil(beat.count(1000 / fps) - 0.1), 1);
+      if (!fresh && apart > 1 && Math.round(beat.count(now - drawn)) < apart) return true;
+      drawn = now;
       const still = reducedMotion();
-      const more = shared.draw(scene, now, still);
-      if (more) return true;
-      if (!still && !waiting) {
-        waiting = window.setTimeout(() => {
-          waiting = 0;
-          redraw();
-        }, IDLE_MS - 12);
-      }
+      if (shared.draw(scene, now, still)) return true;
+      if (still) return false;
+      // While nothing happens, the sea still moves, but not at the full rate of the screen.
+      left = Math.max(Math.round(beat.count(1000 / idle)), apart) - 1;
+      if (left <= 0) return true;
+      if (!counting) requestAnimationFrame(countDown);
+      counting = true;
       return false;
     },
   };
