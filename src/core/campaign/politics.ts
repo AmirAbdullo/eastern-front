@@ -1,5 +1,7 @@
 import type { Amounts, CampaignEvent, CampaignState, CampaignUnit, World } from './types';
-import { areEnemies, areFriends, isAtWar, isThere, neighborsOf, onGround, pairOf, regionDef } from './world';
+import {
+  areEnemies, areFriends, heirOf, homeOf, isAtWar, isThere, neighborsOf, onGround, pairOf, provinceDef, provincesOf, regionOf, sharesOf,
+} from './world';
 
 /*
  * What sides do to each other besides fighting: declare war, take each other's side, and take over land without
@@ -82,35 +84,39 @@ export function takeRegions(
 ): CampaignState {
   const taken = regions.filter((id) => state.owners[id] !== undefined && state.owners[id] !== side);
   if (taken.length === 0) return state;
-  const losers = new Set(taken.map((id) => state.owners[id]!));
+  const provinces = new Set(taken.flatMap((id) => provincesOf(world, id)));
+  const losers = new Set([...taken.map((id) => state.owners[id]!), ...[...provinces].map((id) => state.holders[id]!)]);
+  losers.delete(side);
   const owners = { ...state.owners };
   const homes = { ...state.homes };
   for (const id of taken) {
     owners[id] = homes[id] = side;
     events.push({ type: 'handedOver', side, region: id });
   }
-  const units = goBack({ ...state, owners }, world, new Set(taken));
+  const holders = { ...state.holders };
+  for (const id of provinces) holders[id] = side;
+  const units = goBack({ ...state, holders }, world, provinces);
   const next = {
-    ...state, owners, homes, units,
+    ...state, holders, owners, homes, units,
     training: state.training.filter((order) => !taken.includes(order.region)),
-    battles: Object.fromEntries(Object.entries(state.battles).filter(([id]) => !taken.includes(id))),
+    battles: Object.fromEntries(Object.entries(state.battles).filter(([id]) => !provinces.has(id))),
   };
   // An army without land is an army no more.
   const gone = [...losers].filter((id) => !isThere(next, world, id));
   return gone.reduce<CampaignState>((now, id) => dissolve(now, id), next);
 }
 
-/** Most regions a unit crosses to get out of a country that has given up. */
-const WAY_OUT = 6;
+/** Most provinces a unit crosses to get out of a country that has given up. */
+const WAY_OUT = 15;
 
 /** Units on land that is no longer their side's or a friend's go to the closest that is. Some have no way there. */
-function goBack(state: CampaignState, world: World, regions: ReadonlySet<string>): CampaignUnit[] {
+function goBack(state: CampaignState, world: World, provinces: ReadonlySet<string>): CampaignUnit[] {
   return state.units.flatMap((unit) => {
-    const ours = (id: string) => areFriends(state, state.owners[id]!, unit.side);
-    if (!regions.has(unit.region) || ours(unit.region)) return [unit];
-    const steps = new Map([[unit.region, 0]]);
+    const ours = (id: string) => areFriends(state, state.holders[id]!, unit.side);
+    if (!provinces.has(unit.province) || ours(unit.province)) return [unit];
+    const steps = new Map([[unit.province, 0]]);
     for (const [id, count] of steps) {
-      if (ours(id)) return [{ ...unit, region: id, path: [], covered: 0, dug: 0 }];
+      if (ours(id)) return [{ ...unit, province: id, path: [], covered: 0, dug: 0 }];
       if (count < WAY_OUT) for (const next of neighborsOf(world, id)) if (!steps.has(next)) steps.set(next, count + 1);
     }
     return [];
@@ -119,26 +125,45 @@ function goBack(state: CampaignState, world: World, regions: ReadonlySet<string>
 
 /* ---------- Giving up ---------- */
 
-/** A country's own regions that hang together with its capital over land. */
-function mainland({ homes }: Pick<CampaignState, 'homes'>, world: World, side: string): string[] {
+const mainlands = new WeakMap<object, Map<string, readonly string[]>>();
+
+/** A country's own provinces that hang together with its capital over land, and the islands of its regions. */
+function mainland({ homes }: Pick<CampaignState, 'homes'>, world: World, side: string): readonly string[] {
+  let bySide = mainlands.get(homes);
+  if (!bySide) mainlands.set(homes, (bySide = new Map()));
+  const known = bySide.get(side);
+  if (known) return known;
   const capital = world.scenario.capitals?.[side];
   if (capital === undefined) return [];
   const found = new Set([capital]);
   for (const id of found) {
-    const { sea } = regionDef(world, id);
-    for (const next of neighborsOf(world, id)) if (homes[next] === side && !sea?.includes(next)) found.add(next);
+    const { sea, region } = provinceDef(world, id);
+    for (const next of neighborsOf(world, id)) {
+      const other = regionOf(world, next);
+      if (homes[other] === side && (other === region || !sea?.includes(next))) found.add(next);
+    }
   }
-  return [...found];
+  const all = [...found];
+  bySide.set(side, all);
+  return all;
+}
+
+/** What losing a province means to a country: some of what its region is worth, and most of that is in the city and the other towns. */
+function weightOf(world: World, id: string): number {
+  const { region, points = 0 } = provinceDef(world, id);
+  const { factories = 0 } = world.scenario.regions[region]!;
+  const all = provincesOf(world, region).reduce((sum, other) => sum + 1 + (provinceDef(world, other).points ?? 0), 0);
+  return ((0.5 + factories) * (1 + points)) / all;
 }
 
 /** How much of its own land and factories the enemies of a country hold, from 0 to 1. */
-function shareLost(state: CampaignState, world: World, side: string): number {
+export function shareLost(state: CampaignState, world: World, side: string): number {
   let all = 0;
   let lost = 0;
   for (const id of mainland(state, world, side)) {
-    const worth = 0.5 + (world.scenario.regions[id]!.factories ?? 0);
+    const worth = weightOf(world, id);
     all += worth;
-    if (areEnemies(state, side, state.owners[id]!)) lost += worth;
+    if (areEnemies(state, side, state.holders[id]!)) lost += worth;
   }
   return all > 0 ? lost / all : 0;
 }
@@ -150,50 +175,53 @@ export function mustGiveUp(state: CampaignState, world: World, side: string): bo
   if (!surrender || capital === undefined || state.fallen.includes(side) || !isAtWar(state, world, side)) return false;
   const [withCapital, without] = world.rules.giveUp;
   const limit = surrender.limits[side] ?? withCapital;
-  return shareLost(state, world, side) >= (areEnemies(state, side, state.owners[capital]!) ? limit : Math.max(limit, without));
+  return shareLost(state, world, side) >= (areEnemies(state, side, state.holders[capital]!) ? limit : Math.max(limit, without));
 }
 
 /**
- * A country gives up. Its army is gone, and its enemies share what it still holds: everybody gets what is closest
- * to where they stand, and countries it had occupied get their own land back. The overseas land of some fights on.
- * A country in a faction is only gone until its friends take its land back.
+ * A country gives up. Its army is gone, and its enemies share what it still holds. What is left of a region goes to whoever has
+ * its city or most of it, or else to the closest one, and countries it had occupied get their own land back. The overseas land
+ * of some fights on. A country in a faction is only gone until its friends take its land back.
  */
 export function capitulate(state: CampaignState, world: World, side: string, events: CampaignEvent[]): CampaignState {
   const exile = world.scenario.surrender?.exiles.includes(side);
   const own = new Set(mainland(state, world, side));
-  const lost = Object.keys(state.owners).filter((id) =>
-    state.owners[id] === side && !(exile && state.homes[id] === side && !own.has(id)));
-  const owners = { ...state.owners };
+  const lost = Object.keys(state.holders).filter((id) =>
+    state.holders[id] === side && !(exile && homeOf(state, world, id) === side && !own.has(id)));
+  const holders = { ...state.holders };
   const isEnemy = (id: string) => areEnemies(state, side, id);
   const enemies = enemiesOf(state, side).filter((id) => isThere(state, world, id));
-  for (const id of lost) {
-    const home = state.homes[id]!;
-    if (home !== side && (isEnemy(home) || enemies.some((other) => areFriends(state, other, home)))) {
-      owners[id] = home;
-      continue;
-    }
-    const seen = new Set([id]);
-    let winner: string | undefined;
+  const winnerOf = (region: string): string => {
+    const home = state.homes[region]!;
+    if (home !== side && (isEnemy(home) || enemies.some((other) => areFriends(state, other, home)))) return home;
+    if (isEnemy(state.holders[region]!)) return state.holders[region]!;
+    const most = sharesOf(state, world, region).find(([other]) => isEnemy(other));
+    if (most) return most[0];
+    const seen = new Set([region]);
     for (const at of seen) {
-      if (isEnemy(state.owners[at]!)) {
-        winner = state.owners[at]!;
-        break;
-      }
+      if (isEnemy(state.holders[at]!)) return state.holders[at]!;
       for (const next of neighborsOf(world, at)) seen.add(next);
     }
-    owners[id] = winner ?? enemies[0] ?? side;
-  }
+    return enemies[0] ?? side;
+  };
+  const winners = new Map([...new Set(lost.map((id) => regionOf(world, id)))].map((region) => [region, winnerOf(region)]));
+  for (const id of lost) holders[id] = winners.get(regionOf(world, id))!;
   events.push({ type: 'capitulated', side });
   const gone = new Set(lost);
   const left = {
-    ...state, owners, fallen: [...state.fallen, side],
-    units: state.units.filter((unit) => unit.side !== side || (exile && !gone.has(unit.region))),
+    ...state, holders, owners: passOn({ ...state, holders }, world), fallen: [...state.fallen, side],
+    units: state.units.filter((unit) => unit.side !== side || (exile && !gone.has(unit.province))),
     groups: exile ? state.groups : state.groups.filter((group) => group.side !== side),
     training: state.training.filter((order) => !gone.has(order.region)),
     battles: Object.fromEntries(Object.entries(state.battles).filter(([id]) => !gone.has(id))),
   };
   const next = { ...left, units: goBack(left, world, gone) };
   return isThere(next, world, side) || next.factions[side] ? next : dissolve(next, side);
+}
+
+/** The owners of all regions, with an heir for those whose owner has nothing left there. */
+function passOn(state: CampaignState, world: World): Readonly<Record<string, string>> {
+  return Object.fromEntries(Object.entries(state.owners).map(([region, owner]) => [region, heirOf(state, world, region) ?? owner]));
 }
 
 /** Most of its land that a country can still miss when it stands on its own feet again. */
@@ -203,7 +231,7 @@ const MOSTLY_FREE = 0.2;
 export function backHome(state: CampaignState, world: World): CampaignState {
   if (state.fallen.length === 0) return state;
   const fallen = state.fallen.filter((side) =>
-    state.owners[world.scenario.capitals![side]!] !== side || shareLost(state, world, side) > MOSTLY_FREE);
+    state.holders[world.scenario.capitals![side]!] !== side || shareLost(state, world, side) > MOSTLY_FREE);
   return fallen.length === state.fallen.length ? state : { ...state, fallen };
 }
 
@@ -236,7 +264,6 @@ export function warProblem(state: CampaignState, world: World, side: string, on:
 /** Takes over a whole country, with its army and what it has in store. */
 export function annex(state: CampaignState, world: World, side: string, other: string, events: CampaignEvent[]): CampaignState {
   if (!isThere(state, world, other) || side === other) return state;
-  const mine = (id: string) => state.owners[id] === other;
   const stock = state.industry[other]!.pool;
   const own = state.industry[side]!;
   const pool: Record<string, number> = { ...own.pool };
@@ -245,7 +272,10 @@ export function annex(state: CampaignState, world: World, side: string, other: s
     (unit.side === other ? { ...unit, side, group: null, path: [], covered: 0 } : unit));
   const swapped = { ...state, units, industry: { ...state.industry, [side]: { ...own, pool } } };
   events.push({ type: 'annexed', side, other });
-  return dissolve(takeRegions(swapped, world, side, Object.keys(state.owners).filter(mine), []), other);
+  const next = takeRegions(swapped, world, side, Object.keys(state.owners).filter((id) => state.owners[id] === other), []);
+  // And what it had taken of other countries
+  const holders = Object.fromEntries(Object.entries(next.holders).map(([id, holder]) => [id, holder === other ? side : holder]));
+  return dissolve({ ...next, holders }, other);
 }
 
 /** Takes a side without land off the map: its wars end, and what is left of its army is gone. */
@@ -266,8 +296,8 @@ export function mainRegion(state: CampaignState, world: World, side: string): st
   let best: string | null = null;
   let most = -1;
   for (const id in state.owners) {
-    if (state.owners[id] !== side) continue;
-    const enemyHere = onGround(world, state.units).some((unit) => unit.region === id && unit.side !== side && !areFriends(state, unit.side, side));
+    if (state.owners[id] !== side || state.holders[id] !== side) continue;
+    const enemyHere = onGround(world, state.units).some((unit) => unit.province === id && unit.side !== side && !areFriends(state, unit.side, side));
     const score = (state.factories[id] ?? 0) + (state.homes[id] === side ? 100 : 0);
     if (!enemyHere && score > most) [best, most] = [id, score];
   }

@@ -1,29 +1,31 @@
 import { hasFor, needsOf, startIndustry } from './industry';
-import { FULL_ORG, type CampaignState, type CampaignUnit, type RegionDef, type World } from './types';
+import { FULL_ORG, type CampaignState, type CampaignUnit, type ProvinceDef, type RegionDef, type World } from './types';
 
 /** Checks the scenario and sets up the first tick. Throws when the data makes no sense. */
 export function createCampaign(world: World, seed = 1): CampaignState {
   const { scenario, rules } = world;
-  const { regions, sides, goals, armies, surprised, deadline, troops = {}, aid = [], factions = {}, wars } = scenario;
+  const { regions, provinces, sides, goals, armies, surprised, deadline, troops = {}, aid = [], factions = {}, wars } = scenario;
   const problem = (text: string) => new Error(`Campaign "${scenario.id}": ${text}`);
 
   for (const [id, region] of Object.entries(regions)) {
     for (const side of [region.home, region.holder ?? region.home]) {
       if (!sides.includes(side)) throw problem(`${id} belongs to unknown side "${side}"`);
     }
-    if (!(region.sea ?? []).every((other) => region.neighbors[other])) {
-      throw problem(`${id} has a sea lane to a region that is not its neighbor`);
-    }
-    if (!(region.strait ?? []).every((other) => region.sea?.includes(other))) throw problem(`${id} has a strait that is no sea lane`);
+    if (provinces[id]?.region !== id) throw problem(`${id} has no province for its city`);
     if (!(region.trains ?? []).every((type) => rules.battle.unitTypes[type])) {
       throw problem(`${id} trains an unknown unit type`);
     }
-    if (!rules.battle.terrain[region.terrain]) throw problem(`${id} has unknown terrain "${region.terrain}"`);
     if (!Object.keys(region.resources ?? {}).every((kind) => rules.industry.resources.includes(kind))) {
       throw problem(`${id} has an unknown resource`);
     }
-    for (const [other, km] of Object.entries(region.neighbors)) {
-      if (!(km > 0) || regions[other]?.neighbors[id] !== km) {
+  }
+  for (const [id, { region, terrain, neighbors, sea = [], strait = [], rivers = [] }] of Object.entries(provinces)) {
+    if (!regions[region]) throw problem(`${id} is in unknown region "${region}"`);
+    if (!rules.ground[terrain]) throw problem(`${id} has unknown terrain "${terrain}"`);
+    if (![...sea, ...rivers].every((other) => neighbors[other])) throw problem(`${id} has a sea lane or a river to a province that is not its neighbor`);
+    if (!strait.every((other) => sea.includes(other))) throw problem(`${id} has a strait that is no sea lane`);
+    for (const other in neighbors) {
+      if (!(neighbors[other]! > 0) || provinces[other]?.neighbors[id] !== neighbors[other]) {
         throw problem(`${id} and ${other} disagree on being neighbors`);
       }
     }
@@ -42,15 +44,24 @@ export function createCampaign(world: World, seed = 1): CampaignState {
     if (!done.every((id) => rules.focuses[tree]?.[id])) throw problem(`"${tree}" lacks a focus that is done`);
   }
 
+  const relations = { factions, wars: wars.map(([a, b]) => pairOf(a, b)) };
+  const owners = Object.fromEntries(Object.entries(regions).map(([id, { home, holder }]) => [id, holder ?? home]));
+  const holders = Object.fromEntries(Object.entries(provinces).map(([id, { region }]) => [id, owners[region]!]));
+
   const raised: Record<string, number> = {};
-  const units = Object.entries(armies).flatMap(([region, counts]) => {
-    const def = regions[region];
-    if (!def) throw problem(`an army stands in unknown region "${region}"`);
-    const side = def.holder ?? def.home;
+  const units = Object.entries(armies).flatMap(([place, counts]) => {
+    const region = provinces[place]?.region;
+    const def = region === undefined ? undefined : regions[region];
+    if (region === undefined || !def) throw problem(`an army stands in unknown place "${place}"`);
+    const side = owners[region]!;
     const nation = troops[region] ?? (def.holder ? undefined : def.nation) ?? side;
+    const posts = place === region ? postsIn({ ...relations, holders }, world, side, region) : [place];
+    let turn = 0;
     return Object.entries(counts).flatMap(([type, count]) =>
       Array.from({ length: count }, () => {
-        const unit = newUnit(world, raised, side, nation, type, region);
+        // Wings need the airfields of the city.
+        const post = rules.battle.unitTypes[type]?.air ? region : posts[turn++ % posts.length]!;
+        const unit = newUnit(world, raised, side, nation, type, post);
         const ready = { ...unit, org: FULL_ORG, dug: rules.combat.digDays };
         return surprised?.side === side
           ? { ...ready, hp: Math.min(surprised.hp, unit.hp), org: surprised.org, dug: 0 }
@@ -60,12 +71,12 @@ export function createCampaign(world: World, seed = 1): CampaignState {
   });
 
   const base = {
-    owners: Object.fromEntries(Object.entries(regions).map(([id, { home, holder }]) => [id, holder ?? home])),
+    holders,
+    owners,
     factories: Object.fromEntries(Object.entries(regions).flatMap(([id, def]) => (def.factories ? [[id, def.factories]] : []))),
     homes: Object.fromEntries(Object.entries(regions).map(([id, { home }]) => [id, home])),
-    factions,
+    ...relations,
     guarantees: (scenario.guarantees ?? []).map(([a, b]) => `${a}|${b}`),
-    wars: wars.map(([a, b]) => pairOf(a, b)),
     fallen: scenario.surrender ? sides.filter((side) => {
       const { home, holder = home } = regions[capitals[side] ?? ''] ?? { home: side };
       return holder !== side && wars.some((pair) => pair.includes(side) && pair.includes(holder));
@@ -74,7 +85,7 @@ export function createCampaign(world: World, seed = 1): CampaignState {
     focus: Object.fromEntries(sides.map((side) => [side, { done: [...(scenario.focuses?.[side]?.done ?? [])], current: null, days: 0 }])),
   };
   return {
-    schema: 8,
+    schema: 9,
     scenarioId: scenario.id,
     seed,
     tick: 0,
@@ -90,6 +101,18 @@ export function createCampaign(world: World, seed = 1): CampaignState {
   };
 }
 
+/** Where the army of a region stands at the start: in the provinces next to an enemy, else in those at the country's edge, else in the city. */
+function postsIn(state: Relations & Pick<CampaignState, 'holders'>, world: World, side: string, region: string): string[] {
+  const own = provincesOf(world, region);
+  const next = (is: (other: string, id: string) => boolean) => own.filter((id) => neighborsOf(world, id).some((other) => is(other, id)));
+  const facing = next((other) => areEnemies(state, side, state.holders[other]!));
+  const edge = facing.length > 0 ? facing : next((other, id) =>
+    !provinceDef(world, id).sea?.includes(other) && !areFriends(state, side, state.holders[other]!));
+  // The most important place first
+  const points = (id: string) => provinceDef(world, id).points ?? 0;
+  return edge.length > 0 ? edge.toSorted((a, b) => points(b) - points(a)) : [region];
+}
+
 /** A fresh unit. Counts it in `raised`, which the caller owns. */
 export function newUnit(
   { rules }: World,
@@ -97,7 +120,7 @@ export function newUnit(
   side: string,
   nation: string,
   type: string,
-  region: string,
+  province: string,
 ): CampaignUnit {
   const def = rules.battle.unitTypes[type];
   if (!def || !rules.speed[type]) throw new Error(`Unknown unit type "${type}"`);
@@ -105,7 +128,7 @@ export function newUnit(
   const number = (raised[key] ?? 0) + 1;
   raised[key] = number;
   return {
-    id: `${nation}-${type}-${number}`, side, nation, type, number, region,
+    id: `${nation}-${type}-${number}`, side, nation, type, number, province,
     hp: def.hp, org: FULL_ORG / 3, path: [], covered: 0, dug: 0, group: null, byHand: false,
   };
 }
@@ -118,16 +141,25 @@ export function pairOf(a: string, b: string): string {
 
 type Relations = Pick<CampaignState, 'factions' | 'wars'>;
 
-const warSets = new WeakMap<readonly string[], ReadonlySet<string>>();
+const foes = new WeakMap<readonly string[], ReadonlyMap<string, ReadonlySet<string>>>();
 
 export function areEnemies({ wars }: Relations, a: string, b: string): boolean {
   if (a === b) return false;
-  let set = warSets.get(wars);
-  if (!set) warSets.set(wars, (set = new Set(wars)));
-  return set.has(a < b ? `${a}|${b}` : `${b}|${a}`);
+  let known = foes.get(wars);
+  if (!known) {
+    const found = new Map<string, Set<string>>();
+    const add = (side: string, on: string) => found.set(side, (found.get(side) ?? new Set()).add(on));
+    for (const pair of wars) {
+      const [one, other] = pair.split('|') as [string, string];
+      add(one, other);
+      add(other, one);
+    }
+    foes.set(wars, (known = found));
+  }
+  return known.get(a)?.has(b) ?? false;
 }
 
-/** Whether two sides fight together. They may use each other's regions. */
+/** Whether two sides fight together. They may use each other's land. */
 export function areFriends({ factions }: Relations, a: string, b: string): boolean {
   return a === b || (factions[a] !== undefined && factions[a] === factions[b]);
 }
@@ -156,22 +188,22 @@ function hasShips({ focus }: Pick<CampaignState, 'focus'>, world: World, side: s
   return ships;
 }
 
-/** Whether a side can go from one region to its neighbor when an enemy holds that. */
+/** Whether a side can go from one province to its neighbor when an enemy holds that. */
 export function canInvade(state: Pick<CampaignState, 'focus'>, world: World, side: string, from: string, to: string): boolean {
-  const { sea, strait } = world.scenario.regions[from]!;
+  const { sea, strait } = provinceDef(world, from);
   return !sea?.includes(to) || Boolean(strait?.includes(to)) || hasShips(state, world, side);
 }
 
-/** Whether a side holds all its goals, with the help of its friends. */
-export function hasWon(state: Pick<CampaignState, 'owners' | 'factions' | 'wars'>, world: World, side: string): boolean {
+/** Whether a side holds the cities of all its goals, with the help of its friends. */
+export function hasWon(state: Pick<CampaignState, 'holders' | 'factions' | 'wars'>, world: World, side: string): boolean {
   const { victory } = world.scenario;
   if (!victory) {
     const goals = world.scenario.goals[side] ?? [];
-    return goals.length > 0 && goals.every((id) => areFriends(state, side, state.owners[id]!));
+    return goals.length > 0 && goals.every((id) => areFriends(state, side, state.holders[id]!));
   }
   const cities = victory[state.factions[side] ?? ''] ?? [];
   return cities.length > 0 && cities.every((id) => {
-    const owner = state.owners[id]!;
+    const owner = state.holders[id]!;
     return areFriends(state, side, owner) || (owner !== world.scenario.regions[id]!.home && !areEnemies(state, side, owner));
   });
 }
@@ -179,14 +211,14 @@ export function hasWon(state: Pick<CampaignState, 'owners' | 'factions' | 'wars'
 const known = new WeakMap<object, ReadonlySet<string>>();
 
 /** Whether a side is part of this campaign and still has land. */
-export function isThere({ owners }: Pick<CampaignState, 'owners'>, world: World, side: string): boolean {
-  let sides = known.get(owners);
-  if (!sides) known.set(owners, (sides = new Set(Object.values(owners))));
+export function isThere({ holders }: Pick<CampaignState, 'holders'>, world: World, side: string): boolean {
+  let sides = known.get(holders);
+  if (!sides) known.set(holders, (sides = new Set(Object.values(holders))));
   return sides.has(side) && world.scenario.sides.includes(side);
 }
 
 /** Whether a side is at war with another one that still has land, or with a certain one. */
-export function isAtWar(state: Pick<CampaignState, 'owners' | 'wars' | 'factions'>, world: World, side: string, on?: string): boolean {
+export function isAtWar(state: Pick<CampaignState, 'holders' | 'wars' | 'factions'>, world: World, side: string, on?: string): boolean {
   if (on !== undefined) return areEnemies(state, side, on) && isThere(state, world, on);
   return state.wars.some((pair) => {
     const [a, b] = pair.split('|') as [string, string];
@@ -194,7 +226,7 @@ export function isAtWar(state: Pick<CampaignState, 'owners' | 'wars' | 'factions
   });
 }
 
-/* ---------- Regions and units ---------- */
+/* ---------- The map ---------- */
 
 export function regionDef(world: World, id: string): RegionDef {
   const region = world.scenario.regions[id];
@@ -202,24 +234,131 @@ export function regionDef(world: World, id: string): RegionDef {
   return region;
 }
 
-const neighborLists = new WeakMap<RegionDef, readonly string[]>();
+export function provinceDef(world: World, id: string): ProvinceDef {
+  const province = world.scenario.provinces[id];
+  if (!province) throw new Error(`Unknown province "${id}"`);
+  return province;
+}
 
+/** The region that a province is a part of. */
+export function regionOf(world: World, province: string): string {
+  return provinceDef(world, province).region;
+}
+
+/** What never changes about the map of a scenario, worked out once. */
+interface Atlas {
+  readonly ids: readonly string[];
+  readonly number: ReadonlyMap<string, number>;
+  readonly near: ReadonlyMap<string, readonly string[]>;
+  /** Neighbors by number, for searches over the whole map. */
+  readonly links: readonly (readonly number[])[];
+  readonly inRegion: ReadonlyMap<string, readonly string[]>;
+  readonly within: Map<string, readonly string[]>;
+}
+
+const atlases = new WeakMap<object, Atlas>();
+
+export function atlasOf({ scenario }: World): Atlas {
+  let atlas = atlases.get(scenario.provinces);
+  if (atlas) return atlas;
+  const ids = Object.keys(scenario.provinces);
+  const number = new Map(ids.map((id, i) => [id, i]));
+  const near = new Map(ids.map((id) => [id, Object.keys(scenario.provinces[id]!.neighbors)]));
+  const inRegion = new Map<string, string[]>();
+  for (const id of ids) {
+    const { region } = scenario.provinces[id]!;
+    const list = inRegion.get(region);
+    if (list) list.push(id);
+    else inRegion.set(region, [id]);
+  }
+  const links = ids.map((id) => near.get(id)!.map((other) => number.get(other)!));
+  atlases.set(scenario.provinces, (atlas = { ids, number, near, links, inRegion, within: new Map() }));
+  return atlas;
+}
+
+/** The provinces next to one, over land and water. */
 export function neighborsOf(world: World, id: string): readonly string[] {
-  const region = regionDef(world, id);
-  let list = neighborLists.get(region);
-  if (!list) neighborLists.set(region, (list = Object.keys(region.neighbors)));
+  const list = atlasOf(world).near.get(id);
+  if (!list) throw new Error(`Unknown province "${id}"`);
   return list;
 }
 
-export function armyIn(state: Pick<CampaignState, 'units'>, region: string): CampaignUnit[] {
-  return state.units.filter((unit) => unit.region === region);
+/** The provinces that a region is made of. */
+export function provincesOf(world: World, region: string): readonly string[] {
+  return atlasOf(world).inRegion.get(region) ?? [];
+}
+
+/** The provinces that are at most so many steps away, with the one itself first. */
+export function provincesWithin(world: World, id: string, steps: number): readonly string[] {
+  const { within } = atlasOf(world);
+  const key = `${steps} ${id}`;
+  let found = within.get(key);
+  if (!found) {
+    const all = new Map([[id, 0]]);
+    for (const [at, step] of all) if (step < steps) for (const next of neighborsOf(world, at)) if (!all.has(next)) all.set(next, step + 1);
+    within.set(key, (found = [...all.keys()]));
+  }
+  return found;
+}
+
+/** The side that a province belongs to by right. */
+export function homeOf({ homes }: Pick<CampaignState, 'homes'>, world: World, province: string): string {
+  return homes[regionOf(world, province)]!;
+}
+
+/** Share of a region that its owner and friends hold, from 0 to 1: how many of its provinces. */
+export function heldShare(state: Pick<CampaignState, 'holders' | 'owners' | 'factions'>, world: World, region: string): number {
+  const own = provincesOf(world, region);
+  const owner = state.owners[region]!;
+  let held = 0;
+  for (const id of own) if (areFriends({ factions: state.factions, wars: [] }, owner, state.holders[id]!)) held++;
+  return held / own.length;
+}
+
+/** Who holds how much of a region, as shares from 0 to 1, the most first. */
+export function sharesOf({ holders }: Pick<CampaignState, 'holders'>, world: World, region: string): (readonly [side: string, share: number])[] {
+  const own = provincesOf(world, region);
+  const counts = new Map<string, number>();
+  for (const id of own) counts.set(holders[id]!, (counts.get(holders[id]!) ?? 0) + 1);
+  return [...counts].map(([side, count]) => [side, count / own.length] as const).toSorted((a, b) => b[1] - a[1]);
+}
+
+/** A region goes to a new owner once the old one and its friends have lost every province of it. Returns who that is, or null. */
+export function heirOf(state: Pick<CampaignState, 'holders' | 'owners' | 'homes' | 'factions'>, world: World, region: string): string | null {
+  if (heldShare(state, world, region) > 0) return null;
+  const holder = state.holders[region]!;
+  const home = state.homes[region]!;
+  return areFriends({ factions: state.factions, wars: [] }, home, holder) ? home : holder;
+}
+
+const contacts = new WeakMap<object, readonly (readonly [string, string])[]>();
+
+/** All pairs of neighboring provinces that two different sides hold. Only there can anything happen. */
+export function contactsOf({ holders }: Pick<CampaignState, 'holders'>, world: World): readonly (readonly [string, string])[] {
+  let pairs = contacts.get(holders);
+  if (!pairs) {
+    const { ids, links } = atlasOf(world);
+    const by = ids.map((id) => holders[id]!);
+    const found: (readonly [string, string])[] = [];
+    links.forEach((near, i) => {
+      for (const j of near) if (j > i && by[i] !== by[j]) found.push([ids[i]!, ids[j]!]);
+    });
+    contacts.set(holders, (pairs = found));
+  }
+  return pairs;
+}
+
+/* ---------- Units ---------- */
+
+export function armyIn(state: Pick<CampaignState, 'units'>, province: string): CampaignUnit[] {
+  return state.units.filter((unit) => unit.province === province);
 }
 
 export function isWing({ rules }: World, { type }: Pick<CampaignUnit, 'type'>): boolean {
   return Boolean(rules.battle.unitTypes[type]!.air);
 }
 
-/** The units that hold a region: all but the air wings. */
+/** The units that hold a province: all but the air wings. */
 export function onGround<U extends Pick<CampaignUnit, 'type'>>(world: World, units: readonly U[]): U[] {
   return units.filter((unit) => !isWing(world, unit));
 }
@@ -259,7 +398,7 @@ export function sizeOf({ units, training }: Pick<CampaignState, 'units' | 'train
 }
 
 /** The most units a side can have now. In peace, most men stay at home. */
-export function menFor(state: Pick<CampaignState, 'owners' | 'wars' | 'factions'>, world: World, side: string): number {
+export function menFor(state: Pick<CampaignState, 'holders' | 'wars' | 'factions'>, world: World, side: string): number {
   const { men, ideologies = {} } = world.scenario;
   const most = men?.[side];
   if (most === undefined) return Infinity;
@@ -275,7 +414,7 @@ export function trainingProblem(
   unitType: string,
 ): 'notHome' | 'type' | 'busy' | 'men' | 'equipment' | null {
   const def = regionDef(world, region);
-  if (state.owners[region] !== side || state.homes[region] !== side || !def.factories) return 'notHome';
+  if (state.owners[region] !== side || state.holders[region] !== side || state.homes[region] !== side || !def.factories) return 'notHome';
   if (def.trains && !def.trains.includes(unitType)) return 'type';
   const busy = state.training.filter((order) => order.region === region).length;
   if (busy >= world.rules.trainLimit) return 'busy';
@@ -289,33 +428,42 @@ export function trainingProblem(
 const knownSupply = new WeakMap<object, WeakMap<object, Map<string, ReadonlySet<string>>>>();
 
 /**
- * Regions a side can supply: its own and its friends', joined through such regions to a home city.
- * Remembered until a region changes hands, since it is asked for all the time.
+ * Provinces a side can supply: its own and its friends', joined through such provinces to a home city with factories.
+ * Remembered until a province changes hands, since it is asked for all the time.
  */
-export function suppliedRegions(
-  { owners, homes, factions, wars }: Pick<CampaignState, 'owners' | 'homes' | 'factions' | 'wars'>,
+export function suppliedProvinces(
+  { holders, homes, factions, wars }: Pick<CampaignState, 'holders' | 'homes' | 'factions' | 'wars'>,
   world: World,
   side: string,
 ): ReadonlySet<string> {
-  let byFactions = knownSupply.get(owners);
-  if (!byFactions) knownSupply.set(owners, (byFactions = new WeakMap()));
+  let byFactions = knownSupply.get(holders);
+  if (!byFactions) knownSupply.set(holders, (byFactions = new WeakMap()));
   let bySide = byFactions.get(factions);
   if (!bySide) byFactions.set(factions, (bySide = new Map()));
   const key = factions[side] ?? side;
   let supplied = bySide.get(key);
   if (supplied) return supplied;
 
-  const friends = { factions, wars };
-  const { regions } = world.scenario;
-  const queue = Object.keys(owners).filter((id) => {
-    const { factories = 0 } = regions[id]!;
-    return factories > 0 && areFriends(friends, owners[id]!, side) && areFriends(friends, homes[id]!, side);
-  });
-  const found = new Set(queue);
-  for (const id of queue) {
-    for (const next of neighborsOf(world, id)) {
-      if (found.has(next) || !areFriends(friends, owners[next]!, side)) continue;
-      found.add(next);
+  const relations = { factions, wars };
+  const { regions, sides } = world.scenario;
+  const friends = new Set([side, ...sides.filter((other) => areFriends(relations, other, side))]);
+  const { ids, number, links } = atlasOf(world);
+  const found = new Set<string>();
+  const queue: number[] = [];
+  for (const id in regions) {
+    if (!regions[id]!.factories || !friends.has(holders[id]!) || !friends.has(homes[id]!)) continue;
+    found.add(id);
+    queue.push(number.get(id)!);
+  }
+  const seen = new Uint8Array(ids.length);
+  for (const at of queue) seen[at] = 1;
+  for (const at of queue) {
+    for (const next of links[at]!) {
+      if (seen[next]) continue;
+      seen[next] = 1;
+      const id = ids[next]!;
+      if (!friends.has(holders[id]!)) continue;
+      found.add(id);
       queue.push(next);
     }
   }

@@ -7,8 +7,8 @@ const LINE = COLS + 1;
 const cornerAt = (corner) => project([-170 + (corner % LINE) * SIZE, TOP - Math.floor(corner / LINE) * SIZE]);
 
 /** Every border as one line from one meeting point of three to the next, with the numbers on its left and right, how many
- * kilometers of it are dry, and how many of those an army can cross. */
-export function traceBorders(label, land, isEasy) {
+ * kilometers of it are dry, how many of those an army can cross, and how many run along a river. */
+export function traceBorders(label, land, isEasy, isRiver = () => false) {
   const at = (col, row) => (col < 0 || row < 0 || col >= COLS || row >= ROWS ? 0 : label[row * COLS + col]);
   const dry = (col, row) => col >= 0 && row >= 0 && col < COLS && row < ROWS && land[row * COLS + col] === 1;
   // For each corner, a bit for each direction in which a border leaves it: east, south, west, north
@@ -41,6 +41,7 @@ export function traceBorders(label, land, isEasy) {
     const [left, right] = [[at(col, row - 1), at(col, row)], [at(col, row), at(col - 1, row)], [at(col - 1, row), at(col - 1, row - 1)], [at(col - 1, row - 1), at(col, row - 1)]][way];
     let length = 0;
     let easy = 0;
+    let wet = 0;
     for (;;) {
       used[corner] |= 1 << way;
       const [x, y] = [corner % LINE, Math.floor(corner / LINE)];
@@ -49,6 +50,7 @@ export function traceBorders(label, land, isEasy) {
         const km = way % 2 ? HIGH : WIDE[Math.min(y, ROWS - 1)];
         length += km;
         if (isEasy(sides[1] * COLS + sides[0]) || isEasy(sides[3] * COLS + sides[2])) easy += km;
+        if (isRiver(sides[1] * COLS + sides[0]) || isRiver(sides[3] * COLS + sides[2])) wet += km;
       }
       corner += STEP[way];
       used[corner] |= 1 << ((way + 2) % 4);
@@ -56,7 +58,7 @@ export function traceBorders(label, land, isEasy) {
       if (corner === start || isNode(corner)) break;
       way = [0, 1, 2, 3].find((next) => next !== (way + 2) % 4 && ways[corner] & (1 << next));
     }
-    arcs.push({ left, right, corners, length, easy });
+    arcs.push({ left, right, corners, length, easy, wet });
   };
   for (const nodes of [true, false]) {
     for (let corner = 0; corner < ways.length; corner++) {
@@ -179,40 +181,14 @@ export function roomInside(label, land) {
   return room;
 }
 
-/** What a counter with its name needs on the map, and half of it. */
-const APART = 54;
+/** Half of what a counter needs on the map. */
 const ROOM = 23;
-/** Where the counters of a region stand: at its city, or if that is on the coast or a border, a bit further inside. */
-export function spotsIn(cells, room, city, isDry) {
-  const target = project(city);
+/** Where the counters of a province stand: at its town or middle, or if that is on the coast or a border, a bit further inside. */
+export function spotIn(cells, room, at, isDry) {
+  const target = project(at);
   const spots = cells.map((cell) => {
-    const at = project(placeOf(cell));
-    return { at, score: Math.min(room[cell], ROOM) - 0.3 * Math.hypot(at[0] - target[0], at[1] - target[1]) };
+    const spot = project(placeOf(cell));
+    return { at: spot, score: Math.min(room[cell], ROOM) - 0.3 * Math.hypot(spot[0] - target[0], spot[1] - target[1]) };
   }).sort((a, b) => b.score - a.score);
-  // The best ones, but no two of them right next to each other
-  const few = [];
-  for (const { at, score } of spots) {
-    if (few.length === 40) break;
-    if (few.every((other) => Math.hypot(other.at[0] - at[0], other.at[1] - at[1]) > 5) && isDry(at)) few.push({ at, score });
-  }
-  return few.length > 0 ? few : [spots[0]];
-}
-
-/** Picks one spot for every region, so that counters in small regions next to each other do not cover each other. */
-export function spreadOut(all) {
-  const picked = all.map((spots) => spots[0]);
-  const crowd = (at, i) => picked.reduce((sum, other, j) => {
-    if (i === j) return sum;
-    const [dx, dy] = [Math.abs(other.at[0] - at[0]), Math.abs(other.at[1] - at[1])];
-    // Next to each other they need less room than one above the other, where the names are.
-    return sum + Math.max(APART - Math.hypot(dx * 1.05, dy), 0);
-  }, 0);
-  for (let round = 0; round < 6; round++) {
-    all.forEach((spots, i) => {
-      if (crowd(picked[i].at, i) === 0) return;
-      const cost = ({ at, score }) => crowd(at, i) * 1.2 - score;
-      picked[i] = spots.reduce((best, spot) => (cost(spot) < cost(best) ? spot : best));
-    });
-  }
-  return picked.map(({ at }) => at);
+  return (spots.slice(0, 400).find((spot) => isDry(spot.at)) ?? spots[0]).at;
 }

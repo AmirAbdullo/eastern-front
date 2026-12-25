@@ -1,17 +1,26 @@
 // Makes the map from what fetch.mjs has downloaded: node scripts/map/build.mjs
-// It writes data/map/regions.ts, for the rules, and data/map/drawing.json, for the screen. docs/map.md says how it works.
+// It writes data/map/regions.ts and provinces.json, for the rules, and drawing.json and battles.json, for the screen. docs/map.md says
+// how it works.
 import { writeFileSync } from 'node:fs';
 import { encodeLine, encodeRuns } from '../../data/map/lines.ts';
+import { lanes, straits } from '../../data/map/lanes.ts';
+import { wayOf } from '../../data/map/battleground.ts';
 import { mapEdges, project } from '../../data/map/projection.ts';
-import { CELLS, COLS, SIZE, TOP, areaOf, spreadFrom } from './grid.mjs';
-import { drawBattles } from './battles.mjs';
+import { towns } from '../../data/map/towns.ts';
+import { CELLS, COLS, SIZE, TOP, areaOf, placeOf, spreadFrom } from './grid.mjs';
+import { share, shared as sharedArray } from './crew.mjs';
 import { readCountries, readGround, readLand, readRivers, readShores } from './ground.mjs';
 import { growRegions, kilometers } from './grow.mjs';
-import { bigCities, roads, steepSpecks } from './places.ts';
-import { lineOf, spotsIn, spreadOut, ringsAround, riverSnapper, roomInside, simplify, traceBorders } from './shapes.mjs';
+import { nameProvinces } from './names.mjs';
+import { linkUp } from './links.mjs';
+import { bigCities, roads, steepSpecks, swamps } from './places.ts';
+import { joinUp } from './provinces.mjs';
+import { lineOf, spotIn, ringsAround, riverSnapper, roomInside, simplify, traceBorders } from './shapes.mjs';
 
 /** Shorter borders look like corners on the map, and nobody marches across them. In kilometers. */
-const MIN_BORDER = 25;
+const MIN_BORDER = 10;
+/** Rivers from this strength on have to be crossed under fire, where most of a border follows them. */
+const WIDE_RIVER = 4;
 
 const shores = readShores();
 const land = readLand(shores);
@@ -19,6 +28,10 @@ const rivers = readRivers();
 const { ground, heights, wooded } = readGround(land);
 const { days, ids: names } = readCountries(land);
 const { label, regions, others } = growRegions({ land, rivers: rivers.strength, heights, ground, days, names });
+const grid = {
+  label: sharedArray(label), land: sharedArray(land), rivers: sharedArray(rivers.strength), heights: sharedArray(heights), ground: sharedArray(ground), regions,
+};
+const { province, provinces } = joinUp(grid, await share('divide', { grid }, regions.map((_, i) => i + 1)));
 
 /* ---------- Rivers, coasts and lakes ---------- */
 
@@ -56,38 +69,26 @@ const HIGHEST = 3600;
 const nearWater = spreadFrom((cell) => land[cell] !== 1 || rivers.strength[cell] >= 5, 16);
 const isEasy = (cell) => (ground[cell] !== WATERLESS || nearWater[cell] === 1) && heights[cell] < HIGHEST;
 
-const arcs = traceBorders(label, land, isEasy);
+const arcs = traceBorders(province, land, isEasy, (cell) => rivers.strength[cell] >= WIDE_RIVER);
 const snap = riverSnapper(drawnRivers.map(({ line }) => line));
 const lines = arcs.map((arc) => lineOf(arc, snap));
-
-const cellsOf = regions.map(() => []);
-for (let cell = 0; cell < CELLS; cell++) if (land[cell] === 1 && label[cell] > 0) cellsOf[label[cell] - 1].push(cell);
-
-/** Kilometers of border that can be crossed, by pairs of regions. */
-const shared = new Map();
-const add = (left, right, km) => {
-  for (const pair of [`${left} ${right}`, `${right} ${left}`]) shared.set(pair, (shared.get(pair) ?? 0) + km);
-};
-const dryArcs = arcs.filter(({ left, right, length }) => left > 0 && right > 0 && length > 0);
-for (const { left, right, easy } of dryArcs) add(left, right, easy);
-for (const road of roads) add(...road.map((id) => regions.findIndex((region) => region.id === id) + 1), MIN_BORDER);
-// An oasis has at least the way to its own country.
-regions.forEach((_, i) => {
-  const own = dryArcs.filter(({ left, right }) => left === i + 1 || right === i + 1);
-  if (own.length === 0 || own.some(({ left, right }) => shared.get(`${left} ${right}`) >= MIN_BORDER)) return;
-  const alike = ({ left, right }) => regions[left - 1].owners.join() === regions[right - 1].owners.join();
-  const [widest] = own.toSorted((a, b) => alike(b) - alike(a) || b.length - a.length);
-  add(widest.left, widest.right, widest.length);
-});
+const regionOf = (number) => (number > 0 ? provinces[number - 1].region + 1 : number);
+/** The same lines, by the regions on both sides */
+const regionArcs = arcs.map((arc) => ({ ...arc, left: regionOf(arc.left), right: regionOf(arc.right) }));
 
 /** What a battle there is mostly about. In the tropics, hills are under trees as well. */
-const groundOf = (hilly, green, tropical) => {
+const groundOf = (share, green, tropical) => {
+  const [, , , hills, mountains, desert, marsh] = share;
+  const hilly = hills + mountains;
+  if (mountains > 0.3) return 'mountains';
   if (tropical && green > 0.4) return 'forest';
-  if (hilly > 0.27 && hilly * 1.3 > green) return 'hills';
-  return green > 0.33 ? 'forest' : 'plains';
+  if (hilly > 0.35 && hilly * 1.3 > green) return 'hills';
+  if (marsh > 0.25) return 'marsh';
+  if (green > 0.4) return 'forest';
+  return desert > 0.5 ? 'desert' : 'plains';
 };
 
-const room = roomInside(label, land);
+const room = roomInside(province, land);
 const boxed = coasts.map((ring) => ({ ring, left: Math.min(...ring.map(([x]) => x)), right: Math.max(...ring.map(([x]) => x)), top: Math.min(...ring.map(([, y]) => y)), bottom: Math.max(...ring.map(([, y]) => y)) }));
 /** Whether a spot is on land as it is drawn, which is not always what the grid says. */
 const onLand = (x, y) => boxed.some(({ ring, left, right, top, bottom }) => x > left && x < right && y > top && y < bottom &&
@@ -97,25 +98,27 @@ const onLand = (x, y) => boxed.some(({ ring, left, right, top, bottom }) => x > 
   }, false));
 /** With some room around it, as lines are rounded when they are written down. */
 const isDry = ([x, y]) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => onLand(x + dx, y + dy));
-const facts = regions.map(({ id, city, owners }, i) => {
-  const cells = cellsOf[i];
+const isSwamp = ([lon, lat]) => swamps.some(([west, south, east, north]) => lon > west && lon < east && lat > south && lat < north);
+const isCoast = (cell) => [cell - 1, cell + 1, cell - COLS, cell + COLS].some((next) => land[next] === 0);
+const facts = nameProvinces(provinces.map(({ id, region, seed, cells }) => {
   const share = [0, 0, 0, 0, 0, 0, 0];
-  let size = 0;
+  let [size, green] = [0, 0];
   for (const cell of cells) {
     size += areaOf(cell);
     share[ground[cell]] += areaOf(cell);
+    if (wooded[cell]) green += areaOf(cell);
   }
-  const hilly = (share[3] + share[4]) / size;
-  const green = cells.reduce((sum, cell) => sum + (wooded[cell] ? areaOf(cell) : 0), 0) / size;
-  const near = regions.flatMap((other, j) => ((shared.get(`${i + 1} ${j + 1}`) ?? 0) >= MIN_BORDER ? [[other.id, Math.round(kilometers(city, other.city))]] : []));
+  const { city, id: of } = regions[region];
+  const isMain = id === of;
+  const at = isMain ? city : placeOf(seed);
   return {
-    id, city, owners, size, hilly, green, near,
-    terrain: bigCities.includes(id) ? 'city' : steepSpecks.includes(id) ? 'hills' : groundOf(hilly, green, Math.abs(city[1]) < 24),
-    spots: spotsIn(cells, room, city, isDry),
+    id, region, isMain, at, size, cells, coast: cells.filter(isCoast),
+    terrain: isMain && bigCities.includes(of) ? 'city' : steepSpecks.includes(of) ? 'hills' : isSwamp(at) ? 'marsh' : groundOf(share.map((part) => part / size), green / size, Math.abs(at[1]) < 24),
   };
-});
+}), { province, regions, towns });
 
-const middles = spreadOut(facts.map(({ spots }) => spots));
+const { links, crossings } = linkUp({ arcs, facts, regions, roads, lanes, straits, least: MIN_BORDER });
+const spots = facts.map(({ cells, at }) => spotIn(cells, room, at, isDry));
 
 /* ---------- The ground, coarser: what most of a square of half a degree is ---------- */
 
@@ -136,9 +139,12 @@ for (let row = firstRow; row < lastRow; row += COARSE) {
 /* ---------- What comes out ---------- */
 
 const round = ([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+const short = ([lon, lat]) => [Number(lon.toFixed(2)), Number(lat.toFixed(2))];
+const onDrawing = (at) => round(project([at[0] < mapEdges.west ? at[0] + 360 : at[0], at[1]]));
 writeFileSync('data/map/drawing.json', JSON.stringify({
   others,
-  regions: Object.fromEntries(facts.map(({ id, city }, i) => [id, { middle: round(middles[i]), city: round(project([city[0] < mapEdges.west ? city[0] + 360 : city[0], city[1]])), rings: ringsAround(i + 1, arcs) }])),
+  regions: Object.fromEntries(regions.map(({ id }, i) => [id, ringsAround(i + 1, regionArcs)])),
+  provinces: Object.fromEntries(facts.map(({ id, at }, i) => [id, { middle: round(spots[i]), at: onDrawing(at), rings: ringsAround(i + 1, arcs) }])),
   rest: others.map((_, i) => ringsAround(-1 - i, arcs)),
   borders: arcs.map(({ left, right, length }, i) => [left, right, Number(length > 0), encodeLine(lines[i])]),
   land: coasts.map(encodeLine),
@@ -147,7 +153,6 @@ writeFileSync('data/map/drawing.json', JSON.stringify({
   ground: encodeRuns(squares),
 }));
 
-const quote = (id) => id;
 writeFileSync('data/map/regions.ts', `// Made by scripts/map/build.mjs from real geography: do not change it by hand.
 
 export interface RegionFacts {
@@ -155,24 +160,38 @@ export interface RegionFacts {
   readonly city: readonly [lon: number, lat: number];
   /** Whose land it was on the first day of 1936, after the Munich agreement, on 1 September 1939 and on 22 June 1941. */
   readonly owners: string;
-  readonly terrain: 'plains' | 'forest' | 'hills' | 'city';
-  /** The regions next to it over land, and the kilometers from city to city. */
-  readonly near: Readonly<Record<string, number>>;
 }
 
 export const regionFacts: Readonly<Record<string, RegionFacts>> = {
-${facts.map(({ id, city, owners, terrain, near }) => `  ${quote(id)}: { city: [${city.map((value) => Number(value.toFixed(2))).join(', ')}], owners: '${owners.join(' ')}', terrain: '${terrain}', near: { ${near.map(([other, km]) => `${other}: ${km}`).join(', ')} } },`).join('\n').replaceAll('near: {  }', 'near: {}')}
+${regions.map(({ id, city, owners }) => `  ${id}: { city: [${short(city).join(', ')}], owners: '${owners.join(' ')}' },`).join('\n')}
 };
 `);
 
-const kb = (part) => `${Math.round(JSON.stringify(part).length / 1024)} KB`;
+const grounds = ['plains', 'forest', 'hills', 'mountains', 'marsh', 'desert', 'city'];
+const number = new Map(facts.map(({ id }, i) => [id, i]));
+writeFileSync('data/map/provinces.json', `{"provinces":[\n${facts.map(({ id, region, at, terrain, size, points, name }) =>
+  JSON.stringify([id, regions[region].id, ...short(at), grounds.indexOf(terrain), Math.round(size / 100), points, name])).join(',\n')}\n],"links":${
+  JSON.stringify(links.map(({ a, b, km, wet }) => [number.get(a), number.get(b), km, Number(wet)]))},"crossings":${
+  JSON.stringify(crossings.map(({ a, b, km, strait }) => [number.get(a), number.get(b), km, Number(strait)]))}}\n`);
+
 /* ---------- Ground for battles ---------- */
 
-const coastal = new Set(cellsOf.flatMap((cells, i) => (cells.some((cell) => [cell - 1, cell + 1, cell - COLS, cell + COLS].some((next) => land[next] === 0)) ? [regions[i].id] : [])));
-const battles = drawBattles({ ground, rivers }, facts, (id) => coastal.has(id), bigCities);
-writeFileSync('data/map/battles.json', JSON.stringify(Object.fromEntries(Object.entries(battles).map(([id, maps]) =>
-  [id, Object.fromEntries(Object.entries(maps).map(([way, map]) => [way, encodeRuns(map)]))]))));
+const kb = (part) => `${Math.round(JSON.stringify(part).length / 1024)} KB`;
+const neighbors = new Map(facts.map(({ id }) => [id, []]));
+const place = new Map(facts.map(({ id, at }) => [id, at]));
+for (const { a, b } of [...links, ...crossings]) {
+  neighbors.get(a).push(b);
+  neighbors.get(b).push(a);
+}
+const fields = facts.map(({ id, at, size, isMain, region, points }) => ({
+  at, ways: [...new Set(neighbors.get(id).map((other) => wayOf(place.get(other), at)))],
+  // About as much ground as the province has
+  across: Math.min(Math.max(Math.round(Math.sqrt(size) / 19), 3), 10), isBig: isMain && bigCities.includes(regions[region].id), hasTown: points > 0,
+}));
+const battles = await share('battles', { source: { ground: grid.ground, rivers: rivers.lines }, facts: fields }, facts.map((_, i) => i));
+writeFileSync('data/map/battles.json', JSON.stringify(Object.fromEntries(facts.map(({ id }, i) =>
+  [id, Object.fromEntries(Object.entries(battles[i]).map(([way, map]) => [way, encodeRuns(map)]))]))));
 
-console.log(`${regions.length} regions, ${arcs.length} borders ${kb(lines.map(encodeLine))}, ${coasts.length} coasts ${kb(coasts.map(encodeLine))}, ` +
-  `${lakes.length} lakes ${kb(lakes.map(encodeLine))}, ${drawnRivers.length} rivers ${kb(drawnRivers.map(({ line }) => encodeLine(line)))}, ground ${kb(encodeRuns(squares))}` +
-  `, ${Object.values(battles).reduce((sum, maps) => sum + Object.keys(maps).length, 0)} battle maps`);
+console.log(`${regions.length} regions, ${provinces.length} provinces, ${links.length} links, ${crossings.length} crossings, ${arcs.length} borders ${kb(lines.map(encodeLine))}, ` +
+  `${coasts.length} coasts ${kb(coasts.map(encodeLine))}, ${lakes.length} lakes ${kb(lakes.map(encodeLine))}, ${drawnRivers.length} rivers ` +
+  `${kb(drawnRivers.map(({ line }) => encodeLine(line)))}, ground ${kb(encodeRuns(squares))}, ${battles.reduce((sum, maps) => sum + Object.keys(maps).length, 0)} battle maps`);

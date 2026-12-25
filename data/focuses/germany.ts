@@ -4,7 +4,7 @@ import {
 } from './effects';
 
 export const germany: FocusTree = {
-  'ger.rhineland': political([1, 0], 35, [units('infantry', 2, 'cologne')]),
+  'ger.rhineland': political([1, 0], 35, [units('infantry', 4, 'cologne')]),
   'ger.fourYears': industry([4, 0], 70, [factories(4)]),
   'ger.officers': military([6, 0], 70, [boost('organization', 10)]),
   'ger.italy': political([2, 1], 70, [invite('italy', 'axis', true)], { needs: ['ger.rhineland'], ai: '1936-10-01' }),

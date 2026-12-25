@@ -7,7 +7,7 @@ import { advance } from '../src/core/campaign/advance';
 import { attackersOf, forecast } from '../src/core/campaign/combat';
 import { applyOrder, canFight } from '../src/core/campaign/orders';
 import type { CampaignState, World } from '../src/core/campaign/types';
-import { armyIn, createCampaign, onGround, regionDef } from '../src/core/campaign/world';
+import { armyIn, createCampaign, onGround, provinceDef } from '../src/core/campaign/world';
 import { worlds } from './campaigns';
 
 /** One battle from a campaign, fought out both ways. */
@@ -26,9 +26,9 @@ export interface Comparison {
 }
 
 /** Plays a battle on the hex map, the AI on both sides, up to the moment it can be settled. */
-export function playOnHexes(state: CampaignState, world: World, region: string): CampaignState {
-  const { attacker } = state.battles[region]!;
-  let now = applyOrder(state, world, attacker, { type: 'fight', region }).state;
+export function playOnHexes(state: CampaignState, world: World, province: string): CampaignState {
+  const { attacker } = state.battles[province]!;
+  let now = applyOrder(state, world, attacker, { type: 'fight', province }).state;
   while (!now.hexBattle!.state.victory) {
     for (const action of planNextStep(now.hexBattle!.state, ruleset, tacticalWeights)) {
       now = applyOrder(now, world, attacker, { type: 'battle', action }).state;
@@ -37,31 +37,31 @@ export function playOnHexes(state: CampaignState, world: World, region: string):
   return now;
 }
 
-export function compare(state: CampaignState, world: World, region: string): Comparison {
+export function compare(state: CampaignState, world: World, province: string): Comparison {
   const start = performance.now();
-  const attackers = attackersOf(state, world, region);
-  const defenders = onGround(world, armyIn(state, region));
-  const { attacker } = state.battles[region]!;
-  const played = playOnHexes(state, world, region).hexBattle!.state;
-  const settled = applyOrder(playOnHexes(state, world, region), world, attacker, { type: 'settle' });
+  const attackers = attackersOf(state, world, province);
+  const defenders = onGround(world, armyIn(state, province));
+  const { attacker } = state.battles[province]!;
+  const played = playOnHexes(state, world, province).hexBattle!.state;
+  const settled = applyOrder(playOnHexes(state, world, province), world, attacker, { type: 'settle' });
   const result = settled.events.find((event) => event.type === 'battleEnded')!;
   // Only this battle goes on, so nobody joins it or leaves.
   let left: CampaignState = {
     ...state,
-    units: [...attackers, ...defenders].map((unit) => (unit.path[0] === region ? unit : { ...unit, path: [] })),
+    units: [...attackers, ...defenders].map((unit) => (unit.path[0] === province ? unit : { ...unit, path: [] })),
   };
   let auto = null;
   for (let i = 0; i < 400 && !auto; i++) {
     const next = advance(left, world);
     left = next.state;
-    auto = next.events.find((event) => event.type === 'battleEnded' && event.region === region) ?? null;
+    auto = next.events.find((event) => event.type === 'battleEnded' && event.province === province) ?? null;
   }
   const end = auto?.type === 'battleEnded' ? auto : { won: false, attackerLoss: 0, defenderLoss: 0 };
   return {
-    terrain: regionDef(world, region).terrain,
+    terrain: provinceDef(world, province).terrain,
     attackers: attackers.length,
     defenders: defenders.length,
-    balance: forecast(state, world, attackers, defenders, region).balance,
+    balance: forecast(state, world, attackers, defenders, province).balance,
     auto: { won: end.won, own: end.attackerLoss, enemy: end.defenderLoss },
     battle: { won: result.won, own: result.attackerLoss, enemy: result.defenderLoss },
     by: played.victory!.by,
@@ -82,7 +82,7 @@ export function simulate(first: number, last: number): Comparison[] {
       state = result.state;
       for (const event of result.events) {
         if (event.type !== 'battleStarted' || ++battles % 6 !== 0 || found.length === last - first) continue;
-        if (canFight(state, world, event.attacker, event.region)) found.push(compare(state, world, event.region));
+        if (canFight(state, world, event.attacker, event.province)) found.push(compare(state, world, event.province));
       }
     }
   }

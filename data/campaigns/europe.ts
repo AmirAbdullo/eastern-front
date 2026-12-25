@@ -1,10 +1,10 @@
 import type { Amounts, CampaignScenario, RegionDef } from '../../src/core/campaign/types';
-import { regionFacts } from '../map/regions';
 import { minorNations } from './nations';
+import { provincesFor } from './provinces';
 
 /**
- * The regions of Europe that the shorter campaigns are about: their country in June 1941 and their factories. What kind of
- * ground they are and what is next to them comes from the real map, in data/map/regions.ts. A campaign takes the part it needs.
+ * The regions of Europe that the shorter campaigns are about: their country in June 1941 and their factories. What provinces
+ * they are made of and what is next to those comes from the real map, in data/map/provinces.ts. A campaign takes the part it needs.
  */
 export type Row = readonly [nation: string, factories: number];
 
@@ -156,15 +156,6 @@ export const europeResources: Readonly<Record<string, Amounts>> = {
   birmingham: { steel: 7 }, scotland: { steel: 3 }, york: { steel: 3 }, alexandria: { oil: 4 },
 };
 
-/** Where troops can go by sea. */
-export const europeLanes: readonly (readonly [string, string])[] = [
-  ['london', 'calais'], ['southampton', 'caen'], ['plymouth', 'brest'],
-  ['algiers', 'sardinia'], ['tunis', 'sardinia'], ['tunis', 'sicily'], ['tripoli', 'sicily'],
-  ['sicily', 'calabria'], ['sardinia', 'corsica'], ['corsica', 'marseille'], ['corsica', 'florence'],
-  ['bari', 'salonika'], ['athens', 'crete'], ['crete', 'tobruk'], ['crete', 'alexandria'],
-  ['helsinki', 'tallinn'], ['belfast', 'scotland'], ['belfast', 'manchester'],
-];
-
 export interface Setup {
   /** Which side each country is on. A country that is not named here takes no part. */
   readonly nations: Readonly<Record<string, string>>;
@@ -176,42 +167,26 @@ export interface Setup {
   readonly factories?: Readonly<Record<string, number>>;
 }
 
-/** Kilometers between the cities of two regions, as the crow flies. */
-export function distance(a: string, b: string): number {
-  const [[lonA, latA], [lonB, latB]] = [regionFacts[a]!.city, regionFacts[b]!.city];
-  const rad = Math.PI / 180;
-  const h = Math.sin(((latB - latA) * rad) / 2) ** 2 +
-    Math.cos(latA * rad) * Math.cos(latB * rad) * Math.sin(((lonB - lonA) * rad) / 2) ** 2;
-  return Math.round(2 * 6371 * Math.asin(Math.sqrt(h)));
-}
-
 /** The regions of a campaign, and whose troops defend those that are not held by their own country. */
-export function takePart({ nations, only = {}, heldBy = {}, factories: changed = {} }: Setup): Pick<CampaignScenario, 'regions' | 'troops'> {
+export function takePart({ nations, only = {}, heldBy = {}, factories: changed = {} }: Setup): Pick<CampaignScenario, 'regions' | 'provinces' | 'troops'> {
   const taken = Object.entries(europeRegions).filter(
     ([id, [nation]]) => nations[nation] !== undefined && (only[nation]?.includes(id) ?? true),
   );
-  const ids = new Set(taken.map(([id]) => id));
   return {
     troops: heldBy,
+    provinces: provincesFor(Object.fromEntries(taken.map(([id, [nation]]) => [id, nation]))),
     regions: Object.fromEntries(
       taken.map(([id, [nation, normal]]): [string, RegionDef] => {
-        const { terrain, near } = regionFacts[id]!;
         const home = nations[nation]!;
         const holder = nations[heldBy[id] ?? nation]!;
         const factories = changed[id] ?? normal;
-        const sea = europeLanes.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : [])).filter((other) => ids.has(other));
         return [id, {
           home,
           ...(holder !== home && { holder }),
           nation,
-          terrain,
           ...(factories > 0 && { factories }),
           ...(europeResources[id] && { resources: europeResources[id] }),
           ...(factories > 0 && minorNations[nation] && { trains: minorNations[nation] }),
-          neighbors: Object.fromEntries([
-            ...Object.entries(near).filter(([other]) => ids.has(other)), ...sea.map((other) => [other, distance(id, other)] as const),
-          ]),
-          ...(sea.length > 0 && { sea }),
         }];
       }),
     ),

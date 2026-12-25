@@ -5,7 +5,7 @@ import { boost, equipment, factories, industry, military, political, units } fro
 export const minor: FocusTree = {
   'any.unity': political([0, 0], 70, [boost('organization', 5)]),
   'any.industry': industry([1, 0], 70, [factories(1)]),
-  'any.army': military([2, 0], 70, [units('infantry', 1)]),
+  'any.army': military([2, 0], 70, [units('infantry', 2)]),
   'any.arms': industry([1, 1], 70, [boost('production', 10)], { needs: ['any.industry'] }),
   'any.guns': military([2, 1], 70, [equipment({ guns: 20, artillery: 10 })], { needs: ['any.army'] }),
   'any.reserves': political([0, 1], 70, [boost('training', 20)], { needs: ['any.unity'] }),

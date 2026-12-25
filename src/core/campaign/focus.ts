@@ -80,10 +80,10 @@ export function isMet(state: CampaignState, world: World, side: string, conditio
       return !isAtWar(state, world, side, condition.on);
     case 'fallen': {
       const capital = world.scenario.capitals?.[condition.side];
-      return capital === undefined || state.owners[capital] !== condition.side;
+      return capital === undefined || state.holders[capital] !== condition.side;
     }
     case 'holds':
-      return areFriends(state, side, state.owners[condition.region] ?? '');
+      return areFriends(state, side, state.holders[condition.region] ?? '');
   }
 }
 

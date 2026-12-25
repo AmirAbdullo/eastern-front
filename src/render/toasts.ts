@@ -21,7 +21,7 @@ export interface Toasts {
 }
 
 /**
- * Short news at the top right of the map. The screen already reads the same words out, so these are not a live region,
+ * Short news at the top right of the map. The screen already reads the same words out, so these are not a live province,
  * and the list in the panel keeps them.
  */
 export function createToasts(host: HTMLElement, go: (region: string) => void): Toasts {
@@ -52,14 +52,14 @@ export function createToasts(host: HTMLElement, go: (region: string) => void): T
     if (shown.length > 0) timer = window.setTimeout(run, 200);
   }
 
-  function add({ text, region, kind }: News): void {
+  function add({ text, province, kind }: News): void {
     const node = element('div', `toast ${kind}`);
-    const body = flaggedLine(region === null ? 'p' : 'button', 'toast-text', text, 15);
-    if (region !== null) {
+    const body = flaggedLine(province === null ? 'p' : 'button', 'toast-text', text, 15);
+    if (province !== null) {
       (body as HTMLButtonElement).type = 'button';
       body.dataset.action = 'show-toast';
       body.addEventListener('click', () => {
-        go(region);
+        go(province);
         drop(node);
       });
     }

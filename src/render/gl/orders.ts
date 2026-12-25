@@ -60,7 +60,7 @@ export function createOrders(bakery: Bakery): Orders {
       const color = colorOf(group);
       const lines = frontLines(state, shapes, group);
       const middle = middleOf(lines);
-      const points = wayThrough(shapes, plan.regions);
+      const points = wayThrough(shapes, plan.provinces);
       const look = { width: (group.id === open ? 17 : 14) * zoom, color, alpha: running ? 1 : 0.8, hollow: !running };
       if (plan.type === 'line') {
         drawStaffLine(plans, points, color, 6 * zoom, running, middle);
@@ -104,7 +104,7 @@ export function createOrders(bakery: Bakery): Orders {
       const zoom = Math.max(Math.min(0.85 / camera.scale, 0.55 / camera.scale + 0.35), 0.6);
       const step = Math.round(Math.log(zoom) / Math.log(1.08));
       const wide = 1.08 ** step;
-      const now = [state.groups, state.owners, state.wars, shapes, player, group, step];
+      const now = [state.groups, state.holders, state.wars, shapes, player, group, step];
       if (now.some((part, i) => part !== known[i])) drawPlans(scene, wide);
       known = now;
       const some = drawn.length > 0 || path.length > 1 || stands.some((stand) => stand.next !== null && (stand.fighting || stand.side === player || stand.units.some(({ id }) => chosen.has(id))));

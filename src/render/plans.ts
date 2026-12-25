@@ -10,18 +10,18 @@ import { trace, traceRings } from './trace';
 export const colorOf = ({ number }: Pick<ArmyGroup, 'number'>): string => groupColors[(number - 1) % groupColors.length]!;
 
 /** The stretches of border where an army faces the enemy. */
-export function frontLines(state: CampaignState, { regions }: WorldShapes, group: ArmyGroup): Point[][] {
-  const faced = facedBy(state, regions, group);
-  return group.front.flatMap((id) => (regions.get(id)?.borders ?? []).filter(({ to, dry }) => dry && faced(to)).map(({ line }) => [...line]));
+export function frontLines(state: CampaignState, { provinces }: WorldShapes, group: ArmyGroup): Point[][] {
+  const faced = facedBy(state, provinces, group);
+  return group.front.flatMap((id) => (provinces.get(id)?.borders ?? []).filter(({ to, dry }) => dry && faced(to)).map(({ line }) => [...line]));
 }
 
 /** What an army looks out for: its enemies, or in peace everybody across the border. */
 export function facedBy(
-  state: CampaignState, regions: WorldShapes['regions'], { side, front }: ArmyGroup,
+  state: CampaignState, provinces: WorldShapes['provinces'], { side, front }: ArmyGroup,
 ): (to: string | null) => boolean {
-  const enemy = (to: string | null) => to !== null && areEnemies(state, side, state.owners[to]!);
-  if (front.some((id) => regions.get(id)?.borders.some(({ to, dry }) => dry && enemy(to)))) return enemy;
-  return (to) => to !== null && !areFriends(state, side, state.owners[to]!);
+  const enemy = (to: string | null) => to !== null && areEnemies(state, side, state.holders[to]!);
+  if (front.some((id) => provinces.get(id)?.borders.some(({ to, dry }) => dry && enemy(to)))) return enemy;
+  return (to) => to !== null && !areFriends(state, side, state.holders[to]!);
 }
 
 /** A band behind the front line in the color of the army that holds it. */
@@ -30,9 +30,9 @@ export function drawSectors(
 ): void {
   for (const group of state.groups) {
     if (group.side !== player) continue;
-    const faced = facedBy(state, shapes.regions, group);
+    const faced = facedBy(state, shapes.provinces, group);
     for (const id of group.front) {
-      const { outline, borders } = shapes.regions.get(id)!;
+      const { outline, borders } = shapes.provinces.get(id)!;
       ctx.save();
       ctx.beginPath();
       traceRings(ctx, outline);
@@ -60,7 +60,7 @@ export function drawPlan(
   ctx.save();
   if (plan) {
     ctx.globalAlpha = running ? 0.95 : 0.7;
-    const points = wayThrough(shapes, plan.regions);
+    const points = wayThrough(shapes, plan.provinces);
     if (plan.type === 'line') {
       drawGoalLine(ctx, points, color, running, zoom);
       if (middle) drawBroadArrow(ctx, [middle, meanOf(points)], color, running, zoom);

@@ -5,10 +5,10 @@ import { cityOf } from './ground.mjs';
 import { places } from './places.ts';
 
 /** Kilometers of detour that a river is worth, by its strength, and a climb of a hundred meters. */
-const RIVER = [0, 0, 0, 20, 45, 80, 120, 170, 200, 200, 200];
-const CLIMB = 9;
+export const RIVER = [0, 0, 0, 20, 45, 80, 120, 170, 200, 200, 200];
+export const CLIMB = 9;
 /** How much slower than over fields it is through the grounds in ground.mjs. */
-const SLOW = [1, 1, 1.15, 1.25, 1.5, 1.1, 1.7];
+export const SLOW = [1, 1, 1.15, 1.25, 1.5, 1.1, 1.7];
 /** Water is slower than land. How many cells from land a region still reaches. */
 const SWIM = 2.5;
 const REACH = 12;
@@ -47,7 +47,7 @@ function nearest(cell, good) {
 }
 
 /** Slower here and faster there, for no reason, so that borders over open fields are not drawn with a ruler. */
-function rough(cell) {
+export function rough(cell) {
   const [x, y] = [(cell % COLS) / 9, Math.floor(cell / COLS) / 7];
   const [col, row] = [Math.floor(x), Math.floor(y)];
   const at = (dx, dy) => {
@@ -59,7 +59,7 @@ function rough(cell) {
 }
 
 /** Each cell's four sides and four corners, around the back of the map. */
-const around = (cell, visit) => {
+export const around = (cell, visit) => {
   const col = cell % COLS;
   const [west, east] = [col === 0 ? COLS - 1 : -1, col === COLS - 1 ? 1 - COLS : 1];
   visit(cell + west, 0);

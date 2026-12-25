@@ -13,8 +13,8 @@ export interface SavedCampaign {
 }
 
 const GAME = 'eastern-front';
-/** From 8 on, regions are those of the real map. A campaign from before does not fit on it, so there is no way to bring one up to date. */
-const SCHEMA = 8;
+/** From 9 on, armies stand in provinces. A campaign from before does not say in which, so there is no way to bring one up to date. */
+const SCHEMA = 9;
 
 export class BadSaveError extends Error {
   override name = 'BadSaveError';
@@ -79,6 +79,7 @@ function checkCampaign(state: CampaignState, world: World): void {
   const { unitTypes } = rules.battle;
   const isSide = (side: unknown): boolean => scenario.sides.includes(side as string);
   const isRegion = (id: unknown): boolean => has(scenario.regions, id);
+  const isProvince = (id: unknown): boolean => has(scenario.provinces, id);
   const list = (value: unknown): value is readonly unknown[] => Array.isArray(value);
 
   need(state.schema === SCHEMA, 'campaign version');
@@ -88,6 +89,9 @@ function checkCampaign(state: CampaignState, world: World): void {
   const regions = Object.keys(scenario.regions);
   need(Object.keys(state.owners).length === regions.length, 'regions');
   need(regions.every((id) => has(state.owners, id) && isSide(state.owners[id])), 'owners');
+  const provinces = Object.keys(scenario.provinces);
+  need(Object.keys(state.holders).length === provinces.length, 'provinces');
+  need(provinces.every((id) => has(state.holders, id) && isSide(state.holders[id])), 'holders');
   need(Object.entries(state.factions).every(([side, name]) => isSide(side) && typeof name === 'string'), 'factions');
   need(regions.every((id) => isSide(state.homes[id])), 'homes');
   need(list(state.fallen) && state.fallen.every(isSide), 'fallen countries');
@@ -120,12 +124,12 @@ function checkCampaign(state: CampaignState, world: World): void {
     ...Object.values(scenario.troops ?? {}),
   ]);
   for (const unit of state.units) {
-    const { id, side, nation, type, number, region, hp, org, path, covered, dug } = unit;
+    const { id, side, nation, type, number, province, hp, org, path, covered, dug } = unit;
     need(typeof id === 'string' && isSide(side) && nations.has(nation) && has(unitTypes, type) && whole(number, 1), 'unit');
-    need(isRegion(region) && !areEnemies(state, state.owners[region]!, side), 'unit region');
+    need(isProvince(province) && !areEnemies(state, state.holders[province]!, side), 'unit province');
     need(hp > 0 && between(hp, 0, unitTypes[type]!.hp) && between(org, 0, FULL_ORG), 'unit strength');
     need(between(dug, 0, rules.combat.digDays) && between(covered, 0, 1e5), 'unit march');
-    need(list(path) && path.every((step, i) => scenario.regions[path[i - 1] ?? region]!.neighbors[step] !== undefined), 'unit path');
+    need(list(path) && path.every((step, i) => scenario.provinces[path[i - 1] ?? province]!.neighbors[step] !== undefined), 'unit path');
   }
   need(unique(state.units.map(({ id }) => id)), 'unit ids');
   // The next unit gets the number after this one, so a low count would make a second unit of the same name.
@@ -135,14 +139,14 @@ function checkCampaign(state: CampaignState, world: World): void {
   );
   need(list(state.groups) && unique(state.groups.map(({ id }) => id)), 'armies');
   const groups = new Map(state.groups.map((group) => [group.id, group]));
-  for (const group of groups.values()) checkGroup(group, isSide, isRegion);
+  for (const group of groups.values()) checkGroup(group, isSide, isProvince);
   need(state.units.every(({ side, group, byHand }) =>
     typeof byHand === 'boolean' && (group === null || groups.get(group)?.side === side)), 'unit army');
   for (const { side, region, unitType, ready } of state.training) {
     need(isSide(side) && isRegion(region) && has(unitTypes, unitType) && whole(ready, 0), 'training');
   }
-  for (const [region, battle] of Object.entries(state.battles)) {
-    need(isRegion(region) && isSide(battle.attacker) && isSide(battle.defender) && whole(battle.since, 0), 'battles');
+  for (const [province, battle] of Object.entries(state.battles)) {
+    need(isProvince(province) && isSide(battle.attacker) && isSide(battle.defender) && whole(battle.since, 0), 'battles');
     need(between(battle.attackerLoss, 0, 1e6) && between(battle.defenderLoss, 0, 1e6), 'battles');
   }
   if (state.hexBattle !== null) checkBattle(state.hexBattle, state, world);
@@ -151,25 +155,25 @@ function checkCampaign(state: CampaignState, world: World): void {
 function checkGroup(
   { id, side, number, front, plan, running, stance, recruits }: ArmyGroup,
   isSide: (side: unknown) => boolean,
-  isRegion: (id: unknown) => boolean,
+  isProvince: (id: unknown) => boolean,
 ): void {
   need(typeof id === 'string' && isSide(side) && whole(number, 1), 'army');
-  need(front.every(isRegion) && unique(front), 'army front');
+  need(front.every(isProvince) && unique(front), 'army front');
   need(typeof running === 'boolean' && typeof recruits === 'boolean', 'army');
   need(['careful', 'balanced', 'bold'].includes(stance), 'army stance');
-  need(plan === null || (['line', 'arrow'].includes(plan.type) && plan.regions.length > 0 && plan.regions.every(isRegion)), 'army plan');
+  need(plan === null || (['line', 'arrow'].includes(plan.type) && plan.provinces.length > 0 && plan.provinces.every(isProvince)), 'army plan');
 }
 
 function checkBattle(battle: HexBattle, campaign: CampaignState, world: World): void {
-  const { region, attacker, defender, attackerIds, defenderIds, state } = battle;
+  const { province, attacker, defender, attackerIds, defenderIds, state } = battle;
   const { battle: rules } = world.rules;
-  need(has(campaign.battles, region), 'battle region');
+  need(has(campaign.battles, province), 'battle province');
   const known = new Map(campaign.units.map((unit) => [unit.id, unit]));
   const sides = [attacker, defender];
   need(sides.every((side) => world.scenario.sides.includes(side)) && attacker !== defender, 'battle sides');
   need(attackerIds.length > 0 && defenderIds.length > 0 && unique([...attackerIds, ...defenderIds]), 'battle armies');
   need([...attackerIds, ...defenderIds].every((id) => known.has(id)), 'battle armies');
-  need(defenderIds.some((id) => armyIn(campaign, region).some((unit) => unit.id === id)), 'defenders');
+  need(defenderIds.some((id) => armyIn(campaign, province).some((unit) => unit.id === id)), 'defenders');
 
   const { map, limits, victory } = state;
   need(state.schema === 2 && whole(state.seed, 0) && whole(state.turn, 1), 'battle turn');

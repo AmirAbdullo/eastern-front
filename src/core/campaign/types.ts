@@ -8,6 +8,11 @@ import type { BattleAction, BattleEvent, BattleState, Ruleset } from '../types';
 /** So much of each thing, such as equipment or resources. */
 export type Amounts = Readonly<Record<string, number>>;
 
+/*
+ * The map has two levels. A region is what the game calls a state: it has a city, factories, resources and an owner. It is made of
+ * provinces, and those are what armies stand in, march through and fight for. The province with the city has the same id as its region.
+ */
+
 export interface RegionDef {
   /** The side its people are on. That side can train units here, others cannot. */
   readonly home: string;
@@ -15,22 +20,41 @@ export interface RegionDef {
   readonly holder?: string;
   /** The country whose units are raised here. Without one, units go by the name of their side. */
   readonly nation?: string;
-  /** Terrain id from the ruleset: the ground a battle here is fought on. */
-  readonly terrain: string;
   /** The only unit types its city can train. Without this, all of them. */
   readonly trains?: readonly string[];
   /** Factories at the start. A region that has some has a city, which is also a source of supply. */
   readonly factories?: number;
   /** Resources it gives, as a flow: one unit keeps one factory busy. */
   readonly resources?: Amounts;
-  /** Neighboring regions, and how many kilometers it is to the middle of each. */
+}
+
+export interface ProvinceDef {
+  /** The region it is a part of. */
+  readonly region: string;
+  /** The kind of ground, from the campaign rules. */
+  readonly terrain: string;
+  /** What the towns in it count for: how much a country minds losing it, and how much others want it. */
+  readonly points?: number;
+  /** Neighboring provinces, and how many kilometers it is to the middle of each. */
   readonly neighbors: Readonly<Record<string, number>>;
   /** Those of its neighbors that are across the water. */
   readonly sea?: readonly string[];
-  /** What fortresses add to the defense of the side it belongs to: 1 doubles it. */
-  readonly fort?: number;
   /** Those across water so narrow that it takes no ships to land there. */
   readonly strait?: readonly string[];
+  /** Those on the other bank of a river. */
+  readonly rivers?: readonly string[];
+  /** What fortresses add to the defense of the side it belongs to: 1 doubles it. */
+  readonly fort?: number;
+}
+
+/** What the kinds of ground on the campaign map do to a march and a fight. */
+export interface CampaignGround {
+  /** The terrain of a battle map that is most like it. Its cover and what it does to an attack count here as well. */
+  readonly like: string;
+  /** Share of their speed that units keep on their way into it. */
+  readonly speed: number;
+  /** How many times as well it is defended as that terrain. */
+  readonly defense?: number;
 }
 
 /** How a country is governed. It decides whom it may stand with, and whom it may attack. */
@@ -41,7 +65,7 @@ export interface CampaignScenario {
   readonly sides: readonly string[];
   /** Sides that can be picked by the player. Without this, all of them. */
   readonly playable?: readonly string[];
-  /** Which sides fight together: they win together and may use each other's regions. */
+  /** Which sides fight together: they win together and may use each other's land. */
   readonly factions?: Readonly<Record<string, string>>;
   /** Pairs of sides that are at war at the start. */
   readonly wars: readonly (readonly [string, string])[];
@@ -94,7 +118,11 @@ export interface CampaignScenario {
   /** Who has promised to help whom. */
   readonly guarantees?: readonly (readonly [string, string])[];
   readonly regions: Readonly<Record<string, RegionDef>>;
-  /** Units at the start: how many of each type stand in a region, for the side that holds it. */
+  readonly provinces: Readonly<Record<string, ProvinceDef>>;
+  /**
+   * Units at the start: how many of each type stand in a region, for the side that holds it. They spread out over its provinces,
+   * with those next to an enemy first. An army that is given to a province other than the one with the city stands in that one.
+   */
   readonly armies: Readonly<Record<string, Readonly<Record<string, number>>>>;
   /** Whose units they are, where it is not the region's own country that defends it. */
   readonly troops?: Readonly<Record<string, string>>;
@@ -138,7 +166,9 @@ export interface CampaignRules {
   /** What a unit without supply loses in a day. */
   readonly hungerHp: number;
   readonly hungerOrg: number;
-  readonly combat: RegionCombatRules;
+  /** The kinds of ground that provinces have. */
+  readonly ground: Readonly<Record<string, CampaignGround>>;
+  readonly combat: CombatRules;
   readonly battlefield: BattlefieldRules;
   /** The focus trees, by name. */
   readonly focuses: Readonly<Record<string, FocusTree>>;
@@ -220,7 +250,7 @@ export interface IndustryRules {
   readonly startMonths: number;
 }
 
-export interface RegionCombatRules {
+export interface CombatRules {
   /** Organization lost in a tick to one enemy when attack equals defense, with average luck. */
   readonly pace: number;
   /** Strength lost for each point of organization. */
@@ -235,6 +265,10 @@ export interface RegionCombatRules {
   /** Share of its attack a unit keeps when it comes over the water, and without supply. */
   readonly landing: number;
   readonly hungry: number;
+  /** Share of its attack a unit keeps when it comes over a river. */
+  readonly river: number;
+  /** How many provinces away from its base an air wing helps. */
+  readonly airRange: number;
   /** Share of its defense that a surprised side has. */
   readonly surprised: number;
   /** What digging in adds to the defense, and how many days it takes. */
@@ -246,7 +280,7 @@ export interface RegionCombatRules {
   readonly openGround: string;
 }
 
-/** How a region turns into a battle map. */
+/** How a province turns into a battle map. */
 export interface BattlefieldRules {
   /** Most units an army brings to the map, and most air wings. */
   readonly units: number;
@@ -260,7 +294,7 @@ export interface BattlefieldRules {
   readonly giveWay: number;
   /** Terrain under the flags at the back of each army. */
   readonly flagGround: string;
-  /** What lies on the open ground, per terrain of the region. Later patches cover earlier ones. */
+  /** What lies on the open ground, per terrain of the province. Later patches cover earlier ones. */
   readonly ground: Readonly<Record<string, readonly GroundPatch[]>>;
 }
 
@@ -279,8 +313,8 @@ export interface GroundPatch {
 export interface World {
   readonly scenario: CampaignScenario;
   readonly rules: CampaignRules;
-  /** The real ground around a region's city, as it is for an attack from another region. Without it, battles make up their own. */
-  readonly battleground?: (region: string, from: string) => Battleground | null;
+  /** The real ground of a province, as it is for an attack from another one. Without it, battles make up their own. */
+  readonly battleground?: (province: string, from: string) => Battleground | null;
 }
 
 /** Terrain for the largest battle map, row by row. */
@@ -304,12 +338,12 @@ export interface CampaignUnit {
   readonly type: string;
   /** 1, 2, 3... among its country's units of the same type. */
   readonly number: number;
-  readonly region: string;
+  readonly province: string;
   /** Strength: men and equipment. At 0 the unit is gone. */
   readonly hp: number;
   /** Organization, from 0 to 100: how long it can keep fighting. At 0 it falls back. */
   readonly org: number;
-  /** The regions it still has to go to, in order. If the first one is defended, it attacks. */
+  /** The provinces it still has to go to, in order. If the first one is defended, it attacks. */
   readonly path: readonly string[];
   /** Kilometers it has covered on the way to the first one. */
   readonly covered: number;
@@ -326,8 +360,8 @@ export type Stance = 'careful' | 'balanced' | 'bold';
 /** What an army is to do: advance until it holds a whole line, or strike along an arrow. */
 export interface GroupPlan {
   readonly type: 'line' | 'arrow';
-  /** The regions of the line, or those along the arrow with its point last. */
-  readonly regions: readonly string[];
+  /** The provinces of the line, or those along the arrow with its point last. */
+  readonly provinces: readonly string[];
 }
 
 /** An army: units that look after a part of the front together. Only sides played by a person have them. */
@@ -335,7 +369,7 @@ export interface ArmyGroup {
   readonly id: string;
   readonly side: string;
   readonly number: number;
-  /** The regions it holds against the enemy. They move with the front. */
+  /** The provinces it holds against the enemy. They move with the front. */
   readonly front: readonly string[];
   /** Without a plan it only holds its front. */
   readonly plan: GroupPlan | null;
@@ -355,7 +389,7 @@ export interface TrainingOrder {
 }
 
 /** A battle between armies on the campaign map, while it lasts. */
-export interface RegionBattle {
+export interface ProvinceBattle {
   readonly since: number;
   readonly attacker: string;
   readonly defender: string;
@@ -389,12 +423,14 @@ export interface FocusState {
 }
 
 export interface CampaignState {
-  readonly schema: 8;
+  readonly schema: 9;
   readonly scenarioId: string;
   readonly seed: number;
   /** How many ticks have passed. */
   readonly tick: number;
-  /** Who holds each region. */
+  /** Who holds each province: whose troops were there last. */
+  readonly holders: Readonly<Record<string, string>>;
+  /** Who runs each region. It stays with its owner until that has lost the last province of it. */
   readonly owners: Readonly<Record<string, string>>;
   /** The side each region belongs to by right: it can train there, and gets it back from its friends. */
   readonly homes: Readonly<Record<string, string>>;
@@ -417,8 +453,8 @@ export interface CampaignState {
   readonly training: readonly TrainingOrder[];
   /** How many units of each type a country has had, for their numbers. Keys are "nation type". */
   readonly raised: Readonly<Record<string, number>>;
-  /** Battles going on, by region. */
-  readonly battles: Readonly<Record<string, RegionBattle>>;
+  /** Battles going on, by province. */
+  readonly battles: Readonly<Record<string, ProvinceBattle>>;
   /** The battle being played on the hex map right now. Until it is settled, time stands still. */
   readonly hexBattle: HexBattle | null;
   /** The side that took the last goal, or that held out. Nothing happens after that. */
@@ -426,7 +462,7 @@ export interface CampaignState {
 }
 
 export interface HexBattle {
-  readonly region: string;
+  readonly province: string;
   /** Who fights, as the battle map knows them: allied units count for the first one's side. */
   readonly attacker: string;
   readonly defender: string;
@@ -437,7 +473,7 @@ export interface HexBattle {
 
 /** What a side can tell its army to do. Orders can be given at any time, also while paused. */
 export type Order =
-  /** March to a region, and attack whoever stands in the way. */
+  /** March to a province, and attack whoever stands in the way. */
   | { readonly type: 'move'; readonly unitIds: readonly string[]; readonly to: string; readonly byPlan?: boolean }
   /** Stop marching or attacking. */
   | { readonly type: 'halt'; readonly unitIds: readonly string[] }
@@ -456,7 +492,7 @@ export type Order =
   | { readonly type: 'assign'; readonly unitIds: readonly string[]; readonly group: string | 'new' | null }
   | { readonly type: 'disband'; readonly group: string }
   /** Give an army a part of the front. */
-  | { readonly type: 'front'; readonly group: string; readonly regions: readonly string[] }
+  | { readonly type: 'front'; readonly group: string; readonly provinces: readonly string[] }
   | { readonly type: 'plan'; readonly group: string; readonly plan: GroupPlan | null }
   | {
       readonly type: 'manage';
@@ -466,17 +502,20 @@ export type Order =
       readonly recruits?: boolean;
     }
   /** Take a battle to the hex map, play it there, and carry over the result. */
-  | { readonly type: 'fight'; readonly region: string }
+  | { readonly type: 'fight'; readonly province: string }
   | { readonly type: 'battle'; readonly action: BattleAction }
   | { readonly type: 'settle' };
 
 export type CampaignEvent =
   | { readonly type: 'hexBattle'; readonly events: readonly BattleEvent[] }
-  | { readonly type: 'captured'; readonly side: string; readonly from: string; readonly region: string }
-  | { readonly type: 'battleStarted'; readonly region: string; readonly attacker: string; readonly defender: string }
+  /** Troops have marched into a province from another one. */
+  | { readonly type: 'captured'; readonly side: string; readonly from: string; readonly province: string }
+  /** A region has a new owner, after the old one has lost all of it. */
+  | { readonly type: 'regionTaken'; readonly side: string; readonly from: string; readonly region: string }
+  | { readonly type: 'battleStarted'; readonly province: string; readonly attacker: string; readonly defender: string }
   | {
       readonly type: 'battleEnded';
-      readonly region: string;
+      readonly province: string;
       readonly attacker: string;
       readonly defender: string;
       readonly won: boolean;
@@ -484,10 +523,10 @@ export type CampaignEvent =
       readonly defenderLoss: number;
     }
   /** Beaten and with nowhere to fall back to. */
-  | { readonly type: 'trapped'; readonly side: string; readonly region: string; readonly units: number }
+  | { readonly type: 'trapped'; readonly side: string; readonly province: string; readonly units: number }
   | { readonly type: 'arrived'; readonly side: string; readonly region: string; readonly unitType: string }
   /** An army has taken all that its plan was about. */
-  | { readonly type: 'planDone'; readonly side: string; readonly group: string; readonly region: string }
+  | { readonly type: 'planDone'; readonly side: string; readonly group: string; readonly province: string }
   /** A side starts to get aid, or gets more than before. */
   | { readonly type: 'aid'; readonly side: string }
   | { readonly type: 'focusDone'; readonly side: string; readonly focus: string }

@@ -23,6 +23,6 @@ export const japan: FocusTree = {
   'jap.landings': military([6, 2], 70, [boost('landing', 35)], { needs: ['jap.planes'] }),
   'jap.standards': industry([4, 2], 70, [boost('learning', 40)], { needs: ['jap.synthetics'] }),
   'jap.tanks': military([5, 2], 70, [boost('attack', 10, 'tank'), equipment({ tanks: 20 })], { needs: ['jap.infiltration'] }),
-  'jap.garrison': political([0, 3], 35, [units('infantry', 4)], { needs: ['jap.south'], when: [atWar()] }),
+  'jap.garrison': political([0, 3], 35, [units('infantry', 8)], { needs: ['jap.south'], when: [atWar()] }),
   'jap.warEconomy': industry([3, 3], 70, [boost('production', 10), boost('wear', -10)], { needs: ['jap.arms'], when: [atWar()] }),
 };

@@ -4,7 +4,7 @@ import {
 } from './effects';
 
 export const italy: FocusTree = {
-  'ita.africa': political([1, 0], 35, [units('infantry', 2, 'tripoli')]),
+  'ita.africa': political([1, 0], 35, [units('infantry', 4, 'tripoli')]),
   'ita.selfReliance': industry([3, 0], 70, [factories(2), resources({ steel: 2 })]),
   'ita.officers': military([5, 0], 70, [boost('organization', 10)]),
   'ita.albania': political([0, 1], 35, [annex('albania')], { needs: ['ita.africa'], ai: '1939-03-04' }),
@@ -20,5 +20,5 @@ export const italy: FocusTree = {
   'ita.mountain': military([5, 2], 70, [boost('defense', 8, 'infantry')], { needs: ['ita.tanks'] }),
   'ita.guns': military([6, 2], 70, [boost('attack', 15, 'artillery'), equipment({ artillery: 20 })], { needs: ['ita.planes'] }),
   'ita.standards': industry([4, 2], 70, [boost('learning', 40)], { needs: ['ita.oil'] }),
-  'ita.desert': political([1, 3], 35, [units('infantry', 2, 'tripoli'), units('tank', 1, 'tripoli')], { needs: ['ita.enter'], when: [atWar()] }),
+  'ita.desert': political([1, 3], 35, [units('infantry', 4, 'tripoli'), units('tank', 2, 'tripoli')], { needs: ['ita.enter'], when: [atWar()] }),
 };

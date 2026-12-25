@@ -114,3 +114,6 @@ export const bigCities: readonly string[] = [
   'berlin', 'cologne', 'leningrad', 'kiev', 'moscow', 'sevastopol', 'stalingrad', 'london', 'paris', 'rome', 'malta', 'tokyo', 'shanghai',
   'newyork', 'chicago',
 ];
+
+/** Swamps that have been drained since, as west, south, east and north edges: the Pripet marshes. */
+export const swamps: readonly (readonly [number, number, number, number])[] = [[25.2, 51.4, 29.6, 52.5]];

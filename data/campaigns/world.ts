@@ -1,11 +1,12 @@
 import type { Amounts, CampaignScenario, RegionDef } from '../../src/core/campaign/types';
-import { distance, europeLanes, europeRegions, europeResources } from './europe';
-import { minorNations } from './nations';
 import { regionFacts } from '../map/regions';
+import { europeRegions, europeResources } from './europe';
+import { minorNations } from './nations';
+import { provincesFor } from './provinces';
 
 /**
  * The factories of every region of the world, by the country it was a part of at the start of 1936. Those that are not here are
- * in europe.ts. What kind of ground they are and what is next to them comes from the real map, in data/map/regions.ts.
+ * in europe.ts. What provinces they are made of and what is next to those comes from the real map, in data/map/provinces.ts.
  */
 const byNation: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   germany: {}, hungary: {}, bulgaria: {}, yugoslavia: {}, greece: {}, belgium: {
@@ -106,51 +107,6 @@ const resources: Readonly<Record<string, Amounts>> = {
   trinidad: { oil: 4 }, manaus: { rubber: 1 }, rio: { steel: 2 },
 };
 
-/** Lines of bunkers along a border, rocks in the sea, and mountains that keep everybody out. */
-const forts: Readonly<Record<string, number>> = {
-  metz: 1.8, nancy: 1, reims: 0.3, liege: 0.4, cologne: 0.5, frankfurt: 0.4, stuttgart: 0.5, gibraltar: 1.5, malta: 1, singapore: 0.3, bern: 1, viipuri: 0.7,
-  leningrad: 0.3, sevastopol: 0.5, chungking: 0.8, chengtu: 0.5, sian: 0.5, changsha: 0.4, iwojima: 0.8, okinawa: 0.6,
-};
-
-/** Where troops can go by sea. Everybody can cross a strait against an enemy, the rest takes landing ships. */
-const straits: readonly (readonly [string, string])[] = [
-  ['denmark', 'oslo'], ['denmark', 'malmo'], ['sicily', 'calabria'], ['gibraltar', 'tangier'], ['bari', 'tirana'],
-  ['wellington', 'christchurch'], ['osaka', 'fukuoka'], ['sendai', 'sapporo'], ['singapore', 'medan'],
-];
-
-const lanes: readonly (readonly [string, string])[] = [
-  ...europeLanes.filter(([a, b]) => `${a} ${b}` !== 'sicily calabria'), ...straits,
-  // The Atlantic
-  ['scotland', 'oslo'], ['scotland', 'trondheim'], ['scotland', 'narvik'], ['scotland', 'reykjavik'], ['reykjavik', 'stjohns'],
-  ['stjohns', 'halifax'], ['halifax', 'plymouth'], ['newyork', 'plymouth'], ['newyork', 'bermuda'], ['bermuda', 'azores'], ['bermuda', 'miami'],
-  ['azores', 'lisbon'], ['azores', 'casablanca'], ['newyork', 'casablanca'], ['plymouth', 'lisbon'], ['plymouth', 'gibraltar'], ['plymouth', 'nantes'],
-  ['gibraltar', 'casablanca'], ['gibraltar', 'freetown'], ['freetown', 'recife'], ['dakar', 'recife'], ['freetown', 'lagos'],
-  ['lagos', 'capetown'], ['trinidad', 'belem'], ['trinidad', 'sanjuan'], ['sanjuan', 'miami'], ['sanjuan', 'bermuda'],
-  ['kingston', 'havana'], ['kingston', 'panama'], ['kingston', 'sanjuan'], ['havana', 'miami'], ['panama', 'neworleans'], ['panama', 'losangeles'],
-  // The Mediterranean
-  ['gibraltar', 'algiers'], ['gibraltar', 'malta'], ['malta', 'sicily'], ['malta', 'tunis'], ['malta', 'tripoli'], ['malta', 'alexandria'],
-  ['marseille', 'algiers'], ['bari', 'athens'], ['athens', 'izmir'], ['naples', 'sicily'], ['naples', 'sardinia'],
-  ['damascus', 'alexandria'], ['stockholm', 'helsinki'],
-  // The Indian Ocean
-  ['suez', 'aden'], ['aden', 'berbera'], ['aden', 'bombay'], ['aden', 'nairobi'], ['nairobi', 'tananarive'], ['tananarive', 'durban'],
-  ['lourenco', 'tananarive'], ['asmara', 'aden'], ['tananarive', 'colombo'], ['colombo', 'madras'], ['colombo', 'singapore'], ['colombo', 'perth'],
-  ['calcutta', 'rangoon'], ['shiraz', 'karachi'], ['baku', 'ashgabat'],
-  // Around the East Indies
-  ['palembang', 'singapore'], ['palembang', 'batavia'], ['singapore', 'saigon'], ['singapore', 'kuching'], ['kuching', 'manila'],
-  ['manila', 'davao'], ['manila', 'taihoku'], ['manila', 'saigon'], ['canton', 'saigon'], ['davao', 'palau'], ['davao', 'makassar'], ['davao', 'kuching'],
-  ['balikpapan', 'makassar'], ['batavia', 'balikpapan'], ['batavia', 'timor'], ['makassar', 'timor'], ['makassar', 'ambon'],
-  ['ambon', 'hollandia'], ['ambon', 'palau'], ['ambon', 'timor'], ['timor', 'darwin'], ['batavia', 'perth'],
-  ['moresby', 'townsville'], ['moresby', 'rabaul'], ['rabaul', 'guadalcanal'], ['darwin', 'moresby'],
-  // The Pacific
-  ['rabaul', 'truk'], ['truk', 'saipan'], ['truk', 'palau'], ['truk', 'kwajalein'], ['kwajalein', 'wake'], ['wake', 'midway'],
-  ['wake', 'saipan'], ['saipan', 'iwojima'], ['saipan', 'palau'], ['iwojima', 'tokyo'], ['iwojima', 'okinawa'], ['okinawa', 'fukuoka'],
-  ['okinawa', 'taihoku'], ['okinawa', 'shanghai'], ['taihoku', 'foochow'], ['taihoku', 'canton'], ['taihoku', 'fukuoka'],
-  ['fukuoka', 'seoul'], ['fukuoka', 'shanghai'], ['osaka', 'seoul'], ['sapporo', 'khabarovsk'], ['sendai', 'vladivostok'],
-  ['midway', 'hawaii'], ['hawaii', 'losangeles'], ['hawaii', 'sanfrancisco'], ['hawaii', 'fiji'], ['hawaii', 'kwajalein'],
-  ['kwajalein', 'guadalcanal'], ['fiji', 'noumea'], ['fiji', 'wellington'], ['fiji', 'guadalcanal'], ['noumea', 'guadalcanal'],
-  ['noumea', 'brisbane'], ['wellington', 'sydney'], ['seattle', 'anchorage'], ['vancouver', 'anchorage'],
-];
-
 /** Countries that belong to the United Kingdom's side, or lean on somebody else's. */
 const sideOf: Readonly<Record<string, string>> = {
   canada: 'uk', india: 'uk', australia: 'uk', newzealand: 'uk', southafrica: 'uk', cuba: 'usa',
@@ -172,38 +128,25 @@ const listOf = (all: Readonly<Record<string, string>>): Record<string, string> =
   Object.fromEntries(Object.entries(all).flatMap(([ids, side]) => ids.split(' ').map((id) => [id, side])));
 
 /** The regions of the world on some day, and whose troops stand where others hold the land. */
-export function theWorld({ given = {}, heldBy = {} }: WorldSetup = {}): Pick<CampaignScenario, 'regions' | 'troops'> {
+export function theWorld({ given = {}, heldBy = {} }: WorldSetup = {}): Pick<CampaignScenario, 'regions' | 'provinces' | 'troops'> {
   const now = listOf(given);
   const held = listOf(heldBy);
-  const across = (pairs: typeof lanes, id: string) => pairs.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : []));
+  const nations = Object.fromEntries(Object.keys(regionFacts).map((id) => [id, now[id] ?? worldNation[id]!]));
   return {
     troops: held,
+    provinces: provincesFor(nations),
     regions: Object.fromEntries(Object.keys(regionFacts).map((id): [string, RegionDef] => {
-      const nation = now[id] ?? worldNation[id]!;
+      const nation = nations[id]!;
       const home = sideOf[nation] ?? nation;
-      const { terrain, near: land } = regionFacts[id]!;
       const factories = byNation[worldNation[id]!]?.[id] ?? europeRegions[id]![1];
-      const sea = across(lanes, id);
-      const near = Object.entries(land).filter(([other]) => !sea.includes(other));
-      const strait = across(straits, id).filter((other) => sea.includes(other));
       const holder = held[id];
       return [id, {
-        home, nation, terrain,
+        home, nation,
         ...(holder && holder !== home && { holder }),
         ...(factories > 0 && { factories }),
         ...(resources[id] && { resources: resources[id] }),
         ...(factories > 0 && minorNations[nation] && { trains: minorNations[nation] }),
-        neighbors: Object.fromEntries([
-          ...near,
-          ...sea.map((other) => [other, sailing(distance(id, other))] as const),
-        ]),
-        ...(forts[id] && { fort: forts[id] }),
-        ...(sea.length > 0 && { sea }),
-        ...(strait.length > 0 && { strait }),
       }];
     })),
   };
 }
-
-/** Most of the time goes into loading and landing, so a long way takes less for each kilometer. */
-const sailing = (km: number): number => Math.round(km <= 900 ? km : 900 + (km - 900) / 4);

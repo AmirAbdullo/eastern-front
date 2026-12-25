@@ -5,7 +5,7 @@ import {
 
 export const ussr: FocusTree = {
   'sov.heavyIndustry': industry([4, 0], 70, [factories(5)]),
-  'sov.farEast': political([0, 0], 35, [units('infantry', 3, 'vladivostok')]),
+  'sov.farEast': political([0, 0], 35, [units('infantry', 6, 'vladivostok')]),
   'sov.officers': military([6, 0], 70, [boost('organization', 10)]),
   'sov.mongolia': political([1, 0], 35, [invite('mongolia', 'comintern')]),
   'sov.berlin': political([0, 1], 35, [resources({ rubber: 3 })], { needs: ['sov.farEast'], ai: '1939-07-20' }),
@@ -22,7 +22,7 @@ export const ussr: FocusTree = {
   'sov.guns': military([7, 1], 70, [boost('attack', 15, 'artillery'), equipment({ artillery: 25 })], { needs: ['sov.officers'] }),
   'sov.standards': industry([3, 2], 70, [boost('learning', 40)], { needs: ['sov.thirdPlan'] }),
   'sov.airfields': military([7, 2], 70, [boost('attack', 10, 'air'), equipment({ planes: 30 })], { needs: ['sov.guns'] }),
-  'sov.homeFront': political([0, 4], 28, [boost('training', 25), units('infantry', 4)], { when: [atWar('germany')], ai: '1941-06-01' }),
+  'sov.homeFront': political([0, 4], 28, [boost('training', 25), units('infantry', 8)], { when: [atWar('germany')], ai: '1941-06-01' }),
   'sov.eastward': industry([4, 2], 70, [factories(4, 'gorky'), boost('production', 10)], {
     needs: ['sov.urals'], when: [atWar('germany')], ai: '1941-07-01',
   }),

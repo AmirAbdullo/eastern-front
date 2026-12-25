@@ -2,7 +2,7 @@ import { allHexes, fromOffset, hexDistance, hexKey, inGrid, neighbors, toOffset,
 import { nextRandom } from '../random';
 import type { BattleScenario, UnitPlacement } from '../types';
 import type { CampaignUnit, World } from './types';
-import { isWing, onGround, regionDef } from './world';
+import { isWing, onGround, provinceDef } from './world';
 
 type Spot = readonly [col: number, row: number];
 
@@ -14,9 +14,10 @@ const DEFENDER_CARE = 4;
 const ATTACKER_CARE = 0.5;
 /** And the detour to stay out of ground that makes a unit easier to hit, like a river. */
 const BAD_GROUND = 5;
+const NO_FLAG = ['river', 'sea'];
 
 /**
- * Turns a clash into a battle: the real ground if it is known, or else a map made up from the kind of ground that the region
+ * Turns a clash into a battle: the real ground if it is known, or else a map made up from the kind of ground that the province
  * has, with the real units on it. Air wings have no place on it, but come along. The same seed gives the same map. On real ground
  * the attackers stand where they come from, otherwise the side that comes first in the scenario stands on the left.
  */
@@ -24,14 +25,15 @@ export function buildBattlefield(
   { scenario, rules, battleground }: World,
   attackers: readonly CampaignUnit[],
   defenders: readonly CampaignUnit[],
-  region: string,
+  province: string,
   seed: number,
 ): BattleScenario {
   const { battlefield, combat, battle } = rules;
   const world = { scenario, rules };
   const armies = [onGround(world, attackers), onGround(world, defenders)] as const;
-  const { terrain } = regionDef(world, region);
-  const real = battleground?.(region, attackers[0]!.region) ?? null;
+  const { terrain } = provinceDef(world, province);
+  const { like } = rules.ground[terrain]!;
+  const real = battleground?.(province, attackers[0]!.province) ?? null;
   const random = (below: number): number => {
     const roll = nextRandom(seed);
     seed = roll.seed;
@@ -49,7 +51,7 @@ export function buildBattlefield(
   const defenderZone = Math.ceil(cols / 2);
   const middle = (rows - 1) >> 1;
   const quarter = rows >> 2;
-  // Real maps have the city of the region in the middle, and a small one is cut out so that it stays there.
+  // Real maps have the town of the province in the middle, and a small one is cut out so that it stays there.
   const cut = [battlefield.largest[0] - cols, 2 * Math.round((battlefield.largest[1] - rows) / 4)] as const;
   const frontFlag: Spot = [cols - 1 - FRONT - 1, real ? ((battlefield.largest[1] - 1) >> 1) - cut[1] : quarter + random(rows - 2 * quarter)];
 
@@ -91,8 +93,9 @@ export function buildBattlefield(
   }
   ground.set(keyOf(attackerFlag), battlefield.flagGround);
   ground.set(keyOf(rearFlag), battlefield.flagGround);
-  // The flag in front stands in the city, or on made-up maps on the region's own ground, so that is what the fight is about.
-  ground.set(keyOf(frontFlag), real ? battlefield.flagGround : terrain);
+  // The flag in front stands on the province's own ground, so that is what the fight is about. Nobody can hold it in a river.
+  if (!real) ground.set(keyOf(frontFlag), like);
+  else if (NO_FLAG.includes(ground.get(keyOf(frontFlag))!)) ground.set(keyOf(frontFlag), battlefield.flagGround);
 
   /* ---------- Units ---------- */
 
@@ -120,7 +123,7 @@ export function buildBattlefield(
           const score = (cover < 0 ? -BAD_GROUND : care * cover) - hexDistance(hex, wanted);
           if (!best || score > best.score) best = { hex, score };
         }
-        if (!best) throw new Error(`No place for ${unit.id} on the battlefield of ${region}`);
+        if (!best) throw new Error(`No place for ${unit.id} on the battlefield of ${province}`);
         taken.add(hexKey(best.hex));
         const { col, row: at } = toOffset(best.hex);
         const { id, side, nation, type, number, hp } = unit;
@@ -136,7 +139,7 @@ export function buildBattlefield(
   const ids = Object.keys(battle.terrain);
   const letter = (i: number) => String.fromCharCode(97 + i);
   return {
-    id: region,
+    id: province,
     sides: [attacker, defender],
     legend: Object.fromEntries(ids.map((id, i) => [letter(i), id])),
     map: Array.from({ length: rows }, (_, row) =>

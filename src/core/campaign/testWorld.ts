@@ -51,8 +51,9 @@ export const testRules: CampaignRules = {
   marchOrg: 0,
   hungerHp: 1,
   hungerOrg: 10,
+  ground: { open: { like: 'open', speed: 1 }, fort: { like: 'fort', speed: 1 } },
   combat: {
-    pace: 4, bite: 0.03, width: 3, flank: 1, guns: 1, breakOff: 10, landing: 0.5, hungry: 0.5, surprised: 0.5,
+    pace: 4, bite: 0.03, width: 3, flank: 1, guns: 1, breakOff: 10, landing: 0.5, hungry: 0.5, river: 1, airRange: 1, surprised: 0.5,
     digIn: 0, digDays: 4, flak: 0.05, openGround: 'open',
   },
   battlefield: {
@@ -65,15 +66,19 @@ export const testRules: CampaignRules = {
  *   redCity - redField - middle - blueField - blueCity
  *                 \      /    \      /
  *                  redWood    blueWood
- * Every step is 100 km: four days on foot, or eight into enemy country.
+ * Every step is 100 km: four days on foot, or eight into enemy country. Every region has one province here, except where
+ * a test adds more.
  */
 export function testWorld(
   armies: CampaignScenario['armies'],
   rules: Partial<CampaignRules> = {},
   scenario: Partial<CampaignScenario> = {},
 ): World {
-  const region = (home: string, neighbors: string, factories = 0, terrain = 'open') => ({
-    home, terrain, factories, ...(factories > 9 && { resources: { iron: 100, fuel: 100 } }), neighbors: Object.fromEntries(neighbors.split(' ').map((id) => [id, 100])),
+  const region = (home: string, factories = 0) => ({
+    home, factories, ...(factories > 9 && { resources: { iron: 100, fuel: 100 } }),
+  });
+  const province = (id: string, neighbors: string, terrain = 'open') => ({
+    region: id, terrain, neighbors: Object.fromEntries(neighbors.split(' ').map((other) => [other, 100])),
   });
   return {
     rules: { ...testRules, ...rules },
@@ -84,13 +89,22 @@ export function testWorld(
       startDate: '1941-01-01',
       goals: { red: ['blueCity'], blue: ['redCity'] },
       regions: {
-        redCity: region('red', 'redField', 30),
-        redField: region('red', 'redCity middle redWood'),
-        redWood: region('red', 'redField middle'),
-        middle: region('blue', 'redField redWood blueField blueWood', 6),
-        blueField: region('blue', 'middle blueWood blueCity'),
-        blueWood: region('blue', 'middle blueField', 0, 'fort'),
-        blueCity: region('blue', 'blueField', 60),
+        redCity: region('red', 30),
+        redField: region('red'),
+        redWood: region('red'),
+        middle: region('blue', 6),
+        blueField: region('blue'),
+        blueWood: region('blue'),
+        blueCity: region('blue', 60),
+      },
+      provinces: {
+        redCity: province('redCity', 'redField'),
+        redField: province('redField', 'redCity middle redWood'),
+        redWood: province('redWood', 'redField middle'),
+        middle: province('middle', 'redField redWood blueField blueWood'),
+        blueField: province('blueField', 'middle blueWood blueCity'),
+        blueWood: province('blueWood', 'middle blueField', 'fort'),
+        blueCity: province('blueCity', 'blueField'),
       },
       armies,
       ...scenario,
@@ -98,7 +112,7 @@ export function testWorld(
   };
 }
 
-export const idsIn = (state: CampaignState, region: string): string[] => armyIn(state, region).map(({ id }) => id);
+export const idsIn = (state: CampaignState, province: string): string[] => armyIn(state, province).map(({ id }) => id);
 
 export function give(world: World, state: CampaignState, side: string, ...orders: Order[]): CampaignState {
   return orders.reduce((now, order) => applyOrder(now, world, side, order).state, state);

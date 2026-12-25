@@ -193,7 +193,7 @@ export function createNames(bakery: Bakery): Names {
 
       const far = isFar(camera);
       const goals = goalCities(world);
-      const crowded = new Set(scene.stands.filter(({ next }) => next === null).map(({ region }) => region));
+      const crowded = new Set(scene.stands.filter(({ next }) => next === null).map(({ province }) => province));
       const wanted = new Map<string, { texture: Texture; x: number; y: number }>();
       const taken: Rect[] = [];
       const onScreen = ({ x, y }: { x: number; y: number }, rim = 80) => x > -rim && y > -rim && x < view.width + rim && y < view.height + rim;

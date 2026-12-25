@@ -1,3 +1,4 @@
+import { provinceFacts } from '../../data/map/provinces';
 import { regionFacts } from '../../data/map/regions';
 import { GROUND_SIZE, grounds, map, type Drawing, type Ground } from '../../data/map';
 import { decodeLine, decodeRuns } from '../../data/map/lines';
@@ -15,20 +16,30 @@ export interface Edges {
 
 /** One stretch of border, from the point before to the point after a neighbor's side. */
 export interface Border {
-  /** The region on the other side, or null for the open sea and land outside the war. */
+  /** The province on the other side, or null for the open sea and land outside the war. */
   readonly to: string | null;
   readonly line: readonly Point[];
   /** Whether any of it is on land. */
   readonly dry: boolean;
 }
 
-export interface RegionShape {
+export interface ProvinceShape {
+  /** The region it is a part of. */
+  readonly region: string;
   /** Where its armies stand. */
   readonly center: Point;
-  /** Where its city is. */
-  readonly city: Point;
+  /** Where its town is. */
+  readonly town: Point;
   readonly borders: readonly Border[];
-  /** All borders in closed lines: one for each part of the region. They go some way out to sea, and the water covers that. */
+  /** All borders in closed lines: one for each part of the province. They go some way out to sea, and the water covers that. */
+  readonly outline: readonly (readonly Point[])[];
+}
+
+export interface RegionShape {
+  /** The middle of the province with its city. */
+  readonly center: Point;
+  readonly city: Point;
+  /** Closed lines around all of its provinces together. */
   readonly outline: readonly (readonly Point[])[];
 }
 
@@ -50,6 +61,7 @@ export interface WorldShapes {
   /** Size of the part that shows. Land outside it has coordinates below 0 or beyond this. */
   readonly width: number;
   readonly height: number;
+  readonly provinces: ReadonlyMap<string, ProvinceShape>;
   readonly regions: ReadonlyMap<string, RegionShape>;
   /** Lands that are not in the war, and the borders of their countries. */
   readonly outside: readonly (readonly (readonly Point[])[])[];
@@ -133,28 +145,36 @@ export function buildShapes(view: Edges = mapEdges, played: (id: string) => bool
   /** Only what is near the part that shows, and in its place. */
   const near = (lines: readonly (readonly Point[])[]) => lines.map((line) => line.map(move)).filter(isNear);
 
-  const ids = Object.keys(drawing.regions);
-  const idOf = (number: number) => (number > 0 && played(ids[number - 1]!) ? ids[number - 1]! : null);
+  const ids = Object.keys(drawing.provinces);
+  const plays = (id: string) => played(provinceFacts[id]!.region);
+  const idOf = (number: number) => (number > 0 && plays(ids[number - 1]!) ? ids[number - 1]! : null);
   const borders = world.borders.map((line) => line.map(move));
   const ringOf = (ring: readonly number[]) => ring.flatMap((arc) => {
     const line = borders[arc < 0 ? -1 - arc : arc]!;
     return (arc < 0 ? line.toReversed() : line).slice(0, -1);
   });
-  const countryOf = (number: number) => (number > 0 ? regionFacts[ids[number - 1]!]!.owners.split(' ')[0] : number);
-  const regions = new Map(ids.filter(played).map((id): [string, RegionShape] => {
-    const { middle, city, rings } = drawing.regions[id]!;
-    const number = ids.indexOf(id) + 1;
+  const countryOf = (number: number) => (number > 0 ? regionFacts[provinceFacts[ids[number - 1]!]!.region]!.owners.split(' ')[0] : number);
+  const provinces = new Map(ids.flatMap((id, i): [string, ProvinceShape][] => {
+    if (!plays(id)) return [];
+    const { middle, at, rings } = drawing.provinces[id]!;
+    const number = i + 1;
     const own = rings.map((ring) => ring.map((arc): Border => {
       const [a, b, dry] = drawing.borders[arc < 0 ? -1 - arc : arc]!;
       const line = borders[arc < 0 ? -1 - arc : arc]!;
       return { to: idOf(a === number ? b : a), line: arc < 0 ? line.toReversed() : line, dry: dry === 1 };
     }));
-    return [id, {
+    return [[id, {
+      region: provinceFacts[id]!.region,
       center: move({ x: middle[0]!, y: middle[1]! }),
-      city: move({ x: city[0]!, y: city[1]! }),
+      town: move({ x: at[0]!, y: at[1]! }),
       borders: own.flat(),
       outline: own.map((ring) => ring.flatMap(({ line }) => line.slice(0, -1))),
-    }];
+    }]];
+  }));
+  const regionIds = Object.keys(drawing.regions);
+  const regions = new Map(regionIds.filter(played).map((id): [string, RegionShape] => {
+    const { center, town } = provinces.get(id)!;
+    return [id, { center, city: town, outline: drawing.regions[id]!.map(ringOf) }];
   }));
   const place = (lon: number, lat: number): Point => {
     const [x, y] = project([lon < view.west && isWhole ? lon + 360 : lon, lat]);
@@ -162,13 +182,13 @@ export function buildShapes(view: Edges = mapEdges, played: (id: string) => bool
   };
   const shows = ({ x, y }: Point): boolean => x > 0 && x < width && y > 0 && y < height;
   return {
-    origin: { x: left, y: top }, width, height, regions,
-    abroad: namesAbroad(ids.filter((id) => !played(id)).map((id) => {
-      const [x, y] = drawing.regions[id]!.middle;
+    origin: { x: left, y: top }, width, height, provinces, regions,
+    abroad: namesAbroad(regionIds.filter((id) => !played(id)).map((id) => {
+      const [x, y] = drawing.provinces[id]!.middle;
       return { country: regionFacts[id]!.owners.split(' ').at(-1)!, at: move({ x: x!, y: y! }) };
     }).filter(({ at }) => shows(at))),
     towns: Object.entries(towns).map(([id, [lon, lat]]) => ({ id, at: place(lon, lat) })).filter(({ at }) => shows(at)),
-    outside: [...drawing.rest, ...ids.filter((id) => !played(id)).map((id) => drawing.regions[id]!.rings)]
+    outside: [...drawing.rest, ...regionIds.filter((id) => !played(id)).map((id) => drawing.regions[id]!)]
       .map((rings) => rings.map(ringOf)).filter((rings) => rings.some(isNear)),
     outsideBorders: borders.filter((line, i) => {
       const [a, b, dry] = drawing.borders[i]!;
@@ -211,11 +231,11 @@ export function seenFrom({ around }: WorldShapes, from: Point, to: Point): Point
   return { x: to.x + (to.x < from.x ? around : -around), y: to.y };
 }
 
-/** The middles of some regions one after the other, each as seen from the one before. */
+/** The middles of some provinces one after the other, each as seen from the one before. */
 export function wayThrough(shapes: WorldShapes, ids: readonly string[], start?: Point): Point[] {
   const points = start ? [start] : [];
   for (const id of ids) {
-    const { center } = shapes.regions.get(id)!;
+    const { center } = shapes.provinces.get(id)!;
     const before = points.at(-1);
     points.push(before ? seenFrom(shapes, before, center) : center);
   }
@@ -245,8 +265,8 @@ export function boundsOf(points: readonly Point[]): Box {
   return box;
 }
 
-/** The rectangle around a region. */
-export function boxOf(shape: RegionShape): Box {
+/** The rectangle around a province or a region. */
+export function boxOf(shape: ProvinceShape | RegionShape): Box {
   let box = boxes.get(shape);
   if (!box) boxes.set(shape, (box = boundsOf(shape.outline.flat())));
   return box;

@@ -8,16 +8,16 @@ import { count } from '../analytics';
 import { attackersOf, forecast } from '../core/campaign/combat';
 import { applyOrder, canFight, routeFor } from '../core/campaign/orders';
 import type { SavedCampaign } from '../core/campaign/save';
-import { canGuard, frontRegions } from '../core/campaign/groups';
+import { canGuard, frontProvinces } from '../core/campaign/groups';
 import type { ArmyGroup, CampaignEvent, CampaignState, CampaignUnit, Order, World } from '../core/campaign/types';
 import {
-  areEnemies, areFriends, armyIn, createCampaign, dayOf, isThere, neighborsOf, onGround, regionDef, sharesVictory, suppliedRegions,
+  areEnemies, areFriends, armyIn, createCampaign, dayOf, isThere, neighborsOf, onGround, provinceDef, regionDef, regionOf, sharesVictory, suppliedProvinces,
   ticksPerDay,
 } from '../core/campaign/world';
 import { liesInSnow } from '../render/battle/season';
 import type { Point } from '../core/hex';
 import { createCampaignPanel, type News, type NewsKind, type Tool } from '../render/campaignPanel';
-import { countDays, countUnits, dateOf, groupName, leanPercent, meanOrg, regionName, shortDate, totalHp } from '../render/campaignText';
+import { countDays, countUnits, dateOf, groupName, leanPercent, meanOrg, shortDate, totalHp } from '../render/campaignText';
 import { listenToMap } from '../render/input';
 import { useFlagsOf, whenFlagLoads } from '../render/flags';
 import { whenBaked } from '../render/models/sprites';
@@ -29,6 +29,7 @@ import { createToasts } from '../render/toasts';
 import { reducedMotion } from '../render/motion';
 import { createMover } from '../render/mover';
 import { DOT_REACH, isFar } from '../render/overview';
+import { placeName } from '../render/placeNames';
 import { PIECE } from '../render/pieces';
 import { badgeSpot } from '../render/plans';
 import { createFocusBoard } from '../render/focusBoard';
@@ -85,12 +86,12 @@ let selected: string | null = null;
 let chosenIds: ReadonlySet<string> = new Set();
 /** The army the player picked, instead of a region or units. */
 let groupId: string | null = null;
-/** What the next stroke on the map is for, and the regions it has gone over. */
+/** What the next stroke on the map is for, and the provinces it has gone over. */
 let tool: Tool | null = null;
 let drawn: string[] = [];
 let focus: string | null = null;
 /** Where the arrow keys are. */
-let cursor: string = campaign.units[0]!.region;
+let cursor: string = campaign.units[0]!.province;
 let report: readonly News[] = [];
 /** How much of the next tick has passed, for smooth marches. */
 let part = 0;
@@ -122,7 +123,7 @@ const clock = createClock(settings.ticksPerSecond, {
 setInterval(clock.wake, 300);
 
 const panel = createCampaignPanel(screen, campaignRules, {
-  selectRegion(id) {
+  selectProvince(id) {
     select(id);
     viewport.show(centerOf(id), RIM);
   },
@@ -180,10 +181,11 @@ const panel = createCampaignPanel(screen, campaignRules, {
   },
   train(unitType) {
     if (selected === null) return;
-    order({ type: 'train', region: selected, unitType });
+    const region = regionOf(world, selected);
+    order({ type: 'train', region, unitType });
     play('stamp');
     panel.announce(t('campaignReport.ordered', {
-      region: regionName(selected), type: t(`unit.${unitType}`), days: countDays(world.rules.trainDays[unitType]!),
+      region: placeName(region), type: t(`unit.${unitType}`), days: countDays(world.rules.trainDays[unitType]!),
     }));
   },
   openProduction() {
@@ -200,17 +202,17 @@ const panel = createCampaignPanel(screen, campaignRules, {
   declareWar: (on) => void declareWar(on),
   joinFaction: (faction) => tell(order({ type: 'join', faction })),
   fight() {
-    const { region } = screen.querySelector<HTMLElement>('.fight')!.dataset;
-    if (region) fight(region);
+    const { province } = screen.querySelector<HTMLElement>('.fight')!.dataset;
+    if (province) fight(province);
   },
   togglePause: () => togglePause(),
   setSpeed: (speed) => clock.setSpeed(speed),
   newCampaign: (side) => void newCampaign(world.scenario.id, side),
 });
 
-const toasts = createToasts(screen.querySelector<HTMLElement>('.toasts')!, (region) => {
-  look(region);
-  viewport.show(centerOf(region), RIM);
+const toasts = createToasts(screen.querySelector<HTMLElement>('.toasts')!, (province) => {
+  look(province);
+  viewport.show(centerOf(province), RIM);
 });
 
 const production = createProductionBoard(document.querySelector<HTMLDialogElement>('#production')!, {
@@ -233,10 +235,9 @@ const focuses = createFocusBoard(document.querySelector<HTMLDialogElement>('#foc
 /* ---------- Time ---------- */
 
 function tick(): void {
-  const { owners } = campaign;
   const result = playTick(campaign, world, strategicWeights, (side) => side !== player);
   campaign = result.state;
-  if (result.events.length > 0) tell(result.events, owners);
+  if (result.events.length > 0) tell(result.events);
   if (campaign.winner || isGone()) finish();
 }
 
@@ -305,7 +306,7 @@ function redraw(): void {
         chosen: groupId === null ? chosenIds : groupUnits(),
         group: groupId,
         drawn,
-        path: path && path.length > 0 ? [chosen()[0]!.region, ...path] : [],
+        path: path && path.length > 0 ? [chosen()[0]!.province, ...path] : [],
         focus,
         hungry: new Set(stands.filter(({ units }) => hungryUnits().has(units[0]!.id)).map(({ key }) => key)),
         balances: balances(),
@@ -328,7 +329,7 @@ function placeMark(): void {
   mark.hidden = id === null;
   if (id === null) return;
   const { scale, x, y } = viewport.camera;
-  const { center } = shapes.regions.get(id)!;
+  const { center } = shapes.provinces.get(id)!;
   mark.style.setProperty('transform', `translate(${center.x * scale + x}px, ${center.y * scale + y}px)`);
 }
 
@@ -413,7 +414,7 @@ function refresh(): void {
   if (chosenIds.size > 0) {
     const units = chosen();
     if (units.length < chosenIds.size) chosenIds = new Set(units.map(({ id }) => id));
-    selected = units[0]?.region ?? null;
+    selected = units[0]?.province ?? null;
   }
   const group = pickedGroup();
   if (!group) [groupId, tool] = [null, null];
@@ -488,17 +489,17 @@ function memo<T>(work: (state: CampaignState) => T): () => T {
 const standsNow = (): Stand[] => standsOf(campaign, world, shapes, part);
 
 const hungryUnits = memo((state) => new Set(
-  state.units.filter((unit) => !suppliedRegions(state, world, unit.side).has(unit.region)).map(({ id }) => id),
+  state.units.filter((unit) => !suppliedProvinces(state, world, unit.side).has(unit.province)).map(({ id }) => id),
 ));
 
 const atWar = memo((state) => player !== null && world.scenario.sides.some((side) => areEnemies(state, player!, side)));
 
 /** How every battle leans, for the attackers. */
-const balances = memo((state) => new Map(Object.keys(state.battles).flatMap((region) => {
-  const attackers = attackersOf(state, world, region);
-  const defenders = onGround(world, armyIn(state, region));
+const balances = memo((state) => new Map(Object.keys(state.battles).flatMap((province) => {
+  const attackers = attackersOf(state, world, province);
+  const defenders = onGround(world, armyIn(state, province));
   if (attackers.length === 0 || defenders.length === 0) return [];
-  return [[region, forecast(state, world, attackers, defenders, region).balance] as const];
+  return [[province, forecast(state, world, attackers, defenders, province).balance] as const];
 })));
 
 function pickedGroup(): ArmyGroup | null {
@@ -520,7 +521,7 @@ function pathNow(): string[] | null {
   if (planned?.state !== campaign || planned.ids !== chosenIds || planned.to !== focus) {
     const units = chosen();
     const walkers = onGround(world, units);
-    const path = focus === units[0]?.region ? null : routeFor(campaign, world, walkers.length > 0 ? walkers : units, focus);
+    const path = focus === units[0]?.province ? null : routeFor(campaign, world, walkers.length > 0 ? walkers : units, focus);
     planned = { state: campaign, ids: chosenIds, to: focus, path };
   }
   return planned.path;
@@ -530,11 +531,11 @@ function pathNow(): string[] | null {
 function choose(units: readonly CampaignUnit[]): void {
   dropGroup();
   chosenIds = new Set(units.map(({ id }) => id));
-  selected = units[0]?.region ?? selected;
+  selected = units[0]?.province ?? selected;
   if (selected !== null) focus = cursor = selected;
   refresh();
   panel.announce(t('army.selected', {
-    region: regionName(selected!), units: countUnits(chosenIds.size), hp: totalHp(chosen()),
+    region: placeName(selected!), units: countUnits(chosenIds.size), hp: totalHp(chosen()),
   }));
 }
 
@@ -582,29 +583,29 @@ function pickGroup(id: string): void {
 
 /* ---------- Drawing fronts and plans ---------- */
 
-/** What a stroke over some regions means. One region is a tap, which adds to what is there. */
-function finishStroke(regions: readonly string[]): void {
+/** What a stroke over some provinces means. One region is a tap, which adds to what is there. */
+function finishStroke(provinces: readonly string[]): void {
   const group = pickedGroup();
-  if (!group || !tool || regions.length === 0) return;
-  const tap = regions.length === 1;
-  const [first] = regions as [string];
-  const ours = (id: string) => areFriends(campaign, group.side, campaign.owners[id]!);
+  if (!group || !tool || provinces.length === 0) return;
+  const tap = provinces.length === 1;
+  const [first] = provinces as [string];
+  const ours = (id: string) => areFriends(campaign, group.side, campaign.holders[id]!);
   switch (tool) {
     case 'units': {
-      const units = campaign.units.filter((unit) => unit.side === player && regions.includes(unit.region));
+      const units = campaign.units.filter((unit) => unit.side === player && provinces.includes(unit.province));
       const leaving = tap && units.every((unit) => unit.group === group.id);
       if (units.length > 0) order({ type: 'assign', unitIds: units.map(({ id }) => id), group: leaving ? null : group.id });
       panel.announce(`${groupName(group)}: ${countUnits(groupUnits().size)}`);
       return;
     }
     case 'front': {
-      const front = new Set(Object.keys(world.scenario.regions).filter((id) => canGuard(campaign, world, group.side, id)));
+      const front = new Set(Object.keys(world.scenario.provinces).filter((id) => canGuard(campaign, world, group.side, id)));
       // Drawing along the enemy's side of the border means ours just as well.
-      const meant = regions.flatMap((id) => (ours(id) ? [id] : neighborsOf(world, id))).filter((id) => front.has(id));
+      const meant = provinces.flatMap((id) => (ours(id) ? [id] : neighborsOf(world, id))).filter((id) => front.has(id));
       const next = !tap ? meant
         : group.front.includes(first) ? group.front.filter((id) => id !== first) : [...group.front, ...meant];
       if (next.length === 0) break;
-      order({ type: 'front', group: group.id, regions: next });
+      order({ type: 'front', group: group.id, provinces: next });
       if (!tap) tool = null;
       refresh();
       panel.announce(t('group.frontSet', { army: groupName(group), front: pickedGroup()!.front.length }));
@@ -612,13 +613,13 @@ function finishStroke(regions: readonly string[]): void {
     }
     case 'line':
     case 'arrow': {
-      const enemy = regions.filter((id) => areEnemies(campaign, group.side, campaign.owners[id]!));
-      const old = tool === 'line' && tap && group.plan?.type === 'line' ? group.plan.regions : [];
+      const enemy = provinces.filter((id) => areEnemies(campaign, group.side, campaign.holders[id]!));
+      const old = tool === 'line' && tap && group.plan?.type === 'line' ? group.plan.provinces : [];
       const next = old.includes(first) ? old.filter((id) => id !== first) : [...old, ...enemy];
       if (enemy.length === 0 && old.length === 0) break;
       try {
         campaign = applyOrder(campaign, world, group.side, {
-          type: 'plan', group: group.id, plan: next.length > 0 ? { type: tool, regions: next } : null,
+          type: 'plan', group: group.id, plan: next.length > 0 ? { type: tool, provinces: next } : null,
         }).state;
       } catch (error) {
         if ((error as Error).name !== 'IllegalActionError') throw error;
@@ -638,11 +639,11 @@ function finishStroke(regions: readonly string[]): void {
 function stroke(at: Point | null | 'drop'): void {
   if (at === 'drop') drawn = [];
   else if (at === null) {
-    const regions = drawn;
+    const provinces = drawn;
     drawn = [];
-    finishStroke(regions);
+    finishStroke(provinces);
   } else {
-    const id = regionAt(at);
+    const id = provinceAt(at);
     if (id !== null && !drawn.includes(id)) {
       drawn = [...drawn, id];
       focus = cursor = id;
@@ -667,14 +668,14 @@ function sendTo(id: string): void {
   focus = cursor = id;
   if (!pathNow()?.length) {
     refresh();
-    panel.announce(t('march.noWay', { region: regionName(id) }));
+    panel.announce(t('march.noWay', { region: placeName(id) }));
     return;
   }
   order({ type: 'move', unitIds: units.map((unit) => unit.id), to: id });
   play('order');
   play('march', { delay: 0.16 });
-  const attack = areEnemies(campaign, player!, campaign.owners[id]!) && onGround(world, armyIn(campaign, id)).length > 0;
-  panel.announce(t(attack ? 'army.sentToAttack' : 'army.sent', { units: countUnits(units.length), region: regionName(id) }));
+  const attack = areEnemies(campaign, player!, campaign.holders[id]!) && onGround(world, armyIn(campaign, id)).length > 0;
+  panel.announce(t(attack ? 'army.sentToAttack' : 'army.sent', { units: countUnits(units.length), region: placeName(id) }));
 }
 
 function haltChosen(): void {
@@ -734,24 +735,24 @@ async function declareWar(on: string): Promise<void> {
 /* ---------- Battles on the hex map ---------- */
 
 /** Time stands still while the player fights a battle by hand. */
-function fight(region: string): void {
-  if (player === null || !canFight(campaign, world, player, region)) return;
+function fight(province: string): void {
+  if (player === null || !canFight(campaign, world, player, province)) return;
   count('battle_fought', { campaign: world.scenario.id });
   clock.setPaused(true);
-  order({ type: 'fight', region });
+  order({ type: 'fight', province });
   playMatch();
 }
 
 function playMatch(): void {
-  const { region, attacker, defender } = campaign.hexBattle!;
+  const { province, attacker, defender } = campaign.hexBattle!;
   const side = areFriends(campaign, player!, attacker) ? attacker : defender;
   select(null);
   save();
   openMatch({
-    title: t('battle.title', { region: regionName(region) }),
-    place: regionName(region),
+    title: t('battle.title', { region: placeName(province) }),
+    place: placeName(province),
     date: dateOf(campaign.tick, world),
-    snow: liesInSnow(dayOf(world, campaign.tick), locate(centerOf(region).x, centerOf(region).y)),
+    snow: liesInSnow(dayOf(world, campaign.tick), locate(centerOf(province).x, centerOf(province).y)),
     attacks: side === attacker,
     player: side,
     state: campaign.hexBattle!.state,
@@ -766,7 +767,7 @@ function playMatch(): void {
     finish() {
       location.hash = 'campaign';
       tell(order({ type: 'settle' }));
-      look(region);
+      look(province);
       save();
     },
   });
@@ -775,9 +776,8 @@ function playMatch(): void {
 
 /* ---------- News ---------- */
 
-/** `before` says who held what until now. */
-function tell(events: readonly CampaignEvent[], before = campaign.owners): void {
-  const news = [...describeWars(events), ...events.flatMap((event) => describeEvent(event, before))];
+function tell(events: readonly CampaignEvent[]): void {
+  const news = [...describeWars(events), ...events.flatMap(describeEvent)];
   if (news.length > 0) {
     // Without the year, which the calendar shows.
     const day = shortDate(dayOf(world, campaign.tick)).replace(/ \d+$/, '');
@@ -795,8 +795,8 @@ function tell(events: readonly CampaignEvent[], before = campaign.owners): void 
 function playEvent(event: CampaignEvent): void {
   if (event.type === 'war' && isOurs(event.side, event.on)) play('warDeclared');
   else if (event.type === 'battleStarted' && isOurs(event.attacker, event.defender)) play('battleStarts');
-  else if (event.type === 'captured' && isOurs(event.side)) play('regionTaken');
-  else if (event.type === 'captured' && isOurs(event.from)) play('regionLost');
+  else if (event.type === 'regionTaken' && isOurs(event.side)) play('regionTaken');
+  else if (event.type === 'regionTaken' && isOurs(event.from)) play('regionLost');
   else if (event.type === 'built' && isOurs(event.side)) play('factoryDone');
   else if (event.type === 'focusDone' && isOurs(event.side)) play('focusDone');
 }
@@ -829,41 +829,43 @@ function describeWars(events: readonly CampaignEvent[]): News[] {
     kind: 'war',
     text: sides.length === 1 && on.length === 1
       ? t('campaignReport.war', { side: names(sides), enemy: names(on) }) : t('campaignReport.wars', { sides: names(sides), enemies: names(on) }),
-    region: null,
+    province: null,
   }));
 }
 
 /** What the player hears about: their own war, and cities that change hands anywhere. */
-function describeEvent(event: CampaignEvent, before: CampaignState['owners']): News[] {
+function describeEvent(event: CampaignEvent): News[] {
   const side = (id: string) => named(id);
   const ours = (id: string) => player !== null && areFriends(campaign, player, id);
-  const line = (kind: NewsKind, key: string, region: string | null, vars: Record<string, string | number> = {}): News[] => [
-    { kind, text: t(`campaignReport.${key}`, { ...vars, region: region === null ? '' : regionName(region) }), region },
+  const line = (kind: NewsKind, key: string, province: string | null, vars: Record<string, string | number> = {}): News[] => [
+    { kind, text: t(`campaignReport.${key}`, { ...vars, region: province === null ? '' : placeName(province) }), province },
   ];
   switch (event.type) {
     case 'battleStarted':
       // The map shows it. Only somebody who stops for battles needs to hear which one it is.
       if (!isOurs(event.attacker, event.defender) || !pausesForBattles()) return [];
-      return line('battle', 'started', event.region, { side: side(event.attacker), enemy: side(event.defender) });
+      return line('battle', 'started', event.province, { side: side(event.attacker), enemy: side(event.defender) });
     case 'battleEnded':
       if (!isOurs(event.attacker, event.defender) || event.attackerLoss + event.defenderLoss < SKIRMISH) return [];
-      return line(event.won === ours(event.attacker) ? 'battleWon' : 'battleLost', event.won ? 'won' : 'lost', event.region, {
+      return line(event.won === ours(event.attacker) ? 'battleWon' : 'battleLost', event.won ? 'won' : 'lost', event.province, {
         side: side(event.attacker), enemy: side(event.defender),
         hp: Math.round(event.attackerLoss), enemyHp: Math.round(event.defenderLoss),
       });
-    case 'captured': {
+    case 'captured':
+      return [];
+    case 'regionTaken': {
       const { home } = regionDef(world, event.region);
       if (!campaign.factories[event.region] && !isOurs(event.side, home)) return [];
       if (isMinor(event.region, event.side, home)) return [];
-      return line(ours(event.side) ? 'regionTaken' : ours(before[event.region] ?? home) ? 'regionLost' : 'region', 'captured', event.region, { side: side(event.side) });
+      return line(ours(event.side) ? 'regionTaken' : ours(event.from) ? 'regionLost' : 'region', 'captured', event.region, { side: side(event.side) });
     }
     case 'planDone': {
       const group = campaign.groups.find(({ id }) => id === event.group);
-      return group && isOurs(event.side) ? line('plan', 'planDone', event.region, { army: groupName(group) }) : [];
+      return group && isOurs(event.side) ? line('plan', 'planDone', event.province, { army: groupName(group) }) : [];
     }
     case 'trapped':
       if (world.scenario.majors && !isOurs(event.side)) return [];
-      return line('supply', 'trapped', event.region, { side: side(event.side), units: countUnits(event.units) });
+      return line('supply', 'trapped', event.province, { side: side(event.side), units: countUnits(event.units) });
     case 'aid':
       if (world.scenario.majors && !isOurs(event.side)) return [];
       return line('aid', 'aid', null, { side: side(event.side) });
@@ -905,7 +907,7 @@ export async function newCampaign(id: string, side: string): Promise<void> {
   world = worldOf(id);
   open({ player: side, campaign: newState() });
   // In peace the armies stay where they are until the player lines them up.
-  if (frontRegions(campaign, world, side).length > 0) order({ type: 'organize' });
+  if (frontProvinces(campaign, world, side).length > 0) order({ type: 'organize' });
   count('campaign_start', { campaign: id, side });
   location.hash = 'campaign';
   panel.announce(t('campaign.started', { date: dateOf(campaign.tick, world), side: t(`side.${side}`) }));
@@ -934,7 +936,7 @@ function open(next: Pick<SavedCampaign, 'campaign'> & { readonly player: string 
   focus = null;
   planned = null;
   const capital = world.scenario.capitals?.[player ?? ''];
-  cursor = capital ?? campaign.units.find((unit) => unit.side === player)?.region ?? Object.keys(campaign.owners)[0]!;
+  cursor = capital ?? campaign.units.find((unit) => unit.side === player)?.province ?? Object.keys(campaign.holders)[0]!;
   select(null);
   clock.setPaused(true);
   viewport.reset();
@@ -945,7 +947,7 @@ function open(next: Pick<SavedCampaign, 'campaign'> & { readonly player: string 
 /** Picks the player's next army that stands idle. */
 function selectNext(): void {
   const idle = [...new Set(
-    campaign.units.filter((unit) => unit.side === player && unit.path.length === 0 && unit.group === null).map((unit) => unit.region),
+    campaign.units.filter((unit) => unit.side === player && unit.path.length === 0 && unit.group === null).map((unit) => unit.province),
   )];
   const next = idle[(idle.indexOf(selected ?? '') + 1) % idle.length];
   if (next === undefined) return;
@@ -960,18 +962,18 @@ function selectNextGroup(): void {
 }
 
 function centerOf(id: string): Point {
-  return shapes.regions.get(id)!.center;
+  return shapes.provinces.get(id)!.center;
 }
 
 /** What a small screen shows first: the middle of the player's armies that face the enemy. */
 function middleOfInterest(): Point {
   const side = player ?? world.scenario.sides[0]!;
   const front = campaign.units.filter((unit) =>
-    unit.side === side && neighborsOf(world, unit.region).some((id) => areEnemies(campaign, side, campaign.owners[id]!)));
+    unit.side === side && neighborsOf(world, unit.province).some((id) => areEnemies(campaign, side, campaign.holders[id]!)));
   const capital = world.scenario.majors && world.scenario.capitals?.[side];
   // On the map of the world that could be anywhere, so only what is not too far from home counts.
   const home = capital ? centerOf(capital) : null;
-  const points = front.map((unit) => centerOf(unit.region)).filter((at) => !home || near(at, home, CLOSE));
+  const points = front.map((unit) => centerOf(unit.province)).filter((at) => !home || near(at, home, CLOSE));
   if (points.length === 0 && home) return home;
   if (points.length === 0) return { x: shapes.width / 2, y: shapes.height / 2 };
   const sum = points.reduce((a, b) => ({ x: a.x + b.x, y: a.y + b.y }), { x: 0, y: 0 });
@@ -1003,21 +1005,21 @@ function pieceUnder(at: Point): { battle: string } | { stand: Stand } | null {
   return stand ? { stand } : null;
 }
 
-function regionUnder(at: Point): string | null {
+function provinceUnder(at: Point): string | null {
   const piece = pieceUnder(at);
-  if (piece) return 'battle' in piece ? piece.battle : piece.stand.region;
-  return regionAt(at);
+  if (piece) return 'battle' in piece ? piece.battle : piece.stand.province;
+  return provinceAt(at);
 }
 
 /** The region of a spot on the map, whatever stands there. */
-function regionAt(at: Point): string | null {
+function provinceAt(at: Point): string | null {
   const point = viewport.toMap(at);
-  for (const [id, { outline }] of shapes.regions) {
+  for (const [id, { outline }] of shapes.provinces) {
     if (isInside(outline, point) && !isWater(shapes, point)) return id;
   }
   // Small islands are hard to hit, so next to one is close enough.
   const reach = Math.max(ISLAND, 12 / viewport.camera.scale);
-  for (const [id, shape] of shapes.regions) {
+  for (const [id, shape] of shapes.provinces) {
     if (near(point, shape.center, reach) && isIsland(id)) return id;
   }
   return null;
@@ -1025,7 +1027,7 @@ function regionAt(at: Point): string | null {
 
 /** Whether no other region is next to one over land. */
 const isIsland = (id: string): boolean => {
-  const { neighbors, sea = [] } = regionDef(world, id);
+  const { neighbors, sea = [] } = provinceDef(world, id);
   return Object.keys(neighbors).length === sea.length;
 };
 
@@ -1070,7 +1072,7 @@ listenToMap(canvas, {
       else choose(piece.stand.units);
       return;
     }
-    const id = regionUnder(at);
+    const id = provinceUnder(at);
     if (id !== null) activate(id);
     else {
       focus = null;
@@ -1078,7 +1080,7 @@ listenToMap(canvas, {
     }
   },
   hold(at) {
-    const id = regionUnder(at);
+    const id = provinceUnder(at);
     if (id === null) return;
     if (chosenIds.size > 0) sendTo(id);
     else activate(id);
@@ -1086,7 +1088,7 @@ listenToMap(canvas, {
   hover(at) {
     mouse = at;
     updateTip();
-    const id = at && regionUnder(at);
+    const id = at && provinceUnder(at);
     if (id === focus) return;
     focus = id;
     refresh();
@@ -1109,10 +1111,10 @@ const ARROWS: Readonly<Record<string, Point>> = {
 };
 
 /** The closest region in a direction, seen from another one. */
-function regionToward(from: string, direction: Point): string {
+function provinceToward(from: string, direction: Point): string {
   const start = centerOf(from);
   let best = { id: from, score: Infinity };
-  for (const [id, { center }] of shapes.regions) {
+  for (const [id, { center }] of shapes.provinces) {
     const dx = center.x - start.x;
     const dy = center.y - start.y;
     const ahead = dx * direction.x + dy * direction.y;
@@ -1128,7 +1130,7 @@ canvas.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const arrow = ARROWS[event.key];
   if (arrow) {
-    focus = cursor = regionToward(cursor, arrow);
+    focus = cursor = provinceToward(cursor, arrow);
     viewport.show(centerOf(cursor), RIM);
     refresh();
     panel.announce(describeCursor());
@@ -1167,11 +1169,11 @@ document.addEventListener('keydown', (event) => {
 
 /** The panel already puts the cursor's region and what an order there would do into words. */
 function describeCursor(): string {
-  const { terrain } = regionDef(world, cursor);
+  const { terrain } = provinceDef(world, cursor);
   const where = t('cursor.region', {
-    region: regionName(cursor),
+    region: placeName(cursor),
     terrain: t(`terrain.${terrain}`),
-    side: t(`side.${campaign.owners[cursor]}`),
+    side: t(`side.${campaign.holders[cursor]}`),
   });
   const army = armyIn(campaign, cursor);
   const orders = [...screen.querySelectorAll('.details .order')].map((line) => line.textContent);

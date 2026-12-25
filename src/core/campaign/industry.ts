@@ -4,7 +4,7 @@ import { addTo } from './politics';
 import type {
   Amounts, CampaignEvent, CampaignState, CampaignUnit, Industry, ProductionLine, World,
 } from './types';
-import { areEnemies, areFriends, dayOf, isAtWar, neighborsOf, ticksPerDay } from './world';
+import { areEnemies, areFriends, dayOf, heldShare, isAtWar, neighborsOf, provincesOf, ticksPerDay } from './world';
 
 /*
  * Factories stand in regions and work on production lines: one for each kind of equipment, and one that builds
@@ -19,30 +19,41 @@ export function lineIds({ rules }: World): string[] {
   return [...Object.keys(rules.industry.equipment), BUILDING];
 }
 
-type Holdings = Pick<CampaignState, 'owners' | 'homes' | 'factories'>;
+type Holdings = Pick<CampaignState, 'holders' | 'owners' | 'homes' | 'factories' | 'factions'>;
 
-/** The factories in a region that work for whoever holds it. Some of those in captured regions stand still. */
-export function factoriesFor(state: Holdings, { rules }: World, id: string): number {
-  const count = state.factories[id] ?? 0;
-  return state.owners[id] === state.homes[id] ? count : count * rules.capturedOutput;
+/**
+ * Share of what a region gives that its owner gets, from 0 to 1. It shrinks with every province that is lost, and with the city
+ * everything is. Those who have just taken over a region that is not theirs get less out of it.
+ */
+export function outputShare(state: Omit<Holdings, 'factories'>, world: World, id: string): number {
+  const owner = state.owners[id]!;
+  if (!areFriends({ factions: state.factions, wars: [] }, owner, state.holders[id]!)) return 0;
+  return heldShare(state, world, id) * (owner === state.homes[id] ? 1 : world.rules.capturedOutput);
 }
 
-const totals = new WeakMap<object, WeakMap<object, ReadonlyMap<string, number>>>();
+/** The factories in a region that work for its owner. */
+export function factoriesFor(state: Holdings, world: World, id: string): number {
+  return (state.factories[id] ?? 0) * outputShare(state, world, id);
+}
+
+const totals = new WeakMap<object, WeakMap<object, { readonly owners: object; readonly factions: object; readonly sums: ReadonlyMap<string, number> }>>();
 
 /** All factories that work for a side. Whole ones only. */
 export function factoriesOf(state: Holdings, world: World, side: string): number {
-  let byFactories = totals.get(state.owners);
-  if (!byFactories) totals.set(state.owners, (byFactories = new WeakMap()));
-  let sums = byFactories.get(state.factories);
+  let byFactories = totals.get(state.holders);
+  if (!byFactories) totals.set(state.holders, (byFactories = new WeakMap()));
+  const known = byFactories.get(state.factories);
+  let sums = known?.owners === state.owners && known.factions === state.factions ? known.sums : undefined;
   if (!sums) {
     const found = new Map<string, number>();
     for (const id in state.factories) {
       const owner = state.owners[id]!;
       found.set(owner, (found.get(owner) ?? 0) + factoriesFor(state, world, id));
     }
-    byFactories.set(state.factories, (sums = found));
+    byFactories.set(state.factories, { owners: state.owners, factions: state.factions, sums: (sums = found) });
   }
-  return Math.floor(sums.get(side) ?? 0);
+  // Shares of provinces do not add up exactly.
+  return Math.floor((sums.get(side) ?? 0) + 1e-6);
 }
 
 /* ---------- Resources ---------- */
@@ -70,9 +81,9 @@ function resourceFlow(state: CampaignState, world: World): ReadonlyMap<string, R
   for (const id in scenario.regions) {
     const { resources: here } = scenario.regions[id]!;
     if (!here) continue;
-    const owner = state.owners[id]!;
-    const row = table.get(owner)!;
-    for (const kind in here) row[kind]!.own += here[kind]! * (owner === state.homes[id] ? 1 : rules.capturedOutput);
+    const row = table.get(state.owners[id]!)!;
+    const share = outputShare(state, world, id);
+    for (const kind in here) row[kind]!.own += here[kind]! * share;
   }
   for (const [side, row] of table) {
     for (const [line, { factories }] of Object.entries(state.industry[side]!.lines)) {
@@ -322,10 +333,10 @@ export function buildSite(state: CampaignState, world: World, side: string): str
   let most = -Infinity;
   for (const id in state.factories) {
     const { factories = 0 } = regions[id]!;
-    if (state.owners[id] !== side || state.homes[id] !== side || factories === 0) continue;
+    if (state.owners[id] !== side || state.holders[id] !== side || state.homes[id] !== side || factories === 0) continue;
     const room = factories * 2 + 2 - state.factories[id]!;
     if (room <= 0) continue;
-    const danger = neighborsOf(world, id).some((near) => areEnemies(state, side, state.owners[near]!));
+    const danger = provincesOf(world, id).some((part) => neighborsOf(world, part).some((near) => areEnemies(state, side, state.holders[near]!)));
     const score = room - (danger ? 50 : 0);
     if (score > most) [best, most] = [id, score];
   }

@@ -85,7 +85,7 @@ const meshOf = (geometry: Geometry, glProgram: GlProgram, resources: Record<stri
 
 /** Takes a moment, so it is made in steps, with room for others in between. */
 export function* createGround(shapes: WorldShapes, pictures: Pictures): Generator<void, Ground> {
-  const ids = [...shapes.regions.keys()];
+  const ids = [...shapes.provinces.keys()];
   const numberOf = new Map(ids.map((id, i) => [id, i + 1]));
   const [land, lakes] = ['land', 'water'].map((is) => shapes.layers.filter((layer) => layer.is === is).flatMap((layer) => layer.shapes.map(soften))) as [Point[][], Point[][]];
 
@@ -94,7 +94,7 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
   yield;
   const regionFill = yield* fillSteps([
     ...shapes.outside.map((rings) => ({ rings, value: 0 })),
-    ...[...shapes.regions].map(([id, { outline }]) => ({ rings: outline, value: numberOf.get(id)! })),
+    ...[...shapes.provinces].map(([id, { outline }]) => ({ rings: outline, value: numberOf.get(id)! })),
   ]);
   yield;
   const landFill = yield* fillSteps(landOf(land).map((rings) => ({ rings, value: 0 })));
@@ -104,7 +104,7 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
   // Rivers: the bigger, the wider
   const rivers = yield* ribbonSteps(shapes.rivers.map(({ rank, line }): Line => ({ points: line, value: Math.max(5.4 - rank * 0.55, 1) })));
   yield;
-  const edges = [...shapes.regions].flatMap(([id, { borders }]) => borders.filter(({ to, dry: onLand }) => onLand && (to === null || id < to)).map(({ to, line }) => ({ id, to, line })));
+  const edges = [...shapes.provinces].flatMap(([id, { borders }]) => borders.filter(({ to, dry: onLand }) => onLand && (to === null || id < to)).map(({ to, line }) => ({ id, to, line })));
   const borderLines: Ribbons = yield* ribbonSteps(edges.map(({ line }) => ({ points: line })));
   const [inner, between, front] = [someRibbons(borderLines), someRibbons(borderLines), someRibbons(borderLines)];
   const abroadLines = yield* ribbonSteps(shapes.outsideBorders.map((points) => ({ points })));
@@ -163,7 +163,7 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
   const coastShade = strokeOf(coasts.geometry, '#0c2230', 0.3, { width: 6, least: 3.4, soft: 1.4 });
   const coast = strokeOf(coasts.geometry, '#1f2b2a', 0.75, { width: 0.8, least: 1.1 });
   const lake = lakes.length > 0 ? [meshOf(lakeFill, waterProgram(), water)] : [];
-  // Sea lanes under the land, from one region's middle to the other's
+  // Sea lanes under the land, from one province's middle to the other's
   let lanes: Stroke | null = null;
   const laneSpot = new Container();
   container.addChild(sea, laneSpot, coastShade.mesh, dry, mask, ...lake, coast.mesh);
@@ -176,12 +176,12 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
   const fieldShader = new Shader({ glProgram: fieldProgram(), resources: { fieldState, uOwner: owners.source, uWars: warTable } });
   const fieldQuad = new Mesh({ geometry: quad(0, 0, 1, 1), shader: fieldShader });
 
-  let known: { state: CampaignState['owners']; wars: unknown; player: string | null; focus: string | null; selected: string | null; groups: unknown } | null = null;
+  let known: { state: CampaignState['holders']; wars: unknown; player: string | null; focus: string | null; selected: string | null; groups: unknown } | null = null;
   let seen = '';
 
   /** Who owns what and who fights whom has changed. */
   function politics({ state, player }: WorldScene): void {
-    const { owners: held } = state;
+    const { holders: held } = state;
     const data = regionTable.resource as Uint8Array;
     ids.forEach((id, i) => { data[(i + 1) * 4] = sideNumber(held[id]!); });
     regionTable.update();
@@ -214,9 +214,9 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
   function drawSectors({ state, player }: WorldScene): void {
     clear(sectors);
     bands = state.groups.filter(({ side }) => side === player).flatMap((group) => {
-      const faced = facedBy(state, shapes.regions, group);
+      const faced = facedBy(state, shapes.provinces, group);
       const lines = group.front.flatMap((id): Line[] => {
-        const { outline, borders } = shapes.regions.get(id)!;
+        const { outline, borders } = shapes.provinces.get(id)!;
         return borders.filter(({ to, dry: onLand }) => onLand && faced(to)).map(({ line }) => {
           const i = Math.floor(line.length / 2);
           const [a, b] = [line[Math.max(i - 1, 0)]!, line[i]!];
@@ -232,7 +232,7 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
     });
   }
 
-  /** The outline of the region under the cursor, and of the picked one. */
+  /** The outline of the province under the cursor, and of the picked one. */
   function drawMarked({ focus, selected }: WorldScene): void {
     clear(marked);
     dynamic = [];
@@ -241,7 +241,7 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
     regionTable.update();
     for (const [id, color, width] of [[focus, '#fff4d6', 1.6], [selected, '#ffe14d', 2.4]] as const) {
       if (id === null || (id === selected && color === '#fff4d6')) continue;
-      const { geometry } = ribbons(shapes.regions.get(id)!.outline.map((points) => ({ points, closed: true })));
+      const { geometry } = ribbons(shapes.provinces.get(id)!.outline.map((points) => ({ points, closed: true })));
       for (const stroke of [strokeOf(geometry, '#1c1206', 0.55, { width: width * 1.3 + 2, least: width + 2 }), strokeOf(geometry, color, 0.95, { width: width * 1.3, least: width })]) {
         dynamic.push(stroke);
         marked.addChild(stroke.mesh);
@@ -251,9 +251,9 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
 
   function drawLanes({ world }: WorldScene): void {
     const lines: Line[] = [];
-    for (const [id, { sea: over = [] }] of Object.entries(world.scenario.regions)) {
+    for (const [id, { sea: over = [] }] of Object.entries(world.scenario.provinces)) {
       for (const to of over) {
-        const [a, b] = [shapes.regions.get(id)!.center, shapes.regions.get(to)!.center];
+        const [a, b] = [shapes.provinces.get(id)!.center, shapes.provinces.get(to)!.center];
         const end = seenFrom(shapes, a, b);
         if (id < to || end !== b) lines.push({ points: [a, end] });
       }
@@ -269,11 +269,11 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
     update(renderer, scene, resolution, time) {
       const { state, camera: { scale, x, y }, view: size, player, focus, selected } = scene;
       if (!lanes) drawLanes(scene);
-      const changed = known === null || known.state !== state.owners || known.wars !== state.wars || known.player !== player;
+      const changed = known === null || known.state !== state.holders || known.wars !== state.wars || known.player !== player;
       if (changed) politics(scene);
       if (changed || known!.groups !== state.groups) drawSectors(scene);
       if (known === null || known.focus !== focus || known.selected !== selected) drawMarked(scene);
-      known = { state: state.owners, wars: state.wars, player, focus, selected, groups: state.groups };
+      known = { state: state.holders, wars: state.wars, player, focus, selected, groups: state.groups };
 
       // Lines keep a least width on the screen, and from far away the small ones fade.
       const pixel = 1 / (scale * resolution);

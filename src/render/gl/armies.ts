@@ -217,27 +217,27 @@ export function createArmies(bakery: Bakery): Armies {
       }
 
       const far = isFar(camera);
-      for (const region of Object.keys(state.battles)) {
-        const { center } = shapes.regions.get(region)!;
+      for (const province of Object.keys(state.battles)) {
+        const { center } = shapes.provinces.get(province)!;
         const middle = toScreen(camera, center);
         if (!seen(middle.x, middle.y, 120)) continue;
-        const beat = time === null ? 0.5 : 0.5 + 0.5 * Math.sin(time * 3.1 + region.length);
+        const beat = time === null ? 0.5 : 0.5 + 0.5 * Math.sin(time * 3.1 + province.length);
         const reach = Math.max(scale * 105, 24);
         const light = glow.take(lightOf(), middle.x, middle.y, (reach * (1.6 + beat * 0.25)) / 128, 0.5 + 0.32 * beat);
         light.blendMode = 'add';
         if (time !== null && scale > 0.2) for (let i = 0; i < 4; i++) {
-          const part = (time * 0.16 + i / 4 + region.length * 0.13) % 1;
-          const [dx, dy] = [Math.sin(i * 2.4 + region.length) * 34 + part * 16, Math.cos(i * 3.9 + region.length) * 16 - part * 58];
+          const part = (time * 0.16 + i / 4 + province.length * 0.13) % 1;
+          const [dx, dy] = [Math.sin(i * 2.4 + province.length) * 34 + part * 16, Math.cos(i * 3.9 + province.length) * 16 - part * 58];
           const size = Math.max(scale, 0.32);
           marks.take(puffOf(), middle.x + dx * size, middle.y + dy * size, ((22 + 40 * part) * size) / 64, 0.75 * Math.sin(part * Math.PI));
         }
-        const balance = balances.get(region);
+        const balance = balances.get(province);
         if (balance === undefined) continue;
-        const { attacker, defender } = state.battles[region]!;
+        const { attacker, defender } = state.battles[province]!;
         const ours = player === attacker || (player !== null && player !== defender && !areEnemies(state, player, attacker));
         const lean = player === null || ours ? balance : 1 - balance;
         const percent = Math.min(Math.max(Math.round(lean * 100), 1), 99);
-        const spot = far ? middle : toScreen(camera, battleSpot(scene, region));
+        const spot = far ? middle : toScreen(camera, battleSpot(scene, province));
         const size = far ? (scale < DOTS_ONLY ? 0.42 : 0.62) : Math.min(Math.max(scale, 0.75), 1.5);
         marks.take(battleOf(percent, resolution), spot.x, spot.y, (size * (1 + beat * 0.04)) / resolution);
       }

@@ -3,17 +3,21 @@ import { advance } from '../core/campaign/advance';
 import { applyOrder } from '../core/campaign/orders';
 import { nextFocus, plannedWars } from '../core/campaign/focus';
 import { joinProblem, warProblem } from '../core/campaign/politics';
-import { frontRegions, planZone } from '../core/campaign/groups';
+import { frontProvinces, planZone } from '../core/campaign/groups';
 import {
-  BUILDING, factoriesFor, factoriesOf, hasFor, missingOf, needsOf, resourcesOf, splitFactories, take, wearOf,
+  BUILDING, factoriesOf, hasFor, missingOf, needsOf, resourcesOf, splitFactories, take, wearOf,
 } from '../core/campaign/industry';
 import { canEnter, findRoute, stepsTo } from '../core/campaign/route';
 import type {
   ArmyGroup, CampaignResult, CampaignState, CampaignUnit, Order, Stance, World,
 } from '../core/campaign/types';
 import {
-  areEnemies, areFriends, canInvade, dayOf, isAtWar, isThere, isWing, menFor, neighborsOf, sizeOf, suppliedRegions, trainingProblem,
+  areEnemies, areFriends, atlasOf, canInvade, contactsOf, dayOf, homeOf, isAtWar, isThere, isWing, menFor, neighborsOf, provinceDef, provincesOf,
+  provincesWithin, regionDef, sizeOf, suppliedProvinces, trainingProblem,
 } from '../core/campaign/world';
+
+/** More steps than there are to anywhere. */
+const NEVER = 9999;
 
 /** What the AI cares about on the campaign map. The numbers live in data/strategicAi.ts. */
 export interface StrategicWeights {
@@ -21,7 +25,7 @@ export interface StrategicWeights {
   readonly every: number;
   /** Wanted share of each unit type. */
   readonly mix: Readonly<Record<string, number>>;
-  /** Worth of any region, of each factory in it (a resource counts for a third), and of one that decides the campaign. */
+  /** Worth of any province, of each factory in it (a resource counts for a third), and of one that decides the campaign. */
   readonly land: number;
   readonly industry: number;
   /** Share of the factories that build new ones. */
@@ -38,7 +42,7 @@ export interface StrategicWeights {
   readonly rested: number;
   /** Held against an advance for each neighbor of the target that stays with the enemy, less those we have. */
   readonly exposed: number;
-  /** How much a front region counts for being there, having enemies next door, being vital, and leading to a goal. */
+  /** How much a front province counts for being there, having enemies next door, being vital, and leading to a goal. */
   readonly line: number;
   readonly threat: number;
   readonly vital: number;
@@ -85,17 +89,19 @@ interface Survey {
   readonly weights: StrategicWeights;
   readonly side: string;
   readonly armies: ReadonlyMap<string, readonly CampaignUnit[]>;
-  /** Regions where our side or a friend stands against an enemy, that we can defend or attack from. */
+  /** Units on the ground of all sides by the province they march into or attack next. */
+  readonly bound: ReadonlyMap<string, readonly CampaignUnit[]>;
+  /** Provinces where our side or a friend stands against an enemy, that we can defend or attack from. */
   readonly front: readonly string[];
   /** What we want to take, and what we must not lose. */
   readonly goals: readonly string[];
   readonly vital: readonly string[];
-  /** Regions next to a neutral country that we watch in peace, and countries we are about to attack. */
+  /** Provinces next to a neutral country that we watch in peace, and countries we are about to attack. */
   readonly borders: readonly string[];
   readonly victims: readonly string[];
   /** The units that these orders are for. */
   readonly mine: (unit: CampaignUnit) => boolean;
-  /** The only regions to attack, when there is a plan. */
+  /** The only provinces to attack, when there is a plan. */
   readonly zone: ReadonlySet<string> | null;
 }
 
@@ -106,7 +112,7 @@ export function planGroup(state: CampaignState, world: World, group: ArmyGroup, 
   const survey: Survey = {
     ...lookAround(state, world, side, { ...weights, ...weights.stances[stance] }),
     front,
-    goals: running ? plan.regions.filter((region) => !areFriends(state, side, state.owners[region]!)) : [],
+    goals: running ? plan.provinces.filter((province) => !areFriends(state, side, state.holders[province]!)) : [],
     vital: [],
     borders: [],
     mine: (unit) => unit.group === id && !(unit.byHand && unit.path.length > 0),
@@ -139,37 +145,47 @@ function staffOrders(state: CampaignState, world: World, side: string, weights: 
   return [...(focuses ? takeFocus(survey) : []), ...(lines ? manageLines(survey) : []), ...(training ? recruit(survey) : [])];
 }
 
+function addTo<T>(lists: Map<string, T[]>, key: string, item: T): void {
+  const list = lists.get(key);
+  if (list) list.push(item);
+  else lists.set(key, [item]);
+}
+
 function lookAround(state: CampaignState, world: World, side: string, weights: StrategicWeights): Survey {
   const { goals: allGoals } = world.scenario;
   const armies = new Map<string, CampaignUnit[]>();
+  const bound = new Map<string, CampaignUnit[]>();
   for (const unit of state.units) {
-    const army = armies.get(unit.region);
-    if (army) army.push(unit);
-    else armies.set(unit.region, [unit]);
+    addTo(armies, unit.province, unit);
+    if (unit.path.length > 0 && !isWing(world, unit)) addTo(bound, unit.path[0]!, unit);
   }
   const isEnemy = new Map(world.scenario.sides.map((id) => [id, areEnemies(state, side, id)]));
   const { majors, capitals = {} } = world.scenario;
-  let front = frontRegions(state, world, side);
+  let front = frontProvinces(state, world, side);
   let borders: string[] = [];
   const victims = plannedWars(state, world, side);
   if (majors) {
-    const { regions } = world.scenario;
     // Small countries stay close to home.
     if (!majors.includes(side)) {
-      front = front.filter((id) => state.owners[id] === side || neighborsOf(world, id).some((near) => state.owners[near] === side));
+      front = front.filter((id) => state.holders[id] === side || neighborsOf(world, id).some((near) => state.holders[near] === side));
     }
-    borders = Object.keys(regions).filter((id) => state.owners[id] === side && neighborsOf(world, id).some((near) => {
-      const owner = state.owners[near]!;
-      return !areFriends(state, side, owner) && !isEnemy.get(owner) && (victims.includes(owner) || !regions[id]!.sea?.includes(near));
-    }));
+    const watched = new Set<string>();
+    for (const [a, b] of contactsOf(state, world)) {
+      for (const [id, near] of [[a, b], [b, a]] as const) {
+        const holder = state.holders[near]!;
+        if (state.holders[id] !== side || watched.has(id) || areFriends(state, side, holder) || isEnemy.get(holder)) continue;
+        if (victims.includes(holder) || !provinceDef(world, id).sea?.includes(near)) watched.add(id);
+      }
+    }
+    borders = [...watched];
   }
   const wanted = (ofSide: string) => allGoals[ofSide] ?? [];
-  const goals = wanted(side).filter((id) => isEnemy.get(state.owners[id]!));
+  const goals = wanted(side).filter((id) => isEnemy.get(state.holders[id]!));
   const feared = world.scenario.sides.filter((id) => isEnemy.get(id)).flatMap(wanted);
-  const vital = [...new Set(feared)].filter((id) => areFriends(state, side, state.owners[id]!) && state.homes[id] === side);
+  const vital = [...new Set(feared)].filter((id) => areFriends(state, side, state.holders[id]!) && homeOf(state, world, id) === side);
   const capital = capitals[side];
-  if (majors && capital !== undefined && state.owners[capital] === side && !vital.includes(capital)) vital.push(capital);
-  return { state, world, weights, side, armies, front, goals, vital, borders, victims, mine: (unit) => unit.side === side, zone: null };
+  if (majors && capital !== undefined && state.holders[capital] === side && !vital.includes(capital)) vital.push(capital);
+  return { state, world, weights, side, armies, bound, front, goals, vital, borders, victims, mine: (unit) => unit.side === side, zone: null };
 }
 
 /** What units are worth in a fight, tired and hurt ones less. */
@@ -187,7 +203,7 @@ const ground = (survey: Survey, id: string): CampaignUnit[] =>
 
 /** What no focus is about: a country at war looks for friends, and some small ones bully their neighbors. */
 function negotiate({ state, world, weights, side, armies }: Survey): Order[] {
-  const { ideologies, blocs = {}, majors = [], regions } = world.scenario;
+  const { ideologies, blocs = {}, majors = [] } = world.scenario;
   if (!ideologies) return [];
   const fighting = isAtWar(state, world, side);
   if (fighting) {
@@ -198,8 +214,10 @@ function negotiate({ state, world, weights, side, armies }: Survey): Order[] {
   if (majors.includes(side) || state.factions[side] || !['fascist', 'communist'].includes(own ?? '')) return [];
   if (dayOf(world, state.tick) < weights.bully.from) return [];
   const strength = (of: string) => [...armies.values()].flat().reduce((sum, unit) => sum + (unit.side === of ? unit.hp : 0), 0);
-  const near = new Set(Object.keys(regions).filter((id) => state.owners[id] === side)
-    .flatMap((id) => neighborsOf(world, id).filter((next) => !regions[id]!.sea?.includes(next)).map((next) => state.owners[next]!)));
+  const near = new Set(contactsOf(state, world).flatMap(([a, b]) => {
+    if (provinceDef(world, a).sea?.includes(b)) return [];
+    return state.holders[a] === side ? [state.holders[b]!] : state.holders[b] === side ? [state.holders[a]!] : [];
+  }));
   const victim = [...near].find((id) =>
     id !== side && ideologies[id] !== own && !state.factions[id] && !state.guarantees.some((promise) => promise.endsWith(`|${id}`)) &&
     warProblem(state, world, side, id) === null && !isAtWar(state, world, id) && strength(side) > weights.bully.odds * strength(id));
@@ -290,7 +308,7 @@ function recruit({ state, world, weights, side, front }: Survey): Order[] {
   const reserve = Object.fromEntries(Object.entries(missing).map(([kind, amount]) => [kind, amount * 0.15]));
   // Works on a copy with the orders so far in it, so the checks count them too.
   let now = state;
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 16; i++) {
     const spare = take(now.industry[side]!.pool, reserve);
     const types = Object.keys(weights.mix)
       .filter((type) => unitTypes[type] && hasFor(spare, needsOf(world, type)))
@@ -308,9 +326,9 @@ function recruit({ state, world, weights, side, front }: Survey): Order[] {
 
 /* ---------- Attacks ---------- */
 
-/** Units of our side that attack a region now, or are about to walk into it. */
-function sentTo({ state, world, side }: Survey, region: string): CampaignUnit[] {
-  return state.units.filter((unit) => unit.side === side && unit.path[0] === region && !isWing(world, unit));
+/** Units of our side that attack a province now, or are about to walk into it. */
+function sentTo({ side, bound }: Survey, province: string): CampaignUnit[] {
+  return (bound.get(province) ?? []).filter((unit) => unit.side === side);
 }
 
 /** Stops attacks that go badly. The units that are busy with the others stay out of further plans. */
@@ -320,17 +338,17 @@ function breakOff(survey: Survey, busy: Set<string>): Order[] {
   const targets = new Set(
     state.units.filter((unit) => survey.mine(unit) && unit.path.length > 0 && !isWing(world, unit)).map(({ path }) => path[0]!),
   );
-  for (const region of targets) {
-    if (!areEnemies(state, side, state.owners[region]!)) continue;
-    const sent = sentTo(survey, region).filter(survey.mine);
-    const defenders = ground(survey, region);
-    if (zone && !zone.has(region)) {
+  for (const province of targets) {
+    if (!areEnemies(state, side, state.holders[province]!)) continue;
+    const sent = sentTo(survey, province).filter(survey.mine);
+    const defenders = ground(survey, province);
+    if (zone && !zone.has(province)) {
       orders.push({ type: 'halt', unitIds: sent.map(({ id }) => id) });
       continue;
     }
     if (defenders.length > 0) {
-      const all = state.units.filter((unit) => unit.path[0] === region && !isWing(world, unit));
-      if (forecast(state, world, all, defenders, region).balance < weights.stopAt) {
+      const all = survey.bound.get(province)!;
+      if (forecast(state, world, all, defenders, province).balance < weights.stopAt) {
         orders.push({ type: 'halt', unitIds: sent.map(({ id }) => id) });
         continue;
       }
@@ -341,7 +359,7 @@ function breakOff(survey: Survey, busy: Set<string>): Order[] {
 }
 
 interface Attack {
-  readonly region: string;
+  readonly province: string;
   readonly units: readonly CampaignUnit[];
   readonly score: number;
 }
@@ -354,65 +372,68 @@ function strike(survey: Survey, busy: Set<string>): Order[] {
     if (!survey.armies.get(id)?.some(survey.mine)) continue;
     for (const next of neighborsOf(world, id)) {
       if (zone && !zone.has(next)) continue;
-      if (areEnemies(state, side, state.owners[next]!) && canEnter(state, world, side, id, next)) targets.add(next);
+      if (areEnemies(state, side, state.holders[next]!) && canEnter(state, world, side, id, next)) targets.add(next);
     }
   }
   const orders: Order[] = [];
-  const open = [...targets];
-  while (open.length > 0) {
-    let best: Attack | null = null;
-    for (const region of open) {
-      const attack = planAttack(survey, region, busy);
-      if (attack && attack.score > (best?.score ?? 0)) best = attack;
-    }
-    if (!best) break;
-    const { region, units } = best;
+  const attacks = new Map<string, Attack>();
+  const consider = (province: string) => {
+    const attack = planAttack(survey, province, busy);
+    if (attack && attack.score > 0) attacks.set(province, attack);
+    else attacks.delete(province);
+  };
+  for (const province of targets) consider(province);
+  while (attacks.size > 0) {
+    const { province, units } = [...attacks.values()].reduce((best, attack) => (attack.score > best.score ? attack : best));
     for (const { id } of units) busy.add(id);
-    orders.push({ type: 'move', unitIds: units.map(({ id }) => id), to: region, byPlan: true });
-    open.splice(open.indexOf(region), 1);
+    orders.push({ type: 'move', unitIds: units.map(({ id }) => id), to: province, byPlan: true });
+    attacks.delete(province);
+    // Those that counted on the same units have to do without them.
+    const from = new Set(units.map((unit) => unit.province));
+    for (const other of [...attacks.keys()]) if (neighborsOf(world, other).some((id) => from.has(id))) consider(other);
   }
   return orders;
 }
 
-function planAttack(survey: Survey, region: string, busy: ReadonlySet<string>): Attack | null {
+function planAttack(survey: Survey, province: string, busy: ReadonlySet<string>): Attack | null {
   const { state, world, weights, side } = survey;
-  const defenders = ground(survey, region);
-  const already = sentTo(survey, region);
+  const defenders = ground(survey, province);
+  const already = sentTo(survey, province);
   if (defenders.length === 0 && already.length > 0) return null;
   const units: CampaignUnit[] = [];
-  for (const from of neighborsOf(world, region)) {
-    if (!areFriends(state, side, state.owners[from]!) || !canEnter(state, world, side, from, region)) continue;
+  for (const from of neighborsOf(world, province)) {
+    if (!areFriends(state, side, state.holders[from]!) || !canEnter(state, world, side, from, province)) continue;
     const here = ground(survey, from).filter(survey.mine);
     const ready = here
       .filter((unit) => !busy.has(unit.id) && unit.org >= weights.rested && unit.path.length === 0)
       .toSorted((a, b) => b.org * b.hp - a.org * a.hp);
     // Somebody stays when another enemy army could walk in.
     const others = neighborsOf(world, from).some(
-      (id) => id !== region && areEnemies(state, side, state.owners[id]!) &&
-        canInvade(state, world, state.owners[id]!, id, from) && ground(survey, id).length > 0,
+      (id) => id !== province && areEnemies(state, side, state.holders[id]!) &&
+        canInvade(state, world, state.holders[id]!, id, from) && ground(survey, id).length > 0,
     );
     const stay = survey.vital.includes(from) ? 2 : others ? 1 : 0;
     const free = here.length - here.filter((unit) => busy.has(unit.id)).length - stay;
     units.push(...ready.slice(0, Math.max(free, 0)));
   }
   if (units.length === 0) return null;
-  const prize = worth(survey, region, units[0]!.region);
+  const prize = worth(survey, province, units[0]!.province);
   if (defenders.length === 0) {
     // Nobody is home. A few fast units are enough.
     const fast = units.toSorted((a, b) => world.rules.speed[b.type]! - world.rules.speed[a.type]!).slice(0, 2);
-    return { region, units: fast, score: 2 * prize };
+    return { province, units: fast, score: 2 * prize };
   }
-  const { balance } = forecast(state, world, [...already, ...units], defenders, region);
+  const { balance } = forecast(state, world, [...already, ...units], defenders, province);
   // An attack that is going on gets more units only when it needs them.
-  if (already.length > 0 && forecast(state, world, already, defenders, region).balance > 0.6) return null;
+  if (already.length > 0 && forecast(state, world, already, defenders, province).balance > 0.6) return null;
   if (balance < weights.attackAt) return null;
-  return { region, units, score: prize * (balance - weights.attackAt + 0.1) };
+  return { province, units, score: prize * (balance - weights.attackAt + 0.1) };
 }
 
-/** What taking a region is worth to us. */
+/** What taking a province is worth to us. */
 function worth(survey: Survey, id: string, from: string): number {
   const { state, world, weights, side, goals } = survey;
-  const liberated = areFriends(state, state.homes[id]!, side) ? 2 : 1;
+  const liberated = areFriends(state, homeOf(state, world, id), side) ? 2 : 1;
   let value = weights.land + weights.industry * industryIn(state, world, id) * liberated;
   if (goals.includes(id)) value += weights.goal;
   const closest = Math.max(0, ...goals.map((goal) => {
@@ -420,29 +441,43 @@ function worth(survey: Survey, id: string, from: string): number {
     return (steps.get(from) ?? 0) - (steps.get(id) ?? 0) + 1 / (1 + (steps.get(id) ?? 99));
   }));
   // A long thin finger into enemy country is asking for trouble.
-  const around = neighborsOf(world, id).map((near) => areFriends(state, side, state.owners[near]!));
+  const around = neighborsOf(world, id).map((near) => areFriends(state, side, state.holders[near]!));
   const ours = around.filter(Boolean).length;
   const alone = Math.max(around.length - 2 * ours, 0);
   return (value + weights.advance * closest + weights.cutOff * cutOff(survey, id)) / (1 + weights.exposed * alone);
 }
 
+/** What a province stands for of the industry of its region: half of that is the city, the rest is all of it together. */
 function industryIn(state: CampaignState, world: World, id: string): number {
-  const { resources = {} } = world.scenario.regions[id]!;
-  return factoriesFor(state, world, id) + Object.values(resources).reduce((sum, amount) => sum + amount, 0) / 3;
+  const { region, points = 0 } = provinceDef(world, id);
+  const { resources = {} } = regionDef(world, region);
+  const all = (state.factories[region] ?? 0) + Object.values(resources).reduce((sum, amount) => sum + amount, 0) / 3;
+  return all * ((id === region ? 0.5 : 0) + 0.5 / provincesOf(world, region).length) + points * 0.1;
 }
 
-/** Power of the enemies that lose their supply when we take a region. */
-function cutOff(survey: Survey, region: string): number {
+/** Whether provinces of an enemy stay connected close by when one between them is gone. Then nothing is cut off, and there is no need to look farther. */
+function hangTogether({ state, world }: Survey, places: readonly string[], without: string): boolean {
+  const holder = state.holders[without]!;
+  const around = new Set(provincesWithin(world, without, 2));
+  const found = new Set([places[0]!]);
+  for (const id of found) {
+    for (const near of neighborsOf(world, id)) if (near !== without && around.has(near) && state.holders[near] === holder) found.add(near);
+  }
+  return places.every((id) => found.has(id));
+}
+
+/** Power of the enemies that lose their supply when we take a province. */
+function cutOff(survey: Survey, province: string): number {
   const { state, world, side } = survey;
-  const enemy = state.owners[region]!;
-  const next = neighborsOf(world, region).filter((id) => state.owners[id] === enemy);
-  if (next.length === 0) return 0;
-  const before = suppliedRegions(state, world, enemy);
-  const after = suppliedRegions({ ...state, owners: { ...state.owners, [region]: side } }, world, enemy);
+  const enemy = state.holders[province]!;
+  const next = neighborsOf(world, province).filter((id) => state.holders[id] === enemy);
+  if (next.length < 2 || hangTogether(survey, next, province)) return 0;
+  const before = suppliedProvinces(state, world, enemy);
+  const after = suppliedProvinces({ ...state, holders: { ...state.holders, [province]: side } }, world, enemy);
   if (before.size - after.size <= 1) return 0;
   let total = 0;
   for (const [id, army] of survey.armies) {
-    if (id !== region && before.has(id) && !after.has(id)) total += power(survey, army);
+    if (id !== province && before.has(id) && !after.has(id)) total += power(survey, army);
   }
   return total;
 }
@@ -462,35 +497,43 @@ function deploy(survey: Survey, busy: ReadonlySet<string>): Order[] {
     const enemies = army.filter((unit) => areEnemies(state, side, unit.side) && !isWing(world, unit));
     if (enemies.length === 0) {
       // A neutral army next door is worth watching, more so when we are up to something.
-      if (borders.length === 0 || areFriends(state, side, state.owners[id]!)) continue;
+      if (borders.length === 0 || areFriends(state, side, state.holders[id]!)) continue;
       const near = neighborsOf(world, id).filter((next) => borders.includes(next));
-      const share = victims.includes(state.owners[id]!) ? 1 : weights.wary;
+      const share = victims.includes(state.holders[id]!) ? 1 : weights.wary;
       for (const next of near) facing.set(next, (facing.get(next) ?? 0) + (share * power(survey, army)) / near.length);
       continue;
     }
     const reach = neighborsOf(world, id).filter(
-      (next) => areFriends(state, side, state.owners[next]!) && canInvade(state, world, enemies[0]!.side, id, next),
+      (next) => areFriends(state, side, state.holders[next]!) && canInvade(state, world, enemies[0]!.side, id, next),
     );
     for (const next of reach) facing.set(next, (facing.get(next) ?? 0) + power(survey, enemies) / reach.length ** 0.7);
   }
+  // Somebody is on the way into a place where nobody is: that comes before everything that is only a threat.
+  for (const [id, coming] of survey.bound) {
+    if (!areFriends(state, side, state.holders[id]!) || ground(survey, id).length > 0) continue;
+    const enemies = coming.filter((unit) => areEnemies(state, side, unit.side));
+    if (enemies.length === 0) continue;
+    facing.set(id, (facing.get(id) ?? 0) + INTERCEPT * power(survey, enemies));
+    if (!places.includes(id)) places.push(id);
+  }
   const goalSteps = goals.map((goal) => stepsTo(world, [goal]));
-  const nearest = goalSteps.map((steps) => Math.min(...front.map((id) => steps.get(id) ?? 99)));
+  const nearest = goalSteps.map((steps) => Math.min(...front.map((id) => steps.get(id) ?? NEVER)));
   const toFront = stepsTo(world, front);
-  const homes = world.scenario.majors ? stepsTo(world, Object.keys(state.homes).filter((id) => state.homes[id] === side)) : null;
+  const homes = world.scenario.majors ? stepsTo(world, atlasOf(world).ids.filter((id) => homeOf(state, world, id) === side)) : null;
   const demand = new Map(places.map((id) => {
-    const behind = Math.min(...goalSteps.map((steps, i) => (steps.get(id) ?? 99) - nearest[i]!));
+    const behind = Math.min(...goalSteps.map((steps, i) => (steps.get(id) ?? NEVER) - nearest[i]!));
     const pull = front.includes(id) && goals.length > 0 ? weights.mass / (1 + behind) : 0;
     const friends = ground(survey, id).filter((unit) => !survey.mine(unit) && !areEnemies(state, side, unit.side));
     const line = front.includes(id) || !homes ? weights.line : weights.line * 0.4;
-    const pressed = neighborsOf(world, id).some((near) => victims.includes(state.owners[near]!)) ? weights.mass : 0;
+    const pressed = neighborsOf(world, id).some((near) => victims.includes(state.holders[near]!)) ? weights.mass : 0;
     const need = pressed + line + weights.threat * (facing.get(id) ?? 0) + pull + 
-      (vital.includes(id) ? weights.vital / Math.max(toFront.get(id) ?? 99, 1) : 0);
+      (vital.includes(id) ? weights.vital / Math.max(toFront.get(id) ?? NEVER, 1) : 0);
     const away = homes ? 1 + weights.far * Math.max((homes.get(id) ?? 9) - 2, 0) : 1;
     return [id, Math.max((need - power(survey, friends) * 0.7) / away, homes ? 0.05 : 0.2)];
   }));
 
   // Units count for where they are going.
-  const at = (unit: CampaignUnit) => unit.path.at(-1) ?? unit.region;
+  const at = (unit: CampaignUnit) => unit.path.at(-1) ?? unit.province;
   const held = new Map<string, CampaignUnit[]>();
   for (const unit of units) {
     const army = held.get(at(unit));
@@ -499,32 +542,74 @@ function deploy(survey: Survey, busy: ReadonlySet<string>): Order[] {
   }
   const strength = (list: readonly CampaignUnit[]) => list.reduce((sum, unit) => sum + full(survey, unit), 0);
   const total = strength(units);
-  const asked = [...demand.values()].reduce((a, b) => a + b, 0);
+  const asked = settleFor(demand, total);
   const goalOf = (id: string) => ((demand.get(id) ?? 0) / asked) * total;
   const missing = (id: string) => goalOf(id) - strength(held.get(id) ?? []);
 
   const orders: Order[] = [];
-  const friendly = (id: string) => areFriends(state, side, state.owners[id]!);
+  const piece = piecesOf(survey);
   for (const to of places.toSorted((a, b) => missing(b) - missing(a))) {
     if (missing(to) < 1.5) continue;
-    // Outwards from there, whoever can be spared
-    const seen = new Set([to]);
-    search: for (const id of seen) {
-      for (const unit of (id === to ? [] : held.get(id) ?? []).toSorted((a, b) => b.org - a.org)) {
+    // Whoever can be spared, the closest first
+    const away = stepsTo(world, [to]);
+    const others = [...held.keys()]
+      .filter((id) => id !== to && piece.get(id) === piece.get(to) && -missing(id) >= 1)
+      .toSorted((a, b) => (away.get(a) ?? NEVER) - (away.get(b) ?? NEVER));
+    search: for (const id of others) {
+      for (const unit of held.get(id)!.toSorted((a, b) => b.org - a.org)) {
         const worthy = full(survey, unit);
         if (missing(to) < worthy * 0.6) break search;
-        if (-missing(id) < worthy * 0.6 || unit.region in state.battles) continue;
+        if (-missing(id) < worthy * 0.6 || unit.province in state.battles) continue;
         if (unit.org < 30) continue;
         // Who is still on the way may have been cut off from where it was going.
-        if (unit.region !== id && !findRoute(state, world, side, unit.region, to)) continue;
+        if (unit.province !== id && !findRoute(state, world, side, unit.province, to)) continue;
         orders.push({ type: 'move', unitIds: [unit.id], to, byPlan: true });
         held.set(id, held.get(id)!.filter((other) => other !== unit));
         held.set(to, [...(held.get(to) ?? []), unit]);
       }
-      for (const next of neighborsOf(world, id)) if (friendly(next)) seen.add(next);
     }
   }
   return [...orders, ...stationWings(survey, own.filter((unit) => isWing(world, unit)), places)];
+}
+
+/** How much more an enemy on the move into empty land counts than one who only stands there. */
+const INTERCEPT = 2;
+/** Worth of a unit of infantry, about. */
+const UNIT = 3;
+
+/**
+ * With more places to look after than units, the least important ones get nobody, instead of all of them a part of a unit.
+ * Takes them out, and returns what the others ask for.
+ */
+function settleFor(demand: Map<string, number>, total: number): number {
+  let asked = 0;
+  let full = false;
+  for (const [id, need] of [...demand].toSorted((a, b) => b[1] - a[1])) {
+    full ||= asked > 0 && (need / (asked + need)) * total < UNIT * 0.6;
+    if (full) demand.delete(id);
+    else asked += need;
+  }
+  return asked;
+}
+
+/** The connected pieces of friendly land, by a number for each province in one. */
+function piecesOf({ state, world, side }: Survey): ReadonlyMap<string, number> {
+  const friends = new Set(world.scenario.sides.filter((other) => areFriends(state, side, other)));
+  const pieces = new Map<string, number>();
+  let count = 0;
+  for (const start of atlasOf(world).ids) {
+    if (pieces.has(start) || !friends.has(state.holders[start]!)) continue;
+    const queue = [start];
+    pieces.set(start, ++count);
+    for (const id of queue) {
+      for (const near of neighborsOf(world, id)) {
+        if (pieces.has(near) || !friends.has(state.holders[near]!)) continue;
+        pieces.set(near, count);
+        queue.push(near);
+      }
+    }
+  }
+  return pieces;
 }
 
 function full({ world }: Survey, { type, hp }: CampaignUnit): number {
@@ -539,7 +624,7 @@ function stationWings(survey: Survey, wings: readonly CampaignUnit[], places: re
   const crowd = new Map<string, number>();
   for (const id of places) {
     if (ground(survey, id).length === 0) continue;
-    const fighting = [id, ...neighborsOf(world, id)].filter((near) => state.battles[near]).length;
+    const fighting = provincesWithin(world, id, world.rules.combat.airRange).filter((near) => state.battles[near]).length;
     crowd.set(id, power(survey, ground(survey, id)) + 15 * fighting);
   }
   const best = [...crowd.keys()].toSorted((a, b) => crowd.get(b)! - crowd.get(a)!);
@@ -547,9 +632,9 @@ function stationWings(survey: Survey, wings: readonly CampaignUnit[], places: re
   const top = best.slice(0, Math.max(1, Math.ceil(wings.length / 2)));
   const orders: Order[] = [];
   wings.forEach((wing, i) => {
-    if (wing.path.length > 0 || (crowd.get(wing.region) ?? 0) >= crowd.get(top.at(-1)!)! * 0.6) return;
+    if (wing.path.length > 0 || (crowd.get(wing.province) ?? 0) >= crowd.get(top.at(-1)!)! * 0.6) return;
     const to = top[i % top.length]!;
-    if (to !== wing.region) orders.push({ type: 'move', unitIds: [wing.id], to, byPlan: true });
+    if (to !== wing.province) orders.push({ type: 'move', unitIds: [wing.id], to, byPlan: true });
   });
   return orders;
 }

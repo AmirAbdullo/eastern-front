@@ -1,88 +1,175 @@
 import type { CampaignState, World } from './types';
 import { boost } from './focus';
-import { areEnemies, areFriends, canInvade, neighborsOf, regionDef } from './world';
+import { areEnemies, areFriends, atlasOf, canInvade, provinceDef } from './world';
 
-/** A region the enemy holds counts as this many times as far, so that armies prefer their own roads. */
+/** A province the enemy holds counts as this many times as far, so that armies prefer their own roads. */
 const ENEMY_DETOUR = 2.5;
 const GUARDED_DETOUR = 4;
+/** And the way over the water, with loading and landing. */
+const SEA_DETOUR = 1.5;
 
-type Holdings = Pick<CampaignState, 'owners' | 'factions' | 'wars' | 'focus'>;
+type Holdings = Pick<CampaignState, 'holders' | 'factions' | 'wars' | 'focus'>;
 
-/** Whether units of a side can go from a region into the next one, fighting if need be. */
+/** Whether units of a side can go from a province into the next one, fighting if need be. */
 export function canEnter(state: Holdings, world: World, side: string, from: string, to: string): boolean {
-  const owner = state.owners[to]!;
-  if (areFriends(state, side, owner)) return true;
-  return areEnemies(state, side, owner) && canInvade(state, world, side, from, to);
+  const holder = state.holders[to]!;
+  if (areFriends(state, side, holder)) return true;
+  return areEnemies(state, side, holder) && canInvade(state, world, side, from, to);
+}
+
+/** Numbers with a cost, the smallest on top. */
+class Heap {
+  private readonly items: number[] = [];
+  private readonly costs: number[] = [];
+
+  get size(): number {
+    return this.items.length;
+  }
+
+  push(item: number, cost: number): void {
+    const { items, costs } = this;
+    let at = items.length;
+    while (at > 0) {
+      const up = (at - 1) >> 1;
+      if (costs[up]! <= cost) break;
+      items[at] = items[up]!;
+      costs[at] = costs[up]!;
+      at = up;
+    }
+    items[at] = item;
+    costs[at] = cost;
+  }
+
+  pop(): [item: number, cost: number] {
+    const { items, costs } = this;
+    const top: [number, number] = [items[0]!, costs[0]!];
+    const item = items.pop()!;
+    const cost = costs.pop()!;
+    const size = items.length;
+    if (size === 0) return top;
+    let at = 0;
+    for (;;) {
+      let down = at * 2 + 1;
+      if (down >= size) break;
+      if (down + 1 < size && costs[down + 1]! < costs[down]!) down++;
+      if (costs[down]! >= cost) break;
+      items[at] = items[down]!;
+      costs[at] = costs[down]!;
+      at = down;
+    }
+    items[at] = item;
+    costs[at] = cost;
+    return top;
+  }
 }
 
 /**
  * The best way for units of a side: over friendly ground, and through the enemy where that is much
- * shorter. Without the starting region. Null when there is no way. Wings only cross friendly ground.
+ * shorter. Without the starting province; from several, it is the way from the closest one. Null when there is no way.
+ * Wings only cross friendly ground.
  */
 export function findRoute(
   state: Holdings,
   world: World,
   side: string,
-  from: string,
+  from: string | readonly string[],
   to: string,
-  { wings = false, guarded }: { wings?: boolean; guarded?: (region: string) => boolean } = {},
+  { wings = false, guarded }: { wings?: boolean; guarded?: ReadonlySet<string> } = {},
 ): string[] | null {
-  if (from === to) return [];
-  const best = new Map([[from, 0]]);
-  const before = new Map<string, string>();
-  const open = new Set([from]);
+  const starts = typeof from === 'string' ? [from] : from;
+  if (starts.includes(to)) return [];
+  const { ids, number, links } = atlasOf(world);
+  const goal = number.get(to);
+  if (goal === undefined) return null;
+  const best = new Float64Array(ids.length).fill(Infinity);
+  const before = new Int32Array(ids.length).fill(-1);
+  const open = new Heap();
+  for (const id of starts) {
+    const at = number.get(id)!;
+    best[at] = 0;
+    open.push(at, 0);
+  }
   while (open.size > 0) {
-    let here = '';
-    let cost = Infinity;
-    for (const id of open) {
-      const known = best.get(id)!;
-      if (known < cost) [here, cost] = [id, known];
-    }
-    if (here === to) break;
-    open.delete(here);
-    const { neighbors, sea } = regionDef(world, here);
-    for (const next of neighborsOf(world, here)) {
-      const friendly = areFriends(state, side, state.owners[next]!);
-      if (!friendly && (wings || !canEnter(state, world, side, here, next))) continue;
-      const detour = friendly ? 1 : guarded?.(next) && next !== to ? GUARDED_DETOUR : ENEMY_DETOUR;
-      const total = cost + neighbors[next]! * detour * (sea?.includes(next) ? 1.5 : 1);
-      if (total >= (best.get(next) ?? Infinity)) continue;
-      best.set(next, total);
-      before.set(next, here);
-      open.add(next);
+    const [here, cost] = open.pop();
+    if (here === goal) break;
+    if (cost > best[here]!) continue;
+    const id = ids[here]!;
+    const { neighbors, sea } = provinceDef(world, id);
+    for (const next of links[here]!) {
+      const other = ids[next]!;
+      const far = neighbors[other]! * (sea?.includes(other) ? SEA_DETOUR : 1);
+      if (cost + far >= best[next]!) continue;
+      const friendly = areFriends(state, side, state.holders[other]!);
+      if (!friendly && (wings || !canEnter(state, world, side, id, other))) continue;
+      const total = cost + far * (friendly ? 1 : guarded?.has(other) && next !== goal ? GUARDED_DETOUR : ENEMY_DETOUR);
+      if (total >= best[next]!) continue;
+      best[next] = total;
+      before[next] = here;
+      open.push(next, total);
     }
   }
-  if (!before.has(to)) return null;
+  if (before[goal] === -1) return null;
   const route = [to];
-  for (let at = before.get(to)!; at !== from; at = before.get(at)!) route.unshift(at);
-  return route;
+  for (let at = before[goal]!; before[at] !== -1; at = before[at]!) route.push(ids[at]!);
+  return route.reverse();
 }
 
-const fields = new WeakMap<World['scenario'], Map<string, ReadonlyMap<string, number>>>();
+/** How many steps it is from every province to the closest of some others. */
+export class Steps {
+  constructor(private readonly number: ReadonlyMap<string, number>, private readonly ids: readonly string[], private readonly steps: Uint16Array) {}
 
-/** Steps from every region to the closest of some others, whoever holds what. Remembered per goal. */
-export function stepsTo(world: World, goals: readonly string[]): ReadonlyMap<string, number> {
-  let known = fields.get(world.scenario);
-  if (!known) fields.set(world.scenario, (known = new Map()));
-  const key = goals.join();
-  let steps = known.get(key);
-  if (!steps) {
-    const found = new Map(goals.map((id) => [id, 0]));
-    for (const [id, distance] of found) {
-      for (const next of neighborsOf(world, id)) if (!found.has(next)) found.set(next, distance + 1);
-    }
-    known.set(key, (steps = found));
-    if (known.size > 2000) known.clear();
+  /** Undefined where there is no way at all. */
+  get(id: string): number | undefined {
+    const at = this.number.get(id);
+    const steps = at === undefined ? NOWHERE : this.steps[at]!;
+    return steps === NOWHERE ? undefined : steps;
   }
-  return steps;
+
+  /** The provinces that are at most so far away. */
+  within(most: number): string[] {
+    return this.ids.filter((_, i) => this.steps[i]! <= most);
+  }
 }
 
-/** The time from the middle of a region to the next one, in days, at a speed in kilometers a day. */
+const NOWHERE = 0xffff;
+/** How many of these are remembered. */
+const FIELDS = 1500;
+const fields = new WeakMap<object, Map<string, Steps>>();
+
+/** Steps from every province to the closest of some others, whoever holds what. Remembered per goal. */
+export function stepsTo(world: World, goals: readonly string[]): Steps {
+  const { provinces } = world.scenario;
+  let known = fields.get(provinces);
+  if (!known) fields.set(provinces, (known = new Map()));
+  const key = goals.join();
+  let field = known.get(key);
+  if (!field) {
+    const { ids, number, links } = atlasOf(world);
+    const steps = new Uint16Array(ids.length).fill(NOWHERE);
+    const queue = goals.flatMap((id) => number.get(id) ?? []);
+    for (const at of queue) steps[at] = 0;
+    for (const at of queue) {
+      const next = steps[at]! + 1;
+      for (const other of links[at]!) {
+        if (steps[other] !== NOWHERE) continue;
+        steps[other] = next;
+        queue.push(other);
+      }
+    }
+    if (known.size >= FIELDS) known.clear();
+    known.set(key, (field = new Steps(number, ids, steps)));
+  }
+  return field;
+}
+
+/** The time from the middle of a province to the next one, in days, at a speed in kilometers a day. */
 export function daysTo(state: Holdings, world: World, side: string, type: string, from: string, to: string): number {
-  const { neighbors, sea } = regionDef(world, from);
+  const { neighbors, sea } = provinceDef(world, from);
   const { rules } = world;
+  const { air } = rules.battle.unitTypes[type]!;
   let speed = rules.speed[type]! * boost(state, world, side, 'speed', type);
-  if (sea?.includes(to) && !rules.battle.unitTypes[type]!.air) speed = rules.seaSpeed;
-  if (!areFriends(state, side, state.owners[to]!)) speed *= rules.enemyGround;
+  if (sea?.includes(to) && !air) speed = rules.seaSpeed;
+  else if (!air) speed *= rules.ground[provinceDef(world, to).terrain]!.speed;
+  if (!areFriends(state, side, state.holders[to]!)) speed *= rules.enemyGround;
   return neighbors[to]! / speed;
 }

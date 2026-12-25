@@ -14,17 +14,17 @@ const majors = ['germany', 'uk', 'usa', 'ussr', 'france', 'italy', 'japan'];
 /** Everybody else: how they are governed, the capital, and the most units they have the men for. */
 const minors: Readonly<Record<string, readonly [Ideology, capital: string, men: number]>> = {
   // China's government went far inland when its capital fell, so here it is there from the start.
-  china: ['neutral', 'chungking', 95],
-  poland: ['neutral', 'warsaw', 22], czechoslovakia: ['democratic', 'prague', 12], austria: ['neutral', 'vienna', 4],
-  hungary: ['fascist', 'budapest', 12], romania: ['neutral', 'bucharest', 18], bulgaria: ['neutral', 'sofia', 9],
-  yugoslavia: ['neutral', 'belgrade', 11], greece: ['neutral', 'athens', 9], albania: ['neutral', 'tirana', 1],
-  finland: ['democratic', 'helsinki', 9], sweden: ['democratic', 'stockholm', 7], norway: ['democratic', 'oslo', 3],
-  denmark: ['democratic', 'denmark', 2], netherlands: ['democratic', 'amsterdam', 7], belgium: ['democratic', 'brussels', 7],
-  estonia: ['neutral', 'tallinn', 1], latvia: ['neutral', 'riga', 2], lithuania: ['neutral', 'kaunas', 2],
-  luxembourg: ['democratic', 'luxembourg', 1], slovakia: ['fascist', 'bratislava', 3], switzerland: ['democratic', 'bern', 4], spain: ['neutral', 'madrid', 12],
-  portugal: ['neutral', 'lisbon', 4], turkey: ['neutral', 'ankara', 14], persia: ['neutral', 'tehran', 4],
-  ethiopia: ['neutral', 'addisababa', 7], siam: ['neutral', 'bangkok', 5], mongolia: ['communist', 'ulanbator', 4],
-  brazil: ['neutral', 'rio', 6], mexico: ['neutral', 'mexicocity', 4],
+  china: ['neutral', 'chungking', 190],
+  poland: ['neutral', 'warsaw', 44], czechoslovakia: ['democratic', 'prague', 24], austria: ['neutral', 'vienna', 8],
+  hungary: ['fascist', 'budapest', 24], romania: ['neutral', 'bucharest', 36], bulgaria: ['neutral', 'sofia', 18],
+  yugoslavia: ['neutral', 'belgrade', 22], greece: ['neutral', 'athens', 18], albania: ['neutral', 'tirana', 2],
+  finland: ['democratic', 'helsinki', 18], sweden: ['democratic', 'stockholm', 14], norway: ['democratic', 'oslo', 6],
+  denmark: ['democratic', 'denmark', 4], netherlands: ['democratic', 'amsterdam', 14], belgium: ['democratic', 'brussels', 14],
+  estonia: ['neutral', 'tallinn', 2], latvia: ['neutral', 'riga', 4], lithuania: ['neutral', 'kaunas', 4],
+  luxembourg: ['democratic', 'luxembourg', 2], slovakia: ['fascist', 'bratislava', 6], switzerland: ['democratic', 'bern', 8], spain: ['neutral', 'madrid', 24],
+  portugal: ['neutral', 'lisbon', 8], turkey: ['neutral', 'ankara', 28], persia: ['neutral', 'tehran', 8],
+  ethiopia: ['neutral', 'addisababa', 14], siam: ['neutral', 'bangkok', 10], mongolia: ['communist', 'ulanbator', 8],
+  brazil: ['neutral', 'rio', 12], mexico: ['neutral', 'mexicocity', 8],
 };
 
 const sides = [...majors, ...Object.keys(minors)];
@@ -54,7 +54,7 @@ const common = {
     ...Object.fromEntries(Object.entries(minors).map(([id, [, capital]]) => [id, capital])),
   },
   men: {
-    germany: 120, ussr: 150, uk: 70, usa: 100, france: 60, italy: 45, japan: 80,
+    germany: 240, ussr: 300, uk: 140, usa: 200, france: 120, italy: 90, japan: 160,
     ...Object.fromEntries(Object.entries(minors).map(([id, [, , men]]) => [id, men])),
   },
   // The German army was ahead of the others until they had learned from it. The Red Army had lost its officers.
@@ -88,15 +88,15 @@ const chinaAid = [{ side: 'china', from: '1937-08-01', equipment: { guns: 60, ar
 
 const TYPES: Readonly<Record<string, string>> = { i: 'infantry', t: 'tank', a: 'artillery', w: 'air' };
 
-/** 'i3 t1' is three infantry units and a tank unit. */
+/** 'i6 t2' is six infantry units and two tank units. */
 const stand = (armies: Readonly<Record<string, string>>): CampaignScenario['armies'] =>
   Object.fromEntries(Object.entries(armies).map(([region, units]) => [
     region, Object.fromEntries(units.split(' ').map((one) => [TYPES[one[0]!]!, Number(one.slice(1))])),
   ]));
 
 /** The focuses each side has done by a date, and the factories it got for them. */
-function past(until: string, atWarSince: Readonly<Record<string, string>>, setup: WorldSetup): Pick<CampaignScenario, 'focuses' | 'regions' | 'troops'> {
-  const { regions, troops } = theWorld(setup);
+function past(until: string, atWarSince: Readonly<Record<string, string>>, setup: WorldSetup): Pick<CampaignScenario, 'focuses' | 'regions' | 'provinces' | 'troops'> {
+  const { regions, provinces, troops } = theWorld(setup);
   const grown = { ...regions };
   const done = Object.fromEntries(sides.map((side) => {
     const tree = focuses[side] ? side : 'minor';
@@ -112,26 +112,26 @@ function past(until: string, atWarSince: Readonly<Record<string, string>>, setup
     }
     return [side, { tree, done: list }];
   }));
-  return { focuses: done, regions: grown, ...(troops && { troops }) };
+  return { focuses: done, regions: grown, provinces, ...(troops && { troops }) };
 }
 
 /** Garrisons far from home that hardly change. */
 const outposts = {
-  gibraltar: 'i1', malta: 'i1', jerusalem: 'i1', baghdad: 'i1', nairobi: 'i1', khartoum: 'i1', delhi: 'i2', lahore: 'i1',
-  bombay: 'i1', calcutta: 'i1', singapore: 'i2', toronto: 'i1', wellington: 'i1',
-  damascus: 'i1', dakar: 'i1', batavia: 'i1', palembang: 'i1', leopoldville: 'i1',
-  hawaii: 'i1', manila: 'i2', panama: 'i1', taihoku: 'i1', saipan: 'i1', truk: 'i1', palau: 'i1', kwajalein: 'i1', iwojima: 'i1',
-  istanbul: 'i3', ankara: 'i2', erzurum: 'i1', stockholm: 'i2', malmo: 'i1', bern: 'i2', lisbon: 'i1', madrid: 'i2', barcelona: 'i1', seville: 'i1',
-  tehran: 'i1', bangkok: 'i2', ulanbator: 'i2', rio: 'i1', portoalegre: 'i1', mexicocity: 'i1',
+  gibraltar: 'i2', malta: 'i2', jerusalem: 'i2', baghdad: 'i2', nairobi: 'i2', khartoum: 'i2', delhi: 'i4', lahore: 'i2',
+  bombay: 'i2', calcutta: 'i2', singapore: 'i4', toronto: 'i2', wellington: 'i2',
+  damascus: 'i2', dakar: 'i2', batavia: 'i2', palembang: 'i2', leopoldville: 'i2',
+  hawaii: 'i2', manila: 'i4', panama: 'i2', taihoku: 'i2', saipan: 'i2', truk: 'i2', palau: 'i2', kwajalein: 'i2', iwojima: 'i2',
+  istanbul: 'i6', ankara: 'i4', erzurum: 'i2', stockholm: 'i4', malmo: 'i2', bern: 'i4', lisbon: 'i2', madrid: 'i4', barcelona: 'i2', seville: 'i2',
+  tehran: 'i2', bangkok: 'i4', ulanbator: 'i4', rio: 'i2', portoalegre: 'i2', mexicocity: 'i2',
 };
 
 /** Armies of small countries in Europe before the war. */
 const europeAtPeace = {
-  bucharest: 'i3 a1', moldavia: 'i2', kishinev: 'i1', budapest: 'i3', sofia: 'i2', belgrade: 'i2', zagreb: 'i1', skopje: 'i1',
-  salonika: 'i2', athens: 'i1', oslo: 'i1', viipuri: 'i2', helsinki: 'i1', denmark: 'i1', amsterdam: 'i2', brussels: 'i3', riga: 'i1', kaunas: 'i1',
+  bucharest: 'i6 a2', moldavia: 'i4', kishinev: 'i2', budapest: 'i6', sofia: 'i4', belgrade: 'i4', zagreb: 'i2', skopje: 'i2',
+  salonika: 'i4', athens: 'i2', oslo: 'i2', viipuri: 'i4', helsinki: 'i2', denmark: 'i2', amsterdam: 'i4', brussels: 'i6', riga: 'i2', kaunas: 'i2',
 };
 
-const sovietEast = { chita: 'i2 t1', khabarovsk: 'i2', vladivostok: 'i3 a1', tbilisi: 'i1', tashkent: 'i1', baku: 'i1' };
+const sovietEast = { chita: 'i4 t2', khabarovsk: 'i4', vladivostok: 'i6 a2', tbilisi: 'i2', tashkent: 'i2', baku: 'i2' };
 
 /* ---------- 1936 ---------- */
 
@@ -147,18 +147,18 @@ export const world1936: CampaignScenario = {
   stock: { china: { guns: 250, artillery: 30 } },
   armies: stand({
     ...outposts, ...europeAtPeace, ...sovietEast,
-    berlin: 'i2 a1 w1', breslau: 'i2', konigsberg: 'i2', hamburg: 'i1', hannover: 'i1', frankfurt: 'i1', stuttgart: 'i1', munich: 'i2', leipzig: 'i1 t1',
-    vienna: 'i2', prague: 'i5 a2', tirana: 'i1',
-    warsaw: 'i4 a1', posen: 'i2', cracow: 'i2', lvov: 'i1', bialystok: 'i1',
-    moscow: 'i4 t2 a1 w1', leningrad: 'i3 a1', minsk: 'i4 t1 a1', kiev: 'i4 t1 a1 w1', vitebsk: 'i1', zhitomir: 'i2', odessa: 'i2',
-    pskov: 'i2', smolensk: 'i2', kharkov: 'i2', rostov: 'i1', sverdlovsk: 'i1',
-    metz: 'i5 a2', reims: 'i3 t1', paris: 'i3 t1 a1 w1', lyon: 'i2', marseille: 'i2', calais: 'i2', algiers: 'i2', casablanca: 'i1', tunis: 'i1', saigon: 'i1', hanoi: 'i1',
-    london: 'i2 a1 w2 t1', birmingham: 'i1', southampton: 'i2', scotland: 'i1', alexandria: 'i1 t1', sydney: 'i1', capetown: 'i1',
-    milan: 'i3 a1 t1', venice: 'i3', rome: 'i2 w1', naples: 'i1', tripoli: 'i2', benghazi: 'i1', asmara: 'i4 t1 a1 w1', mogadishu: 'i2',
-    addisababa: 'i3', harar: 'i2',
-    tokyo: 'i2 a1 w1', osaka: 'i2', fukuoka: 'i2', mukden: 'i4 t1 a1 w1', hsinking: 'i2', harbin: 'i2', hailar: 'i2', seoul: 'i2',
-    peking: 'i4', taiyuan: 'i3', nanking: 'i6 a2', shanghai: 'i3', hankow: 'i4', chengchow: 'i3', canton: 'i3', chungking: 'i4', sian: 'i4', changsha: 'i3', kunming: 'i2',
-    washington: 'i2 a1 w1', newyork: 'i1', atlanta: 'i1 t1', chicago: 'i1', dallas: 'i1', losangeles: 'i1 w1', sanfrancisco: 'i1',
+    berlin: 'i4 a2 w2', breslau: 'i4', konigsberg: 'i4', hamburg: 'i2', hannover: 'i2', frankfurt: 'i2', stuttgart: 'i2', munich: 'i4', leipzig: 'i2 t2',
+    vienna: 'i4', prague: 'i10 a4', tirana: 'i2',
+    warsaw: 'i8 a2', posen: 'i4', cracow: 'i4', lvov: 'i2', bialystok: 'i2',
+    moscow: 'i8 t4 a2 w2', leningrad: 'i6 a2', minsk: 'i8 t2 a2', kiev: 'i8 t2 a2 w2', vitebsk: 'i2', zhitomir: 'i4', odessa: 'i4',
+    pskov: 'i4', smolensk: 'i4', kharkov: 'i4', rostov: 'i2', sverdlovsk: 'i2',
+    metz: 'i10 a4', reims: 'i6 t2', paris: 'i6 t2 a2 w2', lyon: 'i4', marseille: 'i4', calais: 'i4', algiers: 'i4', casablanca: 'i2', tunis: 'i2', saigon: 'i2', hanoi: 'i2',
+    london: 'i4 a2 w4 t2', birmingham: 'i2', southampton: 'i4', scotland: 'i2', alexandria: 'i2 t2', sydney: 'i2', capetown: 'i2',
+    milan: 'i6 a2 t2', venice: 'i6', rome: 'i4 w2', naples: 'i2', tripoli: 'i4', benghazi: 'i2', asmara: 'i8 t2 a2 w2', mogadishu: 'i4',
+    addisababa: 'i6', harar: 'i4',
+    tokyo: 'i4 a2 w2', osaka: 'i4', fukuoka: 'i4', mukden: 'i8 t2 a2 w2', hsinking: 'i4', harbin: 'i4', hailar: 'i4', seoul: 'i4',
+    peking: 'i8', taiyuan: 'i6', nanking: 'i12 a4', shanghai: 'i6', hankow: 'i8', chengchow: 'i6', canton: 'i6', chungking: 'i8', sian: 'i8', changsha: 'i6', kunming: 'i4',
+    washington: 'i4 a2 w2', newyork: 'i2', atlanta: 'i2 t2', chicago: 'i2', dallas: 'i2', losangeles: 'i2 w2', sanfrancisco: 'i2',
   }),
 };
 
@@ -168,11 +168,11 @@ const chinaOccupied = {
   'peking tsinan suchow nanking shanghai taiyuan suiyuan hankow canton': 'japan',
 };
 const axisInAsia = {
-  peking: 'i2', taiyuan: 'i3 a1', suchow: 'i2', nanking: 'i2', shanghai: 'i1', hankow: 'i5 t1 a1 w1', canton: 'i3', suiyuan: 'i2',
-  mukden: 'i1', hsinking: 'i2', harbin: 'i2 a1', hailar: 'i3 t1', seoul: 'i1', tokyo: 'i2 w1', osaka: 'i2', fukuoka: 'i2 t1',
+  peking: 'i4', taiyuan: 'i6 a2', suchow: 'i4', nanking: 'i4', shanghai: 'i2', hankow: 'i10 t2 a2 w2', canton: 'i6', suiyuan: 'i4',
+  mukden: 'i2', hsinking: 'i4', harbin: 'i4 a2', hailar: 'i6 t2', seoul: 'i2', tokyo: 'i4 w2', osaka: 'i4', fukuoka: 'i4 t2',
 };
 const freeChina = {
-  chengchow: 'i4', sian: 'i4', changsha: 'i6 a1', nanchang: 'i4', chungking: 'i5 a1', nanning: 'i2', kweiyang: 'i2', kunming: 'i2', foochow: 'i1', lanchow: 'i2',
+  chengchow: 'i8', sian: 'i8', changsha: 'i12 a2', nanchang: 'i8', chungking: 'i10 a2', nanning: 'i4', kweiyang: 'i4', kunming: 'i4', foochow: 'i2', lanchow: 'i4',
 };
 const annexed = {
   'vienna innsbruck prague sudetenland': 'germany', bratislava: 'slovakia', kosice: 'hungary', tirana: 'italy', 'addisababa harar': 'italy',
@@ -191,15 +191,15 @@ export const world1939: CampaignScenario = {
   stock: { germany: { guns: 60, artillery: 20, tanks: 25, planes: 20 } },
   armies: stand({
     ...outposts, ...europeAtPeace, ...sovietEast, ...axisInAsia, ...freeChina,
-    breslau: 'i7 t3 a2 w2', stettin: 'i4 t1 a1', konigsberg: 'i4 t1', berlin: 'i4 t1 w1', prague: 'i4 t1', vienna: 'i3',
-    cologne: 'i4', frankfurt: 'i4 a1', stuttgart: 'i3', hannover: 'i2', munich: 'i2', leipzig: 'i2',
-    warsaw: 'i4 a1', posen: 'i4', cracow: 'i4 a1', lvov: 'i2', bialystok: 'i2',
-    moscow: 'i4 t2 a2 w1', leningrad: 'i5 t1 a1 w1', minsk: 'i6 t2 a1', kiev: 'i5 t2 a2 w1', vitebsk: 'i2', zhitomir: 'i4 t1', odessa: 'i3',
-    pskov: 'i3', smolensk: 'i3', kharkov: 'i3', rostov: 'i1', sverdlovsk: 'i2',
-    metz: 'i8 a3 t1', reims: 'i6 t2 a1', paris: 'i4 t1 a1 w2', lyon: 'i3', marseille: 'i3', calais: 'i4', algiers: 'i2', casablanca: 'i1', tunis: 'i2', saigon: 'i1', hanoi: 'i1',
-    london: 'i4 a1 w3 t1', birmingham: 'i2', southampton: 'i3 t1', scotland: 'i1', alexandria: 'i2 t1', sydney: 'i1', capetown: 'i1',
-    milan: 'i4 a1 t1', venice: 'i4', rome: 'i3 w1', naples: 'i2', tripoli: 'i3', benghazi: 'i3 a1', tobruk: 'i2', asmara: 'i2', addisababa: 'i2', mogadishu: 'i1', tirana: 'i3',
-    washington: 'i2 a1 w1', newyork: 'i2', atlanta: 'i2 t1', chicago: 'i2', dallas: 'i1', losangeles: 'i2 w1', sanfrancisco: 'i1',
+    breslau: 'i14 t6 a4 w4', stettin: 'i8 t2 a2', konigsberg: 'i8 t2', berlin: 'i8 t2 w2', prague: 'i8 t2', vienna: 'i6',
+    cologne: 'i8', frankfurt: 'i8 a2', stuttgart: 'i6', hannover: 'i4', munich: 'i4', leipzig: 'i4',
+    warsaw: 'i8 a2', posen: 'i8', cracow: 'i8 a2', lvov: 'i4', bialystok: 'i4',
+    moscow: 'i8 t4 a4 w2', leningrad: 'i10 t2 a2 w2', minsk: 'i12 t4 a2', kiev: 'i10 t4 a4 w2', vitebsk: 'i4', zhitomir: 'i8 t2', odessa: 'i6',
+    pskov: 'i6', smolensk: 'i6', kharkov: 'i6', rostov: 'i2', sverdlovsk: 'i4',
+    metz: 'i16 a6 t2', reims: 'i12 t4 a2', paris: 'i8 t2 a2 w4', lyon: 'i6', marseille: 'i6', calais: 'i8', algiers: 'i4', casablanca: 'i2', tunis: 'i4', saigon: 'i2', hanoi: 'i2',
+    london: 'i8 a2 w6 t2', birmingham: 'i4', southampton: 'i6 t2', scotland: 'i2', alexandria: 'i4 t2', sydney: 'i2', capetown: 'i2',
+    milan: 'i8 a2 t2', venice: 'i8', rome: 'i6 w2', naples: 'i4', tripoli: 'i6', benghazi: 'i6 a2', tobruk: 'i4', asmara: 'i4', addisababa: 'i4', mogadishu: 'i2', tirana: 'i6',
+    washington: 'i4 a2 w2', newyork: 'i4', atlanta: 'i4 t2', chicago: 'i4', dallas: 'i2', losangeles: 'i4 w2', sanfrancisco: 'i2',
   }),
 };
 
@@ -248,10 +248,10 @@ export const world1941: CampaignScenario = {
   armies: {
     ...stand({
       ...outposts, ...sovietEast, ...axisInAsia, ...freeChina,
-      oslo: 'i1', narvik: 'i1', oulu: 'i1', murmansk: 'i1', arkhangelsk: 'i1', sofia: 'i2', budapest: 'i2', tirana: 'i1',
-      algiers: 'i1', brazzaville: 'i1', hanoi: 'i2', saigon: 'i5 t1 a1 w2', taihoku: 'i4 a1 w1', fukuoka: 'i4 t1 w1', palau: 'i2',
-      sydney: 'i2', brisbane: 'i1', singapore: 'i3', rangoon: 'i1', suez: 'i1',
-      washington: 'i3 a1 w1 t1', newyork: 'i3 t1', atlanta: 'i3 t1', chicago: 'i2', dallas: 'i2 t1', losangeles: 'i3 w1', sanfrancisco: 'i2', manila: 'i3', hawaii: 'i2',
+      oslo: 'i2', narvik: 'i2', oulu: 'i2', murmansk: 'i2', arkhangelsk: 'i2', sofia: 'i4', budapest: 'i4', tirana: 'i2',
+      algiers: 'i2', brazzaville: 'i2', hanoi: 'i4', saigon: 'i10 t2 a2 w4', taihoku: 'i8 a2 w2', fukuoka: 'i8 t2 w2', palau: 'i4',
+      sydney: 'i4', brisbane: 'i2', singapore: 'i6', rangoon: 'i2', suez: 'i2',
+      washington: 'i6 a2 w2 t2', newyork: 'i6 t2', atlanta: 'i6 t2', chicago: 'i4', dallas: 'i4 t2', losangeles: 'i6 w2', sanfrancisco: 'i4', manila: 'i6', hawaii: 'i4',
     }),
     ...westAndSouth,
   },

@@ -30,12 +30,12 @@ export const rostov: CampaignScenario = {
   // The German supplies come from the west, over the bridges of the Dnieper. Nothing is trained there.
   regions: { ...part.regions, dnepropetrovsk: { ...part.regions.dnepropetrovsk!, home: 'germany', trains: [] } },
   armies: {
-    krasnodar: { infantry: 3, tank: 1 },
-    stavropol: { infantry: 3, artillery: 1 },
-    stalingrad: { infantry: 1, tank: 1 },
-    voronezh: { infantry: 2, tank: 1 },
-    rostov: { infantry: 3, tank: 1 },
-    stalino: { infantry: 2, artillery: 1 },
-    dnepropetrovsk: { infantry: 1 },
+    krasnodar: { infantry: 6, tank: 2 },
+    stavropol: { infantry: 6, artillery: 2 },
+    stalingrad: { infantry: 2, tank: 2 },
+    voronezh: { infantry: 4, tank: 2 },
+    rostov: { infantry: 6, tank: 2 },
+    stalino: { infantry: 4, artillery: 2 },
+    dnepropetrovsk: { infantry: 2 },
   },
 };

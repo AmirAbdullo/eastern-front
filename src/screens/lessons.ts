@@ -1,5 +1,5 @@
 import type { CampaignState, Order, World } from '../core/campaign/types';
-import { frontRegions } from '../core/campaign/groups';
+import { frontProvinces } from '../core/campaign/groups';
 import { armyIn, isAtWar } from '../core/campaign/world';
 
 /** What a teacher sees of a game: the state, and where the player is looking. */
@@ -46,7 +46,7 @@ export const opening: Order = { type: 'staff', training: false };
 
 const mine = ({ campaign, player }: Desk, region: string) => armyIn(campaign, region).filter(({ side }) => side === player);
 const marching = (desk: Desk, from: string, to: string) => mine(desk, from).some(({ path }) => path.includes(to));
-const holds = ({ campaign, player }: Desk, region: string) => campaign.owners[region] === player;
+const holds = ({ campaign, player }: Desk, region: string) => campaign.holders[region] === player;
 /** The first battle for the city is on or behind them, or the city has fallen without one. */
 const fought = (desk: Desk) => desk.campaign.hexBattle !== null || holds(desk, 'rostov');
 /** The attack on the city is on, or over. Time that passes without it teaches nothing. */
@@ -171,7 +171,7 @@ export const hints: readonly Hint[] = [
   {
     id: 'armies', screen: 'campaign',
     when: ({ campaign, player, world }) => campaign.tick > 40 && isAtWar(campaign, world, player) &&
-      campaign.groups.some(({ side, plan }) => side === player && plan === null) && frontRegions(campaign, world, player).length > 0,
+      campaign.groups.some(({ side, plan }) => side === player && plan === null) && frontProvinces(campaign, world, player).length > 0,
   },
   { id: 'production', screen: 'campaign', show: '[data-action=open-production]', when: ({ campaign }) => campaign.tick > 120 },
 ];

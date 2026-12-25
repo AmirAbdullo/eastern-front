@@ -11,11 +11,11 @@ import type { Stand } from './stands';
 import { pieceOf, type WorldScene } from './worldView';
 
 /*
- * The map from far away: names of countries in place of regions, and small models or dots in place of armies. Everything here has
+ * The map from far away: names of countries in place of provinces, and small models or dots in place of armies. Everything here has
  * the same size on the screen at every zoom.
  */
 
-/** Below this zoom there is no room for the names of regions and for counters. */
+/** Below this zoom there is no room for the names of provinces and for counters. */
 const FAR = 0.46;
 
 export const isFar = ({ scale }: Pick<Camera, 'scale'>): boolean => scale < FAR;
@@ -28,27 +28,43 @@ export function goalCities({ scenario: { goals, victory } }: World): ReadonlySet
 export interface Land {
   readonly side: string;
   readonly at: Point;
-  readonly regions: number;
+  /** The regions it is made of. */
   readonly ids: readonly string[];
   /** Whether it is where the country is, and not some land far away. */
   readonly main: boolean;
 }
 
 const lands = new WeakMap<CampaignState['owners'], readonly Land[]>();
+const nextTo = new WeakMap<WorldShapes, ReadonlyMap<string, ReadonlySet<string>>>();
 
-/** Every piece of land that hangs together and has one owner: the countries themselves first, and the biggest first. */
-export function landsOf({ owners }: CampaignState, { regions }: WorldShapes, { scenario: { capitals = {} } }: World): readonly Land[] {
+/** The regions next to each region. */
+function neighborsIn(shapes: WorldShapes): ReadonlyMap<string, ReadonlySet<string>> {
+  let near = nextTo.get(shapes);
+  if (!near) {
+    const found = new Map([...shapes.regions.keys()].map((id) => [id, new Set<string>()]));
+    for (const { region, borders } of shapes.provinces.values()) {
+      for (const { to } of borders) if (to !== null) found.get(region)!.add(shapes.provinces.get(to)!.region);
+    }
+    nextTo.set(shapes, (near = found));
+  }
+  return near;
+}
+
+/** Every piece of land that hangs together and has one owner: the countries themselves first, and the biggest first. Counted in whole regions. */
+export function landsOf({ owners }: CampaignState, shapes: WorldShapes, { scenario: { capitals = {} } }: World): readonly Land[] {
   const known = lands.get(owners);
   if (known) return known;
   const found: Land[] = [];
   const seen = new Set<string>();
+  const { regions } = shapes;
+  const near = neighborsIn(shapes);
   for (const start of regions.keys()) {
     if (seen.has(start)) continue;
     const side = owners[start]!;
     const piece = new Set([start]);
     for (const id of piece) {
       seen.add(id);
-      for (const { to } of regions.get(id)!.borders) if (to !== null && owners[to] === side) piece.add(to);
+      for (const to of near.get(id)!) if (owners[to] === side) piece.add(to);
     }
     const centers = [...piece].map((id) => regions.get(id)!.center);
     const mean = { x: 0, y: 0 };
@@ -57,9 +73,9 @@ export function landsOf({ owners }: CampaignState, { regions }: WorldShapes, { s
     // Specks of land far away stay without a name.
     const main = piece.has(capitals[side] ?? '');
     if (!main && piece.size < 3) continue;
-    found.push({ side, main, regions: piece.size, ids: [...piece], at: centers.reduce((best, point) => (far(point) < far(best) ? point : best)) });
+    found.push({ side, main, ids: [...piece], at: centers.reduce((best, point) => (far(point) < far(best) ? point : best)) });
   }
-  found.sort((a, b) => Number(b.main) - Number(a.main) || b.regions - a.regions);
+  found.sort((a, b) => Number(b.main) - Number(a.main) || b.ids.length - a.ids.length);
   lands.set(owners, found);
   return found;
 }
@@ -88,8 +104,8 @@ export function drawCountries(ctx: CanvasRenderingContext2D, { state, shapes, wo
     const { city } = shapes.regions.get(id)!;
     write(`★ ${t(`region.${id}`)}`, { x: city.x, y: city.y - 11 / scale }, 12, 750);
   }
-  for (const { side, at, regions } of landsOf(state, shapes, world)) {
-    write(t(`side.${side}`), at, Math.min(11 + 1.6 * Math.sqrt(regions - 1), 22), regions > 3 ? 700 : 600);
+  for (const { side, at, ids } of landsOf(state, shapes, world)) {
+    write(t(`side.${side}`), at, Math.min(11 + 1.6 * Math.sqrt(ids.length - 1), 22), ids.length > 3 ? 700 : 600);
   }
   return taken;
 }
@@ -151,9 +167,9 @@ export function drawDots(ctx: CanvasRenderingContext2D, scene: WorldScene, taken
     drawSmallPiece(ctx, { x: 0, y: 0 }, pieceOf(scene, stand), scale * size * pixelRatio);
     ctx.restore();
   }
-  for (const region of Object.keys(state.battles)) {
-    if (!balances.has(region)) continue;
-    circle(shapes.regions.get(region)!.center, 5);
+  for (const province of Object.keys(state.battles)) {
+    if (!balances.has(province)) continue;
+    circle(shapes.provinces.get(province)!.center, 5);
     ctx.strokeStyle = '#a3271c';
     ctx.lineWidth = 1.8 / scale;
     ctx.stroke();

@@ -1,10 +1,10 @@
-// Real ground for battles: for each region and each way that an attack can come, the land around its city in hexes.
+// Real ground for battles: for each province and each way that an attack can come, the land around its town or its middle in hexes.
 import { battleTerrain, COLUMNS, LINES, wayOf } from '../../data/map/battleground.ts';
 import { COLS, HIGH, SIZE, cellAt, unwrap } from './grid.mjs';
 
 const [SEA, PLAINS, FOREST, HILLS, CITY, RIVER] = battleTerrain.keys();
 /** Kilometers from one hex to the next, if there is enough land for it. On a small island they are closer together. */
-const ACROSS = [10, 5, 2.5, 1.2, 0.6];
+const ACROSS = [5, 2.5, 1.2, 0.6];
 const DOWN = Math.sqrt(3) / 2;
 /** Where the city is when the attack comes from the left, which is what the fight is about. */
 const FRONT = [13, 6];
@@ -39,7 +39,7 @@ function sortRivers(lines) {
 }
 
 /** The land around a spot. `column`, `line`: where on the map this spot is. */
-function survey({ ground }, near, city, isSide, across, column, line, isBig, coastOnly = false) {
+function survey({ ground }, near, { city, isBig, hasTown }, isSide, across, column, line, coastOnly = false) {
   const wide = 111.2 * Math.cos((city[1] * Math.PI) / 180);
   // On its side, north is on the left and east is up.
   const toMap = ([lon, lat]) => {
@@ -121,7 +121,7 @@ function survey({ ground }, near, city, isSide, across, column, line, isBig, coa
       wet++;
     }
   }
-  if (column >= 0 && column < COLUMNS && line >= 0 && line < LINES && map[indexOf(column, line)] !== SEA) {
+  if (hasTown && column >= 0 && column < COLUMNS && line >= 0 && line < LINES && map[indexOf(column, line)] !== SEA) {
     map[indexOf(column, line)] = CITY;
     if (isBig) around(column, line).forEach(([x, y], i) => { if (i % 6 !== 4 && map[indexOf(x, y)] !== SEA && map[indexOf(x, y)] !== RIVER) map[indexOf(x, y)] = CITY; });
   }
@@ -153,7 +153,7 @@ function isFit(map, isLeft) {
 }
 
 /** Around the city, moved along or drawn closer until there is land for a battle. The city itself always stays on the map. */
-function find(source, near, city, way, isBig) {
+function find(source, near, place, way) {
   const isLeft = way === 'west' || way === 'north';
   const isSide = way === 'north' || way === 'south';
   const moves = [];
@@ -161,10 +161,10 @@ function find(source, near, city, way, isBig) {
   // Rather further inland than along the coast
   const far = ([back, aside]) => Math.abs(back) + 1.6 * Math.abs(aside);
   moves.sort((a, b) => far(a) - far(b));
-  for (const across of ACROSS) {
+  for (const across of [place.across, ...ACROSS.filter((one) => one < place.across)]) {
     for (const [back, aside] of moves) {
       const column = FRONT[0] - back;
-      const draw = (coastOnly) => survey(source, near, city, isSide, across, isLeft ? column : COLUMNS - 1 - column, FRONT[1] + aside, isBig, coastOnly);
+      const draw = (coastOnly) => survey(source, near, place, isSide, across, isLeft ? column : COLUMNS - 1 - column, FRONT[1] + aside, coastOnly);
       // Without the city it might be the wrong side of a strait.
       const spot = [isLeft ? column : COLUMNS - 1 - column, FRONT[1] + aside];
       if (column < 1 || column > COLUMNS - 2) continue;
@@ -175,26 +175,22 @@ function find(source, near, city, way, isBig) {
     }
   }
   // Some atolls are too small for any battle. There the reef around the middle counts as land, as wide as it has to be.
-  const map = survey(source, near, city, isSide, ACROSS[2], isLeft ? FRONT[0] : COLUMNS - 1 - FRONT[0], FRONT[1], isBig);
+  const map = survey(source, near, place, isSide, ACROSS[1], isLeft ? FRONT[0] : COLUMNS - 1 - FRONT[0], FRONT[1]);
   for (let wide = 1; !isFit(map, isLeft); wide++) {
     for (const [col, row] of all) if (map[indexOf(col, row)] === SEA && Math.abs(row - FRONT[1]) + noise(col, row) * 1.5 < wide) map[indexOf(col, row)] = noise(row, col) > 0.85 ? FOREST : PLAINS;
   }
   return map;
 }
 
-/** The maps of all regions, by the way that the attack comes: from the neighbors on land, and on the coast from all sides. */
-export function drawBattles(source, facts, isCoastal, bigCities) {
-  const near = sortRivers(source.rivers.lines);
-  const cityOf = new Map(facts.map(({ id, city }) => [id, city]));
-  const battles = {};
-  for (const { id, city, near: neighbors } of facts) {
-    const ways = new Set(neighbors.map(([other]) => wayOf(cityOf.get(other), city)));
-    if (isCoastal(id)) for (const way of ['west', 'north', 'east', 'south']) ways.add(way);
-    battles[id] = {};
-    const rivers = near(city);
-    for (const way of ways) {
-      battles[id][way] = find(source, rivers, city, way, bigCities.includes(id));
-    }
-  }
-  return battles;
+/**
+ * The maps of some provinces, given by their place in the list, by the way that the attack comes. `at` is what the fight is about:
+ * the town, or the middle of a province without one. `across` is how many kilometers there should be from one hex to the next.
+ */
+export function drawBattles(source, facts, chosen) {
+  const near = sortRivers(source.rivers);
+  return chosen.map((i) => {
+    const { at, ways, across, isBig, hasTown } = facts[i];
+    const rivers = near(at);
+    return Object.fromEntries(ways.map((way) => [way, find(source, rivers, { city: at, across, isBig, hasTown }, way)]));
+  });
 }

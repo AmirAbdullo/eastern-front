@@ -23,16 +23,17 @@ export function testRandomPlay(id: string): void {
       return items[Math.floor(roll.value * items.length)]!;
     };
     const regions = Object.keys(scenario.regions);
+    const provinces = Object.keys(scenario.provinces);
     const types = Object.keys(world.rules.battle.unitTypes);
     for (let i = 0; i < ticks && !state.winner; i++) {
-      const { side, region } = pick(state.units);
-      const mine = armyIn(state, region).filter((unit) => unit.side === side && pick([0, 1, 1]));
+      const { side, province } = pick(state.units);
+      const mine = armyIn(state, province).filter((unit) => unit.side === side && pick([0, 1, 1]));
       const unitIds = mine.map(({ id }) => id);
-      const next = pick(Object.keys(scenario.regions[region]!.neighbors));
+      const next = pick(Object.keys(scenario.provinces[province]!.neighbors));
       const city = pick(regions);
       const unitType = pick(types);
       const orders: Order[] = [
-        { type: 'move', unitIds, to: pick([next, next, pick(regions)]) },
+        { type: 'move', unitIds, to: pick([next, next, pick(provinces)]) },
         ...(pick([1, 2, 3, 4]) === 1 ? [{ type: 'halt', unitIds } as const] : []),
         ...(trainingProblem(state, world, side, city, unitType) ? [] : [{ type: 'train', region: city, unitType } as const]),
       ];
@@ -55,7 +56,7 @@ export function testRandomPlay(id: string): void {
       throw new Error(`${problem} on tick ${state.tick}`);
     };
     for (const unit of state.units) {
-      if (areEnemies(state, state.owners[unit.region]!, unit.side)) fail(`${unit.id} stands on enemy ground`);
+      if (areEnemies(state, state.holders[unit.province]!, unit.side)) fail(`${unit.id} stands on enemy ground`);
       const { hp, org, dug, covered } = unit;
       if (!(hp > 0 && hp <= 10 && org >= 0 && org <= 100 && dug >= 0 && covered >= 0)) fail(`${unit.id} is broken`);
     }

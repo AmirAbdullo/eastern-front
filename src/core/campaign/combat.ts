@@ -1,8 +1,8 @@
 import { boost } from './focus';
 import type { CampaignState, CampaignUnit, World } from './types';
-import { areEnemies, areFriends, dayOf, isWing, neighborsOf, onGround, regionDef, suppliedRegions } from './world';
+import { areEnemies, areFriends, dayOf, homeOf, isWing, onGround, provinceDef, provincesWithin, suppliedProvinces } from './world';
 
-/** Who takes part in a battle for a region at one moment. */
+/** Who takes part in a battle for a province at one moment. */
 export interface Line {
   /** The units that shoot and can be hit, and the guns behind them that only shoot. */
   readonly front: readonly CampaignUnit[];
@@ -42,8 +42,8 @@ export function skillOf({ tick }: Pick<CampaignState, 'tick'>, world: World, sid
 
 /** What makes a battle easier or harder for one side of it. */
 export interface Situation {
-  readonly region: string;
-  /** Whether the shooters are the ones attacking the region. */
+  readonly province: string;
+  /** Whether the shooters are the ones attacking the province. */
   readonly attacking: boolean;
 }
 
@@ -53,24 +53,27 @@ export function hitOn(
   world: World,
   shooter: CampaignUnit,
   target: CampaignUnit,
-  { region, attacking }: Situation,
+  { province, attacking }: Situation,
 ): number {
-  const { battle, combat } = world.rules;
+  const { rules } = world;
+  const { battle, combat } = rules;
   const def = battle.unitTypes[shooter.type]!;
   const aim = battle.unitTypes[target.type]!;
-  const { terrain, sea, fort } = regionDef(world, region);
-  const ground = battle.terrain[attacking ? terrain : combat.openGround]!;
+  const { terrain, sea, fort, rivers } = provinceDef(world, province);
+  const here = rules.ground[terrain]!;
+  const ground = battle.terrain[attacking ? here.like : combat.openGround]!;
   let attack = def.attack * (0.4 + (0.6 * shooter.hp) / def.hp) *
     boost(state, world, shooter.side, 'attack', shooter.type) * skillOf(state, world, shooter.side);
   let defense = Math.max(aim.defense, 1) * boost(state, world, target.side, 'defense', target.type) * (1 + (ground.cover[aim.moveClass] ?? 0));
   if (attacking) {
     attack *= 1 + (def.air ? 0 : (ground.assault[def.moveClass] ?? 0));
-    if (!def.air && sea?.includes(shooter.region)) attack *= Math.min((world.scenario.landing ?? combat.landing) * boost(state, world, shooter.side, 'landing'), 1);
-    defense *= 1 + (combat.digIn * target.dug) / combat.digDays;
-    if (fort && areFriends(state, state.homes[region]!, target.side)) defense *= 1 + fort;
+    if (!def.air && sea?.includes(shooter.province)) attack *= Math.min((world.scenario.landing ?? combat.landing) * boost(state, world, shooter.side, 'landing'), 1);
+    if (!def.air && rivers?.includes(shooter.province)) attack *= combat.river;
+    defense *= (here.defense ?? 1) * (1 + (combat.digIn * target.dug) / combat.digDays);
+    if (fort && areFriends(state, homeOf(state, world, province), target.side)) defense *= 1 + fort;
     if (isSurprised(state, world, target.side)) defense *= combat.surprised;
   }
-  if (!suppliedRegions(state, world, shooter.side).has(shooter.region)) attack *= combat.hungry;
+  if (!suppliedProvinces(state, world, shooter.side).has(shooter.province)) attack *= combat.hungry;
   return (combat.pace * attack) / defense;
 }
 
@@ -96,9 +99,9 @@ export function forecast(
   world: World,
   attackers: readonly CampaignUnit[],
   defenders: readonly CampaignUnit[],
-  region: string,
+  province: string,
 ): Forecast {
-  const directions = new Set(attackers.map((unit) => unit.region)).size;
+  const directions = new Set(attackers.map((unit) => unit.province)).size;
   const lines = [lineUp(world, attackers, directions), lineUp(world, defenders, directions)] as const;
   if (lines[0].front.length === 0) return { balance: 0, days: 0 };
   if (lines[1].front.length === 0) return { balance: 1, days: 0 };
@@ -111,7 +114,7 @@ export function forecast(
     for (const shooter of [...front, ...guns, ...wings]) {
       let sum = 0;
       for (const target of targets) {
-        sum += hitOn(state, world, shooter, target, { region, attacking: shooting === 0 });
+        sum += hitOn(state, world, shooter, target, { province, attacking: shooting === 0 });
       }
       taken += sum / targets.length;
     }
@@ -125,19 +128,19 @@ export function forecast(
   };
 }
 
-/** The units attacking a region right now, from next door. */
-export function attackersOf(state: CampaignState, world: World, region: string): CampaignUnit[] {
+/** The units attacking a province right now, from next door. */
+export function attackersOf(state: CampaignState, world: World, province: string): CampaignUnit[] {
   // Friends of whoever holds it are on their way to help.
-  return state.units.filter((unit) => unit.path[0] === region && !isWing(world, unit) && state.battles[region] !== undefined &&
-    areEnemies(state, unit.side, state.owners[region]!));
+  return state.units.filter((unit) => unit.path[0] === province && !isWing(world, unit) && state.battles[province] !== undefined &&
+    areEnemies(state, unit.side, state.holders[province]!));
 }
 
-/** Air wings close enough to help in a battle for a region: based there or next door. */
+/** Air wings close enough to help in a battle for a province. */
 export function wingsNear(
   world: World,
   units: readonly CampaignUnit[],
-  region: string,
+  province: string,
 ): CampaignUnit[] {
-  const near = new Set([region, ...neighborsOf(world, region)]);
-  return units.filter((unit) => isWing(world, unit) && near.has(unit.region));
+  const near = new Set(provincesWithin(world, province, world.rules.combat.airRange));
+  return units.filter((unit) => isWing(world, unit) && near.has(unit.province));
 }
