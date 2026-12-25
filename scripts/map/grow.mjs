@@ -31,7 +31,8 @@ function seeds(id, land, keys) {
   return { id, key, city, start, cells: [...found] };
 }
 
-function nearest(cell, good) {
+/** The closest cell that is good. */
+export function nearest(cell, good) {
   for (let far = 0; far < 40; far++) {
     let best = null;
     for (let dy = -far; dy <= far; dy++) {

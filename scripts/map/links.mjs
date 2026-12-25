@@ -63,8 +63,9 @@ export function linkUp({ arcs, facts, regions, roads, lanes, straits, least }) {
         .reduce((one, other) => (!one || other.far < one.far ? other : one), null);
       // Without a coast it is a country in two parts, with another one in between.
       if (!best) break;
+      // Over an ocean it is ships in any case, as from Wake to Guam.
       const isNarrow = best.far <= NARROW && km(best.a, best.b) <= SHORT;
-      straitPairs.push({ ...best, strait: isNarrow || ![best.a, best.b].some((i) => root(i) !== root(own[0]) && hasWaysOut(i)) });
+      straitPairs.push({ ...best, strait: isNarrow || (best.far <= OCEAN && ![best.a, best.b].some((i) => root(i) !== root(own[0]) && hasWaysOut(i))) });
       parent[root(best.a)] = root(best.b);
     }
   });

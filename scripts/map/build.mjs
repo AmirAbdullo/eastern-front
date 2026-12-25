@@ -9,11 +9,11 @@ import { mapEdges, project } from '../../data/map/projection.ts';
 import { towns } from '../../data/map/towns.ts';
 import { CELLS, COLS, SIZE, TOP, areaOf, cellAt, placeOf, spreadFrom } from './grid.mjs';
 import { share, shared as sharedArray } from './crew.mjs';
-import { readCountries, readGround, readLand, readRivers, readShores, sideFinder } from './ground.mjs';
-import { growRegions, kilometers } from './grow.mjs';
+import { cities, readCountries, readGround, readLand, readRivers, readShores, sideFinder } from './ground.mjs';
+import { growRegions, kilometers, nearest } from './grow.mjs';
 import { nameProvinces } from './names.mjs';
 import { linkUp } from './links.mjs';
-import { bigCities, ownBanks, roads, steepSpecks, swamps } from './places.ts';
+import { bigCities, ownBanks, ownProvinces, roads, steepSpecks, swamps } from './places.ts';
 import { joinUp } from './provinces.mjs';
 import { lineOf, spotIn, riverSnapper, roomInside, simplify, traceBorders } from './shapes.mjs';
 
@@ -29,9 +29,15 @@ const { label, regions } = growRegions({ land, rivers: rivers.strength, heights,
 // A city on a wide river has the bank that it really stands on.
 const sideOf = sideFinder(rivers.lines.filter(({ isWide }) => isWide));
 const bankOf = (name, at, isGood) => sideOf(ownBanks[name] ?? at, (cell) => land[cell] === 1 && !rivers.wide[cell] && isGood(cell));
+/** A city or town where a province begins: its cell, and on a wide river one on its bank. */
+const spotOf = (name, at, start) => ({ start, side: rivers.wide[start] ? bankOf(name, at, (cell) => label[cell] === label[start]) : null });
+const settled = ownProvinces.map((name) => {
+  const at = towns[name] ?? cities().get(name)[0];
+  return spotOf(name, at, nearest(cellAt(at), (cell) => land[cell] === 1 && label[cell] > 0));
+});
 const grid = {
   label: sharedArray(label), land: sharedArray(land), rivers: sharedArray(rivers.strength), wide: sharedArray(rivers.wide), heights: sharedArray(heights), ground: sharedArray(ground),
-  regions: regions.map((region, i) => ({ ...region, side: rivers.wide[region.start] ? bankOf(region.id, region.city, (cell) => label[cell] === i + 1) : null })),
+  regions: regions.map((region, i) => ({ ...region, ...spotOf(region.id, region.city, region.start), towns: settled.filter(({ start }) => label[start] === i + 1) })),
 };
 const { province, provinces } = joinUp(grid, await share('divide', { grid }, regions.map((_, i) => i + 1)));
 
@@ -119,7 +125,7 @@ const facts = nameProvinces(provinces.map(({ id, region, seed, cells, mainland: 
     id, region, isMain, at, size, cells, main, coast: cells.filter(isCoast),
     terrain: isMain && bigCities.includes(of) ? 'city' : steepSpecks.includes(of) ? 'hills' : isSwamp(at) ? 'marsh' : groundOf(share.map((part) => part / size), green / size, Math.abs(at[1]) < 24),
   };
-}), { province, regions, towns, townCell });
+}), { province, regions, towns, townCell, ownProvinces });
 
 const { links, crossings } = linkUp({ arcs, facts, regions, roads, lanes, straits, least: MIN_BORDER });
 const spots = facts.map(({ main, at }) => spotIn(main, room, at, isDry));

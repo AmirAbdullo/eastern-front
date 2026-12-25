@@ -34,7 +34,7 @@ const divided: Readonly<Record<string, string>> = {
   warsaw: 'Suwalki went to Germany in 1939 like the land around Warsaw, and the Soviet Union had Bialystok in between.',
 };
 
-/** Regions with a part that is only reached by ship from the rest: it has neighbors on land, and the way is too long for a strait. */
+/** Regions with a part that is only reached by ship from the rest: it has neighbors on land, or the way is too long for a strait. */
 const overseas: Readonly<Record<string, string>> = {
   ambon: 'The Dutch part of Timor borders on the Portuguese one.',
   halifax: 'The land north of the Gulf of St. Lawrence borders on Quebec.',
@@ -45,6 +45,7 @@ const overseas: Readonly<Record<string, string>> = {
   seoul: 'Port Arthur borders on Manchuria.',
   stjohns: 'Labrador borders on Quebec.',
   timor: 'Oecusse has the Dutch part of the island around it.',
+  wake: 'Guam is 2400 km away over the ocean.',
   winnipeg: 'The north of Baffin Island borders on the part that Quebec has.',
 };
 
@@ -142,6 +143,30 @@ describe('the provinces of the world', () => {
     for (const [from, to] of banks) expect(wayBetween(from, to)?.river, `${from} to ${to}`).toBe(true);
   });
 
+  it('have no river between them where one only runs beside the border or cuts off a corner of it', () => {
+    // Each of these has a river along more than 40 percent of the border, though the road from town to town stays on one bank.
+    const dry = [['warsaw', 'Lodz'], ['cracow', 'Katowice'], ['breslau', 'Grünberg'], ['munich', 'Regensburg'], ['nantes', 'Angers'], ['riga', 'Dvinsk'],
+      ['smolensk', 'Yelnya'], ['kharkov', 'Izyum']] as const;
+    expect(dry.filter(([from, to]) => wayBetween(from, to)?.river !== false)).toEqual([]);
+    // Every new kind of river way makes this grow, and most of the world is not at a river.
+    const byLand = ids.flatMap((id) => provinceWays[id]!.filter(({ sea }) => !sea));
+    expect(byLand.filter(({ river }) => river).length / byLand.length).toBeLessThan(0.13);
+  });
+
+  it('are there for the towns that people look for, next to those that were there before', () => {
+    const own = [['Kalinin', 'rzhev'], ['Grozny', 'stavropol'], ['Dunkirk', 'calais'], ['Antwerp', 'brussels'], ['Monte Cassino', 'naples'],
+      ['El Alamein', 'alexandria'], ['Bir Hakeim', 'tobruk'], ['Nagasaki', 'fukuoka'], ['Guam', 'wake']] as const;
+    for (const [town, region] of own) expect(provinceFacts[named(town)]?.region, town).toBe(region);
+    for (const town of ['Vyazma', 'Mozdok', 'Arras', 'Dieppe', 'Ghent', 'Salerno', 'Mersa Matruh', 'Sollum', 'Kumamoto']) expect(named(town), town).toBeDefined();
+  });
+
+  it('have Kalinin on the south bank of the Volga, on the way from Rzhev to Moscow', () => {
+    for (const other of ['Vyazma', 'Klin']) expect(wayBetween('Kalinin', other)?.river, other).toBe(false);
+    for (const other of ['Vyshny Volochyok', 'Kimry']) expect(wayBetween('Kalinin', other)?.river, other).toBe(true);
+    const [lon, lat] = provinceFacts[named('Kalinin')]!.at;
+    expect(Math.hypot(lon - 35.9, lat - 56.86)).toBeLessThan(0.05);
+  });
+
   it('do not reach over the Volga at Stalingrad', () => {
     const across = provinceWays.stalingrad!.filter(({ to }) => provinceFacts[to]!.at[0] > 44.6 && Math.abs(provinceFacts[to]!.at[1] - 48.8) < 0.3);
     expect(across.length).toBeGreaterThan(0);
@@ -183,7 +208,7 @@ describe('the provinces of the world', () => {
     expect(provinceFacts[named('Kirov')]).toMatchObject({ region: 'kazan', points: 1 });
     expect(provinceFacts[named('Albany')]).toMatchObject({ region: 'newyork', points: 2 });
     const names = new Set(ids.map((id) => provinceFacts[id]!.name));
-    for (const later of ['Volzhskiy', 'Zhuhai', 'Macau', 'Abuja', 'Kununurra', 'Wabush', 'Schefferville', 'Yezhovo-Cherkessk', 'Alba Lulia']) expect(names).not.toContain(later);
+    for (const later of ['Volzhskiy', 'Zhuhai', 'Macau', 'Abuja', 'Kununurra', 'Wabush', 'Schefferville', 'Yezhovo-Cherkessk', 'Alba Lulia', 'Giza']) expect(names).not.toContain(later);
     // The source has the people of a town near Moscow at a village in Siberia.
     expect(provinceFacts[named('Noginsk-on-Tunguska')]!.points).toBe(0);
   });
@@ -251,11 +276,11 @@ describe('the drawing of the provinces', () => {
     expect(torn).toEqual([]);
   });
 
-  it('gives a city on a wide river the land around it, and not just a strip of its bank', () => {
+  it('gives a city or town on a wide river the land around it, and not just a strip of its bank', () => {
     const areaOf = (id: string): number => Math.abs(rings.get(ids.indexOf(id) + 1)!
       .reduce((sum, ring) => sum + turn(ring.flatMap((arc) => (arc < 0 ? borders[-1 - arc]!.line.toReversed() : borders[arc]!.line))), 0) / 2);
     // About 2000 km² around Rzhev, in the units of the map
-    for (const id of ['rzhev', 'yaroslavl', 'belgrade', 'dnepropetrovsk', 'gorky', 'chungking']) expect(areaOf(id), id).toBeGreaterThan(1000);
+    for (const id of ['rzhev', 'yaroslavl', 'belgrade', 'dnepropetrovsk', 'gorky', 'chungking', named('Kalinin')]) expect(areaOf(id), id).toBeGreaterThan(1000);
   });
 
   it('lets armies cross most borders on land: the others are too short, waterless or too high', () => {
