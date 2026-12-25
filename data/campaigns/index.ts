@@ -4,6 +4,7 @@ import { mapEdges } from '../map/projection';
 import { barbarossa } from './barbarossa';
 import { grandCampaign } from './grandCampaign';
 import { overlord } from './overlord';
+import { rostov } from './rostov';
 import { world1936, world1939, world1941 } from './worldWar';
 
 export interface CampaignChoice {
@@ -21,3 +22,6 @@ export const campaigns: readonly CampaignChoice[] = [
   { scenario: barbarossa, view: { west: 10.4, east: 49, south: 42.4, north: 64.4 } },
   { scenario: overlord, view: { west: -11.5, east: 21, south: 35.6, north: 59.2 } },
 ];
+
+/** The one with the lessons. It is not in the list, and it is never saved. */
+export const tutorial: CampaignChoice = { scenario: rostov, view: { west: 30.6, east: 48.6, south: 42.6, north: 53.4 } };

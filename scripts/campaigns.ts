@@ -1,4 +1,4 @@
-import { campaigns } from '../data/campaigns';
+import { campaigns, tutorial } from '../data/campaigns';
 import { campaignRules } from '../data/campaigns/campaignRules';
 import { strategicWeights } from '../data/strategicAi';
 import { playTick } from '../src/ai/strategic';
@@ -9,9 +9,10 @@ import type { Outcome } from './simulate';
 
 export const worlds: readonly World[] = campaigns.map(({ scenario }) => ({ scenario, rules: campaignRules, battleground }));
 await loadBattlegrounds();
+export const tutorialWorld: World = { scenario: tutorial.scenario, rules: campaignRules, battleground };
 
 export function worldOf(id: string): World {
-  const world = worlds.find(({ scenario }) => scenario.id === id);
+  const world = [...worlds, tutorialWorld].find(({ scenario }) => scenario.id === id);
   if (!world) throw new Error(`No campaign "${id}"`);
   return world;
 }

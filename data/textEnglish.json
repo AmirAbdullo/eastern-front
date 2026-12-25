@@ -92,6 +92,8 @@
   "battle.since": "Fighting since {date}",
   "campaign.barbarossa": "Eastern Front, 1941",
   "campaign.barbarossa.intro": "On 22 June 1941 Germany and its allies attack the Soviet Union.",
+  "campaign.rostov": "The Road to Rostov",
+  "campaign.rostov.intro": "From 17 November 1941. German tanks have reached Rostov, but their supplies have not. Take the city back, and learn how to command while you do it.",
   "campaign.overlord": "Western Front, 1944",
   "campaign.overlord.intro": "On 6 June 1944 the Allies stand ready to land in France, and their army in Italy has just reached Rome.",
   "campaign.grandCampaign": "Grand Campaign, 1941",
