@@ -2,7 +2,7 @@ import { unitLook } from '../../../data/look';
 import type { Medal } from './medals';
 
 /*
- * Medals of our own: a ribbon in colors that no country used that way, and a pendant with what it was given for.
+ * Medals of our own, not copied from any real one: a ribbon, and a pendant with what it was given for.
  * Pendants are rounds, hexes, shields and eight-pointed stars. There is no cross and no five-pointed star among them.
  */
 
