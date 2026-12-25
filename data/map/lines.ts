@@ -13,7 +13,9 @@ function encodeNumber(value: number): string {
   return text + LETTERS[rest];
 }
 
-function decodeNumbers(text: string): number[] {
+export const encodeNumbers = (values: readonly number[]): string => values.map(encodeNumber).join('');
+
+export function decodeNumbers(text: string): number[] {
   const values: number[] = [];
   let [value, size] = [0, 1];
   for (const letter of text) {

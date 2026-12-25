@@ -1,5 +1,5 @@
 import { campaigns, tutorial } from '../../data/campaigns';
-import { buildShapes, type WorldShapes } from '../render/regionShapes';
+import { buildShapes, readWorld, type WorldShapes } from '../render/regionShapes';
 
 const known = new Map<string, WorldShapes>();
 
@@ -11,4 +11,13 @@ export function shapesOf(id: string): WorldShapes {
     known.set(id, (shapes = buildShapes(view, (id) => id in scenario.provinces)));
   }
   return shapes;
+}
+
+/** The same in small parts, one for each turn of the page, so that it answers in between. */
+export async function prepareShapes(id: string): Promise<void> {
+  const pause = () => new Promise((done) => { setTimeout(done); });
+  for (const _ of readWorld()) await pause();
+  await pause();
+  shapesOf(id);
+  await pause();
 }

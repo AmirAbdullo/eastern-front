@@ -1,6 +1,6 @@
 import { provinceFacts } from '../../data/map/provinces';
 import { regionFacts } from '../../data/map/regions';
-import { GROUND_SIZE, grounds, map, type Drawing, type Ground } from '../../data/map';
+import { GROUND_SIZE, grounds, map, type Ground } from '../../data/map';
 import { decodeArcs, decodeLine, decodeRuns, decodeSteps, ringsOf, type Arc } from '../../data/map/lines';
 import { locate, mapEdges, project, type Edges } from '../../data/map/projection';
 import { towns } from '../../data/map/towns';
@@ -122,14 +122,21 @@ const townsOfTheWorld = [
 ].toSorted((a, b) => Number(b.important) - Number(a.important));
 
 let whole: Whole | null = null;
-/** The world as points, read once. */
-function readWorld(map: Drawing): Whole {
+/** Reads the world as points, once. That takes a moment, so there is room for others in between. */
+export function* readWorld(): Generator<void, Whole> {
+  if (!map) throw new Error('The map is not loaded');
   if (whole) return whole;
-  const borders = decodeArcs(map.borders).map((arc) => (arc.dry ? { ...arc, line: round(arc.line) } : arc));
+  const arcs = decodeArcs(map.borders);
+  yield;
+  const borders = arcs.map((arc) => (arc.dry ? { ...arc, line: round(arc.line) } : arc));
+  const provinceRings = ringsOf(borders);
+  yield;
+  const regionRings = ringsOf(borders, regionNumberOf);
+  yield;
   return (whole = {
     borders,
-    provinceRings: ringsOf(borders),
-    regionRings: ringsOf(borders, regionNumberOf),
+    provinceRings,
+    regionRings,
     middles: decodeSteps(map.middles),
     land: map.land.map(decodeLine),
     lakes: map.lakes.map(decodeLine),
@@ -153,8 +160,10 @@ function namesAbroad(places: readonly { readonly country: string; readonly at: P
  * war, so a province has the same borders in every campaign.
  */
 export function buildShapes(view: Edges = mapEdges, played: (id: string) => boolean = () => true): WorldShapes {
-  if (!map) throw new Error('The map is not loaded');
-  const world = readWorld(map);
+  const reading = readWorld();
+  let step = reading.next();
+  while (!step.done) step = reading.next();
+  const world = step.value;
   const [left, top] = project([view.west, view.north]);
   const [right, bottom] = project([view.east, view.south]);
   const [width, height] = [right - left, bottom - top];

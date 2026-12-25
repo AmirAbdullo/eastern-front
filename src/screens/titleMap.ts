@@ -5,9 +5,9 @@ import { createMapStage } from '../render/mapStage';
 import { whenBaked } from '../render/models/sprites';
 import { part } from '../render/parts';
 import { standsOf, type Stand } from '../render/stands';
-import { shapesOf } from './shapes';
+import { prepareShapes, shapesOf } from './shapes';
 
-export { shapesOf };
+export { prepareShapes };
 
 /* The live map behind the start screen. Small screens show a picture instead, and never load this. */
 

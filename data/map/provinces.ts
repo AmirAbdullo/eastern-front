@@ -1,4 +1,5 @@
-import data from './provinces.json';
+import { decodeNumbers } from './lines';
+import raw from './provinces.json';
 
 /**
  * The smallest tiles of the map, as scripts/map/build.mjs left them: the provinces that every region is made of. The one with the
@@ -18,20 +19,29 @@ export interface ProvinceFacts {
 const terrains = ['plains', 'forest', 'hills', 'mountains', 'marsh', 'desert', 'city'] as const;
 export type ProvinceTerrain = (typeof terrains)[number];
 
-interface Raw {
-  readonly provinces: readonly (readonly [id: string, region: string, lon: number, lat: number, terrain: number, size: number, points: number, name: string | null])[];
-  /** Over land, with the kilometers in between and whether there is a wide river. */
-  readonly links: readonly (readonly [a: number, b: number, km: number, river: number])[];
-  /** Over water, and whether it is only a strait. */
-  readonly crossings: readonly (readonly [a: number, b: number, km: number, strait: number])[];
-}
+/** In threes from a row of numbers */
+const threes = (text: string): [number, number, number][] => {
+  const values = decodeNumbers(text);
+  return Array.from({ length: values.length / 3 }, (_, i) => [values[i * 3]!, values[i * 3 + 1]!, values[i * 3 + 2]!]);
+};
 
-const raw = data as unknown as Raw;
-
-export const provinceFacts: Readonly<Record<string, ProvinceFacts>> = Object.fromEntries(
-  raw.provinces.map(([id, region, lon, lat, terrain, , points, name]) =>
-    [id, { region, at: [lon, lat], terrain: terrains[terrain]!, points, name }]),
-);
+/** The file has each region with its number of provinces, and the rest in their order. Numbers count from those of the province before. */
+export const provinceFacts: Readonly<Record<string, ProvinceFacts>> = (() => {
+  const [facts, names] = [threes(raw.facts), raw.names.split('|')];
+  const provinces: Record<string, ProvinceFacts> = {};
+  let [i, lon, lat] = [0, 0, 0];
+  for (const [, region, count] of raw.regions.matchAll(/(\w+) (\d+)/g)) {
+    for (let k = 0; k < Number(count); k++, i++) {
+      const [east, north, rest] = facts[i]!;
+      lon += east;
+      lat += north;
+      provinces[k === 0 ? region! : `${region}-${k}`] = {
+        region: region!, at: [lon / 100, lat / 100], terrain: terrains[rest % terrains.length]!, points: Math.floor(rest / terrains.length), name: names[i] || null,
+      };
+    }
+  }
+  return provinces;
+})();
 
 export interface Way {
   readonly to: string;
@@ -43,13 +53,19 @@ export interface Way {
 
 /** Where one can go from each province. */
 export const provinceWays: Readonly<Record<string, readonly Way[]>> = (() => {
-  const ways: Record<string, Way[]> = Object.fromEntries(raw.provinces.map(([id]) => [id, []]));
-  const add = (a: number, b: number, way: Omit<Way, 'to'>) => {
-    const [one, other] = [raw.provinces[a]![0], raw.provinces[b]![0]];
-    ways[one]!.push({ to: other, ...way });
-    ways[other]!.push({ to: one, ...way });
+  const ids = Object.keys(provinceFacts);
+  const ways: Record<string, Way[]> = Object.fromEntries(ids.map((id) => [id, []]));
+  const add = (text: string, wayOf: (is: boolean) => Omit<Way, 'to' | 'km'>) => {
+    let from = 0;
+    for (const [step, far, rest] of threes(text)) {
+      from += step;
+      const [one, other] = [ids[from]!, ids[from + far]!];
+      const way = { km: rest >> 1, ...wayOf(rest % 2 === 1) };
+      ways[one]!.push({ to: other, ...way });
+      ways[other]!.push({ to: one, ...way });
+    }
   };
-  for (const [a, b, km, river] of raw.links) add(a, b, { km, river: river === 1, sea: false, strait: false });
-  for (const [a, b, km, strait] of raw.crossings) add(a, b, { km, river: false, sea: true, strait: strait === 1 });
+  add(raw.links, (river) => ({ river, sea: false, strait: false }));
+  add(raw.crossings, (strait) => ({ river: false, sea: true, strait }));
   return ways;
 })();

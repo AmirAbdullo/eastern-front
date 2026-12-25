@@ -2,7 +2,7 @@
 // It writes data/map/regions.ts and provinces.json, for the rules, and drawing.json and battles.json, for the screen. docs/map.md says
 // how it works.
 import { writeFileSync } from 'node:fs';
-import { encodeArcs, encodeLine, encodeRuns, encodeSteps } from '../../data/map/lines.ts';
+import { encodeArcs, encodeLine, encodeNumbers, encodeRuns, encodeSteps } from '../../data/map/lines.ts';
 import { lanes, straits } from '../../data/map/lanes.ts';
 import { wayOf } from '../../data/map/battleground.ts';
 import { mapEdges, project } from '../../data/map/projection.ts';
@@ -167,10 +167,22 @@ ${regions.map(({ id, city, owners }) => `  ${id}: { city: [${short(city).join(',
 
 const grounds = ['plains', 'forest', 'hills', 'mountains', 'marsh', 'desert', 'city'];
 const number = new Map(facts.map(({ id }, i) => [id, i]));
-writeFileSync('data/map/provinces.json', `{"provinces":[\n${facts.map(({ id, region, at, terrain, size, points, name }) =>
-  JSON.stringify([id, regions[region].id, ...short(at), grounds.indexOf(terrain), Math.round(size / 100), points, name])).join(',\n')}\n],"links":${
-  JSON.stringify(links.map(({ a, b, km, wet }) => [number.get(a), number.get(b), km, Number(wet)]))},"crossings":${
-  JSON.stringify(crossings.map(({ a, b, km, strait }) => [number.get(a), number.get(b), km, Number(strait)]))}}\n`);
+/** Pairs of neighbors, each told by how far it is from the one before. */
+const pairs = (list, flag) => {
+  const sorted = list.map((link) => [...[number.get(link.a), number.get(link.b)].toSorted((a, b) => a - b), link.km, Number(link[flag])])
+    .toSorted((one, other) => one[0] - other[0] || one[1] - other[1]);
+  return encodeNumbers(sorted.flatMap(([from, to, km, is], i) => [from - (sorted[i - 1]?.[0] ?? 0), to - from, km * 2 + is]));
+};
+const cents = facts.map(({ at }) => short(at).map((degrees) => Math.round(degrees * 100)));
+// The title waits for this file, so it is as small as it gets. data/map/provinces.ts reads it.
+writeFileSync('data/map/provinces.json', `${JSON.stringify({
+  regions: regions.map(({ id }, i) => `${id} ${facts.filter(({ region }) => region === i).length}`).join(' '),
+  facts: encodeNumbers(facts.flatMap(({ terrain, points }, i) =>
+    [...cents[i].map((value, k) => value - (cents[i - 1]?.[k] ?? 0)), points * grounds.length + grounds.indexOf(terrain)])),
+  names: facts.map(({ name }) => name ?? '').join('|'),
+  links: pairs(links, 'wet'),
+  crossings: pairs(crossings, 'strait'),
+}, null, 1)}\n`);
 
 /* ---------- Ground for battles ---------- */
 

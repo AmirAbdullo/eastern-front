@@ -140,7 +140,39 @@ export async function createGlMap(): Promise<GlMap | null> {
     ground.update(renderer, scene, resolutionNow(), null);
     yield;
     yield* prepareLabels(state, shapes, rules);
+    if (!warm) yield* warmUp(scene, ground);
   }
+
+  let warm = false;
+  /**
+   * The first picture makes the graphics card learn all of its programs, which takes longer than a frame. So before anybody
+   * sees the map, its parts are drawn one after the other.
+   */
+  function* warmUp(scene: WorldScene, ground: Ground): Generator<void> {
+    warm = true;
+    fit(scene);
+    groundOf(scene.shapes);
+    for (const part of [names, armies, orders]) {
+      part.update(scene, size.resolution, 0);
+      yield;
+    }
+    const parts: Container[] = [...ground.container.children, names.large, orders.container, armies.container, names.small, armies.marks, orders.badges, lamp];
+    for (const part of parts) {
+      const others = parts.filter((other) => other !== part && other !== part.mask && other.visible);
+      for (const other of others) other.visible = false;
+      renderer.render({ container: stage, clear: true });
+      for (const other of others) other.visible = true;
+      yield;
+    }
+  }
+  function fit({ view }: WorldScene): void {
+    const resolution = resolutionNow();
+    if (view.width === size.width && view.height === size.height && resolution === size.resolution) return;
+    size = { width: view.width, height: view.height, resolution };
+    renderer.resize(view.width, view.height, resolution);
+    lamp.scale.set(view.width, view.height);
+  }
+
   let work: { readonly shapes: WorldShapes; readonly steps: Generator<void> } | null = null;
 
   function groundOf(shapes: WorldShapes): Ground {
@@ -168,13 +200,9 @@ export async function createGlMap(): Promise<GlMap | null> {
     },
     draw(scene, now, still) {
       if (lost) return false;
-      const { view, camera, shapes } = scene;
-      const resolution = resolutionNow();
-      if (view.width !== size.width || view.height !== size.height || resolution !== size.resolution) {
-        size = { width: view.width, height: view.height, resolution };
-        renderer.resize(view.width, view.height, resolution);
-        lamp.scale.set(view.width, view.height);
-      }
+      const { camera, shapes } = scene;
+      fit(scene);
+      const { resolution } = size;
       const passed = Math.min(Math.max(now - last, 0), 100);
       last = now;
       const time = still ? null : (now / 1000) % 3600;

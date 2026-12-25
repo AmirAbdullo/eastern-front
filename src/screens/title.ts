@@ -157,11 +157,8 @@ function askForMap(): void {
   requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(async () => {
     try {
       [backdrop] = await Promise.all([import('./titleMap'), loadMap()]);
-      // One thing at a time, with room for clicks in between.
-      setTimeout(() => {
-        backdrop!.shapesOf(picked.scenario.id);
-        setTimeout(draw);
-      });
+      await backdrop.prepareShapes(picked.scenario.id);
+      draw();
     } catch {
       asked = false;
     }
