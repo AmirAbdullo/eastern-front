@@ -9,7 +9,8 @@ vi.mock('./worldView', () => ({ drawWorld }));
 vi.mock('./flags', () => ({ whenFlagLoads: () => {} }));
 vi.mock('./models/sprites', () => ({ whenBaked: () => {} }));
 let still = true;
-vi.mock('./motion', () => ({ reducedMotion: () => still }));
+let changeMotion = (): void => {};
+vi.mock('./motion', () => ({ reducedMotion: () => still, whenMotionChanges: (listener: () => void) => { changeMotion = listener; } }));
 
 /** The canvas of a screen, as far as the map needs one. */
 const canvas = {
@@ -179,6 +180,16 @@ describe('the map on the graphics card', () => {
     ready = true;
     await vi.advanceTimersByTimeAsync(20);
     expect(say.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('is drawn once more when things may move again, because at rest nothing asks for that', async () => {
+    const map = glMap();
+    createGlMap.mockResolvedValue(map);
+    await open();
+    map.draw.mockClear();
+    changeMotion();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(map.draw).toHaveBeenCalled();
   });
 
   it('says nothing when it is there quickly', async () => {
