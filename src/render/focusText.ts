@@ -1,6 +1,6 @@
 import type { FocusCondition, FocusDef, FocusEffect } from '../core/campaign/types';
 import { t } from '../text';
-import { longDate } from './campaignPanel';
+import { longDate } from './campaignText';
 import { named } from './named';
 
 const list = (items: readonly string[]): string => new Intl.ListFormat('en-GB').format(items);

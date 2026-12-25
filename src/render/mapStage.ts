@@ -81,7 +81,6 @@ function load(): void {
 const IDLE_MS = 30;
 
 export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void): MapStage {
-  const ctx = canvas.getContext('2d')!;
   let [clear, waiting] = [false, 0];
   redraws.add(redraw);
   return {
@@ -89,6 +88,7 @@ export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void): M
       // On a screen that is closed. The picture is with the open one.
       if (canvas.offsetParent === null) return false;
       load();
+      const ctx = canvas.getContext('2d')!;
       if (!shared) {
         clear = false;
         canvas.classList.remove('is-clear');

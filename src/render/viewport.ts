@@ -103,7 +103,8 @@ export function createViewport(
   }
 
   const viewport: Viewport = {
-    ctx: canvas.getContext('2d')!,
+    // Asked for when something is drawn: in a browser that has just started, the first one takes half a second.
+    get ctx() { return canvas.getContext('2d')!; },
     get camera() { return camera; },
     get size() { return size; },
     get pixelRatio() { return canvas.width / size.width; },

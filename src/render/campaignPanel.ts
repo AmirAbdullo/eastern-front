@@ -11,6 +11,9 @@ import {
   trainingProblem,
 } from '../core/campaign/world';
 import { hasText, t } from '../text';
+import {
+  regionName, countUnits, groupName, countDays, totalHp, meanOrg, leanPercent, regionList, dateOf, longDate, shortDate, taskText, worldTask,
+} from './campaignText';
 import { fill, flagged, flagIcons } from './flags';
 import { icon, setIcon, type IconName } from './icons';
 import { named } from './named';
@@ -89,99 +92,6 @@ export interface CampaignPanelActions {
 export interface CampaignPanel {
   update(view: CampaignView): void;
   announce(message: string): void;
-}
-
-export function regionName(id: string): string {
-  return t(`region.${id}`);
-}
-
-export function countUnits(count: number): string {
-  return t(count === 1 ? 'count.units.one' : 'count.units.other', { count });
-}
-
-export function groupName({ number }: Pick<ArmyGroup, 'number'>): string {
-  return t('group.name', { number });
-}
-
-export function countDays(days: number): string {
-  const count = Math.max(Math.round(days), 1);
-  return t(count === 1 ? 'count.days.one' : 'count.days.other', { count });
-}
-
-/** Strength in whole points. A unit that is still there never shows as 0. */
-export function totalHp(units: readonly CampaignUnit[]): number {
-  return Math.ceil(units.reduce((sum, unit) => sum + unit.hp, 0) - 1e-6);
-}
-
-export function meanOrg(units: readonly CampaignUnit[]): number {
-  return Math.round(units.reduce((sum, unit) => sum + unit.org, 0) / Math.max(units.length, 1));
-}
-
-/** How a battle leans, in percent. It never promises anything. */
-export function leanPercent(share: number): number {
-  return Math.min(Math.max(Math.round(share * 100), 1), 99);
-}
-
-/** "Moscow", or "Moscow and Alexandria" */
-export function regionList(ids: readonly string[]): string {
-  return new Intl.ListFormat('en-GB').format(ids.map(regionName));
-}
-
-export function dateOf(tick: number, world: World): string {
-  return longDate(dayOf(world, tick));
-}
-
-/** "1 January 1942" for 1942-01-01 */
-export function longDate(day: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', {
-    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
-  });
-}
-
-/** "1 Jan 1942" */
-export function shortDate(day: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', {
-    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
-  });
-}
-
-export function countryList(nations: Iterable<string>): string {
-  return new Intl.ListFormat('en-GB').format([...nations].map((id) => t(`nation.${id}`)).sort());
-}
-
-/** The countries on a side besides the one it is named after: those that fight, and those under occupation. */
-export function countriesOf({ scenario: { regions, troops = {} } }: World, side: string): { free: Set<string>; occupied: Set<string> } {
-  const free = new Set<string>();
-  const occupied = new Set<string>();
-  for (const [id, { home, holder = home, nation = home }] of Object.entries(regions)) {
-    if (holder === side) free.add(holder === home ? nation : (troops[id] ?? side));
-    else if (home === side) occupied.add(nation);
-  }
-  free.delete(side);
-  return { free, occupied: new Set([...occupied].filter((nation) => !free.has(nation) && nation !== side)) };
-}
-
-/** What a side has to do to win, in the words for one of the texts that start with `key`. */
-export function taskText(key: string, world: World, side: string): string {
-  const { goals, deadline } = world.scenario;
-  const wanted = goals[side] ?? [];
-  const vars = {
-    side: t(`side.${side}`),
-    goal: regionList(wanted),
-    date: deadline ? longDate(deadline.date) : '',
-  };
-  const holdsOut = deadline?.winner === side;
-  if (wanted.length === 0) return t(`${key}.hold`, vars);
-  return t(`${key}.${holdsOut ? 'both' : deadline ? 'takeBy' : 'take'}`, vars);
-}
-
-/** What wins on the map of the world, for somebody in a faction or on their own. */
-export function worldTask(world: World, state: Pick<CampaignState, 'factions'>, side: string): string {
-  const { victory = {}, deadline } = world.scenario;
-  const date = deadline ? longDate(deadline.date) : '';
-  const faction = state.factions[side];
-  if (!faction || !victory[faction]) return t('campaign.task.alone', { date });
-  return t('campaign.task.faction', { faction: t(`faction.${faction}`), goal: regionList(victory[faction]), date });
 }
 
 const NUMBER = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });

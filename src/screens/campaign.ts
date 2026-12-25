@@ -16,10 +16,8 @@ import {
 } from '../core/campaign/world';
 import { liesInSnow } from '../render/battle/season';
 import type { Point } from '../core/hex';
-import {
-  countDays, countUnits, createCampaignPanel, dateOf, groupName, leanPercent, meanOrg, regionName, shortDate, totalHp, type News, type NewsKind,
-  type Tool,
-} from '../render/campaignPanel';
+import { createCampaignPanel, type News, type NewsKind, type Tool } from '../render/campaignPanel';
+import { countDays, countUnits, dateOf, groupName, leanPercent, meanOrg, regionName, shortDate, totalHp } from '../render/campaignText';
 import { listenToMap } from '../render/input';
 import { useFlagsOf, whenFlagLoads } from '../render/flags';
 import { whenBaked } from '../render/models/sprites';
@@ -42,15 +40,16 @@ import { createMapStage } from '../render/mapStage';
 import { createViewport } from '../render/viewport';
 import { battleSpot, pieceSize } from '../render/worldView';
 import { play, setScene } from '../sound';
-import { storage } from '../storage';
 import { t } from '../text';
+import { pausesForBattles } from './pausing';
 import { battleOpens, dropMatch, openMatch, pickedInBattle } from './battle';
 import { createClock } from './clock';
 import { store } from './saves';
 import { loadBattlegrounds } from './battlegrounds';
 import { opening } from './lessons';
 import { beginLessons, inLessons, regionToMark, stopLessons, teach } from './teacher';
-import { shapesOf, tutorialWorld, worldOf, worlds } from './worlds';
+import { shapesOf } from './shapes';
+import { tutorialWorld, worldOf, worlds } from './worlds';
 
 const ZOOM_STEP = 1.3;
 /** Keeps what the camera shows this far from the rim, in map units. */
@@ -772,27 +771,6 @@ function playMatch(): void {
     },
   });
   location.hash = 'battle';
-}
-
-/* ---------- Whether time stops when a battle of the player's starts ---------- */
-
-const PAUSE_KEY = 'eastern-front.pause-for-battles';
-let pausing = false;
-try {
-  pausing = storage.getItem(PAUSE_KEY) === 'yes';
-} catch {
-  // Without storage it starts switched off.
-}
-
-export const pausesForBattles = (): boolean => pausing;
-
-export function switchPause(on: boolean): void {
-  pausing = on;
-  try {
-    storage.setItem(PAUSE_KEY, on ? 'yes' : 'no');
-  } catch {
-    // Then the choice holds until the page closes.
-  }
 }
 
 /* ---------- News ---------- */

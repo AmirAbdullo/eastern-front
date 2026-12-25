@@ -7,7 +7,7 @@ import { mapEdges, project, UNIT } from '../../../data/map/projection';
 import { colorOf, facedBy } from '../plans';
 import { isInside, seenFrom, type WorldShapes } from '../regionShapes';
 import type { WorldScene } from '../worldView';
-import { fillGeometry, landOf, quad, ribbons, showRibbons, soften, someRibbons, type Line, type Ribbons } from './geometry';
+import { fillSteps, landOf, quad, ribbons, ribbonSteps, showRibbons, soften, someRibbons, type Line, type Ribbons } from './geometry';
 import { fieldProgram, landProgram, maskProgram, ownerProgram, ribbonProgram, waterProgram } from './shaders';
 
 /* The map without anything on it: water, land in the colors of its owners, rivers, borders and fronts. */
@@ -92,24 +92,24 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
   /* ---------- Shapes and lines ---------- */
 
   yield;
-  const regionFill = fillGeometry([
+  const regionFill = yield* fillSteps([
     ...shapes.outside.map((rings) => ({ rings, value: 0 })),
     ...[...shapes.regions].map(([id, { outline }]) => ({ rings: outline, value: numberOf.get(id)! })),
   ]);
   yield;
-  const landFill = fillGeometry(landOf(land).map((rings) => ({ rings, value: 0 })));
+  const landFill = yield* fillSteps(landOf(land).map((rings) => ({ rings, value: 0 })));
   yield;
-  const lakeFill = fillGeometry(lakes.map((ring) => ({ rings: [ring], value: 0 })));
+  const lakeFill = yield* fillSteps(lakes.map((ring) => ({ rings: [ring], value: 0 })));
   yield;
   // Rivers: the bigger, the wider
-  const rivers = ribbons(shapes.rivers.map(({ rank, line }): Line => ({ points: line, value: Math.max(5.4 - rank * 0.55, 1) })));
+  const rivers = yield* ribbonSteps(shapes.rivers.map(({ rank, line }): Line => ({ points: line, value: Math.max(5.4 - rank * 0.55, 1) })));
   yield;
   const edges = [...shapes.regions].flatMap(([id, { borders }]) => borders.filter(({ to, dry: onLand }) => onLand && (to === null || id < to)).map(({ to, line }) => ({ id, to, line })));
-  const borderLines: Ribbons = ribbons(edges.map(({ line }) => ({ points: line })));
+  const borderLines: Ribbons = yield* ribbonSteps(edges.map(({ line }) => ({ points: line })));
   const [inner, between, front] = [someRibbons(borderLines), someRibbons(borderLines), someRibbons(borderLines)];
-  const abroadLines = ribbons(shapes.outsideBorders.map((points) => ({ points })));
+  const abroadLines = yield* ribbonSteps(shapes.outsideBorders.map((points) => ({ points })));
   yield;
-  const coasts = ribbons([...land, ...lakes].map((points) => ({ points, closed: true })));
+  const coasts = yield* ribbonSteps([...land, ...lakes].map((points) => ({ points, closed: true })));
   yield;
 
   /* ---------- Tables that the shaders look things up in ---------- */

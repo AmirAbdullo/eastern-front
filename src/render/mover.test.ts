@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createCampaign } from '../core/campaign/world';
 import { loadMap } from '../../data/map';
-import { shapesOf, worldOf } from '../screens/worlds';
+import { shapesOf } from '../screens/shapes';
+import { worldOf } from '../screens/worlds';
 import { createMover } from './mover';
 import { standsOf } from './stands';
 

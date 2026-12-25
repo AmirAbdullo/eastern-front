@@ -1,25 +1,19 @@
-import { loadMap, map } from '../../data/map';
+import { loadMap } from '../../data/map';
 import { BadSaveError, readSave, type SavedCampaign } from '../core/campaign/save';
 import type { World } from '../core/campaign/types';
-import { createCampaign, dayOf } from '../core/campaign/world';
-import { countriesOf, countryList, dateOf, longDate, regionList, taskText } from '../render/campaignPanel';
-import { useFlagsOf, whenFlagLoads } from '../render/flags';
-import { whenBaked } from '../render/models/sprites';
+import { dayOf } from '../core/campaign/world';
+import { countriesOf, countryList, dateOf, longDate, regionList, taskText } from '../render/campaignText';
+import { useFlagsOf } from '../render/flags';
 import { element, part, sideButton } from '../render/parts';
 import { productPicture } from '../render/pictures';
 import { ask } from '../render/question';
-import { createMapStage } from '../render/mapStage';
 import { t } from '../text';
-import { standsOf, type Stand } from '../render/stands';
-import type { CampaignState } from '../core/campaign/types';
-import { matchOpen } from './battle';
-import { currentCampaign, loadCampaign, newCampaign, onTheTable, startTutorial } from './campaign';
+import { currentCampaign, loadCampaign, loadGame, matchOpen, newCampaign, onTheTable, startTutorial } from './game';
 import { inLessons } from './teacher';
 import { download, saveUnreadable, savesWork, stored } from './saves';
-import { shapesOf, worldOf, worlds } from './worlds';
+import { worldOf, worlds } from './worlds';
 
 const screen = document.querySelector<HTMLElement>('#title')!;
-const canvas = part<HTMLCanvasElement>(screen, 'backdrop');
 const go = part<HTMLButtonElement>(screen, 'continue');
 const saveFile = part<HTMLButtonElement>(screen, 'save-file');
 const picker = part<HTMLInputElement>(screen, 'file-picker');
@@ -89,10 +83,14 @@ const choices = worlds.map(({ scenario: { id } }) => {
     element('span', 'dossier-line', t(`campaign.${id}.line`)),
   );
   const photo = element('span', 'photo');
-  photo.append(productPicture(line, nation, 300));
   label.append(input, words, photo);
-  return { id, label, input };
+  return { id, label, input, clip: () => photo.append(productPicture(line, nation, 300)) };
 });
+// Phones show no photos, see title.css.
+const photos = matchMedia('(min-width: 601px)');
+const clipPhotos = (): void => choices.forEach(({ clip }) => clip());
+if (photos.matches) clipPhotos();
+else photos.addEventListener('change', clipPhotos, { once: true });
 part(screen, 'campaigns').append(...choices.map(({ label }) => label));
 pick(picked.scenario.id);
 
@@ -147,58 +145,40 @@ function noteOn({ scenario: { factions = {}, ideologies } }: World, side: string
 
 /* ---------- The map in the background: the campaign as it stands ---------- */
 
+/** Little of the map shows between the cards of a small screen, so a picture of it does there, see title.css. */
+const small = matchMedia('(max-width: 900px)');
+let backdrop: typeof import('./titleMap') | null = null;
 let asked = false;
 
 /** Fetches the map once the title is on the screen. If it fails, that shows when someone wants to play. */
 function askForMap(): void {
-  if (asked) return;
+  if (asked || small.matches) return;
   asked = true;
-  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => loadMap().then(draw, () => {}))));
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(async () => {
+    try {
+      [backdrop] = await Promise.all([import('./titleMap'), loadMap()]);
+      // One thing at a time, with room for clicks in between.
+      setTimeout(() => {
+        backdrop!.shapesOf(picked.scenario.id);
+        setTimeout(draw);
+      });
+    } catch {
+      asked = false;
+    }
+  })));
 }
 
-let frame = 0;
-/** The title may still show the map behind it when another screen is open, so nothing is drawn then. */
 function draw(): void {
-  if (map) frame ||= requestAnimationFrame(drawNow);
-}
-const stage = createMapStage(canvas, draw);
-/** The state behind the title. It only changes with the campaign that is picked. */
-let shown: { world: World; own: CampaignState | null; state: CampaignState; stands: readonly Stand[] } | null = null;
-
-function drawNow(now: number): void {
-  frame = 0;
-  const { id } = picked.scenario;
-  const shapes = shapesOf(id);
-  const { clientWidth: width, clientHeight: height } = canvas;
-  if (width === 0 || height === 0) return;
-  const [wide, high] = [Math.round(width * devicePixelRatio), Math.round(height * devicePixelRatio)];
-  if (canvas.width !== wide || canvas.height !== high) [canvas.width, canvas.height] = [wide, high];
-  // Fills the space, however it is shaped.
-  const scale = Math.max(width / shapes.width, height / shapes.height);
-  const own = unfinished?.campaign.scenarioId === id ? unfinished.campaign : null;
-  if (!shown || shown.world !== picked || shown.own !== own) {
-    const state = own ?? createCampaign(picked);
-    shown = { world: picked, own, state, stands: standsOf(state, picked, shapes) };
-  }
-  const more = stage.draw(
-    {
-      state: shown.state,
-      world: picked,
-      shapes,
-      camera: { scale, x: (width - shapes.width * scale) / 2, y: (height - shapes.height * scale) / 2 },
-      view: { width, height },
-      stands: shown.stands,
-      player: null, selected: null, chosen: new Set(), group: null, drawn: [], path: [], focus: null, hungry: new Set(), balances: new Map(),
-    },
-    now,
-  );
-  if (more) draw();
+  if (small.matches) backdrop?.clearBackdrop();
+  else backdrop?.showBackdrop(picked, unfinished?.campaign.scenarioId === picked.scenario.id ? unfinished.campaign : null);
 }
 
-new ResizeObserver(draw).observe(canvas);
-whenBaked(draw);
-whenFlagLoads(draw);
-void document.fonts.load('700 13px "Sofia Sans Condensed Variable"').then(draw);
+small.addEventListener('change', () => {
+  askForMap();
+  draw();
+});
+// The player is about to pick something, so the rest of the game is needed soon.
+screen.addEventListener('pointerdown', () => void Promise.all([loadGame(), loadMap()]).catch(() => {}), { once: true });
 
 /* ---------- What the player can do ---------- */
 

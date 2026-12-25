@@ -293,7 +293,8 @@
   border-image: url('../art/frame.svg') 40 / 36px;
   background: var(--iron-face);
   background-clip: padding-box;
-  filter: drop-shadow(0 8px 18px rgb(0 0 0 / 0.5));
+  /* Not a filter: the words in here would show later on a slow phone. */
+  box-shadow: 0 8px 36px rgb(0 0 0 / 0.5);
 }
 
 .orders {
@@ -510,6 +511,14 @@
 }
 
 @media (max-width: 900px) {
+  /* The live map would keep a phone busy for seconds, and little of it shows. title.ts has the same width. */
+  #title .backdrop {
+    background: url('../art/title-map.webp') center top / cover;
+    /* The tint is in the picture already. */
+    filter: none;
+    animation: none;
+  }
+
   .game-name {
     font-size: clamp(3.75rem, 19vw, 9rem);
   }

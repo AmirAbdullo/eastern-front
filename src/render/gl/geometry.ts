@@ -58,7 +58,18 @@ export function soften(ring: Ring): Ring {
 const vertices = (data: Float32Array): Buffer => new Buffer({ data, usage: BufferUsage.VERTEX | BufferUsage.COPY_DST });
 const indices = (data: Uint32Array): Buffer => new Buffer({ data, usage: BufferUsage.INDEX | BufferUsage.COPY_DST });
 
-export function fillGeometry(areas: Iterable<Area>): Geometry {
+/** Runs the steps of something at once. */
+function finish<T>(steps: Generator<void, T>): T {
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+export const fillGeometry = (areas: Iterable<Area>): Geometry => finish(fillSteps(areas));
+export const ribbons = (lines: readonly Line[]): Ribbons => finish(ribbonSteps(lines));
+
+/** One area after the other, so that others can have a turn in between. */
+export function* fillSteps(areas: Iterable<Area>): Generator<void, Geometry> {
   const points: number[] = [];
   const triangles: number[] = [];
   for (const { rings, value } of areas) {
@@ -72,6 +83,7 @@ export function fillGeometry(areas: Iterable<Area>): Geometry {
       const first = points.length / 3;
       for (let i = 0; i < flat.length; i += 2) points.push(flat[i]!, flat[i + 1]!, value);
       for (const corner of earcut(flat, starts)) triangles.push(first + corner);
+      yield;
     }
   }
   const buffer = vertices(new Float32Array(points));
@@ -100,7 +112,7 @@ export interface Ribbons {
 /** Corners sharper than this would stick out far. */
 const LONGEST_MITER = 1.8;
 
-export function ribbons(lines: readonly Line[]): Ribbons {
+export function* ribbonSteps(lines: readonly Line[]): Generator<void, Ribbons> {
   const data: number[] = [];
   const triangles: number[] = [];
   const spans: [number, number][] = [];
@@ -131,6 +143,7 @@ export function ribbons(lines: readonly Line[]): Ribbons {
       }
     });
     spans.push([start, triangles.length]);
+    yield;
   }
   const buffer = vertices(new Float32Array(data));
   const geometry = new Geometry({

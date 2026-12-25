@@ -2,7 +2,7 @@ import { canInstall, install, onAppChange, update, updateReady } from '../pwa';
 import { part } from '../render/parts';
 import { listenForClicks } from '../sound';
 import { t } from '../text';
-import { currentCampaign, onTheTable } from './campaign';
+import { currentCampaign, onTheTable } from './game';
 import './help';
 import { savesWork } from './saves';
 import { showSwitches } from './settings';

@@ -4,7 +4,7 @@ import { part, showSwitch } from '../render/parts';
 import { isMuted, setMuted, setVolume, volumes, type Channel } from '../sound';
 import { t } from '../text';
 import { desktop } from '../desktop';
-import { pausesForBattles, switchPause } from './campaign';
+import { pausesForBattles, switchPause } from './pausing';
 import { hintsOn, switchHints } from './teacher';
 
 const dialog = document.querySelector<HTMLDialogElement>('#settings')!;

@@ -33,10 +33,11 @@
     transition: translate var(--calm) var(--out), opacity var(--calm) var(--out);
   }
 
+  /* Not from zero: the browser would count the words as missing until the fade is over. */
   @starting-style {
     .title-box > *,
     .about-box > * {
-      opacity: 0;
+      opacity: 0.2;
       translate: 0 0.5rem;
     }
   }

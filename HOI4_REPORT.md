@@ -319,6 +319,8 @@ Six reviewers played the build and tried to break it: looks, small screens, a ne
 | Zooming | 180 fps | 160 fps |
 | A war at full speed | 178 fps | 57 fps |
 
+In Lighthouse the start screen gets 96 for speed on a phone and 94 to 99 on a computer, and 100 for everything else. The first build of this pass had 48 on a phone. Phones now show a picture of the map behind the start screen, and the rest of the game loads after it.
+
 The website is 5 MB for playing offline, from 1.2 MB. The installer for Windows is 101 MB, because it brings its own browser engine.
 
 ### What is not finished, or not known
