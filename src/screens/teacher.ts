@@ -133,7 +133,8 @@ export function teach(desk: Desk | null): void {
     }
     const [province, place] = [regionToMark(), coach.place()];
     // On a phone the card covers much of the map, also what was just picked. Without a pause the player is left to look around.
-    const view = `${province} ${lessons[at]!.holds ? desk.selected : ''}`;
+    // Whoever picks an army sees its front, and the goal can go out of sight or under the buttons with that.
+    const view = `${province} ${lessons[at]!.holds ? desk.selected : ''} ${desk.group} ${desk.tool}`;
     if (province !== null && view !== revealed && place && desk.screen === 'campaign') {
       revealed = view;
       room?.reveal(province, place);

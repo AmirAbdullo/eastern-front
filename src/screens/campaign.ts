@@ -52,6 +52,7 @@ import { store } from './saves';
 import { loadBattlegrounds } from './battlegrounds';
 import { opening } from './lessons';
 import { beginLessons, inLessons, regionToMark, stopLessons, teach } from './teacher';
+import { inSight } from './inSight';
 import { shapesOf } from './shapes';
 import { tutorialWorld, worldOf, worlds } from './worlds';
 
@@ -362,7 +363,7 @@ setInterval(() => {
   // The title of a battle has the screen for itself.
   const playing = player !== null && (inBattle ? !battleOpens() : !screen.hidden) && (inLessons() || currentCampaign() !== null);
   teach(!playing ? null : {
-    world, campaign, player: player!, screen: inBattle ? 'battle' : 'campaign', selected, chosen: chosenIds.size, looked,
+    world, campaign, player: player!, screen: inBattle ? 'battle' : 'campaign', selected, chosen: chosenIds.size, group: groupId, tool, looked,
     paused: clock.paused,
     board: document.querySelector('#production[open]') ? 'production' : document.querySelector('#focuses[open]') ? 'focuses' : null,
     pickedInBattle: inBattle ? pickedInBattle() : null,
@@ -396,25 +397,14 @@ export async function startTutorial(): Promise<void> {
   location.hash = 'campaign';
 }
 
-/** Room for a piece and its name around the middle of a province, in pixels. */
-const PIECE_ROOM = 60;
-
 function reveal(region: string, card: DOMRect): void {
   const { scale, x, y } = viewport.camera;
   const { width, height } = viewport.size;
   const box = canvas.getBoundingClientRect();
   const { x: mapX, y: mapY } = centerOf(region);
   const at = { x: mapX * scale + x, y: mapY * scale + y };
-  const rim = RIM * scale;
-  const seen = at.x > rim && at.x < width - rim && at.y > rim && at.y < height - rim;
-  // Where it should be: where it is, or in the middle, but in both cases not under the card.
-  const to = seen ? { ...at } : { x: width / 2, y: height / 2 };
-  const [right, top, bottom] = [card.right - box.x, card.top - box.y, card.bottom - box.y];
-  if (to.x < right + PIECE_ROOM && to.y < bottom + PIECE_ROOM && to.y > top - PIECE_ROOM) {
-    // On a phone the card is as wide as the map, so there is only room below it.
-    if (card.width > width / 2) to.y = (bottom + height) / 2;
-    else to.x = right + PIECE_ROOM;
-  }
+  const onMap = ({ x: left, y: top, width: wide, height: high }: DOMRect) => ({ x: left - box.x, y: top - box.y, width: wide, height: high });
+  const to = inSight(at, viewport.size, RIM * scale, onMap(card), onMap(screen.querySelector('.zoom')!.getBoundingClientRect()));
   if (to.x !== at.x || to.y !== at.y) viewport.center({ x: mapX + (width / 2 - to.x) / scale, y: mapY + (height / 2 - to.y) / scale });
 }
 
