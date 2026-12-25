@@ -176,6 +176,8 @@ export function play(name: SoundName, { pan = 0, strength = 1, delay = 0 }: Play
   if (!audible() || volumes().effects === 0 || document.hidden) return;
   const ready = start();
   if (!ready) return;
+  // Screen readers click without a pointer, so this may be the first sign of the player.
+  wake();
   const real = Object.hasOwn(OLD_NAMES, name) ? OLD_NAMES[name as keyof typeof OLD_NAMES] : (name as EffectName | StingName);
   if (Object.hasOwn(STINGS, real)) startSting(ready, real as StingName, delay);
   else if (Object.hasOwn(sounds, real)) startEffect(ready, real as EffectName, pan, strength, delay);
