@@ -9,15 +9,18 @@ import { AT_EASE, drawPiece, drawSmallPiece, drawWings, FONT, muzzlesOf, PIECE, 
 import { gather, type Counter } from '../stands';
 import { battleMarks, markSize, pieceOf, pieceSize, wingsOf, type WorldScene } from '../worldView';
 import type { Bakery } from './bakery';
+import type { FrameInfo, MapLayer } from './frame';
 import { createPool } from './pool';
 
-/* The armies: dots from far away, small models closer by, and pieces with all their numbers from close up. In pixels of the screen. */
+/* The armies: dots from far away, small models closer by, and pieces with all their numbers from close up. */
 
-export interface Armies {
-  readonly container: Container;
+export interface Armies extends MapLayer {
+  readonly screen: Container;
+  /** The light of battles. */
+  readonly glow: Container;
   /** How battles go: above the names, because that matters more. */
-  readonly marks: Container;
-  update(scene: WorldScene, resolution: number, time: number | null): void;
+  readonly top: Container;
+  update(scene: WorldScene, frame: FrameInfo): ReturnType<MapLayer['update']>;
 }
 
 const smooth = (from: number, to: number, x: number): number => {
@@ -40,7 +43,7 @@ export function createArmies(bakery: Bakery): Armies {
   const container = new Container();
   // The planes lie under all counters, or how many one has would be read as the number of another one.
   const [glow, planes, pieces, marks] = [createPool(), createPool(), createPool(), createPool()];
-  container.addChild(glow.container, planes.container, pieces.container);
+  container.addChild(planes.container, pieces.container);
 
   const keyOf = (piece: Piece): string => [
     piece.side, piece.nation, piece.model, piece.pose ?? 0, turned(piece.heading), piece.text, Math.round(piece.health * 16), Math.round((piece.order ?? 0) * 12), piece.selected,
@@ -143,9 +146,13 @@ export function createArmies(bakery: Bakery): Armies {
   });
 
   return {
-    container,
-    marks: marks.container,
-    update(scene, resolution, time) {
+    screen: container,
+    glow: glow.container,
+    top: marks.container,
+    destroy() {
+      for (const part of [container, glow.container, marks.container]) part.destroy({ children: true });
+    },
+    update(scene, { resolution, time, pixel }) {
       const { camera, view, chosen, state, player, balances, shapes, fire } = scene;
       const { scale } = camera;
       const stands = gather(scene.stands, scale);
@@ -215,7 +222,8 @@ export function createArmies(bakery: Bakery): Armies {
         if (!seen(middle.x, middle.y, 120)) continue;
         const beat = time === null ? 0.5 : 0.5 + 0.5 * Math.sin(time * 3.1 + province.length);
         const reach = Math.max(scale * 105, 24);
-        const light = glow.take(lightOf(), middle.x, middle.y, (reach * (1.6 + beat * 0.25)) / 128, 0.5 + 0.32 * beat);
+        // In map units, but never too small to see
+        const light = glow.take(lightOf(), center.x, center.y, ((reach * (1.6 + beat * 0.25)) / 128) * pixel, 0.5 + 0.32 * beat);
         light.blendMode = 'add';
         if (time !== null && scale > 0.2) for (let i = 0; i < 4; i++) {
           const part = (time * 0.16 + i / 4 + province.length * 0.13) % 1;
@@ -237,6 +245,7 @@ export function createArmies(bakery: Bakery): Armies {
       planes.end();
       pieces.end();
       marks.end();
+      return { more: false, drawing: false };
     },
   };
 }

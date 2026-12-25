@@ -9,16 +9,17 @@ import { wayThrough } from '../regionShapes';
 import { countersOn, marksOn, pieceSize, type WorldScene } from '../worldView';
 import { bow, drawInkArrow, drawMarch, drawStaffLine, smoothLine } from './arrows';
 import type { Bakery } from './bakery';
+import type { FrameInfo, MapLayer } from './frame';
 import { createPool } from './pool';
 
 /* Orders on the map: attacks, marches, the plans of armies, and what the player is drawing. */
 
-export interface Orders {
-  /** Arrows and lines, in map units. */
-  readonly container: Container;
-  /** The numbers of the armies, in pixels of the screen. */
-  readonly badges: Container;
-  update(scene: WorldScene, resolution: number, time: number | null): void;
+export interface Orders extends MapLayer {
+  /** Arrows and lines. */
+  readonly drawing: Container;
+  /** The numbers of the armies. */
+  readonly top: Container;
+  update(scene: WorldScene, frame: FrameInfo): ReturnType<MapLayer['update']>;
 }
 
 const PENCIL = '#ffe14d';
@@ -73,11 +74,13 @@ export function createOrders(bakery: Bakery): Orders {
     }
   }
 
-  function drawMoves(scene: WorldScene, zoom: number, time: number | null): void {
+  /** Returns whether there are any. */
+  function drawMoves(scene: WorldScene, zoom: number, time: number | null): boolean {
     const { state, shapes, drawn, path, camera } = scene;
     moves.clear();
     const reach = (PIECE / 2) * pieceSize(camera.scale);
-    for (const { side, points, count, picked, attacks, joins } of marchesOf(scene, isFar(camera))) {
+    const marches = marchesOf(scene, isFar(camera));
+    for (const { side, points, count, picked, attacks, joins } of marches) {
       if (camera.scale < 0.13 && !picked) continue;
       const color = picked ? PENCIL : sideLook[side]!.color;
       if (attacks !== null) drawInkArrow(moves, bow(points[0]!, points[1]!), { width: 10 * zoom, color, gap: state.battles[attacks] ? reach * 0.5 : 0, rim: picked ? '#3a2f08' : '#f6ecd2' });
@@ -88,21 +91,30 @@ export function createOrders(bakery: Bakery): Orders {
       const points = evened(wayThrough(shapes, path));
       drawInkArrow(moves, points.length === 2 ? bow(points[0]!, points[1]!, 0.05) : smoothLine(points), { width: 8 * zoom, color: PENCIL, rim: '#2c2408' });
     }
+    return marches.length > 0 || drawn.length > 0 || path.length > 1;
   }
 
+  let moved = false;
+
   return {
-    container,
-    badges: badges.container,
-    update(scene, resolution, time) {
+    drawing: container,
+    top: badges.container,
+    destroy() {
+      for (const part of [container, badges.container]) part.destroy({ children: true });
+    },
+    update(scene, { resolution, time }) {
       const { state, shapes, player, group, camera } = scene;
       // Seen from far away, lines and arrows would be too thin, and close up too thick.
       const zoom = Math.max(Math.min(0.85 / camera.scale, 0.55 / camera.scale + 0.35), 0.6);
       const step = Math.round(Math.log(zoom) / Math.log(1.08));
       const wide = 1.08 ** step;
       const now = [state.groups, state.holders, state.wars, shapes, player, group, step];
-      if (now.some((part, i) => part !== known[i])) drawPlans(scene, wide);
+      const planned = now.some((part, i) => part !== known[i]);
+      if (planned) drawPlans(scene, wide);
       known = now;
-      drawMoves(scene, wide, time);
+      // Arrows are drawn anew each time, and so is the empty map after the last one.
+      const before = moved;
+      moved = drawMoves(scene, wide, time);
       badges.begin();
       const spots = placeBadges(scene, countersOn(scene), marksOn(scene));
       for (const army of state.groups) {
@@ -112,6 +124,7 @@ export function createOrders(bakery: Bakery): Orders {
         badges.take(badgeOf(army.number, colorOf(army), army.id === group, resolution), x, y, badgeSize(camera.scale) / resolution);
       }
       badges.end();
+      return { more: false, drawing: planned || moved || before };
     },
   };
 }

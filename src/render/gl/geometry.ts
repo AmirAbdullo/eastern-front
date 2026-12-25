@@ -38,23 +38,6 @@ export function landOf(rings: readonly Ring[]): Ring[][] {
   return lands;
 }
 
-/** Takes the edge off sharp corners, which would show close up. */
-export function soften(ring: Ring): Ring {
-  const soft: Point[] = [];
-  ring.forEach((point, i) => {
-    const [before, after] = [ring.at(i - 1)!, ring[i + 1] ?? ring[0]!];
-    const [ax, ay, bx, by] = [before.x - point.x, before.y - point.y, after.x - point.x, after.y - point.y];
-    const [a, b] = [Math.hypot(ax, ay) || 1, Math.hypot(bx, by) || 1];
-    if ((ax * bx + ay * by) / (a * b) < -0.93) {
-      soft.push(point);
-      return;
-    }
-    const [p, q] = [Math.min(0.3, 5 / a), Math.min(0.3, 5 / b)];
-    soft.push({ x: point.x + ax * p, y: point.y + ay * p }, { x: point.x + ((ax * p + bx * q) * 0.25), y: point.y + ((ay * p + by * q) * 0.25) }, { x: point.x + bx * q, y: point.y + by * q });
-  });
-  return soft;
-}
-
 const vertices = (data: Float32Array): Buffer => new Buffer({ data, usage: BufferUsage.VERTEX | BufferUsage.COPY_DST });
 const indices = (data: Uint32Array): Buffer => new Buffer({ data, usage: BufferUsage.INDEX | BufferUsage.COPY_DST });
 

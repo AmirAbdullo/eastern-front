@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadMap } from '../../../data/map';
 import type { Point } from '../../core/hex';
 import { buildShapes } from '../regionShapes';
-import { chain, fills, landOf, ribbons, showSome, soften, someOf, type Parts } from './geometry';
+import { chain, fills, landOf, ribbons, showSome, someOf, type Parts } from './geometry';
 
 const square = (x: number, y: number, size: number): Point[] => [{ x, y }, { x: x + size, y }, { x: x + size, y: y + size }, { x, y: y + size }];
 
@@ -48,14 +48,6 @@ describe('the land as triangles', () => {
       return Math.abs(areaOf(fills([{ rings: outline, value: 1 }])) - inside) > inside * 0.03;
     });
     expect(holes.map(([id]) => id)).toEqual([]);
-  });
-
-  it('rounds corners a little and leaves straight lines alone', () => {
-    const line = [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }];
-    const soft = soften(line);
-    expect(soft).toContainEqual({ x: 50, y: 0 });
-    expect(soft).toHaveLength(4 * 3 + 1);
-    for (const { x, y } of soft) expect(x >= 0 && y >= 0 && x <= 100 && y <= 100).toBe(true);
   });
 });
 

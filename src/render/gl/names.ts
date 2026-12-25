@@ -10,18 +10,19 @@ import { badgeBox, badgeSpot } from '../plans';
 import { toScreen } from '../camera';
 import { countersOn, marksOn, pieceSize, type WorldScene } from '../worldView';
 import type { Bakery } from './bakery';
+import type { FrameInfo, MapLayer } from './frame';
 import { countryLabels, seaLabels, SERIF, type MapLabel } from './labels';
 import { createPool } from './pool';
 
 /* Everything written on the map. Large names belong to the land and grow with it; names of places keep their size on the screen. */
 
-export interface Names {
-  /** Names of countries and seas, in map units. */
-  readonly large: Container;
-  /** Names of places, in pixels of the screen. */
-  readonly small: Container;
-  /** Returns whether some name is still fading in or out. Comes after the orders: names keep clear of the numbers of armies. */
-  update(scene: WorldScene, resolution: number, passed: number): boolean;
+export interface Names extends MapLayer {
+  /** Names of countries and seas. */
+  readonly drawing: Container;
+  /** Names of places. */
+  readonly screen: Container;
+  /** Comes after the orders: names keep clear of the numbers of armies. */
+  update(scene: WorldScene, frame: FrameInfo): ReturnType<MapLayer['update']>;
 }
 
 const smooth = (from: number, to: number, x: number): number => {
@@ -177,14 +178,18 @@ export function createNames(bakery: Bakery): Names {
   }
 
   return {
-    large,
-    small,
-    update(scene, resolution, passed) {
+    drawing: large,
+    screen: small,
+    destroy() {
+      for (const container of [large, small]) container.destroy({ children: true });
+    },
+    update(scene, { resolution, still, passed }) {
       const { state, shapes, world, camera, view, player } = scene;
       const { scale } = camera;
       const now = [shapes, state.owners, world];
       if (now[0] !== from[0]) place(seas, seaLabels(shapes));
-      if (now.some((part, i) => part !== from[i])) place(countries, countryLabels(state, shapes, world));
+      const changed = now.some((part, i) => part !== from[i]);
+      if (changed) place(countries, countryLabels(state, shapes, world));
       from = now;
       const close = 1 - 0.62 * smooth(0.42, 0.72, scale);
       for (const [container, most] of [[seas, 0.85], [countries, close]] as const) {
@@ -324,7 +329,7 @@ export function createNames(bakery: Bakery): Names {
       pool.begin();
       for (const [key, name] of shown) {
         if (!wanted.has(key)) name.aim = 0;
-        const step = passed / FADE;
+        const step = still ? 1 : passed / FADE;
         name.alpha = name.aim > name.alpha ? Math.min(name.alpha + step, 1) : Math.max(name.alpha - step * 1.6, name.aim);
         if (name.alpha !== name.aim) moving = true;
         if (name.alpha <= 0 && name.aim === 0) {
@@ -339,7 +344,7 @@ export function createNames(bakery: Bakery): Names {
         pool.take(name.texture, Math.round(name.x * resolution) / resolution, Math.round(name.y * resolution) / resolution, dot / resolution, name.alpha);
       }
       pool.end();
-      return moving;
+      return { more: moving, drawing: changed };
     },
   };
 }
