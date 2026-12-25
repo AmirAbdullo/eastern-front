@@ -8,17 +8,18 @@ import { createCampaign } from './world';
 
 const world: World = { scenario: barbarossa, rules: campaignRules };
 /** The map is the same, but this one is not in the save. */
-const other: World = { ...world, scenario: { ...barbarossa, id: 'other', regions: {} } };
+const other: World = { ...world, scenario: { ...barbarossa, id: 'other', regions: {}, provinces: {} } };
 const worlds = [other, world];
 const start = createCampaign(world, 5);
 const attacking = give(
   world, start, 'germany',
   { type: 'train', region: 'breslau', unitType: 'infantry' },
-  { type: 'move', unitIds: idsIn(start, 'warsaw'), to: 'bialystok' },
+  { type: 'move', unitIds: idsIn(start, 'warsaw-2'), to: 'bialystok' },
 );
-const days = pass(world, attacking, 1).state;
+// One tick: against a surprised enemy, the battle is over the next day.
+const days = pass(world, attacking, 0.25).state;
 const fighting = give(
-  world, days, 'germany', { type: 'fight', region: 'bialystok' }, { type: 'battle', action: { type: 'endTurn' } },
+  world, days, 'germany', { type: 'fight', province: 'bialystok' }, { type: 'battle', action: { type: 'endTurn' } },
 );
 
 describe('saves', () => {
@@ -64,6 +65,9 @@ describe('saves', () => {
     ['campaign.owners.moscow', undefined],
     ['campaign.owners.moscow', 'france'],
     ['campaign.owners.atlantis', 'ussr'],
+    ['campaign.holders.moscow', undefined],
+    ['campaign.holders.moscow', 'france'],
+    ['campaign.holders.atlantis', 'ussr'],
     ['campaign.factions', { atlantis: 'x' }],
     ['campaign.wars', ['ussr|germany']],
     ['campaign.industry.germany.pool.guns', -5],
@@ -77,7 +81,7 @@ describe('saves', () => {
     ['campaign.units.0.hp', 0],
     ['campaign.units.0.org', 101],
     ['campaign.units.0.type', 'toString'],
-    ['campaign.units.0.region', 'moscow'],
+    ['campaign.units.0.province', 'moscow'],
     ['campaign.units.0.path', ['moscow']],
     ['campaign.units.0.covered', -1],
     ['campaign.units.0.id', 'germany-infantry-2'],
@@ -85,7 +89,7 @@ describe('saves', () => {
     ['campaign.training.0.unitType', 'ship'],
     ['campaign.training.0.ready', 1.5],
     ['campaign.battles.bialystok.attacker', 'nobody'],
-    ['campaign.hexBattle.region', 'warsaw'],
+    ['campaign.hexBattle.province', 'warsaw'],
     ['campaign.hexBattle.attackerIds', []],
     ['campaign.hexBattle.state.map.cols', 5],
     ['campaign.hexBattle.state.map.terrain.0', 'lava'],
@@ -104,9 +108,12 @@ describe('saves', () => {
   });
 });
 
-describe('saves from before the map was redrawn', () => {
+describe('saves from before there were provinces', () => {
   it('are refused, and it says why', () => {
-    const old = { ...JSON.parse(writeSave({ player: 'germany', campaign: start })), schema: 7 };
+    // Armies stood in regions then, and nobody held provinces.
+    const { holders: _, units, ...rest } = start;
+    const campaign = { ...rest, schema: 7, units: units.map(({ province, ...unit }) => ({ ...unit, region: province })) };
+    const old = { game: 'eastern-front', schema: 7, player: 'germany', campaign };
     const read = (save: unknown) => {
       try {
         readSave(JSON.stringify(save), worlds);
@@ -116,6 +123,7 @@ describe('saves from before the map was redrawn', () => {
       return null;
     };
     expect(read(old)).toMatchObject({ name: 'BadSaveError', outdated: true });
+    for (let schema = 1; schema <= 8; schema++) expect(read({ game: 'eastern-front', schema }), `${schema}`).toMatchObject({ outdated: true });
     expect(read({ ...old, schema: 99 })).toMatchObject({ name: 'BadSaveError', outdated: false });
   });
 });

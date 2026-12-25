@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { boost, daysLeft, focusStatus, helpFor, nextFocus } from './focus';
 import { factoriesOf, outputOf, resourcesOf } from './industry';
 import { annex, declareWar, joinFaction, takeRegions } from './politics';
+import { readSave, writeSave } from './save';
 import { give, idsIn, pass, testWorld } from './testWorld';
 import type { CampaignEvent, CampaignScenario, CampaignState, FocusDef, FocusEffect, FocusTree, World } from './types';
 import { areEnemies, areFriends, createCampaign } from './world';
@@ -124,7 +125,7 @@ describe('land without a fight', () => {
   it('comes with the army and the stores of a country that is taken over', () => {
     const { w, s } = begin({}, {}, { redWood: { foot: 2 } });
     const after = annex(s, w, 'red', 'pink', []);
-    expect([after.owners.redWood, after.homes.redWood]).toEqual(['red', 'red']);
+    expect([after.owners.redWood, after.holders.redWood, after.homes.redWood]).toEqual(['red', 'red', 'red']);
     expect(after.units.map(({ side }) => side)).toEqual(['red', 'red']);
     expect(after.industry.red!.pool.arms).toBeGreaterThanOrEqual(s.industry.red!.pool.arms!);
   });
@@ -135,5 +136,14 @@ describe('land without a fight', () => {
     expect(idsIn(part, 'middle').length + idsIn(part, 'blueCity').length).toBe(1);
     const gone = takeRegions(s, w, 'red', ['blueWood'], []);
     expect([gone.units.length, gone.wars]).toEqual([1, []]);
+  });
+
+  it('takes its factories off the lines of whoever had it, so that it can be saved', () => {
+    const { w, s } = begin({ a: focus([{ type: 'take', regions: ['middle'], from: ['blue'] }]) });
+    const { state } = pass(w, give(w, s, 'red', { type: 'focus', focus: 'a' }), 5);
+    expect([state.owners.middle, factoriesOf(state, w, 'blue')]).toEqual(['red', 60]);
+    expect(Object.values(state.industry.blue!.lines).reduce((sum, { factories }) => sum + factories, 0)).toBe(60);
+    const save = { player: 'red', campaign: state };
+    expect(readSave(writeSave(save), [w])).toEqual(save);
   });
 });
