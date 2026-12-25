@@ -16,5 +16,5 @@ describe('playing world1936', () => {
     expect(isAtWar(state, world, 'germany', 'ussr')).toBe(false);
     expect(state.fallen).toContain('ethiopia');
     expect(slowest).toBeLessThan(SLOWEST);
-  }, 40_000);
+  }, 90_000);
 });

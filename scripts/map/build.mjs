@@ -178,15 +178,16 @@ writeFileSync('data/map/provinces.json', `{"provinces":[\n${facts.map(({ id, reg
 
 const kb = (part) => `${Math.round(JSON.stringify(part).length / 1024)} KB`;
 const neighbors = new Map(facts.map(({ id }) => [id, []]));
-const place = new Map(facts.map(({ id, at }) => [id, at]));
+// Rounded as in the file, or the game would sometimes look for the map of another side.
+const place = new Map(facts.map(({ id, at }) => [id, short(at)]));
 for (const { a, b } of [...links, ...crossings]) {
   neighbors.get(a).push(b);
   neighbors.get(b).push(a);
 }
-const fields = facts.map(({ id, at, size, isMain, region, points }) => ({
-  at, ways: [...new Set(neighbors.get(id).map((other) => wayOf(place.get(other), at)))],
+const fields = facts.map(({ id, at, size, isMain, region, points, terrain }) => ({
+  at, ways: [...new Set(neighbors.get(id).map((other) => wayOf(place.get(other), place.get(id))))],
   // About as much ground as the province has
-  across: Math.min(Math.max(Math.round(Math.sqrt(size) / 19), 3), 10), isBig: isMain && bigCities.includes(regions[region].id), hasTown: points > 0,
+  across: Math.min(Math.max(Math.round(Math.sqrt(size) / 19), 3), 10), isBig: isMain && bigCities.includes(regions[region].id), hasTown: points > 0, terrain,
 }));
 const battles = await share('battles', { source: { ground: grid.ground, rivers: rivers.lines }, facts: fields }, facts.map((_, i) => i));
 writeFileSync('data/map/battles.json', JSON.stringify(Object.fromEntries(facts.map(({ id }, i) =>

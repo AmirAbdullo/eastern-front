@@ -1,10 +1,9 @@
 import { factoriesOf } from '../src/core/campaign/industry';
 import type { CampaignEvent, CampaignState } from '../src/core/campaign/types';
-import { dayOf } from '../src/core/campaign/world';
 import { campaignRules } from '../data/campaigns/campaignRules';
 import { strategicWeights } from '../data/strategicAi';
 import { playTick } from '../src/ai/strategic';
-import { createCampaign } from '../src/core/campaign/world';
+import { createCampaign, dayOf, ticksPerDay } from '../src/core/campaign/world';
 import { worldOf } from './campaigns';
 import type { Trial } from './tune';
 
@@ -13,8 +12,9 @@ const war = (side: string, on: string) => (event: CampaignEvent) => event.type =
 const falls = (side: string) => (event: CampaignEvent, holders: CampaignState['holders']) =>
   (event.type === 'capitulated' && event.side === side) || (event.type === 'annexed' && event.other === side) ||
   !Object.values(holders).includes(side);
-const taken = (region: string, ...by: string[]) => (event: CampaignEvent) =>
-  event.type === 'captured' && event.province === region && (by.length === 0 || by.includes(event.side));
+/** A city falls, whoever holds the rest of its state. */
+const taken = (city: string, ...by: string[]) => (event: CampaignEvent) =>
+  event.type === 'captured' && event.province === city && (by.length === 0 || by.includes(event.side));
 
 /** What happened when, to compare with the campaigns the computer plays. */
 export const milestones: readonly (readonly [name: string, real: string, test: (event: CampaignEvent, holders: CampaignState['holders']) => boolean, side?: string])[] = [
@@ -44,15 +44,16 @@ export const milestones: readonly (readonly [name: string, real: string, test: (
 
 export interface Course {
   readonly dates: readonly (string | null)[];
-  readonly winner: string;
+  /** Nobody, when it was stopped before that. */
+  readonly winner: string | null;
   readonly end: string;
   /** Who holds the cities that decide the war, in the end. */
   readonly holders: Readonly<Record<string, string>>;
   readonly factories: Readonly<Record<string, number>>;
 }
 
-/** Plays one campaign and notes the first date of every milestone. */
-export function course(id: string, seed: number, { rules, combat, weights, scenario }: Trial = {}): Course {
+/** Plays one campaign, for so many days at most, and notes the first date of every milestone. */
+export function course(id: string, seed: number, { rules, combat, weights, scenario }: Trial = {}, days = Infinity): Course {
   const base = worldOf(id);
   const world = {
     scenario: { ...base.scenario, ...scenario },
@@ -62,7 +63,7 @@ export function course(id: string, seed: number, { rules, combat, weights, scena
   let state = createCampaign(world, seed * 7919 + 1);
   // Countries that are gone before the start did not fall in this game.
   const missing = new Set(milestones.flatMap(([, , , side], i) => (side && !Object.values(state.holders).includes(side) ? [i] : [])));
-  while (!state.winner) {
+  while (!state.winner && state.tick < days * ticksPerDay(world)) {
     const result = playTick(state, world, { ...strategicWeights, ...weights });
     state = result.state;
     for (const event of result.events) {

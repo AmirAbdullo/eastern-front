@@ -1,5 +1,6 @@
 // When the big events of the war happen in games the computer plays alone, next to the real dates:
-//   node scripts/run-milestones.mjs world1939 8 '{"combat":{"bite":0.03}}'
+//   node scripts/run-milestones.mjs world1939 8 '{"combat":{"bite":0.03}}' 700
+// The last number is how many days to play, since a whole world war takes some minutes. Without it, they go on to the end.
 import { fork } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -7,16 +8,16 @@ import { runnerImport } from 'vite';
 
 const { module } = await runnerImport('./scripts/milestones.ts');
 if (process.send) {
-  const [, , id, seed, trial] = process.argv;
-  process.send(module.course(id, Number(seed), JSON.parse(trial)), () => process.exit());
+  const [, , id, seed, trial, days] = process.argv;
+  process.send(module.course(id, Number(seed), JSON.parse(trial), Number(days || Infinity)), () => process.exit());
 } else {
-  const [, , id = 'world1936', games = '8', trial = '{}'] = process.argv;
+  const [, , id = 'world1936', games = '8', trial = '{}', days = ''] = process.argv;
   const waiting = Array.from({ length: Number(games) }, (_, seed) => seed);
   const courses = [];
   const work = async () => {
     for (let seed = waiting.shift(); seed !== undefined; seed = waiting.shift()) {
       courses[seed] = await new Promise((resolve, reject) => {
-        const child = fork(fileURLToPath(import.meta.url), [id, String(seed), trial]);
+        const child = fork(fileURLToPath(import.meta.url), [id, String(seed), trial, days]);
         child.on('message', resolve);
         child.on('exit', (code) => reject(new Error(`Game ${seed} stopped early (code ${code})`)));
       });

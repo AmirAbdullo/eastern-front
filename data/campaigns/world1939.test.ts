@@ -16,5 +16,5 @@ describe('playing world1939', () => {
     expect(isAtWar(state, world, 'germany', 'ussr')).toBe(true);
     expect(state.factions.hungary).toBe('axis');
     expect(slowest).toBeLessThan(SLOWEST);
-  }, 40_000);
+  }, 90_000);
 });

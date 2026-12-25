@@ -1,4 +1,5 @@
 import type { Amounts, CampaignScenario, RegionDef } from '../../src/core/campaign/types';
+import type { Edges } from '../../src/render/regionShapes';
 import { minorNations } from './nations';
 import { provincesFor } from './provinces';
 
@@ -156,7 +157,16 @@ export const europeResources: Readonly<Record<string, Amounts>> = {
   birmingham: { steel: 7 }, scotland: { steel: 3 }, york: { steel: 3 }, alexandria: { oil: 4 },
 };
 
+/** The part of the map that each of the shorter campaigns shows, in degrees. */
+export const views = {
+  grandCampaign: { west: -10.8, east: 49, south: 28.4, north: 64.4 },
+  barbarossa: { west: 10.4, east: 49, south: 42.4, north: 64.4 },
+  overlord: { west: -11.5, east: 21, south: 35.6, north: 59.2 },
+  rostov: { west: 30.6, east: 48.6, south: 42.6, north: 53.4 },
+};
+
 export interface Setup {
+  readonly view: Edges;
   /** Which side each country is on. A country that is not named here takes no part. */
   readonly nations: Readonly<Record<string, string>>;
   /** Countries that take part only with these regions. */
@@ -168,13 +178,13 @@ export interface Setup {
 }
 
 /** The regions of a campaign, and whose troops defend those that are not held by their own country. */
-export function takePart({ nations, only = {}, heldBy = {}, factories: changed = {} }: Setup): Pick<CampaignScenario, 'regions' | 'provinces' | 'troops'> {
+export function takePart({ view, nations, only = {}, heldBy = {}, factories: changed = {} }: Setup): Pick<CampaignScenario, 'regions' | 'provinces' | 'troops'> {
   const taken = Object.entries(europeRegions).filter(
     ([id, [nation]]) => nations[nation] !== undefined && (only[nation]?.includes(id) ?? true),
   );
   return {
     troops: heldBy,
-    provinces: provincesFor(Object.fromEntries(taken.map(([id, [nation]]) => [id, nation]))),
+    provinces: provincesFor(Object.fromEntries(taken.map(([id, [nation]]) => [id, nation])), view),
     regions: Object.fromEntries(
       taken.map(([id, [nation, normal]]): [string, RegionDef] => {
         const home = nations[nation]!;

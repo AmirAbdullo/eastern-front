@@ -126,8 +126,8 @@ function namesAbroad(places: readonly { readonly country: string; readonly at: P
 }
 
 /**
- * The map of a campaign: the part of the world in `view`, with the regions that take part. The rest is land outside the
- * war, so a region has the same borders in every campaign.
+ * The map of a campaign: the part of the world in `view`, with the provinces that take part. The rest is land outside the
+ * war, so a province has the same borders in every campaign.
  */
 export function buildShapes(view: Edges = mapEdges, played: (id: string) => boolean = () => true): WorldShapes {
   if (!map) throw new Error('The map is not loaded');
@@ -146,8 +146,7 @@ export function buildShapes(view: Edges = mapEdges, played: (id: string) => bool
   const near = (lines: readonly (readonly Point[])[]) => lines.map((line) => line.map(move)).filter(isNear);
 
   const ids = Object.keys(drawing.provinces);
-  const plays = (id: string) => played(provinceFacts[id]!.region);
-  const idOf = (number: number) => (number > 0 && plays(ids[number - 1]!) ? ids[number - 1]! : null);
+  const idOf = (number: number) => (number > 0 && played(ids[number - 1]!) ? ids[number - 1]! : null);
   const borders = world.borders.map((line) => line.map(move));
   const ringOf = (ring: readonly number[]) => ring.flatMap((arc) => {
     const line = borders[arc < 0 ? -1 - arc : arc]!;
@@ -155,7 +154,7 @@ export function buildShapes(view: Edges = mapEdges, played: (id: string) => bool
   });
   const countryOf = (number: number) => (number > 0 ? regionFacts[provinceFacts[ids[number - 1]!]!.region]!.owners.split(' ')[0] : number);
   const provinces = new Map(ids.flatMap((id, i): [string, ProvinceShape][] => {
-    if (!plays(id)) return [];
+    if (!played(id)) return [];
     const { middle, at, rings } = drawing.provinces[id]!;
     const number = i + 1;
     const own = rings.map((ring) => ring.map((arc): Border => {
@@ -188,7 +187,12 @@ export function buildShapes(view: Edges = mapEdges, played: (id: string) => bool
       return { country: regionFacts[id]!.owners.split(' ').at(-1)!, at: move({ x: x!, y: y! }) };
     }).filter(({ at }) => shows(at))),
     towns: Object.entries(towns).map(([id, [lon, lat]]) => ({ id, at: place(lon, lat) })).filter(({ at }) => shows(at)),
-    outside: [...drawing.rest, ...regionIds.filter((id) => !played(id)).map((id) => drawing.regions[id]!)]
+    // Whole regions, and provinces that are left out of one that takes part
+    outside: [
+      ...drawing.rest,
+      ...regionIds.filter((id) => !played(id)).map((id) => drawing.regions[id]!),
+      ...ids.filter((id) => !played(id) && played(provinceFacts[id]!.region)).map((id) => drawing.provinces[id]!.rings),
+    ]
       .map((rings) => rings.map(ringOf)).filter((rings) => rings.some(isNear)),
     outsideBorders: borders.filter((line, i) => {
       const [a, b, dry] = drawing.borders[i]!;
