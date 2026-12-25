@@ -16,6 +16,8 @@ export interface Bakery {
 }
 
 const MOST = 900;
+/** 80 MB of pictures at most, and as much again on the graphics card. Close up on a sharp screen, one piece alone has 0.6 MB. */
+const MOST_PIXELS = 20_000_000;
 /** How many pictures are painted in one frame, so that the map does not stall. */
 const AT_ONCE = 14;
 
@@ -31,7 +33,7 @@ interface Kept {
 export function createBakery(): Bakery {
   const kept = new Map<string, Kept>();
   const last = new Map<string, Kept>();
-  let [frame, painted, behind] = [0, 0, false];
+  let [frame, painted, behind, pixels] = [0, 0, false, 0];
   return {
     get(key, width, height, paint, who) {
       let entry = kept.get(key);
@@ -50,6 +52,7 @@ export function createBakery(): Bakery {
           canvas.height = Math.ceil(height);
           entry = { texture: textureOf(canvas), canvas, used: frame, borrowed: false, stale: false };
           kept.set(key, entry);
+          pixels += canvas.width * canvas.height;
         }
         const { canvas } = entry;
         const ctx = canvas.getContext('2d')!;
@@ -78,11 +81,12 @@ export function createBakery(): Bakery {
       const wasBehind = behind;
       frame++;
       [painted, behind] = [0, false];
-      if (kept.size > MOST && frame % 60 === 0) {
-        for (const [key, { texture, used }] of kept) {
+      if ((kept.size > MOST || pixels > MOST_PIXELS) && frame % 60 === 0) {
+        for (const [key, { texture, canvas, used }] of kept) {
           if (used > frame - 240) continue;
           texture.destroy(true);
           kept.delete(key);
+          pixels -= canvas.width * canvas.height;
         }
         for (const [who, { texture }] of last) if (texture.destroyed) last.delete(who);
       }
