@@ -62,7 +62,9 @@ export async function createGlMap(): Promise<GlMap | null> {
   canvas.className = 'gl-map';
   canvas.setAttribute('aria-hidden', 'true');
   const gl = canvas.getContext('webgl2', {
-    alpha: false, antialias: true, stencil: true, depth: false, premultipliedAlpha: true, preserveDrawingBuffer: false,
+    // The targets of gl/frame.ts have smooth edges and masks, and the canvas only gets finished pictures. PixiJS complains without
+    // a stencil, so it stays.
+    alpha: false, antialias: false, stencil: true, depth: false, premultipliedAlpha: true, preserveDrawingBuffer: false,
     powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true,
   });
   if (!gl) return null;
@@ -75,7 +77,7 @@ export async function createGlMap(): Promise<GlMap | null> {
   const { pictures } = world;
 
   const renderer = new WebGLRenderer();
-  await renderer.init({ canvas, context: gl, width: 8, height: 8, antialias: true, backgroundColor: '#1c3440', clearBeforeRender: true });
+  await renderer.init({ canvas, context: gl, width: 8, height: 8, antialias: false });
   let lost = false;
   let onLost = (): void => {};
   canvas.addEventListener('webglcontextlost', () => {
@@ -96,9 +98,9 @@ export async function createGlMap(): Promise<GlMap | null> {
   const maps = new Map<WorldShapes, Kept>();
   let shown: readonly MapLayer[] | null = null;
 
-  /** Puts the layers of a map where they belong, from the bottom up. */
-  function show(layers: readonly MapLayer[]): void {
-    if (shown === layers) return;
+  /** Puts the layers of a map where they belong, from the bottom up. Returns whether that changed anything. */
+  function show(layers: readonly MapLayer[]): boolean {
+    if (shown === layers) return false;
     shown = layers;
     const filled = (kind: 'surface' | 'drawing' | 'glow') => layers.flatMap((layer) => layer[kind] ?? []);
     for (const spot of [frame.surface, frame.drawing, frame.glow, frame.screen]) spot.removeChildren();
@@ -106,6 +108,7 @@ export async function createGlMap(): Promise<GlMap | null> {
     frame.drawing.addChild(...filled('drawing'), names.drawing, orders.drawing);
     frame.glow.addChild(...filled('glow'), armies.glow);
     frame.screen.addChild(armies.screen, names.screen, armies.top, orders.top);
+    return true;
   }
 
   function* steps(scene: WorldScene): Generator<void> {
@@ -178,12 +181,12 @@ export async function createGlMap(): Promise<GlMap | null> {
       if (lost) return false;
       const { basis, layers } = maps.get(scene.shapes)!;
       const info = frame.begin(scene, now, still);
-      show(layers);
+      const isOther = show(layers);
       basis.update(info);
       // All of them, also when the first one says that there is more.
       const loading = [world.later(scene, info), relief.step(info)].includes(true);
       const changed = update(layers, scene, info);
-      frame.end(scene, info, changed);
+      frame.end(scene, info, { ...changed, drawing: changed.drawing || isOther });
       const behind = bakery.sweep();
       return loading || changed.more || behind;
     },

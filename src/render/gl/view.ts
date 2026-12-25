@@ -88,10 +88,10 @@ export interface Basis {
   onLand(spot: Spot): [inside: Container, mask: MapMesh];
   /**
    * What takes lines off the lakes, to be added to `drawing` right above them. Lakes cannot be holes in the mask: some of them
-   * touch, and that breaks the triangles. So far they are painted once more over the lines, as `painted` says. As soon as
-   * `drawing` has a target of its own, plain areas that erase do it, and nobody asks for `painted` any more.
+   * touch, and that breaks the triangles. So plain areas erase what lies below them. The water itself is in `surface`, where it
+   * can move while `drawing` is kept. `painted` is from the time when both had one target, and nobody asks for it any more.
    */
-  offLakes(painted: (lakes: Geometry) => MapMesh): MapMesh[];
+  offLakes(painted?: (lakes: Geometry) => MapMesh): MapMesh[];
   /** Before the layers of this map get their update. */
   update(frame: FrameInfo): void;
   /** After the layers are gone. */
@@ -119,7 +119,12 @@ export function* createBasis(shapes: WorldShapes, sky: Sky): Generator<void, Bas
       inside.mask = mask;
       return [inside, mask];
     },
-    offLakes: (painted) => (lakes ? [painted(lakes)] : []),
+    offLakes() {
+      if (!lakes) return [];
+      const hole = flatOf(drawing, lakes, '#ffffff', 1);
+      hole.blendMode = 'erase';
+      return [hole];
+    },
     update({ pixel, surfaceTexel, drawingTexel, glowTexel }) {
       for (const [{ shared: { view } }, texel] of [[surface, surfaceTexel], [drawing, drawingTexel], [glow, glowTexel]] as const) {
         [view.uniforms.uPixel, view.uniforms.uTexel] = [pixel, texel];
