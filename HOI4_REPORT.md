@@ -232,3 +232,74 @@ Every country now has its real flag, 45 in all, each drawn for this game as a ve
 - The news about a war you declare now shows at once. Before, it waited until time ran again.
 
 [docs/flags.md](docs/flags.md) lists every flag with its years, sources and doubts, and says how to add or change one.
+
+## Look and feel of a finished game (tag `commercial-1`)
+
+The rules and the balance are the same as before. In every picture, before is on the left and after on the right.
+
+### Every screen
+
+**Title.** The map behind it is the real one and drifts slowly.
+
+![Title](docs/commercial/title.jpg)
+
+**Campaign.** The map is now drawn on the graphics card with PixiJS: painted land with light on the mountains, moving water, soft borders in the colors of the countries, glowing fronts, and names of countries that follow their shape and fade as you come closer.
+
+![Campaign](docs/commercial/campaign.jpg)
+
+**A region.**
+
+![Region](docs/commercial/region.jpg)
+
+**A long war.**
+
+![War](docs/commercial/war.jpg)
+
+**The whole world.**
+
+![World](docs/commercial/world.jpg)
+
+**A battle you lead yourself.** The ground is a painted model on a table, with the real rivers, woods and coasts around the city, and snow in winter.
+
+![Battle](docs/commercial/battle.jpg)
+
+![Practice battle](docs/commercial/practice.jpg)
+
+**Production and focuses.**
+
+![Production](docs/commercial/production.jpg)
+
+![Focuses](docs/commercial/focuses.jpg)
+
+**Menu, how to play, about.**
+
+![Menu](docs/commercial/menu.jpg)
+
+![How to play](docs/commercial/howto.jpg)
+
+![About](docs/commercial/about.jpg)
+
+**Phone.** Title, campaign and battle, each before and after.
+
+![Phone](docs/commercial/phones.jpg)
+
+### New screens
+
+A battle opens with a title and ends with an after-action report: losses on both sides, the best unit, medals, and what the result means for the campaign.
+
+![Opening and report of a battle](docs/commercial/new-battle.jpg)
+
+A tutorial, and settings with volumes for music and effects.
+
+![Tutorial and settings](docs/commercial/new-tutorial.jpg)
+
+### What is in
+
+- **Map:** land, relief, water, politics, borders, fronts, names and pieces are layers of their own. Details appear step by step as you zoom in. Without WebGL the old map is used, and also when the graphics card fails in the middle of a game.
+- **War room:** one look for every screen, in iron, brass and paper, with our own icons, tooltips and messages. [STYLE.md](STYLE.md) has the rules.
+- **Battles:** an opening, muzzle flashes, tracers, smoke, wrecks, damage numbers, red light at the edge when you lose strength, and the report. Everything can be skipped, and "reduce motion" is respected.
+- **Sound:** an orchestra that is synthesized in the browser. The music is composed while it plays, darkens when you go to war, and in a battle follows how tense it is. 31 effects. Volumes and mute are remembered. [docs/sound.md](docs/sound.md) says how it works.
+- **Tutorial:** the Soviet attack on Rostov in November 1941, in 18 short steps: moving, attacking from two sides, leading a battle, production, training and armies. Besides that, eight hints in normal campaigns, which can be turned off.
+- **Desktop app:** Electron, with an installer and a zip for Windows, full screen, and saves as files. [BUILD_DESKTOP.md](BUILD_DESKTOP.md) has the commands.
+- **Steam:** [STEAM_PREP.md](STEAM_PREP.md) is the checklist, with the parts that only you can do marked.
+
