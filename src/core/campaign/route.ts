@@ -181,33 +181,48 @@ const JOURNEYS = 400;
 /** About how many days an army on foot needs from one province to another, with ships where it takes them, whoever holds what. */
 export function journeyTo(world: World, to: string): (from: string) => number {
   const { provinces } = world.scenario;
-  const { ids, number, links } = atlasOf(world);
   let known = journeys.get(provinces);
   if (!known) journeys.set(provinces, (known = new Map()));
   let days = known.get(to);
   if (!days) {
-    const { speed, ground, seaSpeed } = world.rules;
-    const pace = Math.min(...Object.values(speed));
-    days = new Float32Array(ids.length).fill(Infinity);
-    const start = number.get(to)!;
-    const open = new Heap();
-    days[start] = 0;
-    open.push(start, 0);
-    while (open.size > 0) {
-      const [here, cost] = open.pop();
-      if (cost > days[here]!) continue;
-      const { neighbors, sea, terrain } = provinceDef(world, ids[here]!);
-      for (const next of links[here]!) {
-        const other = ids[next]!;
-        const total = Math.fround(cost + neighbors[other]! / (sea?.includes(other) ? seaSpeed : pace * ground[terrain]!.speed));
-        if (total >= days[next]!) continue;
-        days[next] = total;
-        open.push(next, total);
-      }
-    }
+    days = daysToAny(world, [to]);
     if (known.size >= JOURNEYS) known.clear();
     known.set(to, days);
   }
+  const { number } = atlasOf(world);
   const found = days;
   return (from) => found[number.get(from)!]!;
+}
+
+/** The same to the closest of several provinces. Never remembered, so not for every unit. */
+export function journeyToAny(world: World, places: readonly string[]): (from: string) => number {
+  const { number } = atlasOf(world);
+  const found = daysToAny(world, places);
+  return (from) => found[number.get(from)!]!;
+}
+
+function daysToAny(world: World, places: readonly string[]): Float32Array {
+  const { ids, number, links } = atlasOf(world);
+  const { speed, ground, seaSpeed } = world.rules;
+  const pace = Math.min(...Object.values(speed));
+  const days = new Float32Array(ids.length).fill(Infinity);
+  const open = new Heap();
+  for (const place of places) {
+    const start = number.get(place)!;
+    days[start] = 0;
+    open.push(start, 0);
+  }
+  while (open.size > 0) {
+    const [here, cost] = open.pop();
+    if (cost > days[here]!) continue;
+    const { neighbors, sea, terrain } = provinceDef(world, ids[here]!);
+    for (const next of links[here]!) {
+      const other = ids[next]!;
+      const total = Math.fround(cost + neighbors[other]! / (sea?.includes(other) ? seaSpeed : pace * ground[terrain]!.speed));
+      if (total >= days[next]!) continue;
+      days[next] = total;
+      open.push(next, total);
+    }
+  }
+  return days;
 }

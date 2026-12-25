@@ -7,7 +7,7 @@ import { frontProvinces, planZone } from '../core/campaign/groups';
 import {
   BUILDING, factoriesOf, hasFor, missingOf, needsOf, resourcesOf, splitFactories, take, wearOf,
 } from '../core/campaign/industry';
-import { canEnter, findRoute, journeyTo, stepsTo } from '../core/campaign/route';
+import { canEnter, findRoute, journeyTo, journeyToAny, stepsTo } from '../core/campaign/route';
 import type {
   ArmyGroup, CampaignEvent, CampaignResult, CampaignState, CampaignUnit, Order, Stance, World,
 } from '../core/campaign/types';
@@ -38,7 +38,7 @@ export interface StrategicWeights {
   /** Pull of a big or fortified city of our own close behind the front, and how many steps away the front may be for that. */
   readonly hold: number;
   readonly close: number;
-  /** Nobody is sent on a journey of more days than this. */
+  /** Nobody is sent on a journey of more days than this, unless a great enemy has given up and there is no front any closer. */
   readonly journey: number;
   /** How far a battle must lean our way, from 0 to 1, before we start it, and before we give up on it. */
   readonly attackAt: number;
@@ -637,6 +637,16 @@ function deploy(survey: Survey, busy: ReadonlySet<string>): Order[] {
     return lacks.get(b)! < enough(b) || -lacks.get(a)! < enough(a);
   };
 
+  // Nobody marches for half a year to a front. But once a great enemy has given up, armies with no other front near them go
+  // wherever the war still is: otherwise America would stay in Europe for good and Japan would be left alone.
+  const isOver = world.scenario.majors?.some((major) => state.fallen.includes(major) && !areFriends(state, side, major)) ?? false;
+  let toFighting: ((from: string) => number) | null = null;
+  const isIdle = (from: string) => {
+    if (!isOver || front.length === 0) return false;
+    toFighting ??= journeyToAny(world, front);
+    return toFighting(from) > weights.journey;
+  };
+
   const orders: Order[] = [];
   const piece = piecesOf(survey);
   for (const to of places.toSorted((a, b) => missing(b) - missing(a))) {
@@ -652,7 +662,7 @@ function deploy(survey: Survey, busy: ReadonlySet<string>): Order[] {
         const worthy = full(survey, unit);
         if (missing(to) < worthy * 0.6) break search;
         if (-missing(id) < worthy * 0.6 || unit.province in state.battles || isBound(id, to)) continue;
-        if (unit.org < 30 || daysFrom(unit.province) > weights.journey) continue;
+        if (unit.org < 30 || (daysFrom(unit.province) > weights.journey && !isIdle(unit.province))) continue;
         // Who is still on the way may have been cut off from where it was going.
         if (unit.province !== id && !findRoute(state, world, side, unit.province, to)) continue;
         orders.push({ type: 'move', unitIds: [unit.id], to, byPlan: true });
