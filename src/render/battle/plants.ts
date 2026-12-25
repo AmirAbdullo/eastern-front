@@ -200,8 +200,46 @@ export interface Nursery {
   readonly spotShade: Stamp;
 }
 
+/** The same plant in winter: less green, and white where the snow falls on it. */
+function frosted(from: Stamp, white: number, bare: number): Stamp {
+  const { image, ...rest } = from;
+  const winter = document.createElement('canvas');
+  [winter.width, winter.height] = [image.width, image.height];
+  const ctx = winter.getContext('2d')!;
+  ctx.drawImage(image, 0, 0);
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.fillStyle = `rgba(92, 84, 74, ${bare})`;
+  ctx.fillRect(0, 0, winter.width, winter.height);
+  // Each branch carries its own snow: the picture of the plant, moved down a little, cuts it out.
+  const snow = document.createElement('canvas');
+  [snow.width, snow.height] = [image.width, image.height];
+  const flakes = snow.getContext('2d')!;
+  const light = flakes.createLinearGradient(0, 0, snow.width, snow.height);
+  light.addColorStop(0, `rgba(250, 253, 255, ${white})`);
+  light.addColorStop(0.6, `rgba(232, 240, 246, ${white * 0.72})`);
+  light.addColorStop(1, `rgba(206, 220, 232, ${white * 0.25})`);
+  flakes.fillStyle = light;
+  for (let n = 0; n < 46; n++) {
+    const [x, y] = [hash(n, 1, 77) * snow.width, hash(n, 2, 77) * snow.height];
+    flakes.beginPath();
+    flakes.ellipse(x, y, snow.width * (0.05 + 0.09 * hash(n, 3, 77)), snow.width * (0.03 + 0.04 * hash(n, 4, 77)), -0.4, 0, Math.PI * 2);
+    flakes.fill();
+  }
+  ctx.drawImage(snow, 0, 0);
+  return { image: winter, ...rest };
+}
+
 let grown: Nursery | null = null;
-export function nursery(): Nursery {
+let winter: Nursery | null = null;
+export function nursery(snow = false): Nursery {
+  if (snow) {
+    const summer = nursery();
+    const turn = (stamps: readonly Stamp[], white: number, bare: number) => stamps.map((from) => frosted(from, white, bare));
+    return (winter ??= {
+      ...summer, firs: turn(summer.firs, 0.8, 0.12), leafy: turn(summer.leafy, 0.62, 0.62), bushes: turn(summer.bushes, 0.6, 0.55),
+      rocks: turn(summer.rocks, 0.7, 0.1), hay: turn(summer.hay, 0.75, 0.2), reeds: turn(summer.reeds, 0.3, 0.45),
+    });
+  }
   return (grown ??= {
     firs: some(8, fir),
     leafy: [
