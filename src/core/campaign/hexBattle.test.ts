@@ -67,6 +67,23 @@ describe('taking a battle to the hex map', () => {
     expect(pass(w, settled, 5).state.battles).toEqual({});
   });
 
+  it('leaves those alone who were still on their way to help the defender', () => {
+    const states = stateWorld({ 'redCity-1': { foot: 3 }, 'town-1': { foot: 2 }, 'town-2': { foot: 2 } });
+    const s = createCampaign(states);
+    const [attackers, helpers] = [idsIn(s, 'redCity-1'), idsIn(s, 'town-2')];
+    const attacked = give(states, s, 'red', { type: 'move', unitIds: attackers, to: 'town-1' });
+    const coming = give(states, attacked, 'blue', { type: 'move', unitIds: helpers, to: 'town-1' });
+    const battle = give(states, pass(states, coming, 0.25).state, 'red', { type: 'fight', province: 'town-1' });
+    const before = battle.units.filter(({ id }) => helpers.includes(id));
+    expect(before.map(({ path }) => path)).toEqual([['town-1'], ['town-1']]);
+    for (const winner of ['red', 'blue']) {
+      const settled = finish(battle, winner, {}, states);
+      expect(settled.units.filter(({ id }) => helpers.includes(id)), `${winner} wins`).toEqual(before);
+      if (winner === 'red') continue;
+      for (const id of attackers) expect(settled.units.find((unit) => unit.id === id)).toMatchObject({ org: 5, path: [] });
+    }
+  });
+
   it('is about one province: the winner moves in there, and the rest of the region fights on', () => {
     const states = stateWorld({ 'redCity-1': { foot: 3, fast: 2 }, 'town-1': { foot: 2 }, 'town-2': { foot: 1 } });
     const s = createCampaign(states);
