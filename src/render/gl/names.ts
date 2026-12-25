@@ -33,6 +33,10 @@ const FADE = 180;
 const CLOSE = 0.95;
 /** Farther than this from where the armies stand, a city has its name for itself. */
 const APART = 30;
+/** Width and height of the star of a goal. */
+const STAR = 16;
+/** Height of a plate with factories. */
+const PLATE = 14;
 
 type Style = 'city' | 'place' | 'goal' | 'town' | 'abroad';
 const styles: Readonly<Record<Style, { font: string; size: number; color: string; halo: string; spacing: string }>> = {
@@ -42,6 +46,8 @@ const styles: Readonly<Record<Style, { font: string; size: number; color: string
   town: { font: `italic 400 SIZE ${SERIF}`, size: 10.5, color: '#e6dcc0', halo: 'rgba(20, 18, 10, 0.75)', spacing: '0.2px' },
   abroad: { font: `italic 400 SIZE ${SERIF}`, size: 14, color: '#e9dfc4', halo: 'rgba(30, 26, 14, 0.6)', spacing: '1.5px' },
 };
+
+const around = (x: number, y: number, width: number, height: number): Rect => ({ x: x - width / 2, y: y - height / 2, width, height });
 
 const paper = document.createElement('canvas').getContext('2d')!;
 const widths = new Map<string, number>();
@@ -116,15 +122,27 @@ export function createNames(bakery: Bakery): Names {
     ctx.fill();
   });
 
-  /** How many factories a region has, on a small iron plate. */
+  /** How many factories a region has, and how many units are in training. */
+  const plateText = (count: number, coming: number): string => [count > 0 ? String(count) : '', coming > 0 ? `+${coming}` : ''].join(' ').trim();
+  const plateWidth = (count: number, coming: number): number => {
+    const text = plateText(count, coming);
+    let width = widths.get(`plate ${text}`);
+    if (width === undefined) {
+      paper.font = `700 11px ${FONT}`;
+      paper.letterSpacing = '0px';
+      widths.set(`plate ${text}`, (width = paper.measureText(text).width));
+    }
+    return width + (count > 0 ? 24 : 11);
+  };
+
+  /** The same on a small iron plate. */
   const plateOf = (count: number, coming: number, resolution: number): Texture => bakery.get(`plate ${count} ${coming} ${resolution}`, 74 * resolution, 22 * resolution, (ctx) => {
     ctx.scale(resolution, resolution);
-    const text = [count > 0 ? String(count) : '', coming > 0 ? `+${coming}` : ''].join(' ').trim();
     ctx.font = `700 11px ${FONT}`;
     ctx.textBaseline = 'middle';
-    const wide = ctx.measureText(text).width + (count > 0 ? 24 : 11);
+    const wide = plateWidth(count, coming);
     ctx.beginPath();
-    ctx.roundRect(-wide / 2, -7, wide, 14, 2.5);
+    ctx.roundRect(-wide / 2, -PLATE / 2, wide, PLATE, 2.5);
     ctx.fillStyle = 'rgba(22, 24, 20, 0.86)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(201, 162, 90, 0.75)';
@@ -139,7 +157,7 @@ export function createNames(bakery: Bakery): Names {
       ctx.restore();
     }
     ctx.fillStyle = coming > 0 && count === 0 ? '#ffe14d' : '#f3ead2';
-    ctx.fillText(text, -wide / 2 + (count > 0 ? 19 : 5.5), 0.6);
+    ctx.fillText(plateText(count, coming), -wide / 2 + (count > 0 ? 19 : 5.5), 0.6);
   });
 
   function place(container: Container, labels: readonly MapLabel[]): void {
@@ -179,10 +197,11 @@ export function createNames(bakery: Bakery): Names {
       const wanted = new Map<string, { texture: Texture; x: number; y: number }>();
       const taken: Rect[] = [];
       const onScreen = ({ x, y }: { x: number; y: number }, rim = 80) => x > -rim && y > -rim && x < view.width + rim && y < view.height + rim;
-      const put = (key: string, text: string, style: Style, x: number, y: number, always = false): boolean => {
-        const [width, height] = [widthOf(text, style) + 4, styles[style].size * 1.05];
-        const box = { x: x - width / 2, y: y - height / 2, width, height };
-        if (!always && taken.some((other) => meet(other, box))) return false;
+      /** Whether nothing else is there, apart from the place's own star. */
+      const isFree = (box: Rect, own: Rect | null) => !taken.some((other) => other !== own && meet(other, box));
+      const put = (key: string, text: string, style: Style, x: number, y: number, always = false, own: Rect | null = null): boolean => {
+        const box = around(x, y, widthOf(text, style) + 4, styles[style].size * 1.05);
+        if (!always && !isFree(box, own)) return false;
         taken.push(box);
         if (onScreen({ x, y })) wanted.set(key, { texture: write(text, style, resolution), x, y });
         return true;
@@ -199,28 +218,51 @@ export function createNames(bakery: Bakery): Names {
       const weight = (id: string) => (goals.has(id) ? 100 : 0) + (crowded.has(id) ? 50 : 0) + (state.factories[id] ?? 0);
       // With the whole world on the screen there is only room for countries.
       const list = far ? (scale > 0.1 ? [...goals] : []) : [...shapes.regions.keys()];
-      for (const id of list.toSorted((a, b) => weight(b) - weight(a))) {
+      const places = list.toSorted((a, b) => weight(b) - weight(a)).flatMap((id) => {
         const shape = shapes.regions.get(id)!;
         const goal = goals.has(id);
         const apart = far || Math.hypot(shape.city.x - shape.center.x, shape.city.y - shape.center.y) > APART;
         const busy = crowded.has(id) && !apart;
         const spot = toScreen(camera, apart ? shape.city : shape.center);
-        if (!onScreen(spot, 160)) continue;
-        const factories = state.factories[id] ?? 0;
+        if (!onScreen(spot, 160)) return [];
+        // No name may cover the star of another place.
+        const star = goal && !busy ? around(spot.x, spot.y, STAR, STAR) : null;
+        if (star) taken.push(star);
+        return [{ id, goal, busy, spot, star, factories: state.factories[id] ?? 0 }];
+      });
+      const named = new Set<string>();
+      for (const { id, goal, busy, spot, star, factories } of places) {
         const above = busy ? (PIECE / 2 + 1) * size + 8 : goal ? 14 : 12;
         const important = !far && (goal || scene.selected === id);
-        const written = put(`region ${id}`, t(`region.${id}`), goal ? 'goal' : factories > 0 ? 'city' : 'place', spot.x, spot.y - above, important);
+        const write = (y: number) => put(`region ${id}`, t(`region.${id}`), goal ? 'goal' : factories > 0 ? 'city' : 'place', spot.x, y, important, star);
+        const written = write(spot.y - above) || (star !== null && write(spot.y + above));
+        if (written) named.add(id);
         if (!busy && (written || goal) && onScreen(spot)) wanted.set(`mark ${id}`, { texture: markOf(goal, resolution), ...spot });
-        const coming = state.training.filter((order) => order.region === id).length;
-        if (!far && scale > 0.62 && (factories > 0 || coming > 0) && onScreen(spot)) {
-          const y = spot.y + (busy ? (PIECE / 2 + 12) * size + 6 : 15);
-          wanted.set(`plate ${id} ${factories} ${coming}`, { texture: plateOf(factories, coming, resolution), x: spot.x, y });
-        }
       }
       for (const { country, at } of shapes.abroad) {
         if (!(country in sideLook)) continue;
         const spot = toScreen(camera, at);
         if (scale > 0.16 && onScreen(spot)) put(`abroad ${country}`, t(`side.${country}`), 'abroad', spot.x, spot.y);
+      }
+      // Plates come after the names, and only where they cover neither those nor the numbers of an army.
+      if (!far && scale > 0.62) for (const { id, busy, spot, star, factories } of places) {
+        const coming = state.training.filter((order) => order.region === id).length;
+        if ((factories === 0 && coming === 0) || !onScreen(spot)) continue;
+        // Without a name or an army next to it, nobody would know whose factories these are.
+        if (!named.has(id) && !busy && coming === 0) continue;
+        const wide = plateWidth(factories, coming);
+        const beside = wide / 2 + 10;
+        const foot = (PIECE / 2 + 12) * size + 6;
+        // Under the army or a little to the side, under the dot, or next to it just below the name
+        const spots: [number, number][] = busy ? [[0, foot], [10, foot], [-10, foot]] : [[0, 15], [beside, 3], [-beside, 3]];
+        for (const [dx, dy] of spots) {
+          const [x, y] = [spot.x + dx, spot.y + dy];
+          const box = around(x, y, wide, PLATE);
+          if (!isFree(box, star)) continue;
+          taken.push(box);
+          wanted.set(`plate ${id} ${factories} ${coming}`, { texture: plateOf(factories, coming, resolution), x, y });
+          break;
+        }
       }
       if (scale > CLOSE) for (const { id, at } of shapes.towns) {
         const spot = toScreen(camera, at);
