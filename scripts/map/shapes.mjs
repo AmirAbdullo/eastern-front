@@ -130,32 +130,6 @@ export function lineOf({ corners, length }, snap) {
   return simplify(snapped.filter((point, i) => i === 0 || Math.hypot(point[0] - snapped[i - 1][0], point[1] - snapped[i - 1][1]) > 0.2), 1.7);
 }
 
-/** Closed rings around a number, as arcs in order. One that is followed backward is counted from -1 down. */
-export function ringsAround(number, arcs) {
-  const open = new Map();
-  arcs.forEach(({ left, right, corners }, i) => {
-    if (left === right || (left !== number && right !== number)) return;
-    const forward = left === number;
-    const start = forward ? corners[0] : corners.at(-1);
-    if (!open.has(start)) open.set(start, []);
-    open.get(start).push({ arc: forward ? i : -1 - i, end: forward ? corners.at(-1) : corners[0] });
-  });
-  const rings = [];
-  for (const [start, list] of open) {
-    while (list.length > 0) {
-      const ring = [];
-      let corner = start;
-      do {
-        const next = open.get(corner).pop();
-        ring.push(next.arc);
-        corner = next.end;
-      } while (corner !== start);
-      rings.push(ring);
-    }
-  }
-  return rings;
-}
-
 /** For every cell of land, how far it is on the map to the edge of its region or of the land. */
 export function roomInside(label, land) {
   const wide = SIZE * UNIT;

@@ -1,20 +1,9 @@
-/**
- * The map as scripts/map/build.mjs left it, all in map units. Lines are text that lines.ts reads. Provinces count from
- * 1 in the order they have here, lands that are not in the game from -1 down, and 0 is the open sea.
- */
+/** The map as scripts/map/build.mjs left it, all in map units. It is text that lines.ts reads. */
 export interface Drawing {
-  /** Countries that are not in the game. */
-  readonly others: readonly string[];
-  /** The outlines of regions: borders by number, one after the other, all the way around. Backward ones count from -1 down. */
-  readonly regions: Readonly<Record<string, readonly (readonly number[])[]>>;
-  readonly provinces: Readonly<Record<string, {
-    /** Where its armies stand, and where its town is. */
-    readonly middle: readonly number[];
-    readonly at: readonly number[];
-    readonly rings: readonly (readonly number[])[];
-  }>>;
-  readonly rest: readonly (readonly (readonly number[])[])[];
-  readonly borders: readonly (readonly [left: number, right: number, dry: number, line: string])[];
+  /** Where the armies of each province stand, seen from its town, in the order of provinces.json. */
+  readonly middles: string;
+  /** Provinces count from 1 in the same order, lands that are not in the game from -1 down, and 0 is the open sea. */
+  readonly borders: string;
   readonly land: readonly string[];
   readonly lakes: readonly string[];
   /** Smaller numbers are bigger rivers. */

@@ -1,13 +1,12 @@
 import { Container, type Texture } from 'pixi.js';
 import { sideLook } from '../../../data/look';
 import { areEnemies } from '../../core/campaign/world';
-import { toScreen, type Rect } from '../camera';
+import { toScreen } from '../camera';
 import { drawFlash } from '../effects';
-import { meet } from '../layer';
 import { DIRECTIONS } from '../models/sprites';
-import { isFar } from '../overview';
+import { DOTS_ONLY, isFar, modelsFor, SMALL } from '../overview';
 import { AT_EASE, drawPiece, drawSmallPiece, drawWings, FONT, muzzlesOf, PIECE, type Piece } from '../pieces';
-import type { Stand } from '../stands';
+import { gather, type Counter } from '../stands';
 import { battleSpot, pieceOf, pieceSize, type WorldScene } from '../worldView';
 import type { Bakery } from './bakery';
 import { createPool } from './pool';
@@ -26,10 +25,6 @@ const smooth = (from: number, to: number, x: number): number => {
   return part * part * (3 - 2 * part);
 };
 
-/** Below this zoom there is only room for dots. */
-const DOTS_ONLY = 0.13;
-/** Width of a small model on the screen. */
-const SMALL = 28;
 /** Pictures of pieces come in sizes this far apart. */
 const STEP = 1.22;
 /** Around the zoom where small models turn into pieces, one fades into the other. */
@@ -49,13 +44,13 @@ export function createArmies(bakery: Bakery): Armies {
     piece.side, piece.nation, piece.model, piece.pose ?? 0, turned(piece.heading), piece.text, Math.round(piece.health * 16), Math.round((piece.order ?? 0) * 12), piece.selected,
   ].join();
 
-  function pictureOf(scene: WorldScene, stand: Stand, pixels: number): { texture: Texture; piece: Piece; heading: number } {
+  function pictureOf(scene: WorldScene, stand: Counter, pixels: number): { texture: Texture; piece: Piece; heading: number } {
     const exact = pieceOf(scene, stand);
     const piece = { ...exact, heading: turned(exact.heading) };
     const { unitTypes } = scene.world.rules.battle;
     const wings = stand.units.filter(({ type }) => unitTypes[type]!.air);
     const over = wings.length > 0 && wings.length < stand.units.length ? wings : [];
-    const hungry = scene.hungry.has(stand.key);
+    const hungry = stand.parts.some(({ key }) => scene.hungry.has(key));
     const sharp = STEP ** Math.ceil(Math.log(pixels) / Math.log(STEP) - 0.01);
     const texture = bakery.get(`piece ${keyOf(piece)} ${over.length} ${hungry} ${sharp.toFixed(2)}`, 78 * sharp, 78 * sharp, (ctx) => {
       ctx.scale(sharp, sharp);
@@ -64,23 +59,6 @@ export function createArmies(bakery: Bakery): Armies {
       if (hungry) drawBadge(ctx);
     }, `piece ${stand.key}`);
     return { texture, piece, heading: piece.heading };
-  }
-
-  /** The armies that show as models: the picked ones first, then those that fight, then the largest, as long as there is room. */
-  function modelsFor({ camera, stands, chosen, player }: WorldScene): Set<Stand> {
-    const found = new Set<Stand>();
-    if (camera.scale < DOTS_ONLY) return found;
-    const boxes: Rect[] = [];
-    const rank = ({ units, fighting, side }: Stand) =>
-      (units.some(({ id }) => chosen.has(id)) ? 1000 : 0) + (fighting ? 12 : 0) + (side === player ? 4 : 0) + units.length;
-    const size = SMALL / camera.scale;
-    for (const stand of stands.toSorted((a, b) => rank(b) - rank(a))) {
-      const box = { x: stand.at.x - size * 0.5, y: stand.at.y - size * 0.45, width: size, height: size };
-      if (boxes.some((other) => meet(other, box))) continue;
-      boxes.push(box);
-      found.add(stand);
-    }
-    return found;
   }
 
   const dotOf = (side: string, selected: boolean, resolution: number): Texture => bakery.get(`dot ${side} ${selected} ${resolution}`, 34 * resolution, 34 * resolution, (ctx) => {
@@ -161,17 +139,18 @@ export function createArmies(bakery: Bakery): Armies {
     container,
     marks: marks.container,
     update(scene, resolution, time) {
-      const { camera, view, stands, chosen, state, player, balances, shapes, fire } = scene;
+      const { camera, view, chosen, state, player, balances, shapes, fire } = scene;
       const { scale } = camera;
+      const stands = gather(scene.stands, scale);
       const seen = (x: number, y: number, rim: number) => x > -rim && y > -rim && x < view.width + rim && y < view.height + rim;
       const full = smooth(FADE_FROM, FADE_TO, scale);
       glow.begin();
       pieces.begin();
       marks.begin();
-      const picked = ({ units }: Stand) => units.some(({ id }) => chosen.has(id));
+      const picked = ({ units }: Counter) => units.some(({ id }) => chosen.has(id));
 
       if (full < 1) {
-        const models = modelsFor(scene);
+        const models = modelsFor(scene, stands);
         const small = Math.min(Math.max(scale / 0.12, 0.6), 1);
         for (const stand of stands) {
           if (models.has(stand)) continue;
@@ -186,7 +165,7 @@ export function createArmies(bakery: Bakery): Armies {
           const exact = pieceOf(scene, stand);
           const piece = { ...exact, heading: turned(exact.heading) };
           const pixels = css * resolution;
-          const texture = bakery.get(`small ${keyOf({ ...piece, text: '', order: 0, pose: 0 })} ${resolution}`, 58 * pixels, 62 * pixels, (ctx) => {
+          const texture = bakery.get(`small ${keyOf({ ...piece, order: 0, pose: 0 })} ${resolution}`, 58 * pixels, 62 * pixels, (ctx) => {
             ctx.scale(pixels, pixels);
             drawSmallPiece(ctx, { x: 0, y: 0 }, piece, pixels);
           }, `small ${stand.key}`);

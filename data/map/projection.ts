@@ -1,8 +1,16 @@
 /** Longitude and latitude, in degrees. */
 export type LonLat = readonly [lon: number, lat: number];
 
+/** The part of the world that a campaign shows, in degrees. */
+export interface Edges {
+  readonly west: number;
+  readonly east: number;
+  readonly south: number;
+  readonly north: number;
+}
+
 /** The map is cut in the Pacific, where there is hardly any land. Past its east edge it goes on at its west edge. */
-export const mapEdges = { west: -170, east: 190, south: -56, north: 73.5 };
+export const mapEdges: Edges = { west: -170, east: 190, south: -56, north: 73.5 };
 
 /** Map units per degree of longitude. */
 export const UNIT = 45;

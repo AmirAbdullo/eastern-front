@@ -1,3 +1,4 @@
+import { provinceFacts } from '../../data/map/provinces';
 import { groundLook, sideLook, terrainLook } from '../../data/look';
 import type { CampaignState, CampaignUnit, World } from '../core/campaign/types';
 import { areEnemies } from '../core/campaign/world';
@@ -12,9 +13,9 @@ import { COLOR, strokePencil } from './mapView';
 import { drawPattern, stampPattern } from './terrain';
 import { boundsOf, boxOf, seenFrom, wayThrough, type ProvinceShape, type WorldShapes } from './regionShapes';
 import { trace, traceRings } from './trace';
-import { drawGoalLine, drawPlan, drawSectors } from './plans';
+import { drawGoalLine, drawPlan, drawSectors, evened, marchesOf } from './plans';
 import { drawCountries, drawDots, goalCities, isFar } from './overview';
-import type { Stand } from './stands';
+import { gather, type Counter, type Stand } from './stands';
 
 /** Everything one frame of the campaign map needs. Drawing never changes any of it. */
 export interface WorldScene {
@@ -46,7 +47,7 @@ export interface WorldScene {
 }
 
 const LAND_OUTSIDE = '#aaa78f';
-const BORDER = 'rgba(84, 66, 38, 0.42)';
+const BORDER = 'rgba(70, 52, 28, 0.6)';
 const BORDER_OUTSIDE = 'rgba(90, 84, 62, 0.55)';
 const RIVER = '#5f93ab';
 const BANK = 'rgba(233, 232, 205, 0.55)';
@@ -84,17 +85,24 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
     drawGround(layer, shapes, area, pixels, far);
     drawOutside(layer, shapes, area, camera.scale);
   });
-  politics.draw(ctx, scene, pixelRatio, bounds, [shapes, state.holders, state.wars, state.groups, scene.player, far], (layer, _, area) => {
-    const provinces = regionsIn(shapes, area);
-    drawOwners(layer, state, provinces, far);
+  politics.draw(ctx, scene, pixelRatio, bounds, [shapes, state.holders, state.homes, state.wars, state.groups, scene.player, far], (layer, _, area) => {
+    const provinces = provincesIn(shapes, area);
+    drawOwners(layer, state, provinces, camera.scale);
     drawSectors(layer, state, shapes, scene.player);
     drawFrontLine(layer, state, provinces, camera.scale);
   });
-  outlineRegion(ctx, shapes, scene.focus, () => {
-    ctx.strokeStyle = COLOR.focus;
-    ctx.lineWidth = far ? 1.5 / camera.scale : 3;
-    ctx.stroke();
-  });
+  for (const [id, color] of [[scene.focus, COLOR.focus], [scene.selected, COLOR.pencil]] as const) {
+    if (id === null) continue;
+    const province = shapes.provinces.get(id)!;
+    // The province, and thinner the state around it
+    for (const [{ outline }, width] of [[shapes.regions.get(province.region)!, 1.2], [province, 3]] as const) {
+      ctx.beginPath();
+      traceRings(ctx, outline);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(width, (width * 0.6) / camera.scale);
+      ctx.stroke();
+    }
+  }
   water.draw(ctx, scene, pixelRatio, bounds, [shapes, far], (layer, pixels, area) => drawWater(layer, scene, pixels, area));
   ctx.restore();
 
@@ -103,48 +111,37 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
   for (const group of state.groups) {
     if (group.side === scene.player) drawPlan(ctx, state, shapes, group, group.id === scene.group, zoom);
   }
-  const shown = scene.stands.filter(({ at }) => meet(seen, { x: at.x - 60, y: at.y - 60, width: 120, height: 120 }));
-  for (const stand of far ? scene.stands : [...new Set([...shown, ...scene.stands.filter(({ side }) => side === scene.player)])]) {
-    drawOrders(ctx, scene, stand, zoom);
+  for (const { side, points, picked, attacks } of marchesOf(scene, far)) {
+    drawArrow(ctx, points, picked ? COLOR.pencil : sideLook[side]!.color, (attacks !== null ? 9 : 3.5) * zoom, attacks === null);
   }
-  if (scene.drawn.length > 0) drawGoalLine(ctx, wayThrough(shapes, scene.drawn), COLOR.pencil, true, zoom);
-  if (scene.path.length > 1) drawMarch(ctx, wayThrough(shapes, scene.path), zoom);
+  if (scene.drawn.length > 0) drawGoalLine(ctx, evened(wayThrough(shapes, scene.drawn)), COLOR.pencil, true, zoom);
+  if (scene.path.length > 1) drawMarch(ctx, evened(wayThrough(shapes, scene.path)), zoom);
   if (far) {
     // The names stand on top of the dots, and the models beside the names.
     drawDots(ctx, scene, drawCountries(ctx, scene, false), pixelRatio);
     drawCountries(ctx, scene);
     return;
   }
-  const crowded = new Set(scene.stands.filter(({ next }) => next === null).map(({ province }) => province));
+  const counters = gather(scene.stands, camera.scale);
+  const shown = counters.filter(({ at }) => meet(seen, { x: at.x - 60, y: at.y - 60, width: 120, height: 120 }));
+  const crowded = new Set(counters.filter(({ next }) => next === null).map(({ province }) => province));
   const goals = goalCities(scene.world);
-  const inView = regionsIn(shapes, seen);
+  const cities = provincesIn(shapes, seen).filter(([id, { region }]) => id === region);
   // Names that would cover others stay away: those of the smallest places first.
   const written: Rect[] = shown.map(({ at }) => ({ x: at.x - 20, y: at.y - 16, width: 40, height: 34 }));
   const weight = (id: string) => (goals.has(id) ? 100 : 0) + (crowded.has(id) ? 50 : 0) + (state.factories[id] ?? 0);
-  for (const [id, shape] of inView.toSorted(([a], [b]) => weight(b) - weight(a))) drawPlace(ctx, scene, id, shape, crowded.has(id), goals.has(id), written);
+  for (const [id, shape] of cities.toSorted(([a], [b]) => weight(b) - weight(a))) drawPlace(ctx, scene, id, shape, crowded.has(id), goals.has(id), written);
   drawAbroad(ctx, scene, seen, written);
   // Whoever is further down stands in front, and the picked ones before all others.
-  const picked = ({ units }: Stand) => units.some(({ id }) => scene.chosen.has(id));
+  const picked = ({ units }: Counter) => units.some(({ id }) => scene.chosen.has(id));
   const pixels = camera.scale * pixelRatio;
   for (const stand of shown.toSorted((a, b) => Number(picked(a)) - Number(picked(b)) || a.at.y - b.at.y)) drawArmy(ctx, scene, stand, pixels);
   for (const id of Object.keys(state.battles)) drawBattle(ctx, scene, id);
 }
 
 /** The provinces of which something is in an area. */
-function regionsIn(shapes: WorldShapes, area: Rect): [string, ProvinceShape][] {
+function provincesIn(shapes: WorldShapes, area: Rect): [string, ProvinceShape][] {
   return [...shapes.provinces].filter(([, shape]) => meet(boxOf(shape), area));
-}
-
-function outlineRegion(
-  ctx: CanvasRenderingContext2D,
-  shapes: WorldShapes,
-  id: string | null,
-  stroke: () => void,
-): void {
-  if (id === null) return;
-  ctx.beginPath();
-  traceRings(ctx, shapes.provinces.get(id)!.outline);
-  stroke();
 }
 
 /* ---------- Land ---------- */
@@ -186,7 +183,7 @@ function drawGround(ctx: CanvasRenderingContext2D, shapes: WorldShapes, area: Re
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(wash, 0, 0, wash.width * WASH, wash.height * WASH);
   if (far) return;
-  const middles = regionsIn(shapes, area).map(([, { center }]) => center);
+  const middles = provincesIn(shapes, area).map(([, { center }]) => center);
   const [firstRow, firstCol] = [Math.floor(area.y / STEP / 0.8) - 1, Math.floor(area.x / STEP) - 1];
   for (let row = firstRow; row * STEP * 0.8 < area.y + area.height + STEP; row++) {
     // Under a counter and a name, trees would only make a mess.
@@ -221,26 +218,57 @@ function drawOutside(ctx: CanvasRenderingContext2D, { outside, outsideBorders }:
   ctx.stroke();
 }
 
-/** Every side's land in its color, over the ground. */
+const stripes = new Map<string, HTMLCanvasElement>();
+
+/** A tile with a slanted stripe in a color, to be repeated. */
+function stripeOf(color: string): HTMLCanvasElement {
+  let tile = stripes.get(color);
+  if (!tile) {
+    stripes.set(color, (tile = document.createElement('canvas')));
+    tile.width = tile.height = 12;
+    const ctx = tile.getContext('2d')!;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3.4;
+    for (const x of [-12, 0, 12]) trace(ctx, [{ x: x - 2, y: 14 }, { x: x + 14, y: -2 }]);
+    ctx.stroke();
+  }
+  return tile;
+}
+
+/** Every side's land in its color, over the ground, with stripes where it belongs to another country. */
 function drawOwners(
-  ctx: CanvasRenderingContext2D, { holders }: CampaignState, provinces: readonly (readonly [string, ProvinceShape])[], far: boolean,
+  ctx: CanvasRenderingContext2D, { holders, homes }: CampaignState, provinces: readonly (readonly [string, ProvinceShape])[], scale: number,
 ): void {
-  ctx.globalAlpha = far ? 0.85 : 0.45;
-  for (const [id, { outline }] of provinces) {
+  const far = isFar({ scale });
+  const strength = far ? 0.85 : 0.45;
+  for (const [id, { outline, region }] of provinces) {
     ctx.beginPath();
     traceRings(ctx, outline);
+    ctx.globalAlpha = strength;
     ctx.fillStyle = sideLook[holders[id]!]!.land;
     ctx.fill();
+    const home = homes[region]!;
+    if (home === holders[id]) continue;
+    const pattern = ctx.createPattern(stripeOf(sideLook[home]!.color), 'repeat')!;
+    pattern.setTransform(new DOMMatrix().scale(1 / scale));
+    ctx.globalAlpha = 0.6;
+    ctx.fillStyle = pattern;
+    ctx.fill();
+  }
+  // Borders of states show from everywhere, those of provinces only close up.
+  ctx.strokeStyle = BORDER;
+  for (const states of far ? [true] : [false, true]) {
+    ctx.beginPath();
+    for (const [id, { borders, region }] of provinces) {
+      for (const { to, line, dry } of borders) {
+        if (dry && (to === null || id < to) && (to === null || provinceFacts[to]!.region !== region) === states) trace(ctx, line);
+      }
+    }
+    ctx.globalAlpha = states ? 1 : 0.7;
+    ctx.lineWidth = states ? Math.max(2.4, 0.9 / scale) : 1;
+    ctx.stroke();
   }
   ctx.globalAlpha = 1;
-  if (far) return;
-  ctx.beginPath();
-  for (const [id, { borders }] of provinces) {
-    for (const { to, line, dry } of borders) if (dry && (to === null || id < to)) trace(ctx, line);
-  }
-  ctx.strokeStyle = BORDER;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
 }
 
 /** Where enemies meet: a white line, edged in each side's color. Other borders only get the color. */
@@ -387,18 +415,6 @@ function drawMarch(ctx: CanvasRenderingContext2D, points: readonly Point[], zoom
   ctx.fill();
 }
 
-/** Where a stand is going: every attack, and the marches of the player's own side. */
-function drawOrders(ctx: CanvasRenderingContext2D, scene: WorldScene, stand: Stand, zoom: number): void {
-  const { shapes, player, chosen } = scene;
-  if (stand.next === null || !(stand.fighting || stand.side === player)) return;
-  const picked = stand.units.some(({ id }) => chosen.has(id));
-  if (zoom > 1 && !picked) return;
-  const longest = stand.units.reduce((a, b) => (b.path.length > a.path.length ? b : a));
-  const steps = stand.fighting ? [stand.next] : longest.path;
-  const points = wayThrough(shapes, steps, stand.at);
-  drawArrow(ctx, points, picked ? COLOR.pencil : sideLook[stand.side]!.color, (stand.fighting ? 9 : 5) * zoom, !stand.fighting);
-}
-
 function drawArrow(ctx: CanvasRenderingContext2D, points: readonly Point[], color: string, width: number, dashed: boolean): void {
   const end = points.at(-1)!;
   const before = points.at(-2)!;
@@ -491,8 +507,8 @@ function writeName(ctx: CanvasRenderingContext2D, name: string, at: Point, size:
   return true;
 }
 
-/** From this zoom on there is room for more than the cities of the provinces. */
-const CLOSE = 0.95;
+/** From these zooms on there is room for the towns that matter, and for all of them. */
+const [CLOSE, CLOSER] = [0.95, 1.35];
 
 /** Countries that are not in the campaign, and close up the places where something happened that people still know. */
 function drawAbroad(ctx: CanvasRenderingContext2D, { shapes, camera }: WorldScene, seen: Rect, names: Rect[]): void {
@@ -510,8 +526,7 @@ function drawAbroad(ctx: CanvasRenderingContext2D, { shapes, camera }: WorldScen
   const small = LABEL_PIXELS * 0.92 / Math.max(camera.scale, 1.1);
   ctx.font = `italic 550 ${small}px ${FONT}`;
   ctx.lineWidth = 3;
-  for (const { id, at } of shapes.towns.filter(isSeen)) {
-    const name = t(`town.${id}`);
+  for (const { name, at } of shapes.towns.filter((town) => (town.important || camera.scale > CLOSER) && isSeen(town))) {
     if (!writeName(ctx, name, { x: at.x, y: at.y - 5 }, small, names)) continue;
     ctx.beginPath();
     ctx.arc(at.x, at.y, 1.9, 0, Math.PI * 2);
@@ -563,8 +578,8 @@ export function pieceOf({ world, chosen }: Pick<WorldScene, 'world' | 'chosen'>,
   };
 }
 
-function drawArmy(ctx: CanvasRenderingContext2D, scene: WorldScene, stand: Stand, pixels: number): void {
-  const { key, side, units, at } = stand;
+function drawArmy(ctx: CanvasRenderingContext2D, scene: WorldScene, stand: Counter, pixels: number): void {
+  const { key, side, units, at, parts } = stand;
   const { unitTypes } = scene.world.rules.battle;
   const wings = units.filter(({ type }) => unitTypes[type]!.air);
   const size = pieceSize(scene.camera.scale);
@@ -576,7 +591,7 @@ function drawArmy(ctx: CanvasRenderingContext2D, scene: WorldScene, stand: Stand
   drawPiece(ctx, middle, piece, pixels * size);
   if (stand.fighting && scene.fire != null && !stand.atSea) drawFire(ctx, piece, key, scene.fire);
   if (wings.length > 0 && wings.length < units.length) drawWings(ctx, middle, side, wings[0]!.nation, wings.length, pixels * size);
-  if (scene.hungry.has(key)) drawBadge(ctx, { x: 20, y: -13 }, '!', COLOR.pencil);
+  if (parts.some((part) => scene.hungry.has(part.key))) drawBadge(ctx, { x: 20, y: -13 }, '!', COLOR.pencil);
   ctx.restore();
 }
 

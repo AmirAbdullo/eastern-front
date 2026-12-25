@@ -7,7 +7,7 @@ import { drawSmallPiece, FONT, PIECE } from './pieces';
 import { meet } from './layer';
 import { COLOR } from './mapView';
 import type { WorldShapes } from './regionShapes';
-import type { Stand } from './stands';
+import { gather, type Counter } from './stands';
 import { pieceOf, type WorldScene } from './worldView';
 
 /*
@@ -113,19 +113,21 @@ export function drawCountries(ctx: CanvasRenderingContext2D, { state, shapes, wo
 /** How far from its middle a dot can be picked, on the screen. */
 export const DOT_REACH = 11;
 /** Below this zoom there is only room for dots. */
-const DOTS_ONLY = 0.13;
+export const DOTS_ONLY = 0.13;
 /** Width of a small model on the screen. */
-const SMALL = 27;
+export const SMALL = 28;
 
 /** The armies that show as models: the picked ones first, then those that fight, then the largest, as long as there is room. */
-function modelsFor({ camera: { scale }, stands, chosen, player }: WorldScene, taken: readonly Rect[]): Set<Stand> {
-  const found = new Set<Stand>();
+export function modelsFor(
+  { camera: { scale }, chosen, player }: WorldScene, counters: readonly Counter[], taken: readonly Rect[] = [],
+): ReadonlySet<Counter> {
+  const found = new Set<Counter>();
   if (scale < DOTS_ONLY) return found;
   const boxes = [...taken];
-  const rank = ({ units, fighting, side }: Stand) =>
+  const rank = ({ units, fighting, side }: Counter) =>
     (units.some(({ id }) => chosen.has(id)) ? 1000 : 0) + (fighting ? 12 : 0) + (side === player ? 4 : 0) + units.length;
   const size = SMALL / scale;
-  for (const stand of stands.toSorted((a, b) => rank(b) - rank(a))) {
+  for (const stand of counters.toSorted((a, b) => rank(b) - rank(a))) {
     const box = { x: stand.at.x - size * 0.5, y: stand.at.y - size * 0.45, width: size, height: size };
     if (boxes.some((other) => meet(other, box))) continue;
     boxes.push(box);
@@ -136,8 +138,9 @@ function modelsFor({ camera: { scale }, stands, chosen, player }: WorldScene, ta
 
 /** A small model for the larger armies, a dot for every other one, and a ring where they fight. */
 export function drawDots(ctx: CanvasRenderingContext2D, scene: WorldScene, taken: readonly Rect[], pixelRatio: number): void {
-  const { camera: { scale }, stands, chosen, state, shapes, balances } = scene;
-  const models = modelsFor(scene, taken);
+  const { camera: { scale }, chosen, state, shapes, balances } = scene;
+  const stands = gather(scene.stands, scale);
+  const models = modelsFor(scene, stands, taken);
   const circle = (at: Point, pixels: number): void => {
     ctx.beginPath();
     ctx.arc(at.x, at.y, pixels / scale, 0, Math.PI * 2);

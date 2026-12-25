@@ -1,13 +1,12 @@
 import { BufferImageSource, Container, Mesh, RenderTexture, Shader, UniformGroup, type Geometry, type GlProgram, type Renderer, type TextureSource } from 'pixi.js';
 import { sideLook } from '../../../data/look';
-import type { CampaignState } from '../../core/campaign/types';
 import { areEnemies } from '../../core/campaign/world';
 import type { Point } from '../../core/hex';
 import { mapEdges, project, UNIT } from '../../../data/map/projection';
 import { colorOf, facedBy } from '../plans';
-import { isInside, seenFrom, type WorldShapes } from '../regionShapes';
+import { boxOf, seenFrom, type WorldShapes } from '../regionShapes';
 import type { WorldScene } from '../worldView';
-import { fillSteps, landOf, quad, ribbons, ribbonSteps, showRibbons, soften, someRibbons, type Line, type Ribbons } from './geometry';
+import { chain, fillSteps, landOf, quad, ribbons, ribbonSteps, showRibbons, soften, someRibbons, type Line, type Ribbons } from './geometry';
 import { fieldProgram, landProgram, maskProgram, ownerProgram, ribbonProgram, waterProgram } from './shaders';
 
 /* The map without anything on it: water, land in the colors of its owners, rivers, borders and fronts. */
@@ -66,14 +65,17 @@ const vec = (...value: number[]) => ({ value: new Float32Array(value), type: `ve
 /** How a set of lines looks. */
 interface Stroke {
   readonly mesh: Mesh<Geometry, Shader>;
-  readonly uniforms: { uWidth: number; uLeast: number; uShift: number; uFrom: number; uPixel: number; uSoft: number; uTime: number; uColor4: Float32Array; uDash: Float32Array };
+  readonly uniforms: { uWidth: number; uLeast: number; uShift: number; uFrom: number; uPixel: number; uSoft: number; uTime: number; uColor4: Float32Array; uDash: Float32Array; uAppear: Float32Array };
 }
 
-function strokeOf(geometry: Geometry, color: string, alpha: number, { width, least = 1, soft = 0 }: { width: number; least?: number; soft?: number }): Stroke {
+/** `sized` when the lines come with the size of the land beside them, and not with a width. */
+function strokeOf(
+  geometry: Geometry, color: string, alpha: number, { width, least = 1, soft = 0, sized = false }: { width: number; least?: number; soft?: number; sized?: boolean },
+): Stroke {
   const [r, g, b] = mixOf(color, color, 0);
   const group = new UniformGroup({
     uWidth: f32(width), uLeast: f32(least), uShift: f32(0), uFrom: f32(0), uPixel: f32(1), uSoft: f32(soft), uTime: f32(0),
-    uColor4: vec(r / 255, g / 255, b / 255, alpha), uDash: vec(0, 0, 0),
+    uColor4: vec(r / 255, g / 255, b / 255, alpha), uDash: vec(0, 0, 0), uAppear: vec(0, sized ? 0.001 : 0),
   });
   const mesh = new Mesh({ geometry, shader: new Shader({ glProgram: ribbonProgram(), resources: { stroke: group } }) });
   return { mesh, uniforms: group.uniforms as Stroke['uniforms'] };
@@ -105,8 +107,16 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
   const rivers = yield* ribbonSteps(shapes.rivers.map(({ rank, line }): Line => ({ points: line, value: Math.max(5.4 - rank * 0.55, 1) })));
   yield;
   const edges = [...shapes.provinces].flatMap(([id, { borders }]) => borders.filter(({ to, dry: onLand }) => onLand && (to === null || id < to)).map(({ to, line }) => ({ id, to, line })));
-  const borderLines: Ribbons = yield* ribbonSteps(edges.map(({ line }) => ({ points: line })));
-  const [inner, between, front] = [someRibbons(borderLines), someRibbons(borderLines), someRibbons(borderLines)];
+  const sizeOf = (id: string): number => {
+    const { width, height } = boxOf(shapes.provinces.get(id)!);
+    return Math.sqrt(width * height);
+  };
+  const borderLines: Ribbons = yield* ribbonSteps(edges.map(({ id, to, line }) => ({ points: line, value: Math.min(sizeOf(id), to === null ? Infinity : sizeOf(to)) })));
+  const [inner, states, between] = [someRibbons(borderLines), someRibbons(borderLines), someRibbons(borderLines)];
+  // These two never change: the borders of countries and the fronts lie on top of them.
+  const isInner = ({ id, to }: (typeof edges)[number]) => to !== null && shapes.provinces.get(id)!.region === shapes.provinces.get(to)!.region;
+  showRibbons(inner, borderLines, edges.flatMap((edge, i) => (isInner(edge) ? [i] : [])));
+  showRibbons(states, borderLines, edges.flatMap((edge, i) => (isInner(edge) ? [] : [i])));
   const abroadLines = yield* ribbonSteps(shapes.outsideBorders.map((points) => ({ points })));
   yield;
   const coasts = yield* ribbonSteps([...land, ...lakes].map((points) => ({ points, closed: true })));
@@ -152,13 +162,11 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
   const river = strokeOf(rivers.geometry, '#3f7186', 0.95, { width: 0.85, least: 1 });
 
   const abroad = strokeOf(abroadLines.geometry, '#3a3222', 0.42, { width: 2, least: 0.9 });
-  const innerLine = strokeOf(inner, '#2a2010', 0.4, { width: 1.5, least: 0.8 });
-  const countryLine = strokeOf(between, '#1c140a', 0.85, { width: 3, least: 1.5 });
-  const frontDark = strokeOf(front, '#1a0c04', 0.85, { width: 4.2, least: 3.4 });
-  const frontLine = strokeOf(front, '#ffdfa6', 1, { width: 1.7, least: 1.5 });
-  const sectors = new Container();
-  const marked = new Container();
-  dry.addChild(banks.mesh, river.mesh, abroad.mesh, innerLine.mesh, countryLine.mesh, sectors, frontDark.mesh, frontLine.mesh, marked);
+  const innerLine = strokeOf(inner, '#2a2010', 0.34, { width: 0.9, sized: true });
+  const stateLine = strokeOf(states, '#21180c', 0.7, { width: 1.9, sized: true });
+  const countryLine = strokeOf(between, '#1c140a', 0.95, { width: 3, sized: true });
+  const [sectors, fronts, marked] = [new Container(), new Container(), new Container()];
+  dry.addChild(banks.mesh, river.mesh, abroad.mesh, innerLine.mesh, stateLine.mesh, countryLine.mesh, sectors, fronts, marked);
 
   const coastShade = strokeOf(coasts.geometry, '#0c2230', 0.3, { width: 6, least: 3.4, soft: 1.4 });
   const coast = strokeOf(coasts.geometry, '#1f2b2a', 0.75, { width: 0.8, least: 1.1 });
@@ -176,14 +184,21 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
   const fieldShader = new Shader({ glProgram: fieldProgram(), resources: { fieldState, uOwner: owners.source, uWars: warTable } });
   const fieldQuad = new Mesh({ geometry: quad(0, 0, 1, 1), shader: fieldShader });
 
-  let known: { state: CampaignState['holders']; wars: unknown; player: string | null; focus: string | null; selected: string | null; groups: unknown } | null = null;
-  let seen = '';
+  let known: { politics: readonly unknown[]; focus: string | null; selected: string | null; groups: unknown } | null = null;
+  let [seen, countriesNow, frontNow] = ['', '', ''];
 
   /** Who owns what and who fights whom has changed. */
   function politics({ state, player }: WorldScene): void {
-    const { holders: held } = state;
+    const { holders: held, owners: run, homes } = state;
     const data = regionTable.resource as Uint8Array;
-    ids.forEach((id, i) => { data[(i + 1) * 4] = sideNumber(held[id]!); });
+    ids.forEach((id, i) => {
+      const { region } = shapes.provinces.get(id)!;
+      const [holder, home] = [held[id]!, homes[region]!];
+      // Striped is what somebody holds who has no right to it, in the color of the country it belongs to. Not in that of its last
+      // owner: that would mark land as taken away while its own country wins it back. As long as a state is fought over, its
+      // stripes are stronger than those of land that was lost for good.
+      data.set([sideNumber(holder), 0, holder === home ? 0 : sideNumber(home), run[region] === holder ? 150 : 215], (i + 1) * 4);
+    });
     regionTable.update();
     const wars = warTable.resource as Uint8Array;
     sides.forEach((a, i) => sides.forEach((b, k) => {
@@ -191,12 +206,27 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
       wars[(k * (MOST_SIDES + 1) + i) * 4] = !areEnemies(state, a, b) ? 0 : a === player || b === player ? 255 : 128;
     }));
     warTable.update();
-    const sorted: [number[], number[], number[]] = [[], [], []];
+    const [countries, enemies]: [number[], number[]] = [[], []];
     edges.forEach(({ id, to }, i) => {
-      const kind = to === null ? 1 : held[id] === held[to] ? 0 : areEnemies(state, held[id]!, held[to]!) ? 2 : 1;
-      sorted[kind].push(i);
+      if (to === null) countries.push(i);
+      else if (held[id] !== held[to]) (areEnemies(state, held[id]!, held[to]!) ? enemies : countries).push(i);
     });
-    [inner, between, front].forEach((geometry, i) => showRibbons(geometry, borderLines, sorted[i]!));
+    if (countriesNow !== (countriesNow = countries.join())) showRibbons(between, borderLines, countries);
+    if (frontNow !== (frontNow = enemies.join())) drawFronts(chain(enemies.map((i) => edges[i]!.line)));
+  }
+
+  let frontLines: Stroke[] = [];
+
+  /** Where enemies meet: a bright line on a dark one, in one piece from end to end. */
+  function drawFronts(lines: readonly (readonly Point[])[]): void {
+    clear(fronts);
+    if (lines.length === 0) {
+      frontLines = [];
+      return;
+    }
+    const { geometry } = ribbons(lines.map((points) => ({ points })));
+    frontLines = [strokeOf(geometry, '#1a0c04', 0.9, { width: 4.6 }), strokeOf(geometry, '#ffdfa6', 1, { width: 2 })];
+    fronts.addChild(...frontLines.map(({ mesh }) => mesh));
   }
 
   function clear(spot: Container): void {
@@ -207,38 +237,42 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
     for (const geometry of outlines) geometry.destroy(true);
   }
 
+  let halos: Stroke[] = [];
   let dynamic: Stroke[] = [];
   let bands: Stroke[] = [];
 
-  /** The stretches of front that the player's armies hold, in their colors, on their own side of the line. */
+  /** The stretches of front that the player's armies hold, in their colors, on their own side of the line: every border has the land it belongs to on its left. */
   function drawSectors({ state, player }: WorldScene): void {
     clear(sectors);
     bands = state.groups.filter(({ side }) => side === player).flatMap((group) => {
       const faced = facedBy(state, shapes.provinces, group);
-      const lines = group.front.flatMap((id): Line[] => {
-        const { outline, borders } = shapes.provinces.get(id)!;
-        return borders.filter(({ to, dry: onLand }) => onLand && faced(to)).map(({ line }) => {
-          const i = Math.floor(line.length / 2);
-          const [a, b] = [line[Math.max(i - 1, 0)]!, line[i]!];
-          const long = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-          const beside = { x: (a.x + b.x) / 2 - ((b.y - a.y) / long) * 2, y: (a.y + b.y) / 2 + ((b.x - a.x) / long) * 2 };
-          return { points: isInside(outline, beside) ? line : line.toReversed() };
-        });
-      });
+      const lines = chain(group.front.flatMap((id) => shapes.provinces.get(id)!.borders.filter(({ to, dry: onLand }) => onLand && faced(to)).map(({ line }) => line)), false);
       if (lines.length === 0) return [];
-      const stroke = strokeOf(ribbons(lines).geometry, colorOf(group), 0.62, { width: 7, least: 3 });
+      const stroke = strokeOf(ribbons(lines.map((points) => ({ points }))).geometry, colorOf(group), 0.62, { width: 7, least: 3 });
       sectors.addChild(stroke.mesh);
       return [stroke];
     });
   }
 
-  /** The outline of the province under the cursor, and of the picked one. */
+  /** The outline of the province under the cursor and of the picked one, and softer that of the state around each. */
   function drawMarked({ focus, selected }: WorldScene): void {
     clear(marked);
     dynamic = [];
     const data = regionTable.resource as Uint8Array;
-    ids.forEach((id, i) => { data[(i + 1) * 4 + 1] = id === selected ? 150 : id === focus ? 95 : 0; });
+    const stateOf = (id: string | null) => (id === null ? null : shapes.provinces.get(id)!.region);
+    const [near, picked] = [stateOf(focus), stateOf(selected)];
+    ids.forEach((id, i) => {
+      const { region } = shapes.provinces.get(id)!;
+      data[(i + 1) * 4 + 1] = id === selected ? 160 : id === focus ? 110 : region === picked ? 55 : region === near ? 40 : 0;
+    });
     regionTable.update();
+    halos = [...new Set([near, picked])].flatMap((region) => {
+      if (region === null) return [];
+      const { geometry } = ribbons(shapes.regions.get(region)!.outline.map((points) => ({ points, closed: true })));
+      const strokes = [strokeOf(geometry, '#1c1206', 0.5, { width: 0 }), strokeOf(geometry, region === picked ? '#ffe9a0' : '#fff4d6', region === picked ? 0.8 : 0.55, { width: 0 })];
+      marked.addChild(...strokes.map(({ mesh }) => mesh));
+      return strokes;
+    });
     for (const [id, color, width] of [[focus, '#fff4d6', 1.6], [selected, '#ffe14d', 2.4]] as const) {
       if (id === null || (id === selected && color === '#fff4d6')) continue;
       const { geometry } = ribbons(shapes.provinces.get(id)!.outline.map((points) => ({ points, closed: true })));
@@ -262,30 +296,36 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
     laneSpot.addChild(lanes.mesh);
   }
 
-  const still = [banks, river, abroad, innerLine, countryLine, frontDark, frontLine, coastShade, coast];
+  const still = [banks, river, abroad, innerLine, stateLine, countryLine, coastShade, coast];
 
   return {
     container,
     update(renderer, scene, resolution, time) {
       const { state, camera: { scale, x, y }, view: size, player, focus, selected } = scene;
+      const now = [state.holders, state.owners, state.homes, state.wars, player];
       if (!lanes) drawLanes(scene);
-      const changed = known === null || known.state !== state.holders || known.wars !== state.wars || known.player !== player;
+      const changed = known === null || now.some((part, i) => part !== known!.politics[i]);
       if (changed) politics(scene);
       if (changed || known!.groups !== state.groups) drawSectors(scene);
-      if (known === null || known.focus !== focus || known.selected !== selected) drawMarked(scene);
-      known = { state: state.holders, wars: state.wars, player, focus, selected, groups: state.groups };
+      if (changed || known!.focus !== focus || known!.selected !== selected) drawMarked(scene);
+      known = { politics: now, focus, selected, groups: state.groups };
 
       // Lines keep a least width on the screen, and from far away the small ones fade.
       const pixel = 1 / (scale * resolution);
-      for (const { uniforms } of [...still, ...bands, ...dynamic, lanes!]) uniforms.uPixel = pixel;
-      const leasts: [Stroke, number][] = [[river, 1], [abroad, 0.9], [innerLine, 0.8], [countryLine, 1.6], [frontDark, 3.6], [frontLine, 1.6], [coastShade, 3], [coast, 1], [lanes!, 1.1]];
+      for (const { uniforms } of [...still, ...bands, ...frontLines, ...halos, ...dynamic, lanes!]) uniforms.uPixel = pixel;
+      const leasts: [Stroke, number][] = [[river, 1], [abroad, 0.9], [innerLine, 0.9], [stateLine, 0.9 + 0.5 * smooth(0.12, 0.5, scale)], [countryLine, 1.7], [coastShade, 3], [coast, 1], [lanes!, 1.1]];
       for (const [{ uniforms }, least] of leasts) uniforms.uLeast = least * resolution;
-      innerLine.uniforms.uColor4[3] = 0.1 + 0.36 * smooth(0.18, 0.6, scale);
-      innerLine.mesh.visible = scale > 0.14;
+      // Provinces come up as they get large enough on the screen, each in its own time. With the whole world to see there are none.
+      innerLine.uniforms.uAppear.set([14 * resolution, 42 * resolution]);
+      innerLine.uniforms.uColor4[3] = 0.4 * smooth(0.13, 0.4, scale);
+      innerLine.mesh.visible = scale > 0.13;
+      stateLine.uniforms.uColor4[3] = 0.3 + 0.38 * smooth(0.1, 0.5, scale);
+      frontLines.forEach(({ uniforms }, i) => { uniforms.uLeast = (i === 0 ? 4.2 : 1.9) * resolution; });
+      halos.forEach(({ uniforms }, i) => { uniforms.uLeast = (i % 2 === 0 ? 4 : 1.8) * resolution; });
       river.uniforms.uFrom = banks.uniforms.uFrom = scale < 0.12 ? 4.6 : scale < 0.3 ? 3.4 : scale < 0.66 ? 2 : 0;
       river.uniforms.uColor4[3] = 0.3 + 0.65 * smooth(0.08, 0.5, scale);
       banks.mesh.visible = scale > 0.6;
-      for (const { uniforms } of bands) [uniforms.uShift, uniforms.uLeast] = [Math.max(5.6, 4.2 / scale), 4 * resolution];
+      for (const { uniforms } of bands) [uniforms.uShift, uniforms.uLeast] = [-Math.max(5.6, 4.2 / scale), 4 * resolution];
       for (const [i, { uniforms }] of dynamic.entries()) uniforms.uLeast = (i % 2 === 0 ? 10 : 2.2) * resolution;
       lanes!.uniforms.uDash.set([9 * resolution, 4 * resolution, 0]);
       lanes!.uniforms.uColor4[3] = 0.1 + 0.4 * smooth(0.2, 0.7, scale);

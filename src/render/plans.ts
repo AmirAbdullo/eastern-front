@@ -5,14 +5,17 @@ import type { Point } from '../core/hex';
 import { FONT } from './pieces';
 import { COLOR } from './mapView';
 import { wayThrough, type WorldShapes } from './regionShapes';
+import type { Stand } from './stands';
 import { trace, traceRings } from './trace';
+import type { WorldScene } from './worldView';
 
 export const colorOf = ({ number }: Pick<ArmyGroup, 'number'>): string => groupColors[(number - 1) % groupColors.length]!;
 
-/** The stretches of border where an army faces the enemy. */
-export function frontLines(state: CampaignState, { provinces }: WorldShapes, group: ArmyGroup): Point[][] {
+/** The stretches of border where an army faces the enemy, or only those where nobody fights. */
+export function frontLines(state: CampaignState, { provinces }: WorldShapes, group: ArmyGroup, calm = false): Point[][] {
   const faced = facedBy(state, provinces, group);
-  return group.front.flatMap((id) => (provinces.get(id)?.borders ?? []).filter(({ to, dry }) => dry && faced(to)).map(({ line }) => [...line]));
+  const counts = (id: string | null) => !calm || id === null || !state.battles[id];
+  return group.front.filter(counts).flatMap((id) => (provinces.get(id)?.borders ?? []).filter(({ to, dry }) => dry && faced(to) && counts(to)).map(({ line }) => [...line]));
 }
 
 /** What an army looks out for: its enemies, or in peace everybody across the border. */
@@ -49,6 +52,69 @@ export function drawSectors(
   }
 }
 
+/** Takes the zigzag out of a way from province to province. It starts and ends where it did. */
+export function evened(points: readonly Point[]): readonly Point[] {
+  let line = points;
+  for (let round = Math.min(points.length - 2, 4); round > 0; round--) {
+    line = line.map((at, i) => {
+      const [before, after] = [line[i - 1], line[i + 1]];
+      return before && after ? { x: (before.x + 2 * at.x + after.x) / 4, y: (before.y + 2 * at.y + after.y) / 4 } : at;
+    });
+  }
+  return line;
+}
+
+/** An arrow for everybody who goes the same way. */
+export interface March {
+  readonly side: string;
+  readonly points: readonly Point[];
+  /** How many units go there. */
+  readonly count: number;
+  readonly picked: boolean;
+  /** The province they attack, or null for those that only march. */
+  readonly attacks: string | null;
+  /** Whether it ends where it meets a longer march to the same place. */
+  readonly joins: boolean;
+}
+
+/** Whoever starts and ends this close to the way of a longer march goes with it, in pixels. */
+const ALONG = 60;
+/** More marches than this at once are only noise. */
+const MOST = 10;
+
+/**
+ * Where everybody is going: every attack, and the marches of the player's own side. Hundreds of arrows would say nothing, so
+ * whoever joins a longer march on its way shares its arrow. From far away only attacks and the picked units have any.
+ */
+export function marchesOf({ shapes, stands, player, chosen, camera: { scale } }: WorldScene, far: boolean): March[] {
+  const marches: (March & { count: number })[] = [];
+  const isPicked = ({ units }: Stand) => units.some(({ id }) => chosen.has(id));
+  const wayOf = ({ units }: Stand) => units.reduce((a, b) => (b.path.length > a.path.length ? b : a)).path;
+  const going = stands.filter((stand) => stand.next !== null && (stand.fighting || (stand.side === player && (!far || isPicked(stand)))));
+  for (const stand of going.toSorted((a, b) => wayOf(b).length - wayOf(a).length)) {
+    const picked = isPicked(stand);
+    const attacks = stand.fighting ? stand.next : null;
+    const points = wayThrough(shapes, stand.fighting ? [stand.next!] : wayOf(stand), stand.at);
+    const goal = points.at(-1)!;
+    // Where it comes to a march that goes on to about the same place, it joins that one, like a river.
+    let [meets, main]: [number, (typeof marches)[number] | null] = [Infinity, null];
+    for (const march of marches) {
+      if (march.joins || march.side !== stand.side || march.picked !== picked || march.attacks !== attacks) continue;
+      const end = march.points.findLastIndex((at) => distance(at, goal) * scale < ALONG);
+      const at = points.findIndex((point) => march.points.some((other, i) => i < end && distance(point, other) * scale < ALONG));
+      if (at >= 0 && at < meets) [meets, main] = [at, march];
+    }
+    if (main) main.count += stand.units.length;
+    if (main && meets === 0) continue;
+    const meeting = main && main.points.reduce((best, at) => (distance(at, points[meets]!) < distance(best, points[meets]!) ? at : best));
+    const way = meeting ? [...points.slice(0, meets), meeting] : points;
+    marches.push({ side: stand.side, points: evened(way), count: stand.units.length, picked, attacks, joins: main !== null });
+  }
+  // Of those that nobody has picked, only the largest.
+  const least = marches.filter(({ picked, attacks }) => !picked && attacks === null).toSorted((a, b) => b.count - a.count).slice(MOST);
+  return marches.filter((march) => !least.includes(march));
+}
+
 /** The plan of an army: a broad arrow, and the line it is to reach. Pale until it is carried out. */
 export function drawPlan(
   ctx: CanvasRenderingContext2D, state: CampaignState, shapes: WorldShapes, group: ArmyGroup, picked: boolean, zoom = 1,
@@ -60,7 +126,7 @@ export function drawPlan(
   ctx.save();
   if (plan) {
     ctx.globalAlpha = running ? 0.95 : 0.7;
-    const points = wayThrough(shapes, plan.provinces);
+    const points = evened(wayThrough(shapes, plan.provinces));
     if (plan.type === 'line') {
       drawGoalLine(ctx, points, color, running, zoom);
       if (middle) drawBroadArrow(ctx, [middle, meanOf(points)], color, running, zoom);
@@ -71,7 +137,8 @@ export function drawPlan(
     }
   }
   ctx.restore();
-  if (middle) drawBadge(ctx, middle, String(group.number), color, picked, zoom);
+  const spot = badgeSpot(state, shapes, group);
+  if (spot) drawBadge(ctx, spot, String(group.number), color, picked, zoom);
 }
 
 export function drawGoalLine(ctx: CanvasRenderingContext2D, points: readonly Point[], color: string, solid: boolean, zoom = 1): void {
@@ -140,9 +207,9 @@ function drawBadge(ctx: CanvasRenderingContext2D, { x, y }: Point, text: string,
   ctx.fillText(text, x, y + zoom);
 }
 
-/** Where the number of an army is on the map, for taps on it. */
+/** Where the number of an army is on the map, for taps on it. It keeps clear of battles, which have marks of their own. */
 export function badgeSpot(state: CampaignState, shapes: WorldShapes, group: ArmyGroup): Point | null {
-  return middleOf(frontLines(state, shapes, group));
+  return middleOf(frontLines(state, shapes, group, true)) ?? middleOf(frontLines(state, shapes, group));
 }
 
 const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
