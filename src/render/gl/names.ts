@@ -6,7 +6,7 @@ import { meet } from '../layer';
 import { goalCities, isFar } from '../overview';
 import { gather } from '../stands';
 import { FONT, outlineOf, PIECE, plateIn } from '../pieces';
-import { BADGE, badgeSize, badgeSpot } from '../plans';
+import { badgeBox, badgeSpot } from '../plans';
 import { toScreen } from '../camera';
 import { countersOn, marksOn, pieceSize, type WorldScene } from '../worldView';
 import type { Bakery } from './bakery';
@@ -228,9 +228,7 @@ export function createNames(bakery: Bakery): Names {
       for (const box of marksOn(scene).map(boxOnScreen).filter(isNear)) take(box);
       for (const group of state.groups) {
         const spot = group.side === player && badgeSpot(state, shapes, group);
-        if (!spot) continue;
-        const { x, y } = toScreen(camera, spot);
-        take(around(x, y, BADGE * badgeSize(scale), BADGE * badgeSize(scale)));
+        if (spot) take(boxOnScreen(badgeBox(spot, scale)));
       }
       const weight = (id: string) => (goals.has(id) ? 100 : 0) + (crowded.has(id) ? 50 : 0) + (state.factories[id] ?? 0);
       // With the whole world on the screen there is only room for countries.
@@ -251,7 +249,9 @@ export function createNames(bakery: Bakery): Names {
         if (star) take(star);
         return [{ id, goal, busy, spot, star, over, factories: state.factories[id] ?? 0 }];
       });
-      const named = new Set<string>();
+      // The middle of a plate right under an army
+      const { y: top, height } = outlineOf({ x: 0, y: 0 }, size);
+      const foot = top + height + PLATE / 2 + 1;
       for (const { id, goal, busy, spot, star, over, factories } of places) {
         const above = busy ? (PIECE / 2 + 1) * size + 8 : goal ? 14 : 12;
         const important = !far && (goal || scene.selected === id);
@@ -265,14 +265,17 @@ export function createNames(bakery: Bakery): Names {
           put(`region ${id}`, text, style, spot.x + STAR / 2, y, true);
           const beside = { x: spot.x - half - 2, y: y - 1 };
           take(around(beside.x, beside.y, STAR, STAR));
-          named.add(id);
           if (onScreen(beside)) wanted.set(`mark ${id}`, { texture: markOf(true, resolution), ...beside });
           continue;
         }
-        const write = (dy: number, free = isFree) => put(`region ${id}`, text, style, spot.x, spot.y + dy, important, star, free);
-        const written = write(-above) || (star !== null && (write(above) || write(-above, isNearlyFree) || write(above, isNearlyFree)));
-        if (written) named.add(id);
-        if (!busy && !over && (written || goal) && onScreen(spot)) wanted.set(`mark ${id}`, { texture: markOf(goal, resolution), ...spot });
+        // Above the place or, for one that matters, below it: under an army there is room for the plate in between.
+        const below = busy ? foot + PLATE + 2 : above;
+        const ways = star || important || factories > 0 ? [-above, below] : [-above];
+        const write = (free: typeof isFree, always = false) => ways.some((dy) => put(`region ${id}`, text, style, spot.x, spot.y + dy, always, star, free));
+        const written = write(isFree) || ((star !== null || important) && write(isNearlyFree)) || (important && write(isFree, true));
+        // A city without a name still has its dot, or nobody would know where its factories are.
+        const dotted = written || goal || (factories > 0 && isNearlyFree(around(spot.x, spot.y, DOT, DOT), star));
+        if (!busy && !over && dotted && onScreen(spot)) wanted.set(`mark ${id}`, { texture: markOf(goal, resolution), ...spot });
       }
       for (const { country, at } of shapes.abroad) {
         if (!(country in sideLook)) continue;
@@ -283,14 +286,11 @@ export function createNames(bakery: Bakery): Names {
       if (!far && scale > 0.62) for (const { id, busy, spot, star, factories } of places) {
         const coming = state.training.filter((order) => order.region === id).length;
         if ((factories === 0 && coming === 0) || !onScreen(spot)) continue;
-        // Without a name or an army next to it, nobody would know whose factories these are.
-        if (!named.has(id) && !busy && coming === 0) continue;
         const wide = plateWidth(factories, coming);
         const beside = wide / 2 + 10;
-        const { y: top, height } = outlineOf({ x: 0, y: 0 }, size);
-        const foot = top + height + PLATE / 2 + 1;
-        // Under the army or a little to the side, under the dot, or next to it just below the name
-        const spots: [number, number][] = busy ? [[0, foot], [10, foot], [-10, foot]] : [[0, 15], [beside, 3], [-beside, 3]];
+        // Under the army or a little to the side. Without one under the dot, next to it just below or above the name, or beyond the name
+        const spots: [number, number][] = busy ? [[0, foot], [10, foot], [-10, foot]]
+          : [[0, 15], [beside, 3], [-beside, 3], [beside, -3], [-beside, -3], [0, 28], [0, -15]];
         for (const [dx, dy] of spots) {
           const [x, y] = [spot.x + dx, spot.y + dy];
           const box = around(x, y, wide, PLATE);
