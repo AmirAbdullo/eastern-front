@@ -43,6 +43,17 @@ describe('the news', () => {
     expect(news).toMatchObject([{ kind: 'regionTaken', province: 'smolensk', sound: 'regionTaken' }]);
   });
 
+  it('tell when the owner of a state is back in its city, while others still hold the land around it', () => {
+    const held = { ...start, holders: { ...start.holders, ...Object.fromEntries(smolensk.map((id) => [id, 'germany'])) } };
+    const now = { ...held, tick: held.tick + 1, holders: { ...held.holders, smolensk: 'ussr' } };
+    const back: CampaignEvent = { type: 'captured', side: 'ussr', from: fields[0]!, province: 'smolensk' };
+    const [news, ...more] = createNewsroom(world, 'ussr', held).follow([back], now);
+    expect(news).toMatchObject({ kind: 'regionTaken', province: 'smolensk', sound: 'regionTaken' });
+    expect(news!.text).toMatch(/USSR is back in Smolensk\.$/);
+    expect(more).toEqual([]);
+    expect(createNewsroom(world, 'germany', held).follow([back], now)).toMatchObject([{ province: 'smolensk', text: news!.text }]);
+  });
+
   it('tell of a state only once when its city is the last to fall', () => {
     const events: CampaignEvent[] = [captured('smolensk'), { type: 'regionTaken', side: 'germany', from: 'ussr', region: 'smolensk' }];
     expect(newsroom().follow(events, later(1, smolensk))).toHaveLength(1);
