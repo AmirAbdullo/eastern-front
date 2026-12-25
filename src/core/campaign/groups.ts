@@ -1,7 +1,7 @@
 import { IllegalActionError } from '../actions';
 import { findRoute, stepsTo } from './route';
 import type { ArmyGroup, CampaignEvent, CampaignState, CampaignUnit, GroupPlan, World } from './types';
-import { areEnemies, areFriends, atlasOf, canInvade, contactsOf, neighborsOf, provinceDef } from './world';
+import { areEnemies, areFriends, atlasOf, canInvade, contactsOf, isWing, neighborsOf, provinceDef } from './world';
 
 /*
  * Armies of the player: groups of units with a part of the front to look after, and maybe a plan. What they do
@@ -19,6 +19,18 @@ const REACH = 8;
 const SLACK = 3;
 /** More steps than there are to anywhere. */
 const NEVER = 9999;
+
+/**
+ * An army that is to take over a province from another one. Until enough of its units are there, the province is only on loan: it
+ * is in both fronts, so that nobody leaves before somebody else has come. Saves carry it along like everything else about an army.
+ */
+interface Borrower extends ArmyGroup {
+  readonly loan?: string;
+}
+
+export const loanOf = (group: ArmyGroup): string | undefined => (group as Borrower).loan;
+/** What an army looks after by itself. */
+const ownFront = (group: ArmyGroup): readonly string[] => group.front.filter((id) => id !== loanOf(group));
 
 /** Provinces of a side or its friends that touch an enemy who can come over, or whom it can attack. */
 export function frontProvinces(state: CampaignState, world: World, side: string): string[] {
@@ -181,20 +193,20 @@ function stretchFrom(world: World, start: string, set: ReadonlySet<string>): str
 }
 
 /**
- * Turns what was drawn into a plan for an army, and returns all armies. An arrow becomes a chain of provinces from the front to
- * its point. The way there may first go along our own side of the border: then the army moves over to where it crosses it.
+ * Turns what was drawn into a plan for an army. An arrow becomes a chain of provinces from the front to its point. The way there
+ * may first go along our own side of the border. Until the plan is started, that changes nothing for anybody.
  */
-export function givePlan(state: CampaignState, world: World, group: ArmyGroup, { type, provinces }: GroupPlan): readonly ArmyGroup[] {
+export function givePlan(state: CampaignState, world: World, army: ArmyGroup, { type, provinces }: GroupPlan): ArmyGroup {
   if (provinces.length === 0 || !provinces.every((id) => state.holders[id])) throw new IllegalActionError('A plan needs provinces');
+  // The start of the last arrow is not the start of this one.
+  const group = withoutLoan(army);
   const { side } = group;
   const ours = (id: string) => areFriends(state, side, state.holders[id]!);
   const wanted = [...new Set(provinces)].filter((id) => !ours(id));
   if (type === 'line' ? wanted.length === 0 : ours(provinces.at(-1)!)) throw new IllegalActionError('That is ours already');
-  const withPlan = (groups: readonly ArmyGroup[], plan: GroupPlan) => groups.map((one) => (one.id === group.id ? { ...one, plan } : one));
-  if (type === 'line') return withPlan(state.groups, { type, provinces: wanted });
+  if (type === 'line') return { ...group, plan: { type, provinces: wanted } };
   const first = wanted[0]!;
-  const starts = group.front.length > 0 ? group.front : frontProvinces(state, world, side);
-  const start = starts.length > 0 ? findRoute(state, world, side, starts, first) : null;
+  const start = wayFromFront(state, world, group, first);
   if (!start) throw new IllegalActionError('There is no way there');
   const chain = [...start];
   for (const id of provinces.slice(provinces.indexOf(first) + 1)) {
@@ -202,31 +214,93 @@ export function givePlan(state: CampaignState, world: World, group: ArmyGroup, {
     if (!way) throw new IllegalActionError('There is no way there');
     chain.push(...way);
   }
-  const crossing = chain.findIndex((id) => !ours(id));
-  const gate = crossing > 0 ? chain[crossing - 1]!
-    : neighborsOf(world, chain[0]!).find((id) => starts.includes(id) && canInvade(state, world, side, id, chain[0]!))!;
   // Going back and forth would only confuse the drawing.
-  return withPlan(moveOver(state, world, group, gate), { type, provinces: [...new Set(chain)].filter((id) => !ours(id)) });
+  return startArrow(state, world, { ...group, plan: { type, provinces: [...new Set(chain)].filter((id) => !ours(id)) } });
+}
+
+/** The way of an army from its front to a province. Without a front, it may start anywhere. */
+function wayFromFront(state: CampaignState, world: World, { side, front }: ArmyGroup, to: string): string[] | null {
+  const starts = front.length > 0 ? front : frontProvinces(state, world, side);
+  return starts.length > 0 ? findRoute(state, world, side, starts, to) : null;
+}
+
+/** Whether an army under way along an arrow can attack something of it from its front. */
+function hasStart(state: CampaignState, world: World, { side, front, plan }: ArmyGroup): boolean {
+  const goals = plan!.provinces.filter((id) => areEnemies(state, side, state.holders[id]!));
+  return goals.some((goal) => neighborsOf(world, goal).some((id) => front.includes(id) && canInvade(state, world, side, id, goal)));
 }
 
 /**
- * An army looks after one more province, in place of the one that did. When its front gets too long that way, the far end of it
- * goes to the closest other army.
+ * An arrow that is under way has to start next to the front of its army. Where it does not, the army borrows the province in
+ * which the way there crosses the border. What the enemy has taken on that way becomes a part of the arrow.
  */
-function moveOver(state: CampaignState, world: World, { id: mover, side, front }: ArmyGroup, gate: string): readonly ArmyGroup[] {
-  if (front.includes(gate)) return state.groups;
+export function startArrow(state: CampaignState, world: World, group: ArmyGroup): ArmyGroup {
+  const { side, plan, running, front } = group;
+  if (!running || plan?.type !== 'arrow' || hasStart(state, world, group)) return group;
+  const ours = (id: string) => areFriends(state, side, state.holders[id]!);
+  for (const [i, goal] of plan.provinces.entries()) {
+    const way = areEnemies(state, side, state.holders[goal]!) ? wayFromFront(state, world, group, goal) : null;
+    if (!way) continue;
+    const provinces = plan.provinces.toSpliced(i, 0, ...way.filter((id) => !ours(id) && !plan.provinces.includes(id)));
+    const gate = way[way.findIndex((id) => !ours(id)) - 1];
+    const next = { ...group, plan: { ...plan, provinces } };
+    if (gate !== undefined) return { ...next, front: [...front, gate], loan: gate } as Borrower;
+    // Without a front of its own, it has only looked at where it could begin.
+    const begin = front.length > 0 ? undefined : neighborsOf(world, way[0]!).find((id) => ours(id) && canInvade(state, world, side, id, way[0]!));
+    return begin === undefined ? next : { ...next, front: [begin], loan: begin } as Borrower;
+  }
+  return group;
+}
+
+/** An army gives up what it has only borrowed, unless it has nothing else to look after. */
+export function withoutLoan(group: ArmyGroup): ArmyGroup {
+  const { loan, ...rest } = group as Borrower;
+  if (loan === undefined) return group;
+  const front = ownFront(group);
+  return front.length > 0 ? { ...rest, front } : rest;
+}
+
+/**
+ * Whoever has as many units in a province on loan as those who have looked after it until then does so alone from now on. With
+ * fewer, the enemy would walk in as soon as the others have left.
+ */
+function endLoans(state: CampaignState, world: World): readonly ArmyGroup[] {
+  let { groups } = state;
+  for (const { id } of groups) {
+    const group = groups.find((one) => one.id === id)!;
+    const loan = loanOf(group);
+    if (loan === undefined) continue;
+    const guards = groups.filter((one) => one !== group && one.side === group.side && ownFront(one).includes(loan)).map((one) => one.id);
+    const there = state.units.filter((unit) => unit.province === loan && !isWing(world, unit));
+    const own = there.filter((unit) => unit.group === id).length;
+    const others = there.filter((unit) => unit.group !== null && guards.includes(unit.group)).length;
+    if (own > 0 && own >= others) groups = moveIn({ ...state, groups }, world, group, loan);
+  }
+  return groups;
+}
+
+/** When the front of an army that has moved in at the start of its arrow is too long now, the closest other army borrows its far end. */
+function moveIn(state: CampaignState, world: World, group: ArmyGroup, gate: string): readonly ArmyGroup[] {
+  const { id: mover, side, front } = group;
+  const beginsAt = (one: ArmyGroup) => {
+    const zone = one.running ? planZone(state, world, one) : new Set();
+    return neighborsOf(world, gate).some((id) => zone.has(id));
+  };
   const away = stepsTo(world, [gate]);
-  const far = front.toSorted((a, b) => (away.get(b) ?? NEVER) - (away.get(a) ?? NEVER))[0];
-  const stepsFrom = (group: ArmyGroup) => stepsTo(world, group.front).get(far!) ?? NEVER;
-  const heir = front.length < SECTOR ? undefined
-    : state.groups.filter((one) => one.side === side && one.id !== mover && one.front.length > 0 && stepsFrom(one) <= REACH)
-      .toSorted((a, b) => stepsFrom(a) - stepsFrom(b))[0];
+  const far = front.toSorted((a, b) => (away.get(b) ?? NEVER) - (away.get(a) ?? NEVER))[0]!;
+  const stepsFrom = (one: ArmyGroup) => stepsTo(world, one.front).get(far) ?? NEVER;
+  const heir = front.length <= SECTOR || !beginsAt(group) ? undefined
+    : state.groups.filter((one) => one.side === side && one.id !== mover && loanOf(one) === undefined && one.front.length > 0 &&
+      !one.front.includes(far) && stepsFrom(one) <= REACH).toSorted((a, b) => stepsFrom(a) - stepsFrom(b))[0];
   return state.groups.map((one) => {
-    if (one.id === mover) return { ...one, front: [...front.filter((id) => !heir || id !== far), gate] };
+    if (one.id === mover) {
+      const { loan: _, ...rest } = one as Borrower;
+      return rest;
+    }
     if (one.side !== side) return one;
-    // Whoever has nothing else, or a plan that may begin there, looks after it as well.
-    const rest = one.plan || one.front.length === 1 ? one.front : one.front.filter((id) => id !== gate);
-    return { ...one, front: one === heir ? [...new Set([...rest, far!])] : rest };
+    // Whoever has nothing else, or a plan that begins there, looks after it as well.
+    const rest = one.front.length === 1 || beginsAt(one) ? one : withFront(one, one.front.filter((id) => id !== gate));
+    return one === heir ? { ...rest, front: [...rest.front, far], loan: far } as Borrower : rest;
   });
 }
 
@@ -270,50 +344,65 @@ export function shiftFronts(
   const near = neighborsOf(world, province);
   const winner = state.holders[province]!;
   // The army next to it takes it over. Of several, the one that is after it: others would cut it off from the rest of its plan.
-  const beside = state.groups.filter(({ side, front }) =>
-    areFriends(state, side, winner) && !front.includes(province) && front.some((id) => near.includes(id)));
+  // Who has not come yet to where its arrow starts leaves it to those who have.
+  const beside = [ownFront, ({ front }: ArmyGroup) => front].map((frontOf) => state.groups.filter((group) =>
+    areFriends(state, group.side, winner) && !group.front.includes(province) && frontOf(group).some((id) => near.includes(id))),
+  ).find((found) => found.length > 0) ?? [];
   const taker = beside.find(({ running, plan }) => running && plan!.provinces.includes(province)) ?? beside[0];
   state.groups = state.groups.map((group) => {
     const { side, front } = group;
     const next = [...front];
     if (group === taker) next.push(province);
-    else if (!areFriends(state, side, winner) && front.includes(province)) {
-      const others = new Set(state.groups.filter((other) => other !== group && other.side === side).flatMap((other) => other.front));
+    else if (!areFriends(state, side, winner) && front.includes(province) && loanOf(group) !== province) {
+      const others = new Set(state.groups.filter((other) => other !== group && other.side === side).flatMap(ownFront));
       next.push(...near.filter((id) => !next.includes(id) && !others.has(id)));
     }
     return withFront(group, stillToGuard(state, world, side, next));
   });
 }
 
-function withFront(group: ArmyGroup, front: readonly string[]): ArmyGroup {
-  return front.length === group.front.length && front.every((id, i) => id === group.front[i]) ? group : { ...group, front };
+export function withFront(group: ArmyGroup, front: readonly string[]): ArmyGroup {
+  if (front.length === group.front.length && front.every((id, i) => id === group.front[i])) return group;
+  const { loan, ...rest } = group as Borrower;
+  return loan !== undefined && front.includes(loan) ? { ...group, front } : { ...rest, front };
 }
 
 /**
- * After land, wars or alliances have changed, however that came about: plans with nothing left to do end, the armies leave what
- * is no front any more, and what has become one without an army goes to the closest that takes recruits.
+ * After every tick, and after orders that change wars or alliances: who has arrived takes over what was on loan. When land, wars
+ * or alliances have changed, however that came about, plans with nothing left to do end, the armies leave what is no front any
+ * more, arrows whose start is lost get a new one, and what has become front without an army goes to the closest that takes recruits.
  */
 export function lookAfterFronts(before: CampaignState, state: CampaignState, world: World, events: CampaignEvent[]): CampaignState {
   if (state.groups.length === 0) return state;
+  if (state.groups.some((group) => loanOf(group) !== undefined)) state = { ...state, groups: endLoans(state, world) };
   if (before.holders === state.holders && before.wars === state.wars && before.factions === state.factions) return state;
+  // Only what this change has cut off: an army whose player has taken the start out of its front stays where it was put.
+  const hadStart = (id: string) => before.groups.some((one) => one.id === id && one.running && one.plan?.type === 'arrow' && hasStart(before, world, one));
+  const restart = (group: ArmyGroup) => (hasStart(state, world, group) ? group : startArrow(state, world, withoutLoan(group)));
   let groups: readonly ArmyGroup[] = state.groups.map((group) => {
     const { id, side, plan } = group;
     const next = withFront(group, stillToGuard(state, world, side, group.front));
-    if (!plan || !isDone(state, side, plan)) return next;
+    if (!plan || !isDone(state, side, plan)) return hadStart(id) ? restart(next) : next;
     const last = plan.provinces.findLast((one) => areFriends(state, side, state.holders[one]!))!;
     events.push({ type: 'planDone', side, group: id, province: last });
-    return { ...next, plan: null, running: false };
+    return { ...withoutLoan(next), plan: null, running: false };
   });
-  for (const side of new Set(groups.map((group) => group.side))) groups = coverFront({ ...state, groups }, world, side);
+  for (const side of new Set(groups.map((group) => group.side))) groups = coverFront(before, { ...state, groups }, world, side);
   return { ...state, groups };
 }
 
-/** Gives the front provinces of a side that have no army to the closest one that takes recruits, if it can walk there. */
-function coverFront(state: CampaignState, world: World, side: string): readonly ArmyGroup[] {
+/**
+ * Gives the front provinces of a side that have lost their army or become front just now to the closest one that takes recruits, if
+ * it can walk there. What had no army before was left out on purpose, so that others are stronger.
+ */
+function coverFront(before: CampaignState, state: CampaignState, world: World, side: string): readonly ArmyGroup[] {
   const own = state.groups.filter((group) => group.side === side);
   const covered = new Set(own.flatMap(({ front }) => front));
-  const open = frontProvinces(state, world, side).filter((id) => state.holders[id] === side && !covered.has(id));
+  let open = frontProvinces(state, world, side).filter((id) => state.holders[id] === side && !covered.has(id));
   if (open.length === 0) return state.groups;
+  const guarded = new Set(before.groups.filter((group) => group.side === side).flatMap(ownFront));
+  const leftOut = new Set(frontProvinces(before, world, side).filter((id) => before.holders[id] === side && !guarded.has(id)));
+  open = open.filter((id) => !leftOut.has(id));
   const armies = own.filter(({ recruits }) => recruits).map(({ id, front }) => ({
     id,
     front: [...front],

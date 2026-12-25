@@ -4,11 +4,13 @@ import { nextRandom } from '../random';
 import { fallBackFrom } from './advance';
 import { buildBattlefield } from './battlefield';
 import { attackersOf, wingsNear } from './combat';
-import { canGuard, givePlan, groupOf, lookAfterFronts, newGroup, organize } from './groups';
+import {
+  canGuard, givePlan, groupOf, loanOf, lookAfterFronts, newGroup, organize, startArrow, withFront, withoutLoan,
+} from './groups';
 import { boost, pickFocus } from './focus';
 import { needsOf, setLines, take } from './industry';
 import { declareWar, joinFaction, joinProblem, warProblem } from './politics';
-import { findRoute } from './route';
+import { findRoute, stepsTo } from './route';
 import type { ArmyGroup, CampaignEvent, CampaignResult, CampaignState, CampaignUnit, Industry, Order, World } from './types';
 import {
   areEnemies, areFriends, armyIn, isWing, onGround, ticksPerDay, trainingProblem,
@@ -173,24 +175,67 @@ function changeGroup(
   state: CampaignState, world: World, side: string, order: Extract<Order, { type: 'front' | 'plan' | 'manage' }>,
 ): CampaignState {
   const group = ownGroup(state, side, order.group);
-  const update = (change: (one: ArmyGroup) => ArmyGroup) => ({ ...state, groups: state.groups.map(change) });
+  const change = (next: ArmyGroup) => ({ ...state, groups: state.groups.map((one) => (one.id === group.id ? next : one)) });
   switch (order.type) {
     case 'front': {
       const front = [...new Set(order.provinces)].filter((id) => state.holders[id] && canGuard(state, world, side, id));
       if (front.length === 0) throw new IllegalActionError('There is no front there');
-      // Every province has one army to look after it.
-      return update((one) => (one.id === group.id ? { ...one, front }
-        : one.side === side ? { ...one, front: one.front.filter((id) => !front.includes(id)) } : one));
+      // Every province has one army to look after it. Only what an army has on loan is still another one's as well.
+      const taken = front.filter((id) => id !== loanOf(group));
+      const groups = state.groups.map((one) => (one.id === group.id ? withFront(one, front)
+        : one.side === side ? withFront(one, one.front.filter((id) => !taken.includes(id) || id === loanOf(one))) : one));
+      return { ...state, groups };
     }
-    case 'plan': {
-      if (order.plan) return { ...state, groups: givePlan(state, world, group, order.plan) };
-      return update((one) => (one.id === group.id ? { ...one, plan: null, running: false } : one));
-    }
+    case 'plan':
+      return order.plan ? sendAhead(change(givePlan(state, world, group, order.plan)), world, group)
+        : callBack(change({ ...withoutLoan(group), plan: null, running: false }), group);
     case 'manage': {
-      const { running = group.running, stance = group.stance, recruits = group.recruits } = order;
-      return update((one) => (one.id === group.id ? { ...one, running: running && one.plan !== null, stance, recruits } : one));
+      const { stance = group.stance, recruits = group.recruits } = order;
+      const running = (order.running ?? group.running) && group.plan !== null;
+      const next = { ...group, running, stance, recruits };
+      // Only a plan that is started moves the front, and one that is stopped leaves it as it was.
+      if (running === group.running) return change(next);
+      return running ? sendAhead(change(startArrow(state, world, withoutLoan(next))), world, group) : callBack(change(withoutLoan(next)), group);
     }
   }
+}
+
+/** How many times the usual share for a province an army sends to where its arrow starts. */
+const VANGUARD = 1.5;
+
+/**
+ * An army whose arrow starts in a province that is still another one's sends units there at once. By itself it would see how many
+ * stand there already, and hardly send any. Everywhere on its own front, somebody stays. `old` is the army before the order.
+ */
+function sendAhead(state: CampaignState, world: World, old: ArmyGroup): CampaignState {
+  const group = groupOf(state, old.id);
+  const start = loanOf(group);
+  if (start !== loanOf(old)) state = callBack(state, old);
+  if (start === undefined) return state;
+  const army = state.units.filter((unit) => unit.group === group.id && !isWing(world, unit));
+  const there = army.filter(({ province, path }) => (path.at(-1) ?? province) === start);
+  let wanted = Math.round((VANGUARD * army.length) / group.front.length) - there.length;
+  const steps = stepsTo(world, [start]);
+  const from = [...new Set(army.map(({ province }) => province))].filter((id) => id !== start && !state.battles[id])
+    .toSorted((a, b) => (steps.get(a) ?? Infinity) - (steps.get(b) ?? Infinity));
+  for (const id of from) {
+    if (wanted <= 0) break;
+    const way = findRoute(state, world, group.side, id, start);
+    if (!way?.every((next) => areFriends(state, group.side, state.holders[next]!))) continue;
+    const free = army.filter(({ province, path }) => province === id && path.length === 0);
+    const going = free.slice(group.front.includes(id) ? 1 : 0).slice(0, wanted);
+    state = withPaths(state, going, () => way, true);
+    wanted -= going.length;
+  }
+  return state;
+}
+
+/** Those who are still on their way to the start of an arrow that is no more are free for something else. */
+function callBack(state: CampaignState, old: ArmyGroup): CampaignState {
+  const start = loanOf(old);
+  if (start === undefined) return state;
+  const going = state.units.filter(({ group, byHand, path }) => group === old.id && byHand && path.at(-1) === start);
+  return withPaths(state, going, () => [], false);
 }
 
 function train(state: CampaignState, world: World, side: string, region: string, unitType: string): CampaignResult {
