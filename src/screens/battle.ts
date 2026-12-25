@@ -1,28 +1,38 @@
+import '@fontsource-variable/league-gothic/index.css';
+import '@fontsource/libre-caslon-text/latin-400.css';
+import '@fontsource/libre-caslon-text/latin-ext-400.css';
+import '@fontsource/libre-caslon-text/latin-400-italic.css';
+import '../styles/battle-scene.css';
 import { riverCrossing } from '../../data/battles/riverCrossing';
 import { ruleset } from '../../data/ruleset';
 import { tacticalWeights } from '../../data/tacticalAi';
 import { planNextStep } from '../ai/tactical';
 import { applyAction, holdsAllObjectives } from '../core/actions';
 import { createBattle, terrainAt, unitAt, unitById, unitTypeDef, wingById } from '../core/battle';
-import { canAct, strikeTargets, targetsOf } from '../core/combat';
+import { canAct, forecast, forecastStrike, strikeTargets, targetsOf } from '../core/combat';
 import {
   fromOffset, hexKey, hexToPoint, inGrid, pointToHex, sameHex, toOffset, type Hex, type Point,
 } from '../core/hex';
 import { pathTo, reachableHexes, type Reach } from '../core/movement';
 import type { ActionResult, BattleAction, BattleEvent, BattleState, Unit, Wing } from '../core/types';
-import { HEX_SIZE, HEX_WIDTH, mapBounds } from '../render/camera';
+import { createBoard, type Target } from '../render/battle/board';
+import { createHud } from '../render/battle/hud';
+import { cameraArea } from '../render/battle/layout';
+import { sound } from '../render/battle/noise';
+import { createRig } from '../render/battle/rig';
+import { createSummary } from '../render/battle/summary';
+import { count as addUp, keepTally, keptTally, startTally, type Tally } from '../render/battle/tally';
+import { HEX_SIZE, HEX_WIDTH } from '../render/camera';
 import { listenToMap } from '../render/input';
-import { drawMap } from '../render/mapView';
 import { whenFlagLoads } from '../render/flags';
 import { whenBaked } from '../render/models/sprites';
 import { createPanel } from '../render/panel';
-import { element, fullName, unitName } from '../render/parts';
+import { element, fullName, sideButton, unitName } from '../render/parts';
 import { equipmentRow } from '../render/pictures';
 import { createTip } from '../render/tip';
 import { reducedMotion } from '../render/motion';
 import { createStage } from '../render/stage';
 import { createViewport } from '../render/viewport';
-import { play } from '../sound';
 import { t } from '../text';
 import { count } from '../analytics';
 import { createPace } from './pace';
@@ -31,6 +41,12 @@ import { createPace } from './pace';
 const AFTER_MOVE_MS = 150;
 const AFTER_ATTACK_MS = 450;
 const ZOOM_STEP = 1.3;
+/** Between the last blast and the report. */
+const BEFORE_REPORT_MS = 900;
+/** Water, flags and smoke move while nobody does anything, but need not do so 60 times a second. */
+const IDLE_MS = 30;
+/** How long the camera moves in at the start. */
+const APPROACH_MS = 1100;
 
 const screen = document.querySelector<HTMLElement>('#battle')!;
 
@@ -39,6 +55,11 @@ export interface Match {
   readonly title: string;
   readonly player: string;
   readonly state: BattleState;
+  /** For the title before the battle and the report after it. */
+  readonly place: string;
+  readonly date: string;
+  /** The player wants to take the place, and does not hold it. */
+  readonly attacks: boolean;
   play(action: BattleAction): ActionResult;
   /** The battle is over and the player has seen the result. */
   finish(): void;
@@ -51,7 +72,7 @@ let battle: BattleState = newBattleState();
 let player: string | null = null;
 let match: Match | null = null;
 /** The practice battle, while a match has the screen. */
-let practice: { battle: BattleState; player: string | null; report: string[] } | null = null;
+let practice: { battle: BattleState; player: string | null; report: string[]; tally: Tally } | null = null;
 /** The player lets the computer play their side of the match to the end. */
 let autopilot = false;
 
@@ -64,6 +85,13 @@ let cursor: Hex = battle.units[0]!.hex;
 /** The last finger tap or mouse click decides how attacks are confirmed. */
 let touch = false;
 let report: string[] = [];
+/** What the report after the battle is made of. */
+let tally: Tally = startTally(battle);
+/** The title waits for the screen to open. */
+let opening: { again: boolean; then: () => void } | null = null;
+/** The battle is over, but the player has not read the report yet. */
+let unread = false;
+let reportTimer = 0;
 /** Shows moves and fire. What it plays may be a moment behind the battle. */
 const stage = createStage(ruleset);
 stage.reset(battle);
@@ -73,6 +101,10 @@ let showing = 0;
 const canvas = screen.querySelector<HTMLCanvasElement>('.map')!;
 const toCampaign = screen.querySelector<HTMLElement>('[data-action=open-campaign]')!;
 const pace = createPace();
+const board = createBoard(redraw);
+const rig = createRig();
+const hud = createHud(screen, screen.querySelector('main')!);
+const summary = createSummary(screen, ruleset);
 
 const panel = createPanel(screen, ruleset, {
   selectUnit(id) {
@@ -88,55 +120,88 @@ const panel = createPanel(screen, ruleset, {
   skip: pace.skip,
   newBattle,
   leaveMatch,
+  openReport: () => showReport(false),
 });
 
 /* ---------- Drawing ---------- */
 
 let frame = 0;
-const viewport = createViewport(canvas, () => mapBounds(battle.map), armyCenter, redraw);
+let idle = 0;
+/** Attacks that are possible, and units that are done. Worked out when something changes, and not for every frame. */
+let aims: readonly Target[] = [];
+let spent: ReadonlySet<string> = new Set();
+let drawnSize = '';
+const viewport = createViewport(canvas, () => cameraArea(battle.map), armyCenter, redraw);
 whenBaked(redraw);
 whenFlagLoads(redraw);
 
 function redraw(): void {
   frame ||= requestAnimationFrame((now) => {
     frame = 0;
-    if (!viewport.open) return;
+    clearTimeout(idle);
+    // Nobody sees it while the other screen is open.
+    if (!viewport.open || canvas.clientWidth === 0) return;
+    const still = reducedMotion();
+    if (opening) {
+      const { again, then } = opening;
+      opening = null;
+      openTitle(again, still, then);
+    }
     const seen = stage.frame(battle, now);
+    for (const cue of seen.cues) {
+      if (cue.kind === 'sound') sound(cue.moment);
+      else if (cue.kind === 'hurt') hud.hurt(cue.damage, cue.gone, still);
+      else if (!still) rig.kick(cue.size, now);
+    }
+    const size = `${viewport.size.width} ${viewport.size.height}`;
+    if (still || size !== drawnSize) rig.snap();
+    drawnSize = size;
+    const { camera, moving } = rig.follow(viewport.camera, viewport.size, now);
     const target = focus && reach?.get(hexKey(focus));
-    drawMap(
-      viewport.ctx,
-      {
-        state: battle,
-        camera: viewport.camera,
-        view: viewport.size,
-        selectedId,
-        reach,
-        path: reach && target?.canStop ? pathTo(reach, target.hex) : [],
-        focus,
-        stage: seen,
-        targets: targets().map((unit) => unit.hex),
-        spent: spentUnits(),
-        still: reducedMotion(),
-      },
-      viewport.pixelRatio,
-    );
-    if (seen.busy) redraw();
+    const actor = selectedUnit() ?? selectedWing();
+    const painting = board.draw(viewport.ctx, {
+      state: battle,
+      camera,
+      view: viewport.size,
+      pixelRatio: viewport.pixelRatio,
+      now,
+      selectedId,
+      reach,
+      path: reach && target?.canStop && !seen.acting ? pathTo(reach, target.hex) : [],
+      focus,
+      firm: document.activeElement === canvas && focus !== null && sameHex(focus, cursor),
+      stage: seen,
+      targets: seen.acting ? [] : aims,
+      attacker: actor && (actor.nation ?? actor.side),
+      spent,
+      still,
+    });
+    if (seen.busy || moving || painting || hud.opening) redraw();
+    else if (!still) idle = window.setTimeout(redraw, IDLE_MS);
   });
 }
 
 function refresh(): void {
+  const unit = selectedUnit();
+  const wing = selectedWing();
+  aims = targets().map((target) => ({
+    hex: target.hex,
+    forecast: wing ? forecastStrike(battle, ruleset, wing, target) : forecast(battle, ruleset, unit!, target),
+  }));
+  spent = spentUnits();
   toCampaign.hidden = match === null;
   finishButton.hidden = match === null || autopilot || battle.victory !== null;
   panel.update({
     state: battle,
     title: match?.title ?? null,
+    reading: unread || summary.open,
     computerMoves: !isPlayersTurn(),
     player,
-    selected: selectedUnit(),
-    wing: selectedWing(),
+    selected: unit,
+    wing,
     reach,
     targets: targets(),
-    spent: spentUnits(),
+    spent,
     focus,
     report,
     touch,
@@ -243,9 +308,17 @@ function perform(action: BattleAction): string {
   const result = match ? match.play(action) : applyAction(battle, ruleset, action);
   battle = result.state;
   const how = pace.skipping ? 'skip' : reducedMotion() ? 'still' : 'play';
-  showing = stage.show(before, battle, result.events, performance.now(), how);
-  if (!pace.skipping) playSounds(action, result.events);
-  if (battle.victory && player !== null) play(battle.victory.side === player ? 'won' : 'lost');
+  showing = stage.show(before, battle, result.events, performance.now(), how, player);
+  tally = addUp(tally, result.events);
+  if (match) keepTally(tally, battle);
+  if (battle.victory && player !== null) {
+    unread = true;
+    clearTimeout(reportTimer);
+    reportTimer = window.setTimeout(() => {
+      sound(battle.victory!.side === player ? 'won' : 'lost');
+      showReport(true);
+    }, showing + (pace.skipping ? 250 : BEFORE_REPORT_MS));
+  }
   return tell(before, result.events);
 }
 
@@ -263,11 +336,6 @@ function order(action: Exclude<BattleAction, { type: 'endTurn' }>): void {
   select(actor && canAct(battle, ruleset, actor) ? actor.id : null);
   const moved = actor && action.type === 'move' ? t('unit.moved', unitVars(actor)) : '';
   panel.announce([moved, news].filter(Boolean).join(' '));
-}
-
-function playSounds(action: BattleAction, events: readonly BattleEvent[]): void {
-  if (events.some(({ type }) => type === 'hit')) play(action.type === 'strike' ? 'strike' : 'shot');
-  else if (events.some(({ type }) => type === 'moved')) play('move');
 }
 
 /** Puts the events into words. Names come from the state before, since a unit may be gone now. */
@@ -305,6 +373,7 @@ function tell(before: BattleState, events: readonly BattleEvent[]): string {
 }
 
 function endTurn(): void {
+  if (hud.opening) hud.skip();
   if (!isPlayersTurn()) return;
   const news = perform({ type: 'endTurn' });
   report = news ? [news] : [];
@@ -317,9 +386,19 @@ function startTurn(): void {
   focus = null;
   viewport.center(armyCenter());
   refresh();
+  announceTurn();
   const side = t(`side.${battle.activeSide}`);
   const started = t('turn.started', { turn: battle.turn, side });
   panel.announce([`${started}.`, ...report].join(' '));
+}
+
+/** A ribbon across the map says whose turn it is. */
+function announceTurn(): void {
+  const own = battle.activeSide === player;
+  sound(own ? 'turn' : 'enemyTurn');
+  const last = battle.limits?.lastTurn;
+  const note = last === undefined ? t('turn.number', { turn: battle.turn }) : t('turn.numberOf', { turn: Math.min(battle.turn, last), last });
+  hud.ribbon(battle.activeSide, own, note, reducedMotion());
 }
 
 function newBattle(side: string): void {
@@ -328,14 +407,78 @@ function newBattle(side: string): void {
   battle = newBattleState();
   player = side;
   report = [];
+  tally = startTally(battle);
   clearView();
   canvas.focus();
-  if (isPlayersTurn()) startTurn();
-  else void playComputer();
+  begin(false);
+}
+
+/** Shows the title of the battle, and then lets it start. */
+function begin(again: boolean): void {
+  board.prepare(battle);
+  opening = {
+    again,
+    then() {
+      if (isPlayersTurn()) startTurn();
+      else if (!battle.victory) void playComputer();
+    },
+  };
+  redraw();
+}
+
+function openTitle(again: boolean, still: boolean, then: () => void): void {
+  const side = player ?? battle.sides[0]!;
+  const enemy = battle.sides.find((other) => other !== side)!;
+  const place = match?.place ?? t('opening.practice');
+  const date = match?.date ?? t('opening.practiceDay');
+  panel.announce(`${place}. ${date}. ${t(`side.${side}`)} ${t('opening.versus')} ${t(`side.${enemy}`)}.`);
+  sound('opening');
+  hud.open({ state: battle, player, place, date, again, still }, {
+    ready: () => board.ready,
+    lift() {
+      if (still) return;
+      if (!again) stage.enter(battle, performance.now() + 120);
+      rig.approach(performance.now(), again ? APPROACH_MS / 2 : APPROACH_MS);
+      redraw();
+    },
+    done(skipped) {
+      // Whoever does not want to wait finds everyone in place.
+      if (skipped) stage.reset(battle);
+      then();
+      redraw();
+    },
+  });
+}
+
+/* ---------- The report after a battle ---------- */
+
+function showReport(fresh: boolean): void {
+  if (!battle.victory || player === null) return;
+  unread = false;
+  summary.show({
+    state: battle, tally, player, fresh, still: reducedMotion(),
+    place: match?.place ?? t('opening.practice'),
+    date: match?.date ?? t('opening.practiceDay'),
+    stakes: match && { region: match.place, attacks: match.attacks },
+  }, {
+    leave: match && leaveMatch,
+    again: () => battle.sides.map((side) => sideButton(side, newBattle)),
+    look() {
+      summary.close();
+      refresh();
+    },
+  });
+  refresh();
 }
 
 /** Forgets what was picked, looked at and animated in the battle before. */
 function clearView(): void {
+  clearTimeout(reportTimer);
+  unread = false;
+  opening = null;
+  summary.close();
+  hud.clear();
+  rig.snap();
   stage.reset(battle);
   focus = null;
   cursor = battle.units[0]!.hex;
@@ -347,15 +490,22 @@ function clearView(): void {
 /** Puts a battle of the campaign on this screen. The practice battle waits until it is over. */
 export function openMatch(next: Match): void {
   pace.cancel();
-  practice = { battle, player, report };
+  practice = { battle, player, report, tally };
   match = next;
   battle = next.state;
   player = next.player;
   report = [];
+  const fresh = battle.turn === 1 && battle.activeSide === battle.sides[0] && battle.units.every((unit) => canStillDoAll(unit));
+  tally = (fresh ? null : keptTally(battle)) ?? startTally(battle);
   clearView();
   viewport.reset();
-  if (isPlayersTurn()) startTurn();
-  else void playComputer();
+  if (battle.victory) showReport(false);
+  else begin(!fresh);
+}
+
+/** The unit has not moved or fired this turn. */
+function canStillDoAll(unit: Unit): boolean {
+  return !unit.attacked && unit.movesLeft >= unitTypeDef(ruleset, unit.type).movement;
 }
 
 export function matchOpen(): boolean {
@@ -374,7 +524,7 @@ export function dropMatch(): void {
   pace.cancel();
   match = null;
   autopilot = false;
-  ({ battle, player, report } = practice!);
+  ({ battle, player, report, tally } = practice!);
   practice = null;
   clearView();
   viewport.reset();
@@ -397,6 +547,7 @@ finishButton.addEventListener('click', () => {
 /** Plays every side that is not the player's, one step at a time, slowly enough to follow. */
 async function playComputer(): Promise<void> {
   const wait = pace.begin();
+  if (!pace.skipping) announceTurn();
   panel.announce([...report, t('report.computer', { side: t(`side.${battle.activeSide}`) })].join(' '));
   if (!(await wait(AFTER_MOVE_MS * 2))) return;
   while (!battle.victory && !isPlayersTurn()) {
@@ -484,6 +635,7 @@ listenToMap(canvas, {
   },
   pan(dx, dy) {
     tip.hide();
+    rig.snap();
     viewport.pan(dx, dy);
   },
   zoom: viewport.zoom,
@@ -533,5 +685,7 @@ function describeCursor(): string {
 screen.querySelector('[data-action=zoom-in]')!.addEventListener('click', () => viewport.zoom(ZOOM_STEP));
 screen.querySelector('[data-action=zoom-out]')!.addEventListener('click', () => viewport.zoom(1 / ZOOM_STEP));
 
-void document.fonts.load('700 13px "Sofia Sans Condensed Variable"').then(redraw);
+// Numbers are drawn into the frame of the map once, so the letters have to be there first.
+void Promise.all(['700 13px "Sofia Sans Condensed Variable"', '400 13px "League Gothic Variable"'].map((font) => document.fonts.load(font)))
+  .then(() => board.prepare(battle), () => {}).then(redraw);
 refresh();

@@ -636,6 +636,9 @@ function playMatch(): void {
   save();
   openMatch({
     title: t('battle.title', { region: regionName(region) }),
+    place: regionName(region),
+    date: dateOf(campaign.tick, world),
+    attacks: side === attacker,
     player: side,
     state: campaign.hexBattle!.state,
     play(action) {

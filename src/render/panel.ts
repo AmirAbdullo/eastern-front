@@ -18,6 +18,8 @@ export interface PanelView {
   /** Name of the battle when it belongs to the campaign, null for the practice battle. */
   readonly title: string | null;
   readonly computerMoves: boolean;
+  /** The report after the battle is open, or about to be. */
+  readonly reading: boolean;
   readonly selected: Unit | null;
   /** The air wing that is picked, instead of a unit. */
   readonly wing: Wing | null;
@@ -48,6 +50,8 @@ export interface PanelActions {
   newBattle(player: string): void;
   /** Back to the campaign after its battle is over. */
   leaveMatch(): void;
+  /** The report after the battle, once more. */
+  openReport(): void;
 }
 
 function span([low, high]: readonly [number, number]): string {
@@ -225,8 +229,8 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
 
   /** Asks for a side before the first battle, and again with the result after each one. */
   let shown = '';
-  function updateBanner({ state, player, title }: PanelView): void {
-    const show = player === null || state.victory !== null;
+  function updateBanner({ state, player, title, reading }: PanelView): void {
+    const show = player === null || (state.victory !== null && !reading);
     const now = show ? `${title} ${state.victory?.by}` : '';
     banner.hidden = !show;
     if (now === shown) return;
@@ -251,8 +255,14 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
     back.dataset.action = 'leave-match';
     back.textContent = t('victory.back');
     back.addEventListener('click', actions.leaveMatch);
+    const again = document.createElement('button');
+    again.type = 'button';
+    again.dataset.action = 'open-report';
+    again.textContent = t('after.open');
+    again.addEventListener('click', actions.openReport);
     part(screen, 'sides').replaceChildren(
       ...(title === null ? state.sides.map((id) => sideButton(id, actions.newBattle)) : [back]),
+      ...(state.victory ? [again] : []),
     );
     // The title, not a button, so that a stray Enter or Space cannot start a battle.
     bannerTitle.focus();
