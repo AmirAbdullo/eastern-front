@@ -141,11 +141,14 @@ export function readLand({ land, lakes }) {
   return wet;
 }
 
-/** How much of an obstacle the river in a cell is, 0 where there is none. */
 /** Rivers that armies stood at, though the data counts them among the small ones. The names are in it in several languages. */
 const notable = new RegExp('^(Oka|Donets|Pripyat|Prypiat|Berezina|Desna|Sozh|Bug|Southern Bug|Nemunas|Prut|Terek|Kuban|Khopyor|Medveditsa|Volkhov|Narva|Sava|Drava|Morava|' +
   'Maritsa|Somme|Marne|Maas|Mosel|Main|Weser|Inn|Vltava|Tiber|Arno|Yalu|Han|Sepik|Kura|Severn)$');
 
+/** Other rivers have to be crossed under fire from this strength on. */
+const WIDE = 4;
+
+/** The lines of the rivers, how much of an obstacle there is in each cell, 0 without a river, and which rivers count in a battle. */
 export function readRivers() {
   const lines = [];
   for (const [file, most] of [['ne_10m_rivers_lake_centerlines.json', 7], ['ne_10m_rivers_europe.json', 7]]) {
@@ -153,13 +156,18 @@ export function readRivers() {
       const { scalerank, name, name_en: english } = properties;
       const isKnown = notable.test(english ?? '') || notable.test(name ?? '');
       if (!geometry || (scalerank > most && !(isKnown && scalerank < 11))) continue;
-      for (const line of linesOf(geometry)) lines.push({ rank: isKnown ? Math.min(scalerank, 6) : scalerank, line, size: scalerank <= most ? 10 - scalerank : 0 });
+      for (const line of linesOf(geometry)) lines.push({ rank: isKnown ? Math.min(scalerank, 6) : scalerank, line, size: scalerank <= most ? 10 - scalerank : 0, isKnown });
     }
   }
   const strength = new Uint8Array(CELLS);
-  // Only the ones that are big everywhere are the edges of regions.
-  for (const { line, size } of lines) if (size > 0) walk(line, (cell) => { strength[cell] = Math.max(strength[cell], size); });
-  return { lines, strength };
+  /** 1 where an army has to cross under fire. */
+  const crossed = new Uint8Array(CELLS);
+  for (const { line, size, isKnown } of lines) {
+    // Only the ones that are big everywhere are the edges of regions.
+    if (size > 0) walk(line, (cell) => { strength[cell] = Math.max(strength[cell], size); });
+    if (isKnown || size >= WIDE) walk(line, (cell) => { crossed[cell] = 1; });
+  }
+  return { lines, strength, crossed };
 }
 
 /** For each day, the number of the country of every cell of land, and the countries' names by number. */

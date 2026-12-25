@@ -4,6 +4,7 @@ import { campaignRules } from '../campaigns/campaignRules';
 import { world1936, world1939 } from '../campaigns/worldWar';
 import { loadMap, map } from './index';
 import { decodeArcs, decodeSteps, ringsOf } from './lines';
+import { mapEdges, project } from './projection';
 import { provinceFacts, provinceWays, type Way } from './provinces';
 import { regionFacts } from './regions';
 
@@ -20,11 +21,26 @@ function reachable(from: string, isGood: (way: Way) => boolean = () => true): Re
   return found;
 }
 
-/** Regions in two parts, with somebody else's land in between. */
+/** The province with a town, by the name of the town or of its region. */
+const named = (name: string): string => ids.find((id) => id === name || provinceFacts[id]!.name === name)!;
+const wayBetween = (from: string, to: string): Way | undefined => provinceWays[named(from)]!.find((way) => way.to === named(to));
+
+/** Regions in more than one part, with somebody else's land in between. */
 const divided: Readonly<Record<string, string>> = {
   belgrade: 'The land around Bitola stayed with Yugoslavia on the map of 1941, when Bulgaria had taken Skopje.',
+  halifax: 'A corner of Labrador is on the side of Canada.',
+  kosice: 'What Hungary took from Czechoslovakia is a strip along the old border, with gaps in it.',
   sudetenland: 'Germany took the edges of Bohemia and of Moravia, which do not touch.',
+  warsaw: 'Suwalki went to Germany in 1939 like the land around Warsaw, and the Soviet Union had Bialystok in between.',
 };
+
+type Point = Readonly<{ x: number; y: number }>;
+/** Twice the area inside a ring, below zero if it goes the other way around. */
+const turn = (ring: readonly Point[]): number => ring.reduce((sum, { x, y }, i) => sum + x * ring[(i + 1) % ring.length]!.y - ring[(i + 1) % ring.length]!.x * y, 0);
+const isInside = (ring: readonly Point[], { x, y }: Point): boolean => ring.reduce((odd, a, i) => {
+  const b = ring[(i + 1) % ring.length]!;
+  return a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x ? !odd : odd;
+}, false);
 
 describe('the provinces of the world', () => {
   it('are neither too few nor too many, with the city of every region in one of them', () => {
@@ -84,6 +100,26 @@ describe('the provinces of the world', () => {
     }
   });
 
+  it('have ways over a river where armies stood at it, also at the ones that are small on a map of the world', () => {
+    const banks = [['lublin', 'Brest-Litovsk'], ['Dubno', 'lublin-2'], ['moldavia', 'kishinev'], ['moldavia', 'Beltsy'], ['Focșani', 'kishinev'], ['stalingrad', 'stalingrad-1']] as const;
+    for (const [from, to] of banks) expect(wayBetween(from, to)?.river, `${from} to ${to}`).toBe(true);
+  });
+
+  it('do not reach over the Volga at Stalingrad', () => {
+    const across = provinceWays.stalingrad!.filter(({ to }) => provinceFacts[to]!.at[0] > 44.6 && Math.abs(provinceFacts[to]!.at[1] - 48.8) < 0.3);
+    expect(across.length).toBeGreaterThan(0);
+    for (const { to, river } of across) expect(river, to).toBe(true);
+  });
+
+  it('go by the biggest town with a name, and count only those that were there', () => {
+    expect(provinceFacts[named('Kirov')]).toMatchObject({ region: 'kazan', points: 1 });
+    expect(provinceFacts[named('Albany')]).toMatchObject({ region: 'newyork', points: 2 });
+    const names = new Set(ids.map((id) => provinceFacts[id]!.name));
+    for (const later of ['Volzhskiy', 'Zhuhai', 'Macau', 'Abuja', 'Kununurra', 'Wabush', 'Schefferville', 'Yezhovo-Cherkessk', 'Alba Lulia']) expect(names).not.toContain(later);
+    // The source has the people of a town near Moscow at a village in Siberia.
+    expect(provinceFacts[named('Noginsk-on-Tunguska')]!.points).toBe(0);
+  });
+
   it('have names of their own', () => {
     for (const id of ids) expect(placeName(id), id).toMatch(/^\p{L}[^{}]*[\p{L}\d]$/u);
     expect(new Set(ids.map(placeName)).size).toBe(ids.length);
@@ -127,6 +163,24 @@ describe('the drawing of the provinces', () => {
         lines.forEach((line, i) => expect(line[0], String(number)).toEqual(lines.at(i - 1)!.at(-1)));
       }
     }
+  });
+
+  it('has the border behind every way over land at the piece of land where the armies stand', () => {
+    const steps = decodeSteps(map!.middles);
+    /** The borders of the piece that the armies of a province stand on, and those around what lies inside of it. */
+    const around = ids.map((id, i) => {
+      const [lon, lat] = provinceFacts[id]!.at;
+      const [x, y] = project([lon < mapEdges.west ? lon + 360 : lon, lat]);
+      const spot = { x: x + steps[i]!.x, y: y + steps[i]!.y };
+      const outlines = rings.get(i + 1)!.map((ring) => ({ ring, line: ring.flatMap((arc) => (arc < 0 ? borders[-1 - arc]!.line.toReversed() : borders[arc]!.line)) }));
+      const isOuter = turn(outlines.toSorted((a, b) => Math.abs(turn(b.line)) - Math.abs(turn(a.line)))[0]!.line) > 0;
+      return new Set(outlines.filter(({ line }) => turn(line) > 0 !== isOuter || isInside(line, spot)).flatMap(({ ring }) => ring.map((arc) => (arc < 0 ? -1 - arc : arc))));
+    });
+    const torn = ids.flatMap((id, i) => provinceWays[id]!.filter(({ to, sea }) => {
+      const other = ids.indexOf(to);
+      return !sea && i < other && ![...around[i]!].some((border) => borders[border]!.dry && around[other]!.has(border));
+    }).map(({ to }) => `${id} to ${to}`));
+    expect(torn).toEqual([]);
   });
 
   it('lets armies cross most borders on land: the others are too short, waterless or too high', () => {

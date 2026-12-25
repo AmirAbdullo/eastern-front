@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { campaigns } from '../../data/campaigns';
-import { provinceFacts, provinceWays, type ProvinceTerrain } from '../../data/map/provinces';
+import { provinceFacts, provinceWays, type ProvinceTerrain, type Way } from '../../data/map/provinces';
 import { battleground, loadBattlegrounds } from './battlegrounds';
 
 const count = (province: string, from: string, terrain: string): number =>
@@ -47,10 +47,20 @@ describe('real ground for battles', () => {
       }
     });
 
-    it('has water on it for most attacks across a river, where that is close enough to the town', () => {
-      const crossings = Object.entries(provinceWays).flatMap(([province, ways]) => ways.filter(({ river }) => river).map(({ to }) => [province, to] as const));
+    it('has water on it for attacks across a river or the sea, unless the town is too far from it for any map', () => {
+      const over = (isIn: (way: Way) => boolean) => Object.entries(provinceWays).flatMap(([province, ways]) => ways.filter(isIn).map(({ to }) => [province, to] as const));
+      const crossings = over(({ river }) => river);
       const wet = crossings.filter(([province, from]) => count(province, from, 'river') + count(province, from, 'sea') > 0);
-      expect(wet.length / crossings.length).toBeGreaterThan(0.8);
+      expect(wet.length / crossings.length).toBeGreaterThan(0.97);
+      const landings = over(({ sea }) => sea);
+      const coastal = landings.filter(([province, from]) => count(province, from, 'sea') >= 5);
+      expect(coastal.length / landings.length).toBeGreaterThan(0.99);
+      // The Danube, the Yangtze, the Yellow River, the Dnieper and the Volga
+      for (const [from, to] of [['Pleven', 'bucharest'], ['nanking', 'Hofei'], ['Loyang', 'Tsiaotso'], ['dnepropetrovsk', 'melitopol'], ['stalingrad-1', 'stalingrad']] as const) {
+        const [one, other] = [from, to].map((name) => Object.keys(provinceFacts).find((id) => id === name || provinceFacts[id]!.name === name)!) as [string, string];
+        expect(provinceWays[other]!.find((way) => way.to === one)?.river, `${from} to ${to}`).toBe(true);
+        expect(count(other, one, 'river'), `${from} to ${to}`).toBeGreaterThan(6);
+      }
     });
 
     it('has the rivers, hills and coasts that are there', () => {

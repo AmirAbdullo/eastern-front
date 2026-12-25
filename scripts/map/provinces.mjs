@@ -8,8 +8,13 @@ const SIZE = 6600;
 /** Up to this many km² the number grows with the land, and after that a lot slower. */
 const LARGE = 90_000;
 const [SMALL_POWER, LARGE_POWER] = [0.84, 0.42];
-/** An island or a cut-off piece with less than this share of a normal province belongs to the closest one. */
+/** An island with less than this share of a normal province belongs to the closest one. */
 const PIECE = 0.3;
+/** Land that others cut off is a province of its own from this many km² on, if it borders on them for this many kilometers. */
+const CUT_OFF = 500;
+const LONG = 20;
+/** Rivers of this strength, such as the Volga, are an edge of provinces wherever they flow in one of the theaters below. */
+const WALL = 7;
 /** Kilometers from an island to the coast that it is a part of. */
 const ISLAND = 15;
 /** Provinces smaller than this share of the average in their region are joined to a neighbor. */
@@ -30,7 +35,8 @@ const theaters = [
   // Southeast Asia and the islands
   { west: 91, east: 163, south: -12, north: 30, share: 0.65 },
 ];
-const shareOf = ([lon, lat]) => theaters.find(({ west, east, south, north }) => lon > west && lon < east && lat > south && lat < north)?.share ?? 0.45;
+const theaterOf = ([lon, lat]) => theaters.find(({ west, east, south, north }) => lon > west && lon < east && lat > south && lat < north);
+const shareOf = (at) => theaterOf(at)?.share ?? 0.45;
 
 export const countFor = (area, city) => {
   const small = (Math.min(area, LARGE) / SIZE) ** SMALL_POWER;
@@ -39,7 +45,7 @@ export const countFor = (area, city) => {
 
 /**
  * Divides some regions, given by number from 1. `label` has the region of every cell. Returns for each region its provinces: the cell
- * each grew from and its cells of land. The first is the one with the region's city.
+ * each grew from, the land that hangs together with it, and its islands. The first is the one with the region's city.
  */
 export function divide({ label, land, rivers, heights, ground, regions }, numbers) {
   const wanted = new Set(numbers);
@@ -47,7 +53,7 @@ export function divide({ label, land, rivers, heights, ground, regions }, number
   for (let cell = 0; cell < CELLS; cell++) if (land[cell] === 1 && wanted.has(label[cell])) cellsOf[label[cell] - 1].push(cell);
   const cost = new Float64Array(CELLS).fill(Infinity);
   const root = new Int32Array(CELLS).fill(-1);
-  /** For every cell of land, which connected piece of its region it is in, from 1. */
+  /** For every cell of land, which piece of its region it is in, from 1. */
   const pieceAt = new Uint16Array(CELLS);
 
   /** Spreads from some cells over the land of their region, as far as they are closer than what was there before. */
@@ -69,7 +75,7 @@ export function divide({ label, land, rivers, heights, ground, regions }, number
         if (at > cost[cell]) continue;
         const wide = WIDE[Math.floor(cell / COLS)];
         around(cell, (other, side) => {
-          if (label[other] !== number || land[other] !== 1) return;
+          if (label[other] !== number || land[other] !== 1 || pieceAt[other] !== pieceAt[cell]) return;
           const km = side === 0 ? wide : side === 1 ? HIGH : Math.hypot(wide, HIGH);
           let step = km * SLOW[ground[other]] ** 0.5 * bumpy(other);
           if (rivers[other] && !rivers[cell]) step += RIVER[rivers[other]];
@@ -89,22 +95,29 @@ export function divide({ label, land, rivers, heights, ground, regions }, number
     const count = countFor(size, region.city);
     const normal = size / count;
 
-    /* Pieces of land that hang together. Every one that is large enough gets provinces of its own. */
+    /* Pieces of land that hang together, by more than a corner. Every one that is large enough gets provinces of its own. */
+    const hasWalls = theaterOf(region.city) !== undefined;
+    const least = Math.max(normal * PIECE, 900);
     const pieces = [];
     for (const start of cells) {
       if (pieceAt[start]) continue;
-      const piece = { cells: [start], area: 0 };
-      const mark = pieces.push(piece);
-      pieceAt[start] = mark;
+      const piece = { cells: [start], area: 0, border: 0 };
+      pieceAt[start] = 1;
       for (const cell of piece.cells) {
         piece.area += areaOf(cell);
-        around(cell, (other) => {
-          if (label[other] !== number || land[other] !== 1 || pieceAt[other]) return;
-          pieceAt[other] = mark;
-          piece.cells.push(other);
+        around(cell, (other, side) => {
+          if (side === 2 || land[other] !== 1) return;
+          if (label[other] !== number) piece.border += side === 0 ? HIGH : WIDE[Math.floor(cell / COLS)];
+          else if (!pieceAt[other]) {
+            pieceAt[other] = 1;
+            piece.cells.push(other);
+          }
         });
       }
+      const banks = hasWalls && piece.area > least * 2 ? banksOf(piece.cells, rivers, least) : [];
+      pieces.push(...(banks.length > 1 ? banks.map((own) => ({ cells: own, area: areaIn(own), border: 0 })) : [piece]));
     }
+    pieces.forEach((piece, k) => { for (const cell of piece.cells) pieceAt[cell] = k + 1; });
     const pieceOf = (cell) => pieces[pieceAt[cell] - 1];
     let { start } = region;
     // A city on an island right off the coast, like Venice, goes with the land behind it.
@@ -115,7 +128,7 @@ export function divide({ label, land, rivers, heights, ground, regions }, number
       start = close.cell ?? start;
     }
     const home = pieceOf(start);
-    const own = new Set(pieces.filter((piece) => piece === home || piece.area > Math.max(normal * PIECE, 900)));
+    const own = new Set(pieces.filter((piece) => piece === home || piece.area > least || (piece.area > CUT_OFF && piece.border > LONG)));
 
     let seeds = [];
     for (const piece of own) {
@@ -140,6 +153,7 @@ export function divide({ label, land, rivers, heights, ground, regions }, number
       seeds.push(...mine);
     }
 
+    dealOut(seeds, (cell) => (label[cell] === number ? pieceAt[cell] : 0), (cell) => hasWalls && rivers[cell] >= WALL, root);
     let groups = new Map(seeds.map((seed) => [seed, []]));
     for (const cell of cells) if (groups.has(root[cell]) && cost[cell] < Infinity) groups.get(root[cell]).push(cell);
     // Small ones go to the neighbor they share the longest border with.
@@ -149,7 +163,7 @@ export function divide({ label, land, rivers, heights, ground, regions }, number
       if (!smallest) break;
       const [seed, list] = smallest;
       const touched = new Map();
-      for (const cell of list) around(cell, (other, side) => { if (side !== 2 && land[other] === 1 && label[other] === number && root[other] !== seed) touched.set(root[other], (touched.get(root[other]) ?? 0) + 1); });
+      for (const cell of list) around(cell, (other, side) => { if (side !== 2 && land[other] === 1 && label[other] === number && pieceAt[other] === pieceAt[cell] && root[other] !== seed) touched.set(root[other], (touched.get(root[other]) ?? 0) + 1); });
       const to = [...touched].filter(([other]) => groups.has(other)).sort((a, b) => b[1] - a[1])[0]?.[0];
       if (to === undefined) break;
       for (const cell of list) root[cell] = to;
@@ -157,28 +171,84 @@ export function divide({ label, land, rivers, heights, ground, regions }, number
       groups.delete(seed);
     }
     // What is left are small islands: they belong to the closest one.
+    const islands = new Map([...groups.keys()].map((seed) => [seed, []]));
     for (const piece of pieces) {
       if (own.has(piece)) continue;
       const at = placeOf(piece.cells[0]);
       const closest = [...groups.keys()].reduce((best, seed) => (kilometers(at, placeOf(seed)) < kilometers(at, placeOf(best)) ? seed : best));
-      groups.get(closest).push(...piece.cells);
+      islands.get(closest).push(...piece.cells);
     }
     // From the city on, the closest ones first
     const order = [...groups.keys()].sort((a, b) => (b === start) - (a === start) || kilometers(placeOf(start), placeOf(a)) - kilometers(placeOf(start), placeOf(b)));
-    return order.map((seed) => ({ seed, cells: Int32Array.from(groups.get(seed)) }));
+    return order.map((seed) => ({ seed, cells: Int32Array.from(groups.get(seed)), islands: Int32Array.from(islands.get(seed)) }));
   });
 }
 
 /**
+ * What a province only reached around a corner, or on a wide river, goes to the land beside it. It is easy to go down a river, so the
+ * first one there would have a strip of it along all the others. `pieceOf` is 0 outside of the region, `root` the seed of each cell.
+ */
+function dealOut(seeds, pieceOf, isWide, root) {
+  const reached = new Set(seeds);
+  for (const cell of reached) around(cell, (other, side) => { if (side < 2 && pieceOf(other) === pieceOf(cell) && root[other] === root[cell] && !isWide(other)) reached.add(other); });
+  for (const cell of reached) {
+    around(cell, (other, side) => {
+      if (side === 2 || pieceOf(other) !== pieceOf(cell) || reached.has(other)) return;
+      root[other] = root[cell];
+      reached.add(other);
+    });
+  }
+}
+
+/**
+ * The banks of the wide rivers in a piece of land, each with half of the river. One that is too small for a province goes to the bank
+ * it touches most, and so does the land between two arms.
+ */
+export function banksOf(cells, rivers, least) {
+  const bankAt = new Map(cells.map((cell) => [cell, 0]));
+  const banks = [];
+  const add = (cell, mark) => {
+    bankAt.set(cell, mark);
+    banks[mark - 1].push(cell);
+  };
+  for (const start of cells) {
+    if (rivers[start] >= WALL || bankAt.get(start) !== 0) continue;
+    const mark = banks.push([]);
+    add(start, mark);
+    for (const cell of banks[mark - 1]) around(cell, (other) => { if (bankAt.get(other) === 0 && rivers[other] < WALL) add(other, mark); });
+  }
+  if (banks.length < 2) return [cells];
+  const edge = banks.flat();
+  for (const cell of edge) {
+    around(cell, (other) => {
+      if (bankAt.get(other) !== 0) return;
+      add(other, bankAt.get(cell));
+      edge.push(other);
+    });
+  }
+  for (;;) {
+    const [small] = banks.filter((bank) => bank.length > 0 && areaIn(bank) < least).sort((a, b) => a.length - b.length);
+    if (!small) break;
+    const own = bankAt.get(small[0]);
+    const touched = new Map();
+    for (const cell of small) around(cell, (other) => { if (bankAt.has(other) && bankAt.get(other) !== own) touched.set(bankAt.get(other), (touched.get(bankAt.get(other)) ?? 0) + 1); });
+    const [to] = [...touched].sort((a, b) => b[1] - a[1])[0] ?? [];
+    if (to === undefined) break;
+    for (const cell of small.splice(0)) add(cell, to);
+  }
+  return banks.filter((bank) => bank.length > 0);
+}
+
+/**
  * Puts together what `divide` returned for all regions: the province of every cell, from 1, and for each province its id, region and
- * cells. The one with the city has the same id as its region.
+ * cells, and which of those hang together with the cell it grew from. The one with the city has the same id as its region.
  */
 export function joinUp({ label, regions }, divided) {
   const province = new Int16Array(CELLS);
   const provinces = [];
-  divided.forEach((list, i) => list.forEach(({ seed, cells }, k) => {
-    provinces.push({ id: k === 0 ? regions[i].id : `${regions[i].id}-${k}`, region: i, seed, cells: [...cells] });
-    for (const cell of cells) province[cell] = provinces.length;
+  divided.forEach((list, i) => list.forEach(({ seed, cells, islands }, k) => {
+    const own = provinces.push({ id: k === 0 ? regions[i].id : `${regions[i].id}-${k}`, region: i, seed, mainland: [...cells], cells: [...cells, ...islands] });
+    for (const cell of provinces[own - 1].cells) province[cell] = own;
   }));
 
   /* The sea along a coast goes with the closest land, as far as the region has it. */

@@ -34,8 +34,8 @@ export const rostov: CampaignScenario = {
   // a longer way around the back, and reach the city about when the infantry has crossed the river.
   armies: {
     'krasnodar-4': { infantry: 6, artillery: 2 },
-    'stalingrad-8': { tank: 4 },
-    'stalingrad-7': { infantry: 2 },
+    'stalingrad-9': { tank: 4 },
+    'stalingrad-5': { infantry: 2 },
     'voronezh-6': { infantry: 4 },
     'rostov-1': { infantry: 4, tank: 2 },
     'stalino-2': { infantry: 3, artillery: 1 },

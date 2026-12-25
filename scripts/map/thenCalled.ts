@@ -1,12 +1,12 @@
 /**
  * Names of the time for towns that have another one today: German ones where the land was German in 1936, Russian ones in the Soviet
- * Union, Japanese ones in Korea, and in China those of the maps the war was fought with. Where a town was built after the war, a
- * place nearby that was there.
+ * Union, Japanese ones in Korea, and in China those of the maps the war was fought with. Where a small town was built after the war, a
+ * place nearby that was there. A name that is on the map twice goes with the state it is in.
  */
 export const thenCalled: Readonly<Record<string, string>> = {
   Gliwice: 'Gleiwitz', 'Zielona Góra': 'Grünberg', Ełk: 'Lyck', Elbląg: 'Elbing', Olsztyn: 'Allenstein', Łódź: 'Lodz', Liberec: 'Reichenberg',
   Pizen: 'Pilsen', Brno: 'Brünn', Ostrava: 'Moravian Ostrava', Koszalin: 'Köslin', Niš: 'Nish', Timișoara: 'Timisoara', Galați: 'Galati',
-  Constanța: 'Constanta', 'Drobeta-Turnu Severin': 'Turnu Severin', 'Tirgu Mures': 'Targu Mures', 'Sfintu-Gheorghe': 'Sfantu Gheorghe',
+  Constanța: 'Constanta', 'Drobeta-Turnu Severin': 'Turnu Severin', 'Tirgu Mures': 'Targu Mures', 'Alba Lulia': 'Alba Iulia', 'Sfintu-Gheorghe': 'Sfantu Gheorghe',
   Šiauliai: 'Siauliai', Klaipėda: 'Memel', Daugavpils: 'Dvinsk', Liepaga: 'Libau', Rēzekne: 'Rezekne', Tartu: 'Dorpat', Hrodna: 'Grodno',
   Baranavichy: 'Baranovichi', Rivne: 'Rovno', Barysaw: 'Borisov', Babruysk: 'Bobruisk', Polatsk: 'Polotsk', Drohobych: 'Drogobych',
   'Ivano-Frankivsk': 'Stanislav', Ternopil: 'Tarnopol', Mazyr: 'Mozyr', Khmelnytskyy: 'Proskurov', 'Kamyanets-Podilskyy': 'Kamenets-Podolsk',
@@ -50,35 +50,60 @@ export const thenCalled: Readonly<Record<string, string>> = {
   Wonju: 'Genshu', Pyongyang: 'Heijo', Hamhung: 'Kanko', Daejeon: 'Taiden', Busan: 'Fusan', Kimchaek: 'Joshin', Kanggye: 'Kokai', Hyeson: 'Keizan',
   Chongjin: 'Seishin', Kaohsiung: 'Takao', Hualien: 'Karenko', Louangphrabang: 'Luang Prabang', Xaignabouri: 'Sayaboury', 'Ban Houayxay': 'Houayxay',
   'Xam Nua': 'Sam Neua', Phonsavan: 'Xieng Khouang', Phongsali: 'Phong Saly', Pakxe: 'Pakse', 'Stoeng Treng': 'Stung Treng', 'Play Ku': 'Pleiku',
-  'Krong Koh Kong': 'Koh Kong', 'Phnum Tbeng Meanchey': 'Tbeng Meanchey', Mawlamyine: 'Moulmein', Naypyidaw: 'Pyinmana', Pyay: 'Prome',
+  'Krong Koh Kong': 'Koh Kong', 'Phnum Tbeng Meanchey': 'Tbeng Meanchey', Mawlamyine: 'Moulmein', Pyay: 'Prome',
   Dawei: 'Tavoy', Myeik: 'Mergui', Sittwe: 'Akyab', Hakha: 'Haka', 'Banda Aceh': 'Kutaraja', 'Bandar Lampung': 'Telukbetung', Jambi: 'Djambi',
   Cilacap: 'Tjilatjap', Surabaya: 'Soerabaja', Bukittinggi: 'Fort de Kock', Pekanbaru: 'Pakanbaroe', 'Kota Kinabalu': 'Jesselton',
   'Bandar Seri Begawan': 'Brunei', Bandjarmasin: 'Bandjermasin', Manado: 'Menado', Kupang: 'Koepang', Tanjungpinang: 'Tandjungpinang',
   Kaltukatjara: 'Docker River', Saidu: 'Swat', Pune: 'Poona', Kanpur: 'Cawnpore', Jabalpur: 'Jubbulpore', Kalaburagi: 'Gulbarga',
   Amaravati: 'Bezwada', Ballari: 'Bellary', Vishakhapatnam: 'Vizagapatam', Hubballi: 'Hubli', Bengaluru: 'Bangalore', Tiruchirappalli: 'Trichinopoly',
   Mangaluru: 'Mangalore', Kochi: 'Cochin', Dhaka: 'Dacca', Chattogram: 'Chittagong', Guwahati: 'Gauhati', Vizianagaram: 'Vizianagram',
-  Bhilai: 'Raipur', 'Er Rachidia': 'Ksar es Souk', Nouadhibou: 'Port-Étienne', Zouirat: 'Fort-Gouraud', Diffa: "N'Guigmi", 'Faya Largeau': 'Faya',
-  Sarh: 'Fort-Archambault', "N'Délé": 'Ndélé', Owando: 'Fort-Rousset', Abuja: 'Lokoja', Mbandaka: 'Coquilhatville', Bandundu: 'Banningville',
+  'Er Rachidia': 'Ksar es Souk', Nouadhibou: 'Port-Étienne', Zouirat: 'Fort-Gouraud', Diffa: "N'Guigmi", 'Faya Largeau': 'Faya',
+  Sarh: 'Fort-Archambault', "N'Délé": 'Ndélé', Owando: 'Fort-Rousset', Mbandaka: 'Coquilhatville', Bandundu: 'Banningville',
   Ilebo: 'Port-Francqui', Kananga: 'Luluabourg', Isiro: 'Paulis', Bujumbura: 'Usumbura', Moba: 'Baudouinville', Kalemie: 'Albertville',
   'Mbuji-Mayi': 'Bakwanga', Huambo: 'Nova Lisboa', Saurimo: 'Vila Henrique de Carvalho', Luena: 'Vila Luso', Chipata: 'Fort Jameson',
-  Mansa: 'Fort Rosebery', Mutare: 'Umtali', Gweru: 'Gwelo', Gaborone: 'Gaberones', Kariba: 'Sinoia', Maxixe: 'Inhambane', Luangwa: 'Feira',
+  Mansa: 'Fort Rosebery', Mutare: 'Umtali', Gweru: 'Gwelo', Gaborone: 'Gaberones', Maxixe: 'Inhambane', Luangwa: 'Feira',
   Moatize: 'Tete', Cuamba: 'Nova Freixo', Lichinga: 'Vila Cabral', Pemba: 'Porto Amélia', Rundu: 'Runtu', Ongwediva: 'Ondangua', Opuwo: 'Ohopoho',
-  Polokwane: 'Pietersburg', Mbombela: 'Nelspruit', Thohoyandou: 'Sibasa', Mmabatho: 'Mafeking', Welkom: 'Kroonstad', Mahajanga: 'Majunga',
+  Polokwane: 'Pietersburg', Mbombela: 'Nelspruit', Thohoyandou: 'Sibasa', Mmabatho: 'Mafeking', Mahajanga: 'Majunga',
   Toamasina: 'Tamatave', Toliara: 'Tuléar', Antsiranana: 'Diego-Suarez', 'Al-Ubayyid': 'El Obeid', Jima: 'Jimma', Bati: 'Dessie', 'Dolo Bay': 'Dolo',
   Kismaayo: 'Kismayu', Baydhabo: 'Baidoa', Gaalkacyo: 'Galkayo', Beledweyne: 'Belet Uen', Boosaaso: 'Bender Cassim', Caluula: 'Alula', Burco: 'Burao',
   Ceerigaabo: 'Erigavo', Tajarhi: 'Tegerhi', Utqiaġvik: 'Barrow', Unalaska: 'Dutch Harbor', Kugluktuk: 'Coppermine', Iqaluit: 'Frobisher Bay',
   Kuujjuaq: 'Fort Chimo', Inukjuak: 'Port Harrison', Kuujjuarapik: 'Great Whale River', Taloyoak: 'Spence Bay',
-  'Happy Valley - Goose Bay': 'Goose Bay', 'Labrador City': 'Wabush', Brasília: 'Planaltina', Mirny: 'Suntar', Udachny: 'Olenyok',
-  Bilibino: 'Anyuysk', Neryungri: 'Chulman', Tynda: 'Skovorodino', Severobaykalsk: 'Nizhneangarsk', 'Ust-Ilimsk': 'Nevon', Krasnokamensk: 'Borzya',
-  'Novyy Uoyin': 'Uoyan', Taksimo: 'Muya', Volgodonsk: 'Tsimlyanskaya', Akhtubinsk: 'Vladimirovka', Zheleznogorsk: 'Dmitriyev',
-  Novoshakhtinsk: 'Shakhty', Cherkessk: 'Yezhovo-Cherkessk', Almetyevsk: 'Bugulma', Neftekamsk: 'Birsk', Oktyabrskiy: 'Belebey',
-  Zhangaozen: 'Fort Shevchenko', Ekibastuz: 'Bayanaul', Arqalyq: 'Atbasar', Nefteyugansk: 'Samarovo', 'Novy Urengoy': 'Urengoy',
-  Strezhevoy: 'Aleksandrovskoye', Nyagan: 'Kondinskoye', Sayanogorsk: 'Minusinsk', Teeli: 'Barum-Khemchik', Kodinskiy: 'Kezhma', Slantsy: 'Gdov',
-  Safonovo: 'Dorogobuzh', 'Naberezhnyye Chelny': 'Naberezhnye Chelny', Inta: 'Abez', Sibay: 'Baymak', Esil: 'Yesil', Erdenet: 'Bulgan',
-  'Buyant-Uhaa': 'Sainshand', Panzhihua: 'Hweili', Liupanshui: 'Shuicheng', Shiyan: 'Fanghsien', Erenhot: 'Erhlien', Wuhai: 'Tengkow',
-  'Bayan Obo': 'Pailingmiao', Zhuhai: 'Macau', Xilinhot: 'Beidzemiao', Koktokay: 'Fuyün', 'Hassi Messaoud': 'Fort Lallemand',
-  'I-n-Amenas': 'Fort Flatters', 'As Sidr': 'Sidra', Newman: 'Marble Bar', Exmouth: 'Onslow', Timika: 'Kokonao', 'Mt.  Hagen': 'Mount Hagen',
-  Kimbe: 'Talasea', Arawa: 'Kieta', Lata: 'Santa Cruz', Palmas: 'Porto Nacional', Gurupi: 'Peixe', Goianésia: 'Goiás', 'Ji-Paraná': 'Presidente Pena',
-  Juina: 'Aripuanã', Bontang: 'Samarinda',
-  'harbin Yichun': 'Tangwangho', 'nanning Yulin': 'Watlam', 'khovd Altay': 'Altai', 'manaus Natal': 'Humaitá', 'krasnoyarsk Noginsk': 'Noginsk-on-Tunguska',
+  'Happy Valley - Goose Bay': 'Goose Bay', Neryungri: 'Chulman', Severobaykalsk: 'Nizhneangarsk', 'Ust-Ilimsk': 'Nevon',
+  'Novyy Uoyin': 'Uoyan', Taksimo: 'Muya', Akhtubinsk: 'Vladimirovka', Zheleznogorsk: 'Dmitriyev',
+  Novoshakhtinsk: 'Shakhty', Oktyabrskiy: 'Belebey', 'Khanty Mansiysk': 'Samarovo',
+  Strezhevoy: 'Aleksandrovskoye', Nyagan: 'Kondinskoye', Sayanogorsk: 'Minusinsk', Teeli: 'Barum-Khemchik', Slantsy: 'Gdov',
+  Safonovo: 'Dorogobuzh', 'Naberezhnyye Chelny': 'Naberezhnye Chelny', Sibay: 'Baymak', Esil: 'Yesil',
+  'Buyant-Uhaa': 'Sainshand', Erenhot: 'Erhlien',
+  'Bayan Obo': 'Pailingmiao', Xilinhot: 'Beidzemiao', Koktokay: 'Fuyün', 'Hassi Messaoud': 'Fort Lallemand',
+  'As Sidr': 'Sidra', Timika: 'Kokonao', 'Mt.  Hagen': 'Mount Hagen',
+  Kimbe: 'Talasea', Arawa: 'Kieta', Lata: 'Santa Cruz', Gurupi: 'Peixe', 'Ji-Paraná': 'Presidente Pena',
+  // More of all of these, for provinces that came later
+  Tver: 'Kalinin', Baotou: 'Paotow', Langzhong: 'Langchung', Xichang: 'Sichang', Yueyang: 'Yochow',
+  Huangshi: 'Hwangshihkang', Jingdezhen: 'Kingtehchen', Jiaozuo: 'Tsiaotso', Houma: 'Kuwo', Sunchon: 'Junsen', Kracheh: 'Kratie',
+  'Louang Namtha': 'Luang Namtha', 'Mbanza-Congo': 'São Salvador', Lensk: 'Mukhtuya', Suchboatar: 'Altanbulag', Tazovsky: 'Khalmer-Sede',
+  Sparti: 'Sparta', Quanzhou: 'Chuanchow', Quzhou: 'Chuhsien', Serdar: 'Kizyl-Arvat', 'Matočkin Šar': 'Matochkin Shar',
+  // Big towns whose name a bigger one has
+  'neworleans Birmingham': 'Birmingham, Alabama', 'karachi Hyderabad': 'Hyderabad, Sindh', 'newyork Portland': 'Portland, Maine', 'bilbao Leon': 'León, Spain',
+  'harbin Yichun': 'Tangwangho', 'nanning Yulin': 'Watlam', 'khovd Altay': 'Altai',
+};
+
+/**
+ * Towns in the source that nobody could fight for: built after the war, or a small place that has the people of a big town with its
+ * name. Some have the name of an older place right there, which counts for nothing, since nobody knows how big it was. Where there is
+ * none, the next town in the province gives it its name.
+ */
+export const notThen: Readonly<Record<string, string | null>> = {
+  Volgodonsk: 'Tsimlyanskaya', Liupanshui: 'Shuicheng', Shiyan: 'Fanghsien', Panzhihua: 'Hweili', Wuhai: 'Tengkow', Zhuhai: 'Chungshan',
+  Naypyidaw: 'Pyinmana', 'bahia Palmas': 'Porto Nacional', Brasília: 'Planaltina', 'manaus Crato': 'Humaitá', 'krasnoyarsk Noginsk': 'Noginsk-on-Tunguska',
+  // The Soviet Union
+  Volzhskiy: null, Nizhnekamsk: null, Mirny: null, Udachny: null, 'Put Lenina': null, Bilibino: null, Tynda: null, Krasnokamensk: null,
+  Almetyevsk: null, Neftekamsk: null, Zhangaozen: null, Ekibastuz: null, Arqalyq: null, Nefteyugansk: null, 'Novy Urengoy': null, Yamburg: null,
+  Kodinskiy: null, Inta: null, Nadym: null, 'omsk Nakhodka': null,
+  // Asia, Africa and Australia. Macau was Portuguese, and the province around it is Chinese.
+  'canton Macau': null, Daqing: null, Itanagar: null, Darkhan: null, Erdenet: null, Palangkaraya: null, Bontang: null, Bhilai: null, 'oran Arak': null,
+  'I-n-Amenas': null, Abuja: null, Kariba: null, Karoi: null, Welkom: null, Newman: null, Exmouth: null, Kununurra: null,
+  // America
+  'Labrador City': null, 'Churchill Falls': null, Schefferville: null, 'winnipeg Thompson': null, 'Guerrero Negro': null, 'Alta Floresta': null,
+  Colíder: null, Sinop: null, Goianésia: null, Juina: null, 'belem Vila Velha': null, 'manaus Natal': null,
+  'Laranjal do Jari': null, Araguaína: null,
 };
