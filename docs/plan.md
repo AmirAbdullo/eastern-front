@@ -1,6 +1,6 @@
 # Eastern Front: plan
 
-A browser WWII strategy game with two layers. **Strategic**: a real-time map of regions, armies, cities and supply, in the style of Hearts of Iron. **Tactical**: a turn-based hex battle for the fights the player wants to lead in person.
+A browser WWII strategy game with two layers. **Strategic**: a real-time map of states and provinces, armies, cities and supply, in the style of Hearts of Iron. **Tactical**: a turn-based hex battle for the fights the player wants to lead in person.
 
 ## Phases of the real-time game
 
@@ -26,6 +26,7 @@ Later, with the rules unchanged:
   - a tutorial and hints
   - a desktop app for Windows, see [BUILD_DESKTOP.md](../BUILD_DESKTOP.md)
   - a checklist for Steam, see [STEAM_PREP.md](../STEAM_PREP.md)
+- [x] **provinces-1. Two-level map**: 345 states cut into more than 2,500 provinces along rivers, ridges and coasts. Armies, fronts, battles and supply work by province, factories and ownership by state. Computer, campaigns, saves and balance moved over. See [decisions.md](decisions.md).
 
 Out of scope: multiplayer, a 3D map, naval combat, and air combat beyond the wings.
 

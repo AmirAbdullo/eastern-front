@@ -56,11 +56,23 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 
 ## Campaign map
 
-- **The map is built by a script from open geodata,** see [map.md](map.md). `scripts/map/places.ts` lists the regions with their cities, so a region is moved or added there.
-- **Neighbors and distances are in `data/map/regions.ts`**, written by the same script, because the rules may not depend on the drawing. A test compares them with the drawn borders.
-- **An army is every unit in one region.** There are no army objects to merge or split: the player picks which units go. Armies in the sense of the next sections came later.
-- **Supply** needs a chain of own or partner regions to a home city. A captured city does not count, or every pocket with a city in it could hold out forever.
+- **The map is built by a script from open geodata,** see [map.md](map.md). `scripts/map/places.ts` lists the states with their cities, so a state is moved or added there.
+- **Neighbors and distances are in `data/map/provinces.json`**, written by the same script, because the rules may not depend on the drawing. A test compares them with the drawn borders.
+- **All units in one province belong together** when somebody attacks it. Armies in the sense of the next sections came later.
+- **Supply** needs a chain of own or partner provinces to a home city. A captured city does not count, or every pocket with a city in it could hold out forever.
 - Winning is immediate, on taking the last goal.
+
+## States and provinces
+
+- **Two levels, as in Hearts of Iron.** Units stand, march and fight in provinces. Factories, resources, training and the right to the land belong to states. In the code a state is a `region`, because it was there first, and a tile is a `province`.
+- **The province with the city has the id of its state.** So goals, capitals and factories point at a place where somebody can stand, without a second list.
+- **Two kinds of owner.** `holders` says who holds each province, `owners` who has each state, and `homes` whose it is by right.
+- **A state changes its owner when the old one and its friends have lost every province of it.** Until then both sides use their part: a state gives its owner output by the share of provinces held, and the stripes on the map show the rest. An all-or-nothing flip at the city would have made one battle decide a state again.
+- **Pockets:** up to 4 provinces without supply and without troops go over by themselves. Otherwise every advance would leave crumbs to clean up by hand.
+- **Victory points** (`points`) mark towns. A country gives up by what it lost, counted with factories and towns, so empty land in the Sahara or Siberia weighs little.
+- **Landings take 12 days of loading** (`loading` in the scenario) before the ships leave. With small coastal provinces there are so many beaches that one without troops can always be found.
+- **`canInvade` is the only answer to "may this side attack from here to there".** It knows about ships, straits and friends who are at peace with the enemy. The routes, the fronts and the computer all ask it.
+- **Orders still take real time.** Distances are kilometers between the middles of provinces, so a march of 300 km takes as long as before, only in more steps.
 
 ## Three campaigns
 
@@ -82,8 +94,8 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 
 - **One air unit type, `air`.** Any unit type with `air: true` in the ruleset follows these rules, so more would only need data.
 - **In a battle a wing is not on the map.** It sits in `BattleState.wings` and once a turn strikes any enemy unit. Nobody hits back, but the ground costs it 1 HP, or about 4 when the target stands in a city (`antiAir` on the terrain).
-- **On the campaign map a wing helps in one battle near it:** in its own region or a neighboring one. It adds to the fire of its side, and flak costs it strength.
-- **Wings alone never take, attack or hold a region.** When an army walks in on them they fly to the next region of their own, or are lost.
+- **On the campaign map a wing helps in one battle near it:** at most 3 provinces away (`airRange`). It adds to the fire of its side, and flak costs it strength.
+- **Wings alone never take, attack or hold a province.** When an army walks in on them they fly to the next province of their own, or are lost.
 - Wings do not fight each other. That would need its own rules and screen, and the brief asked for simple ones.
 - Attack 3 for 4 points. With attack 4 played battles cost defenders far more than auto-resolved ones.
 
@@ -92,28 +104,28 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - **One tick is 6 hours** (`hoursPerTick`). `advance()` lets time pass by one tick: battles, marches, supply and rest, production, and the end of the campaign. It never looks at a clock, so tests and simulations just call it in a loop.
 - **`src/screens/clock.ts` turns seconds into ticks.** Five speeds, in `data/settings.json`: 1 to 45 ticks a second. One frame spends at most 14 ms on ticks, so at the highest speed a slow phone runs behind instead of freezing. The clock stops with a dialog, another screen, a hidden tab and a battle on the hex map.
 - **Every campaign starts and loads paused.**
-- **Orders are data on the units.** `path` is the way a unit still has to go, `covered` the km of the first step. An order counts at once, also while paused, and can be changed at any time. Distances are real km between region centers, so a march takes the time it should: infantry 26 km a day, less than half of that over enemy ground.
+- **Orders are data on the units.** `path` is the way a unit still has to go, `covered` the km of the first step. An order counts at once, also while paused, and can be changed at any time. Distances are real km between the middles of provinces, so a march takes the time it should: infantry 26 km a day, less than half of that over enemy ground.
 - **Units have strength (`hp`) and organization (`org`).** Fighting costs mostly organization; a side whose organization is gone falls back, and is lost when it has nowhere to go. That is what makes encirclement pay off. Rest brings organization back in about two weeks and strength slowly.
-- **Battles belong to a region.** Attackers fight from their own regions and only move in when no defender stands. At most 5 units a side fight at once, 2 more for every extra direction, so masses do not decide everything. Terrain, digging in, guns, wings, supply and landings change the hits. See `combat.ts` and `campaignRules.ts`.
+- **Battles belong to a province.** Attackers fight from their own provinces and only move in when no defender stands. At most 5 units a side fight at once, 2 more for every extra direction, so masses do not decide everything. Terrain, digging in, guns, wings, supply and landings change the hits. See `combat.ts` and `campaignRules.ts`.
 - **The forecast is the same math without luck,** played forward. The AI uses it too.
 - **Upkeep:** every unit costs a share of its price each month. Without it the armies grew without limit in a stalemate, to more than 800 units.
 - Turn-based saves opened until the map of real geography came.
 
 ## Armies, fronts and plans
 
-- **An army (`ArmyGroup`) is a set of units, a list of front regions and maybe a plan.** All units in one region without regard to armies are called "units" in the texts, never "army".
+- **An army (`ArmyGroup`) is a set of units, a list of front provinces and maybe a plan.** All units in one province without regard to armies are called "units" in the texts, never "army".
 - **The same code leads the player's armies and the computer.** `planGroup()` in `src/ai/strategic.ts` runs the AI's break off, strike and deploy steps for the units, front and goals of one army. The computer has no armies of its own; it plans for all its units at once.
-- **A line or an arrow.** To a line, an army takes everything on the shortest ways there (`planZone`). Along an arrow it takes only the regions of the arrow. The rules turn a tapped goal into a chain of regions.
-- **Fronts move by themselves** (`shiftFronts`): a region that is taken goes to the army next to it, and a broken front falls back to the regions behind. A plan ends when everything is taken, and the army holds.
+- **A line or an arrow.** To a line, an army takes everything on the shortest ways there (`planZone`). Along an arrow it takes only the provinces of the arrow. The rules turn a tapped goal into a chain of provinces.
+- **Fronts move by themselves** (`shiftFronts`): a province that is taken goes to the army next to it, and a broken front falls back to the provinces behind. A plan ends when everything is taken, and the army holds.
 - **Three stances** set the odds at which it attacks and gives up, and how rested units must be (`stances` in `data/strategicAi.ts`).
 - **Units sent by hand** stay in their army, which leaves them alone until they arrive (`byHand`).
 - A new campaign starts with armies along the whole front, all of them holding. Doing nothing is a defense, not an empty map.
-- **Drawing:** with a tool picked, one finger draws and two still move the map. A stroke over one region counts as a tap, which adds to a line or a front. The keyboard does the same with the cursor and Enter.
-- **Beaten units with no supplied region around them give up.** Before, the remains of a pocket fled back and forth for months.
+- **Drawing:** with a tool picked, one finger draws and two still move the map. A stroke over one province counts as a tap, which adds to a line or a front. The keyboard does the same with the cursor and Enter.
+- **Beaten units with no supplied province around them give up.** Before, the remains of a pocket fled back and forth for months.
 
 ## Production
 
-- **Factories stand in regions and work on lines.** There is a line for each kind of equipment and one that builds factories. The numbers are in `campaignRules.industry`, the factories and resources of each region in `data/campaigns/europe.ts`.
+- **Factories stand in states and work on lines.** There is a line for each kind of equipment and one that builds factories. The numbers are in `campaignRules.industry`, the factories and resources of each region in `data/campaigns/europe.ts`.
 - **Everything flows through the store.** Lines fill it. New units, repairs and wear empty it. Without equipment, hurt units stay hurt and all units slowly melt to 40% of their strength.
 - **Resources are flows, not stocks.** One unit of steel keeps one factory busy. A line that is short works slower, but never below 35%. What a side has left over goes to friends who are short.
 - **`imports` stand for what lies off the map,** such as Swedish ore or the oil of Baku.
@@ -135,12 +147,12 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 
 ## The world
 
-- **One map for all campaigns.** 345 regions. Each campaign shows a part of it, and regions of countries that do not take part are land outside the war.
+- **One map for all campaigns.** 345 states. Each campaign shows a part of it, and states of countries that do not take part are land outside the war.
 - **The map uses a Miller projection** and is cut in the Pacific. Lanes and marches across the cut go off one edge and come in at the other.
 - **`world.ts` has the world of 1936, `worldWar.ts` the three starts.** A start says what has changed hands since, who is at war, and where the armies stand. `history()` works out which focuses each country has done by then, and gives it their factories.
 - **Every country is a side of its own.** Canada, India, Australia, New Zealand and South Africa play as part of the United Kingdom. Most of Latin America, Ireland, Arabia, Afghanistan, Tibet and the far north are land outside the war. Manchuria is home land of Japan.
 - **Factions win together** (`victory`): the Axis with London, Paris and Moscow, the others with Berlin, Rome and Tokyo. On 1 January 1948 the faction with the most factories wins.
-- **A country gives up** when it has lost its capital and 40% of its mainland, or 80% without that. Its army is gone and its enemies share the land. France, the Netherlands, Belgium and the UK fight on overseas. Friends who take the land back bring the country back.
+- **A country gives up** when it has lost its capital and 40% of its mainland, or 80% without that. Some have a limit of their own (`surrender.limits`). Its army is gone and its enemies share the land. France, the Netherlands, Belgium and the UK fight on overseas. Friends who take the land back bring the country back.
 - **In peace** factories give a quarter of their output, and only part of the men are under arms: less in democracies.
 - **War comes from three places:** focuses, a person's own declaration, and small countries that are far stronger than a neighbor nobody protects. Democracies only declare war on somebody who is attacking others.
 - **Attacks by focus can be a surprise,** which leaves the victim in disorder for some weeks. `caught` in the state has the date.
@@ -155,7 +167,7 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - **The player can take over any battle of theirs:** `fight` sets up the hex battle, `battle` passes on the moves in it, and `settle` carries the result over. The clock decides all others.
 - **The battle lives inside the campaign state** (`state.hexBattle`). One saved object holds everything, also in the middle of a battle. No time passes until it is settled.
 - **The units are the real ones,** with their names and wounds. Of a large army the 8 freshest units and 2 wings fight; the others take no losses, but win or fall back with them.
-- **Maps come from `data/map/battles.json`:** the real ground around the city, 19 by 13 hexes, seen from the side the attack comes from. `buildBattlefield()` puts the armies on it. If the file did not arrive, the region's terrain picks a recipe in `campaignRules.ts` and the seed does the rest.
+- **Maps come from `data/map/battles.json`:** the real ground around the province, 19 by 13 hexes, seen from the side the attack comes from. `buildBattlefield()` puts the armies on it. If the file did not arrive, the province's terrain picks a recipe in `campaignRules.ts` and the seed does the rest.
 - **The map and the battle maps are fetched apart from the code,** `drawing.json` right after the title shows and `battles.json` when a campaign opens.
 - **Campaign battles have limits that the practice battle has not:** an army breaks after losing half its HP, and attackers have 10 turns.
 - **The clock is fitted to played battles.** `npm run simulate -- link 200` settles attacks from real campaigns both ways: attackers win 68% by the clock and 62% on the hex map. Losses are about double on the hex map, which is the price of deciding in one afternoon what otherwise takes a week.
@@ -164,9 +176,12 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 ## Strategic AI
 
 - `playTick(state, world, weights, isComputer)` in `src/ai/strategic.ts` lets every computer side give orders, then time pass. Each side thinks every 8 ticks, not all in the same one, so no tick is slow.
-- It trains units, breaks off attacks that go badly, attacks where the forecast is good, moves units to the front regions that need them most, and stations wings.
+- It trains units, breaks off attacks that go badly, attacks where the forecast is good, moves units to the front provinces that need them most, and stations wings.
 - It plays any side. Weights are in `data/strategicAi.ts`. It gives orders through `applyOrder`, so it cannot cheat.
-- The capital keeps a guard that grows as the enemy comes closer.
+- The capital keeps a guard that grows as the enemy comes closer. Fortresses and large industrial cities close to the front keep one too (`strongholds`). Without it, the computer sent everybody forward and Leningrad fell to whoever walked in.
+- **Theaters:** fronts and coasts that hang together. Units stay in theirs until another one is short of a good part of its troops. Otherwise armies travel between the Pacific and the Rhine for months and fight nowhere.
+- **Nobody is sent on a journey of more than 75 days** (`journey`), with loading and sailing counted.
+- **The computer does not offer an alliance that a focus of its own will bring later.** Japan joined the Axis a year early and was at war with the Allies before Pearl Harbor.
 - `npm run simulate -- campaign 100` plays the AI against itself. It says so when a side wins more than 65%.
 
 ## June 1941 and balance
@@ -208,18 +223,18 @@ Dates in 8 games from each start (the middle one, and the range):
 
 ## Saves
 
-- **`core/campaign/save.ts` turns a campaign into text and back.** `readSave` checks everything (regions, owners, units, the battle in progress) and throws `BadSaveError`, because a file can come from anywhere. A file and the browser's own save have the same format.
+- **`core/campaign/save.ts` turns a campaign into text and back.** `readSave` checks everything (provinces, owners, units, the battle in progress) and throws `BadSaveError`, because a file can come from anywhere. A file and the browser's own save have the same format.
 - **There is one save, written every 6 seconds while time runs,** on pause, in a battle after every move, and when the page is closed or hidden. The seed is saved too, so reloading does not change your luck.
 - The save goes away when the campaign ends. Starting or loading another one asks first.
 - When storage is blocked or full the game still works, and the title screen says to save to a file.
-- **Older saves do not open.** The state is at version 8, and regions changed with the map. The title says that a save is from an older version, and leaves it alone until a new campaign starts.
+- **Older saves do not open.** The state is at version 9 since it knows provinces, and nothing older is translated: a unit in "Kiev" could be in any of its provinces, and half the front would stand in the wrong place. The title says that a save is from an older version, and leaves it alone until a new campaign starts.
 - Changing the map, the unit types or the shape of the state can make old saves unreadable. The title screen then says so. Raise `SCHEMA` when the shape changes.
 - **A new campaign drops whatever the old one was waiting for:** its battle (`dropMatch()`).
 
 ## Screen
 
 - In a hex battle the computer plays its side one step at a time with pauses; the End turn button turns into Skip ahead meanwhile.
-- **On the campaign map a tap picks, the next tap sends.** An army on the march is a piece of its own between two regions. A right click or a long press sends the picked army also to a region where another army of yours stands.
+- **On the campaign map a tap picks, the next tap sends.** An army on the march is a piece of its own between two provinces. A right click or a long press sends the picked army also to a province where another army of yours stands.
 - The number on a battle is how it leans for the player, in percent, green or red.
 - "Pause for battles" is in Settings, off at first.
 
@@ -234,7 +249,7 @@ Dates in 8 games from each start (the middle one, and the range):
 - **The old map stays as the fallback.** `src/render/mapStage.ts` uses it when there is no WebGL2, when the browser says that WebGL would be slow, when the files do not load, and at once when the graphics card is lost in the middle of a game. After such a loss the good map is asked for again, three times at most, and the plain one shows until it is there. Both get the same `WorldScene`, so no screen knows which one draws.
 - **One WebGL picture for all screens.** It lies behind the clear canvas of the screen that is open, and that canvas still takes the mouse and the keys.
 - **The land is one painted picture** (`scripts/map/paint.mjs`, from the same open data as the map): color by land cover, light on the real heights, depth of the sea. Shaders add what it is too coarse for close up: woods, fields and rocks from a tile that is made in code, by a worker (as a picture it would be 390 KB).
-- **Borders and fronts glow because the shader looks around.** One small picture holds the owner of every pixel. A second one counts, for each pixel, how much of the land around it is foreign and how much is hostile. So glows have the same width at every zoom and are right in the same frame in which a region falls.
+- **Borders and fronts glow because the shader looks around.** One small picture holds the owner of every pixel. A second one counts, for each pixel, how much of the land around it is foreign and how much is hostile. So glows have the same width at every zoom and are right in the same frame in which a province falls.
 - **A new map is prepared in steps,** one or a few for each frame (`prepare` in `worldMap.ts`), so the title keeps answering. Until all are done, the map before it stays.
 - **Pictures of pieces are limited by their pixels,** 80 MB of them, because one piece on a sharp screen can have 0.6 MB.
 - **Names come before factory plates.** A plate looks for a free place under or next to its city, and is left out where it would cover a name or an army.

@@ -76,7 +76,7 @@ In `%APPDATA%\Eastern Front\`. Paste that into the address bar of the Explorer.
 | `window.json` | Where the window was |
 | `engine\` | What the browser engine keeps. Safe to delete while the game is closed. |
 
-Removing the app leaves this folder alone, so a new version goes on from your campaign. To go on with a campaign from the website, use "Save to a file" there and "Load a file" in the app.
+Removing the app leaves this folder alone, so a new version goes on from your campaign. The version with provinces is an exception: campaigns from before it no longer open. To go on with a campaign from the website, use "Save to a file" there and "Load a file" in the app.
 
 ## When Windows blocks the app
 

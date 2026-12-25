@@ -1,17 +1,18 @@
 # Eastern Front
 
-A real-time strategy game about the Second World War, for one player against the computer. It runs in the browser, on computers and phones, and works offline after the first visit.
+A real-time strategy game about the Second World War, for one player against the computer. It is made for the PC, in the browser or as a desktop app, and works offline after the first visit.
 
 **Play it: https://amirabdullo.github.io/eastern-front/**
 
 - The whole world from 1936, 1939 or 1941, with 38 countries and three factions, or one of three smaller campaigns in Europe.
+- The map has 345 states in more than 2,500 provinces. Armies march and fight from province to province, and a state is yours when all of it is.
 - Time runs in steps of six hours, at five speeds. Pause whenever you like and give orders meanwhile.
 - Lead armies: each holds its part of the front, and advances to a line or along an arrow that you draw on the map.
 - Pick national focuses that build industry, improve your troops or change who stands with whom. Join a faction, or declare war.
 - Share your factories out between guns, artillery, tanks, planes and new factories, as far as steel, oil and rubber allow, or leave it to your staff.
 - Send units yourself where it matters, and keep supply lines open.
 - The map comes from real geography: coasts, rivers, mountains and the borders of each start date.
-- Battles go on by themselves over days. You can stop the clock and fight any of your own on a hex map of the ground around that city.
+- Battles go on by themselves over days. You can stop the clock and fight any of your own on a hex map of the ground around that province.
 - Led battles play out on a painted table, with an after-action report and medals at the end.
 - New to strategy games? A tutorial of about 15 minutes teaches moving, fighting, leading a battle and production.
 - The campaign is saved in your browser. You can also save it to a file and load it on another device.

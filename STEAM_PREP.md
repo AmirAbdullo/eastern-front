@@ -365,7 +365,7 @@ Players then find their saves on another PC. **Auto-Cloud** needs no code, only 
 | Pattern | `*.json` (check the ending of the files in that folder) |
 | OS | Cross-platform |
 | Recursive | off |
-| Bytes per user | `20971520` (20 MB. One save is about 35 to 200 KB today) |
+| Bytes per user | `20971520` (20 MB. One save is about 50 to 350 KB today) |
 | Files per user | `100` |
 
 - [ ] **CLAUDE:** Settings such as window size and volume stay outside the `saves` folder, because they belong to one computer. The game ignores the file `steam_autocloud.vdf`, which Steam puts there.
