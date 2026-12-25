@@ -261,8 +261,8 @@
   background: none;
   color: #23201a;
   overflow: hidden auto;
-  scrollbar-width: thin;
-  scrollbar-color: #a8843f transparent;
+  /* It would stand next to the paper. A longer report fades out above the buttons instead. */
+  scrollbar-width: none;
   overscroll-behavior: contain;
 }
 
@@ -607,6 +607,46 @@
 }
 
 /* ---------- Small screens ---------- */
+
+/* The usual report fits a laptop. */
+@media (max-height: 800px) {
+  .after-sheet {
+    padding-top: 0.9rem;
+  }
+
+  .after-how {
+    margin: 0.35rem 0 0.5rem;
+  }
+
+  .after-facts {
+    margin: 0.4rem 0 0.5rem;
+  }
+
+  .after-facts div {
+    padding-block: 0.25rem 0.3rem;
+  }
+
+  .after-facts dd {
+    font-size: 1.9rem;
+  }
+
+  .after-medals ul {
+    margin-top: 0.3rem;
+  }
+
+  .medal-picture {
+    width: 4.4rem;
+  }
+
+  .after-fate {
+    margin-top: 0.5rem;
+    padding-top: 0.4rem;
+  }
+
+  .after-buttons {
+    padding-block: 0.6rem 0.8rem;
+  }
+}
 
 @media (max-width: 44rem) {
   .ribbon-words {
