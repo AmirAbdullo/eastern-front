@@ -5,7 +5,8 @@ import { fallBackFrom } from './advance';
 import { buildBattlefield } from './battlefield';
 import { attackersOf, wingsNear } from './combat';
 import {
-  canGuard, givePlan, groupOf, loanOf, lookAfterFronts, newGroup, organize, startArrow, withFront, withoutLoan,
+  canGuard, freeSent, givePlan, groupOf, lookAfterFronts, newGroup, organize, ownFront, shareOut, startArrow, takeOver, threatTo,
+  withFront, withoutLoan,
 } from './groups';
 import { boost, pickFocus } from './focus';
 import { needsOf, setLines, take } from './industry';
@@ -47,11 +48,11 @@ export function applyOrder(state: CampaignState, world: World, side: string, ord
       return { state: lookAfterFronts(state, declareWar(state, world, side, order.on, events), world, events), events };
     }
     case 'organize':
-      return { state: organize(state, world, side), events: [] };
+      return { state: freeSent(state, organize(state, world, side)), events: [] };
     case 'assign':
-      return { state: assign(state, world, side, order.unitIds, order.group), events: [] };
+      return { state: freeSent(state, assign(state, world, side, order.unitIds, order.group)), events: [] };
     case 'disband':
-      return { state: disband(state, side, order.group), events: [] };
+      return { state: freeSent(state, disband(state, world, side, order.group)), events: [] };
     case 'front':
     case 'plan':
     case 'manage':
@@ -151,9 +152,20 @@ function assign(
   } else if (to !== null) ownGroup(state, side, to);
   const moved = new Set(ids);
   const after = state.units.map((unit) => (moved.has(unit.id) ? { ...unit, group: id } : unit));
-  // An army that everybody has left is gone.
+  // An army that everybody has left is gone. Its front goes to where its units are now, or else to the closest army.
   const used = new Set(after.map(({ group }) => group));
-  return { ...state, units: after, groups: groups.filter((group) => used.has(group.id) || group.side !== side) };
+  const gone = groups.filter((group) => !used.has(group.id) && group.side === side);
+  groups = groups.filter((group) => !gone.includes(group));
+  const merged = new Set(id === null ? [] : units.map(({ group }) => group));
+  groups = groups.map((one) => (one.id === id ? takeOver(one, gone.filter((old) => merged.has(old.id)).flatMap(ownFront)) : one));
+  return leaveFront({ ...state, units: after, groups }, world, side, gone.filter((old) => !merged.has(old.id)));
+}
+
+/** The front of armies that are no more goes to the closest ones. What the player had left open stays open. */
+function leaveFront(state: CampaignState, world: World, side: string, gone: readonly ArmyGroup[]): CampaignState {
+  const others = new Set(state.groups.filter((group) => group.side === side).flatMap(ownFront));
+  const open = [...new Set(gone.flatMap(ownFront))].filter((id) => !others.has(id));
+  return open.length === 0 ? state : { ...state, groups: shareOut(state, world, side, open) };
 }
 
 function ownGroup(state: CampaignState, side: string, id: string): ArmyGroup {
@@ -162,13 +174,11 @@ function ownGroup(state: CampaignState, side: string, id: string): ArmyGroup {
   return group;
 }
 
-function disband(state: CampaignState, side: string, id: string): CampaignState {
-  ownGroup(state, side, id);
-  return {
-    ...state,
-    groups: state.groups.filter((group) => group.id !== id),
-    units: state.units.map((unit) => (unit.group === id ? { ...unit, group: null } : unit)),
-  };
+function disband(state: CampaignState, world: World, side: string, id: string): CampaignState {
+  const gone = ownGroup(state, side, id);
+  const groups = state.groups.filter((group) => group !== gone);
+  const units = state.units.map((unit) => (unit.group === id ? { ...unit, group: null } : unit));
+  return leaveFront({ ...state, groups, units }, world, side, [gone]);
 }
 
 function changeGroup(
@@ -181,21 +191,21 @@ function changeGroup(
       const front = [...new Set(order.provinces)].filter((id) => state.holders[id] && canGuard(state, world, side, id));
       if (front.length === 0) throw new IllegalActionError('There is no front there');
       // Every province has one army to look after it. Only what an army has on loan is still another one's as well.
-      const taken = front.filter((id) => id !== loanOf(group));
+      const taken = front.filter((id) => id !== group.loan);
       const groups = state.groups.map((one) => (one.id === group.id ? withFront(one, front)
-        : one.side === side ? withFront(one, one.front.filter((id) => !taken.includes(id) || id === loanOf(one))) : one));
-      return { ...state, groups };
+        : one.side === side ? withFront(one, one.front.filter((id) => !taken.includes(id) || id === one.loan)) : one));
+      return freeSent(state, { ...state, groups });
     }
     case 'plan':
-      return order.plan ? sendAhead(change(givePlan(state, world, group, order.plan)), world, group)
-        : callBack(change({ ...withoutLoan(group), plan: null, running: false }), group);
+      return sendAhead(state, change(order.plan ? givePlan(state, world, group, order.plan)
+        : { ...withoutLoan(group), plan: null, running: false }), world, group.id);
     case 'manage': {
       const { stance = group.stance, recruits = group.recruits } = order;
       const running = (order.running ?? group.running) && group.plan !== null;
       const next = { ...group, running, stance, recruits };
       // Only a plan that is started moves the front, and one that is stopped leaves it as it was.
       if (running === group.running) return change(next);
-      return running ? sendAhead(change(startArrow(state, world, withoutLoan(next))), world, group) : callBack(change(withoutLoan(next)), group);
+      return sendAhead(state, change(startArrow(state, world, withoutLoan(next))), world, group.id);
     }
   }
 }
@@ -205,37 +215,36 @@ const VANGUARD = 1.5;
 
 /**
  * An army whose arrow starts in a province that is still another one's sends units there at once. By itself it would see how many
- * stand there already, and hardly send any. Everywhere on its own front, somebody stays. `old` is the army before the order.
+ * stand there already, and hardly send any. The closest go, but every province of its front keeps what it needs. `before` is the
+ * state before the order.
  */
-function sendAhead(state: CampaignState, world: World, old: ArmyGroup): CampaignState {
-  const group = groupOf(state, old.id);
-  const start = loanOf(group);
-  if (start !== loanOf(old)) state = callBack(state, old);
+function sendAhead(before: CampaignState, state: CampaignState, world: World, id: string): CampaignState {
+  state = freeSent(before, state);
+  const { side, front, loan: start } = groupOf(state, id);
   if (start === undefined) return state;
-  const army = state.units.filter((unit) => unit.group === group.id && !isWing(world, unit));
+  const army = state.units.filter((unit) => unit.group === id && !isWing(world, unit));
   const there = army.filter(({ province, path }) => (path.at(-1) ?? province) === start);
-  let wanted = Math.round((VANGUARD * army.length) / group.front.length) - there.length;
+  const wanted = Math.round((VANGUARD * army.length) / front.length) - there.length;
+  if (wanted <= 0) return state;
   const steps = stepsTo(world, [start]);
-  const from = [...new Set(army.map(({ province }) => province))].filter((id) => id !== start && !state.battles[id])
+  const places = [...new Set(army.map(({ province }) => province))].filter((id) => id !== start && !state.battles[id])
     .toSorted((a, b) => (steps.get(a) ?? Infinity) - (steps.get(b) ?? Infinity));
-  for (const id of from) {
-    if (wanted <= 0) break;
-    const way = findRoute(state, world, group.side, id, start);
-    if (!way?.every((next) => areFriends(state, group.side, state.holders[next]!))) continue;
-    const free = army.filter(({ province, path }) => province === id && path.length === 0);
-    const going = free.slice(group.front.includes(id) ? 1 : 0).slice(0, wanted);
-    state = withPaths(state, going, () => way, true);
-    wanted -= going.length;
+  const ways = new Map<CampaignUnit, readonly string[]>();
+  for (const from of places) {
+    if (ways.size >= wanted) break;
+    const way = findRoute(state, world, side, from, start);
+    if (!way?.every((next) => areFriends(state, side, state.holders[next]!))) continue;
+    const free = army.filter(({ province, path }) => province === from && path.length === 0);
+    const spare = free.slice(front.includes(from) ? guardsFor(state, world, side, from, free.length) : 0);
+    for (const unit of spare.slice(0, wanted - ways.size)) ways.set(unit, way);
   }
-  return state;
+  return withPaths(state, [...ways.keys()], (unit) => ways.get(unit)!, true);
 }
 
-/** Those who are still on their way to the start of an arrow that is no more are free for something else. */
-function callBack(state: CampaignState, old: ArmyGroup): CampaignState {
-  const start = loanOf(old);
-  if (start === undefined) return state;
-  const going = state.units.filter(({ group, byHand, path }) => group === old.id && byHand && path.at(-1) === start);
-  return withPaths(state, going, () => [], false);
+/** How many of its units a province at the front keeps: at least one, and half of them or as many as the enemy has opposite. */
+function guardsFor(state: CampaignState, world: World, side: string, id: string, units: number): number {
+  const threat = threatTo(state, world, side, id);
+  return threat > 0 ? Math.ceil(Math.max(units / 2, threat)) : 1;
 }
 
 function train(state: CampaignState, world: World, side: string, region: string, unitType: string): CampaignResult {

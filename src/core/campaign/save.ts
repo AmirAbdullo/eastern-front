@@ -160,12 +160,13 @@ function checkCampaign(state: CampaignState, world: World): void {
 }
 
 function checkGroup(
-  { id, side, number, front, plan, running, stance, recruits }: ArmyGroup,
+  { id, side, number, front, loan, loanSince, plan, running, stance, recruits }: ArmyGroup,
   isSide: (side: unknown) => boolean,
   isProvince: (id: unknown) => boolean,
 ): void {
   need(typeof id === 'string' && isSide(side) && whole(number, 1), 'army');
   need(front.every(isProvince) && unique(front), 'army front');
+  need(loan === undefined ? loanSince === undefined : front.includes(loan) && (loanSince === undefined || whole(loanSince, 0)), 'army loan');
   need(typeof running === 'boolean' && typeof recruits === 'boolean', 'army');
   need(['careful', 'balanced', 'bold'].includes(stance), 'army stance');
   need(plan === null || (['line', 'arrow'].includes(plan.type) && plan.provinces.length > 0 && plan.provinces.every(isProvince)), 'army plan');

@@ -1,7 +1,9 @@
 import { IllegalActionError } from '../actions';
 import { findRoute, stepsTo } from './route';
 import type { ArmyGroup, CampaignEvent, CampaignState, CampaignUnit, GroupPlan, World } from './types';
-import { areEnemies, areFriends, atlasOf, canInvade, contactsOf, isWing, neighborsOf, provinceDef } from './world';
+import {
+  areEnemies, areFriends, armyIn, atlasOf, canInvade, contactsOf, neighborsOf, onGround, provinceDef, ticksPerDay,
+} from './world';
 
 /*
  * Armies of the player: groups of units with a part of the front to look after, and maybe a plan. What they do
@@ -17,20 +19,13 @@ const CROWD = 8;
 const REACH = 8;
 /** How far to the side of the shortest way an army goes that is to reach a line. */
 const SLACK = 3;
+/** For how many days after its first units have come an army shares the start of its arrow at most. */
+const PATIENCE = 21;
 /** More steps than there are to anywhere. */
 const NEVER = 9999;
 
-/**
- * An army that is to take over a province from another one. Until enough of its units are there, the province is only on loan: it
- * is in both fronts, so that nobody leaves before somebody else has come. Saves carry it along like everything else about an army.
- */
-interface Borrower extends ArmyGroup {
-  readonly loan?: string;
-}
-
-export const loanOf = (group: ArmyGroup): string | undefined => (group as Borrower).loan;
-/** What an army looks after by itself. */
-const ownFront = (group: ArmyGroup): readonly string[] => group.front.filter((id) => id !== loanOf(group));
+/** What an army looks after by itself, without what it has on loan. */
+export const ownFront = ({ front, loan }: ArmyGroup): readonly string[] => front.filter((id) => id !== loan);
 
 /** Provinces of a side or its friends that touch an enemy who can come over, or whom it can attack. */
 export function frontProvinces(state: CampaignState, world: World, side: string): string[] {
@@ -244,37 +239,63 @@ export function startArrow(state: CampaignState, world: World, group: ArmyGroup)
     const provinces = plan.provinces.toSpliced(i, 0, ...way.filter((id) => !ours(id) && !plan.provinces.includes(id)));
     const gate = way[way.findIndex((id) => !ours(id)) - 1];
     const next = { ...group, plan: { ...plan, provinces } };
-    if (gate !== undefined) return { ...next, front: [...front, gate], loan: gate } as Borrower;
+    if (gate !== undefined) return { ...next, front: [...front, gate], loan: gate };
     // Without a front of its own, it has only looked at where it could begin.
     const begin = front.length > 0 ? undefined : neighborsOf(world, way[0]!).find((id) => ours(id) && canInvade(state, world, side, id, way[0]!));
-    return begin === undefined ? next : { ...next, front: [begin], loan: begin } as Borrower;
+    return begin === undefined ? next : { ...next, front: [begin], loan: begin };
   }
   return group;
 }
 
 /** An army gives up what it has only borrowed, unless it has nothing else to look after. */
 export function withoutLoan(group: ArmyGroup): ArmyGroup {
-  const { loan, ...rest } = group as Borrower;
-  if (loan === undefined) return group;
+  if (group.loan === undefined) return group;
   const front = ownFront(group);
-  return front.length > 0 ? { ...rest, front } : rest;
+  return front.length > 0 ? { ...paidOff(group), front } : paidOff(group);
+}
+
+function paidOff({ loan: _, loanSince: __, ...group }: ArmyGroup): ArmyGroup {
+  return group;
+}
+
+/** An army looks after some more provinces from now on. If it had one of them on loan, that is its own then. */
+export function takeOver(group: ArmyGroup, provinces: readonly string[]): ArmyGroup {
+  const next = group.loan !== undefined && provinces.includes(group.loan) ? paidOff(group) : group;
+  return withFront(next, [...new Set([...next.front, ...provinces])]);
 }
 
 /**
- * Whoever has as many units in a province on loan as those who have looked after it until then does so alone from now on. With
- * fewer, the enemy would walk in as soon as the others have left.
+ * About how many enemy units on the ground stand against a province. Those who could go to several places count for a part in each.
+ */
+export function threatTo(state: CampaignState, world: World, side: string, id: string): number {
+  return neighborsOf(world, id).reduce((sum, near) => {
+    const holder = state.holders[near]!;
+    if (!areEnemies(state, side, holder) || !canInvade(state, world, holder, near, id)) return sum;
+    const places = neighborsOf(world, near).filter((next) =>
+      areFriends(state, side, state.holders[next]!) && canInvade(state, world, holder, near, next));
+    return sum + onGround(world, armyIn(state, near)).length / places.length;
+  }, 0);
+}
+
+/**
+ * A province on loan belongs to the army that has borrowed it alone as soon as that has as many units there as those who have
+ * looked after it until then, or enough against the enemies opposite. With fewer, the enemy would walk in once the others have
+ * left. But a small army may never have so many, so after some weeks it has to do with those who have come.
  */
 function endLoans(state: CampaignState, world: World): readonly ArmyGroup[] {
   let { groups } = state;
   for (const { id } of groups) {
     const group = groups.find((one) => one.id === id)!;
-    const loan = loanOf(group);
+    const { side, loan, loanSince } = group;
     if (loan === undefined) continue;
-    const guards = groups.filter((one) => one !== group && one.side === group.side && ownFront(one).includes(loan)).map((one) => one.id);
-    const there = state.units.filter((unit) => unit.province === loan && !isWing(world, unit));
+    const guards = groups.filter((one) => one !== group && one.side === side && ownFront(one).includes(loan)).map((one) => one.id);
+    const there = onGround(world, armyIn(state, loan));
     const own = there.filter((unit) => unit.group === id).length;
     const others = there.filter((unit) => unit.group !== null && guards.includes(unit.group)).length;
-    if (own > 0 && own >= others) groups = moveIn({ ...state, groups }, world, group, loan);
+    if (own === 0) continue;
+    const late = state.tick - (loanSince ?? state.tick) >= PATIENCE * ticksPerDay(world);
+    if (late || own >= others || own >= Math.max(threatTo(state, world, side, loan), 2)) groups = moveIn({ ...state, groups }, world, group, loan);
+    else if (loanSince === undefined) groups = groups.map((one) => (one === group ? { ...one, loanSince: state.tick } : one));
   }
   return groups;
 }
@@ -290,17 +311,14 @@ function moveIn(state: CampaignState, world: World, group: ArmyGroup, gate: stri
   const far = front.toSorted((a, b) => (away.get(b) ?? NEVER) - (away.get(a) ?? NEVER))[0]!;
   const stepsFrom = (one: ArmyGroup) => stepsTo(world, one.front).get(far) ?? NEVER;
   const heir = front.length <= SECTOR || !beginsAt(group) ? undefined
-    : state.groups.filter((one) => one.side === side && one.id !== mover && loanOf(one) === undefined && one.front.length > 0 &&
+    : state.groups.filter((one) => one.side === side && one.id !== mover && one.loan === undefined && one.front.length > 0 &&
       !one.front.includes(far) && stepsFrom(one) <= REACH).toSorted((a, b) => stepsFrom(a) - stepsFrom(b))[0];
   return state.groups.map((one) => {
-    if (one.id === mover) {
-      const { loan: _, ...rest } = one as Borrower;
-      return rest;
-    }
+    if (one.id === mover) return paidOff(one);
     if (one.side !== side) return one;
     // Whoever has nothing else, or a plan that begins there, looks after it as well.
     const rest = one.front.length === 1 || beginsAt(one) ? one : withFront(one, one.front.filter((id) => id !== gate));
-    return one === heir ? { ...rest, front: [...rest.front, far], loan: far } as Borrower : rest;
+    return one === heir ? { ...rest, front: [...rest.front, far], loan: far } : rest;
   });
 }
 
@@ -353,7 +371,7 @@ export function shiftFronts(
     const { side, front } = group;
     const next = [...front];
     if (group === taker) next.push(province);
-    else if (!areFriends(state, side, winner) && front.includes(province) && loanOf(group) !== province) {
+    else if (!areFriends(state, side, winner) && front.includes(province) && group.loan !== province) {
       const others = new Set(state.groups.filter((other) => other !== group && other.side === side).flatMap(ownFront));
       next.push(...near.filter((id) => !next.includes(id) && !others.has(id)));
     }
@@ -363,8 +381,31 @@ export function shiftFronts(
 
 export function withFront(group: ArmyGroup, front: readonly string[]): ArmyGroup {
   if (front.length === group.front.length && front.every((id, i) => id === group.front[i])) return group;
-  const { loan, ...rest } = group as Borrower;
-  return loan !== undefined && front.includes(loan) ? { ...group, front } : { ...rest, front };
+  return { ...(group.loan !== undefined && front.includes(group.loan) ? group : paidOff(group)), front };
+}
+
+/**
+ * Units that were sent ahead to the start of an arrow are free again when that is no longer on loan, or when the enemy has come
+ * between: otherwise they would attack there all by themselves. Where their army has the start for itself now, they march on.
+ */
+export function freeSent(before: CampaignState, state: CampaignState): CampaignState {
+  const starts = new Map(before.groups.flatMap(({ id, loan }) => (loan === undefined ? [] : [[id, loan] as const])));
+  if (starts.size === 0) return state;
+  // They may just have been put into another army.
+  const sentBy = new Map(before.units.map(({ id, group }) => [id, group]));
+  const groups = new Map(state.groups.map((group) => [group.id, group]));
+  let changed = false;
+  const units = state.units.map((unit) => {
+    const { id, side, group: army, byHand, path } = unit;
+    const start = starts.get(sentBy.get(id) ?? '');
+    if (start === undefined || !byHand || path.at(-1) !== start) return unit;
+    const group = groups.get(army ?? '');
+    const open = path.every((next) => areFriends(state, side, state.holders[next]!));
+    if (open && group?.loan === start) return unit;
+    changed = true;
+    return open && group?.front.includes(start) ? { ...unit, byHand: false } : { ...unit, byHand: false, path: [], covered: 0 };
+  });
+  return changed ? { ...state, units } : state;
 }
 
 /**
@@ -374,7 +415,11 @@ export function withFront(group: ArmyGroup, front: readonly string[]): ArmyGroup
  */
 export function lookAfterFronts(before: CampaignState, state: CampaignState, world: World, events: CampaignEvent[]): CampaignState {
   if (state.groups.length === 0) return state;
-  if (state.groups.some((group) => loanOf(group) !== undefined)) state = { ...state, groups: endLoans(state, world) };
+  if (state.groups.some(({ loan }) => loan !== undefined)) state = { ...state, groups: endLoans(state, world) };
+  return freeSent(before, followWar(before, state, world, events));
+}
+
+function followWar(before: CampaignState, state: CampaignState, world: World, events: CampaignEvent[]): CampaignState {
   if (before.holders === state.holders && before.wars === state.wars && before.factions === state.factions) return state;
   // Only what this change has cut off: an army whose player has taken the start out of its front stays where it was put.
   const hadStart = (id: string) => before.groups.some((one) => one.id === id && one.running && one.plan?.type === 'arrow' && hasStart(before, world, one));
@@ -403,9 +448,15 @@ function coverFront(before: CampaignState, state: CampaignState, world: World, s
   const guarded = new Set(before.groups.filter((group) => group.side === side).flatMap(ownFront));
   const leftOut = new Set(frontProvinces(before, world, side).filter((id) => before.holders[id] === side && !guarded.has(id)));
   open = open.filter((id) => !leftOut.has(id));
-  const armies = own.filter(({ recruits }) => recruits).map(({ id, front }) => ({
+  return shareOut(state, world, side, open);
+}
+
+/** Gives provinces that no army looks after to the closest ones that take recruits. */
+export function shareOut(state: CampaignState, world: World, side: string, open: readonly string[]): readonly ArmyGroup[] {
+  const armies = state.groups.filter((group) => group.side === side && group.recruits).map(({ id, front }) => ({
     id,
-    front: [...front],
+    size: front.length,
+    more: [] as string[],
     // Where it is now, so that it does not creep along a coast province by province. One without a front is where its units are.
     places: new Set(front.length > 0 ? front : state.units.filter(({ group }) => group === id).map(({ province }) => province)),
   }));
@@ -414,10 +465,12 @@ function coverFront(before: CampaignState, state: CampaignState, world: World, s
     const far = ({ places }: (typeof armies)[number]) => Math.min(...[...places].map((id) => steps.get(id) ?? NEVER));
     // An army with a long front only takes it when no other is near.
     const [closest] = armies.filter((army) => far(army) <= REACH).toSorted((a, b) =>
-      Number(a.front.length >= SECTOR) - Number(b.front.length >= SECTOR) || far(a) - far(b) || a.front.length - b.front.length);
-    closest?.front.push(place);
+      Number(a.size >= SECTOR) - Number(b.size >= SECTOR) || far(a) - far(b) || a.size - b.size);
+    if (!closest) continue;
+    closest.size++;
+    closest.more.push(place);
   }
-  return state.groups.map((group) => withFront(group, armies.find(({ id }) => id === group.id)?.front ?? group.front));
+  return state.groups.map((group) => takeOver(group, armies.find(({ id }) => id === group.id)?.more ?? []));
 }
 
 /** How many steps it is from a province to those that can be reached on foot over friendly land, as far as an army looks. */

@@ -39,6 +39,24 @@ describe('armies', () => {
     expect([none.groups, none.units.map(({ group }) => group)]).toEqual([[], [null, null, null]]);
   });
 
+  it('hand their front on when they are no more, to the army their units go to or else to the closest', () => {
+    const { w, s } = row(9, [[0, 1], [2, 4], [6, 8]]);
+    const assign = (from: string, group: string | null) => give(w, s, 'red', { type: 'assign', unitIds: idsIn(s, from), group });
+    // Even where another one is closer.
+    const joined = assign('r0', 'red-3');
+    expect(joined.groups.map(({ id }) => [id, frontOf(joined, id)])).toEqual([['red-2', ['r2', 'r3', 'r4']], ['red-3', ['r0', 'r1', 'r6', 'r7', 'r8']]]);
+    expect(frontOf(assign('r2', 'new'), 'red-4')).toEqual(['r2', 'r3', 'r4']);
+    // R5 had no army before, so the player wants it that way.
+    for (const gone of [assign('r6', null), give(w, s, 'red', { type: 'disband', group: 'red-3' })]) {
+      expect(gone.groups.map(({ id }) => [id, frontOf(gone, id)])).toEqual([['red-1', ['r0', 'r1']], ['red-2', ['r2', 'r3', 'r4', 'r6', 'r7', 'r8']]]);
+      expect(pass(w, gone, 2).state.groups).toEqual(gone.groups);
+    }
+    // Who only gives some of them away keeps its front.
+    const more = row(4, [[0, 1], [2, 3]], { armies: { r0: { foot: 2 }, r2: { foot: 1 } } });
+    const some = give(more.w, more.s, 'red', { type: 'assign', unitIds: idsIn(more.s, 'r0').slice(1), group: 'red-2' });
+    expect(some.groups).toEqual(more.s.groups);
+  });
+
   it('belong to their own side', () => {
     const { w, s } = organized({ redField: { foot: 1 }, blueField: { foot: 1 } });
     expect(() => give(w, s, 'blue', { type: 'disband', group: 'red-1' })).toThrow(/somebody else/);
@@ -153,6 +171,119 @@ describe('an arrow that first goes along our own side of the border', () => {
     expect(give(w, marching, 'red', arrow('b5')).units).toEqual(marching.units);
   });
 
+  /** Two armies on seven provinces again, with units of blue as well. Whoever stands in r0 to r2 belongs to the first one. */
+  const facing = (armies: Parameters<typeof testWorld>[0]) => {
+    const { w, s } = row(7, [[0, 2], [3, 6]], { armies: { r3: { foot: 1 }, ...armies } });
+    const ids = ['r1', 'r2'].flatMap((id) => idsIn(s, id));
+    return { w, s: ids.length > 0 ? give(w, s, 'red', { type: 'assign', unitIds: ids, group: 'red-1' }) : s };
+  };
+  /** How many units are on their way to a province from each of some others. */
+  const leaving = (s: CampaignState, to: string, from: readonly string[]) =>
+    from.map((id) => s.units.filter(({ province, path }) => province === id && path.at(-1) === to).length);
+
+  it('leaves enough against the enemy opposite when it sends them, and takes the closest', () => {
+    const begin = (armies: Parameters<typeof testWorld>[0]) => {
+      const { w, s } = facing(armies);
+      return leaving(give(w, s, 'red', arrow('b6'), start()), 'r6', ['r0', 'r1', 'r2']);
+    };
+    // Twelve units and four provinces: five are to go. One enemy is enough for half of them to stay.
+    expect(begin({ r0: { foot: 4 }, r1: { foot: 4 }, r2: { foot: 4 } })).toEqual([0, 2, 3]);
+    expect(begin({ r0: { foot: 4 }, r1: { foot: 4 }, r2: { foot: 4 }, b2: { foot: 1 } })).toEqual([0, 3, 2]);
+    expect(begin({ r0: { foot: 4 }, r1: { foot: 4 }, r2: { foot: 4 }, b2: { foot: 3 }, b1: { foot: 9 } })).toEqual([3, 0, 1]);
+  });
+
+  it('sends nobody who is in a battle, already on the move or would have to go through the enemy', () => {
+    // There are more in r2 than it has to keep.
+    const { w, s } = facing({ r0: { foot: 4 }, r1: { foot: 4 }, r2: { foot: 8 }, b2: { foot: 4 } });
+    const order = [arrow('b6'), start()] as const;
+    const sent = (state: CampaignState) => leaving(give(w, state, 'red', ...order), 'r6', ['r0', 'r1', 'r2']);
+    const battle = pass(w, give(w, s, 'blue', { type: 'move', unitIds: idsIn(s, 'b2'), to: 'r2' }), 0.25).state;
+    expect(Object.keys(battle.battles)).toEqual(['r2']);
+    expect(sent(battle)).toEqual([3, 3, 0]);
+    expect(sent(s)).toEqual([0, 2, 4]);
+    expect(sent(give(w, s, 'red', { type: 'move', unitIds: idsIn(s, 'r2'), to: 'r0' }))).toEqual([3, 3, 0]);
+    // The only way of the army is through r3.
+    const cut = give(w, holding(w, s, 'blue', 'r3'), 'red', { type: 'front', group: 'red-1', provinces: ['r0', 'r1', 'r2', 'r4'] }, ...order);
+    expect(cut.groups[0]!.loan).toBe('r6');
+    expect(leaving(cut, 'r6', ['r0', 'r1', 'r2'])).toEqual([0, 0, 0]);
+  });
+
+  it('frees those who are on their way when the enemy takes the start or comes between', () => {
+    const { w, s } = two(4, 1);
+    const begun = pass(w, give(w, s, 'red', arrow('b5'), start()), 2).state;
+    const sent = begun.units.filter(({ byHand }) => byHand).map(({ id }) => id);
+    expect(sent).toHaveLength(2);
+    const free = (state: CampaignState) => state.units.filter(({ id }) => sent.includes(id)).map(({ path, byHand, covered }) => [path, byHand, covered]);
+    for (const lost of ['r5', 'r2']) {
+      const after = lookAfterFronts(begun, holding(w, begun, 'blue', lost), w, []);
+      expect(free(after), lost).toEqual([[[], false, 0], [[], false, 0]]);
+    }
+    // What falls elsewhere is no reason to stop.
+    expect(lookAfterFronts(begun, holding(w, begun, 'blue', 'r6'), w, []).units).toEqual(begun.units);
+    // The same when they or their army are put somewhere else, and when the start is taken out of the front.
+    for (const order of [
+      { type: 'assign', unitIds: sent, group: null }, { type: 'assign', unitIds: sent, group: 'new' }, { type: 'disband', group: 'red-1' },
+      { type: 'front', group: 'red-1', provinces: ['r0', 'r1'] },
+    ] as const) expect(free(give(w, begun, 'red', order)), order.type).toEqual([[[], false, 0], [[], false, 0]]);
+    // Armies set up anew may lead them somewhere else, too.
+    expect(give(w, begun, 'red', { type: 'organize' }).units.some(({ byHand }) => byHand)).toBe(false);
+  });
+
+  it('lets those who are still on their way march on when the others have taken over', () => {
+    const { w, s } = two(8, 1);
+    const begun = pass(w, give(w, s, 'red', arrow('b5'), start()), 2).state;
+    const [first, ...others] = begun.units.filter(({ byHand }) => byHand);
+    const taken = pass(w, at(begun, first!.id, 'r5'), 0.25).state;
+    expect(taken.groups[0]!.loan).toBeUndefined();
+    const now = taken.units.filter(({ id }) => others.some((unit) => unit.id === id));
+    expect(now.map(({ path, byHand }) => [path.at(-1), byHand])).toEqual(others.map(() => ['r5', false]));
+    expect(now[0]!.covered).toBeGreaterThan(others[0]!.covered);
+  });
+
+  it('takes over with enough against the enemies opposite, or after three weeks with whoever is there', () => {
+    /** Some of red-1 have come to where five of red-2 stand, with a number of enemies opposite. */
+    const wait = (own: number, enemies: number) => {
+      const { w, s } = facing({ r0: { foot: 6 }, r3: { foot: 5 }, ...(enemies > 0 && { b5: { foot: enemies } }) });
+      const begun = give(w, s, 'red', arrow('b5'), start());
+      const [mine, theirs] = [idsIn(s, 'r0').slice(0, own), idsIn(s, 'r3')];
+      const there = [...mine, ...theirs].reduce((now, id) => at(now, id, 'r5'), begun);
+      return { w, there, soon: pass(w, there, 1).state };
+    };
+    expect(wait(3, 3).soon.groups[0]!.loan).toBeUndefined();
+    expect(wait(2, 3).soon.groups[0]!.loan).toBe('r5');
+    // One alone is too few even without an enemy.
+    expect(wait(2, 0).soon.groups[0]!.loan).toBeUndefined();
+    const { w, there, soon } = wait(1, 0);
+    expect(soon.groups[0]!.loan).toBe('r5');
+    // The others who were sent stay at home here, so that nobody else comes.
+    const alone = { ...there, units: there.units.map((unit) => ({ ...unit, path: [], byHand: false })) };
+    const later = pass(w, alone, 20).state;
+    expect([later.groups[0]!.loan, later.groups[0]!.loanSince]).toEqual(['r5', 1]);
+    const { groups } = pass(w, later, 2).state;
+    expect([groups[0]!.loan, groups[0]!.loanSince, groups[1]!.front.includes('r5')]).toEqual([undefined, undefined, false]);
+    // As long as nobody has come, nothing is handed over, however long it takes.
+    const nobody = pass(w, at(alone, idsIn(alone, 'r5').find((id) => alone.units.find((unit) => unit.id === id)!.group === 'red-1')!, 'r0'), 40).state;
+    expect(nobody.groups[0]!.loan).toBe('r5');
+  });
+
+  it('makes the start its own when the army that was there joins it or is disbanded', () => {
+    const { w, s } = two(4, 1);
+    const begun = give(w, s, 'red', arrow('b5'), start());
+    for (const order of [{ type: 'assign', unitIds: idsIn(s, 'r3'), group: 'red-1' }, { type: 'disband', group: 'red-2' }] as const) {
+      const { groups } = give(w, begun, 'red', order);
+      expect(groups).toHaveLength(1);
+      expect([groups[0]!.front.toSorted(), 'loan' in groups[0]!]).toEqual([['r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6'], false]);
+    }
+  });
+
+  it('does not start again when the player has taken its start out by hand', () => {
+    const { w, s } = two(4, 1);
+    const own = give(w, s, 'red', arrow('b5'), start(), { type: 'front', group: 'red-1', provinces: ['r0', 'r1'] });
+    // Something changes hands elsewhere.
+    const later = lookAfterFronts(own, holding(w, own, 'red', 'b6'), w, []);
+    expect(later.groups[0]).toMatchObject({ front: ['r0', 'r1'], running: true, plan: { provinces: ['b5'] } });
+  });
+
   it('leaves the fronts as they were when it was only tried out', () => {
     const { w, s } = two(4, 1);
     const tried = give(w, s, 'red', arrow('b5'), start(), arrow('b4'), arrow('b6'));
@@ -245,6 +376,15 @@ describe('an arrow that first goes along our own side of the border', () => {
     const later = pass(w, at(state, state.units.find(({ group }) => group === 'red-2')!.id, 'r2'), 1).state;
     expect(later.groups.map(({ front }) => front.length)).toEqual([10, 3, 3]);
     expect([frontOf(later, 'red-1').includes('r2'), frontOf(later, 'red-1').includes('r14')]).toEqual([false, true]);
+  });
+
+  it('does not give the far end to an army that already has something on loan', () => {
+    const { w, s } = row(16, [[2, 11], [0, 1], [12, 15]]);
+    const both = give(w, s, 'red', arrow('b13', 'red-2'), start('red-2'), arrow('b14'), start());
+    expect(both.groups[1]!.loan).toBe('r13');
+    const { state } = pass(w, at(both, idsIn(s, 'r2')[0]!, 'r14'), 1);
+    expect(state.groups[0]!.loan).toBeUndefined();
+    expect([frontOf(state, 'red-2'), state.groups[1]!.loan]).toEqual([['r0', 'r1', 'r13'], 'r13']);
   });
 
   it('keeps the far end when every other army is too far away from it', () => {
