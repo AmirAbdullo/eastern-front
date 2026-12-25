@@ -5,7 +5,9 @@ import type { Point } from '../core/hex';
 import { FONT } from './pieces';
 import { COLOR } from './mapView';
 import { wayThrough, type WorldShapes } from './regionShapes';
+import type { Stand } from './stands';
 import { trace, traceRings } from './trace';
+import type { WorldScene } from './worldView';
 
 export const colorOf = ({ number }: Pick<ArmyGroup, 'number'>): string => groupColors[(number - 1) % groupColors.length]!;
 
@@ -49,6 +51,60 @@ export function drawSectors(
   }
 }
 
+/** Takes the zigzag out of a way from province to province. It starts and ends where it did. */
+export function evened(points: readonly Point[]): readonly Point[] {
+  let line = points;
+  for (let round = Math.min(points.length - 2, 4); round > 0; round--) {
+    line = line.map((at, i) => {
+      const [before, after] = [line[i - 1], line[i + 1]];
+      return before && after ? { x: (before.x + 2 * at.x + after.x) / 4, y: (before.y + 2 * at.y + after.y) / 4 } : at;
+    });
+  }
+  return line;
+}
+
+/** An arrow for everybody who goes the same way. */
+export interface March {
+  readonly side: string;
+  readonly points: readonly Point[];
+  /** How many units go there. */
+  readonly count: number;
+  readonly picked: boolean;
+  /** The province they attack, or null for those that only march. */
+  readonly attacks: string | null;
+}
+
+/** Whoever starts and ends this close to the way of a longer march goes with it, in pixels. */
+const ALONG = 60;
+/** More marches than this at once are only noise. */
+const MOST = 16;
+
+/**
+ * Where everybody is going: every attack, and the marches of the player's own side. Hundreds of arrows would say nothing, so
+ * whoever joins a longer march on its way shares its arrow. From far away only attacks and the picked units have any.
+ */
+export function marchesOf({ shapes, stands, player, chosen, camera: { scale } }: WorldScene, far: boolean): March[] {
+  const marches: (March & { count: number })[] = [];
+  const isPicked = ({ units }: Stand) => units.some(({ id }) => chosen.has(id));
+  const wayOf = ({ units }: Stand) => units.reduce((a, b) => (b.path.length > a.path.length ? b : a)).path;
+  const going = stands.filter((stand) => stand.next !== null && (stand.fighting || (stand.side === player && (!far || isPicked(stand)))));
+  for (const stand of going.toSorted((a, b) => wayOf(b).length - wayOf(a).length)) {
+    const picked = isPicked(stand);
+    const attacks = stand.fighting ? stand.next : null;
+    const points = wayThrough(shapes, stand.fighting ? [stand.next!] : wayOf(stand), stand.at);
+    const same = marches.find((march) => {
+      if (march.side !== stand.side || march.picked !== picked || march.attacks !== attacks) return false;
+      const start = march.points.findIndex((at) => distance(at, stand.at) * scale < ALONG);
+      return start >= 0 && march.points.some((at, i) => i > start && distance(at, points.at(-1)!) * scale < ALONG);
+    });
+    if (same) same.count += stand.units.length;
+    else marches.push({ side: stand.side, points: evened(points), count: stand.units.length, picked, attacks });
+  }
+  // Of those that nobody has picked, only the largest.
+  const least = marches.filter(({ picked, attacks }) => !picked && attacks === null).toSorted((a, b) => b.count - a.count).slice(MOST);
+  return marches.filter((march) => !least.includes(march));
+}
+
 /** The plan of an army: a broad arrow, and the line it is to reach. Pale until it is carried out. */
 export function drawPlan(
   ctx: CanvasRenderingContext2D, state: CampaignState, shapes: WorldShapes, group: ArmyGroup, picked: boolean, zoom = 1,
@@ -60,7 +116,7 @@ export function drawPlan(
   ctx.save();
   if (plan) {
     ctx.globalAlpha = running ? 0.95 : 0.7;
-    const points = wayThrough(shapes, plan.provinces);
+    const points = evened(wayThrough(shapes, plan.provinces));
     if (plan.type === 'line') {
       drawGoalLine(ctx, points, color, running, zoom);
       if (middle) drawBroadArrow(ctx, [middle, meanOf(points)], color, running, zoom);

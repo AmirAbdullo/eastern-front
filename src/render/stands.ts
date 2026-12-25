@@ -4,7 +4,7 @@ import { areEnemies, isWing, neighborsOf, provinceDef, ticksPerDay } from '../co
 import type { Point } from '../core/hex';
 import { seenFrom, type WorldShapes } from './regionShapes';
 
-/** Units that show as one piece on the map: those of one side in one province that go the same way. */
+/** Units that move as one on the map: those of one side in one province that go the same way. */
 export interface Stand {
   readonly key: string;
   readonly side: string;
@@ -90,4 +90,63 @@ export function standsOf(state: CampaignState, world: World, shapes: WorldShapes
     const atSea = slow.length > 0 && (provinceDef(world, province).sea ?? []).includes(next) && (fighting || (covered > 0.12 && covered < 0.9));
     return { key, side, province, next, units, fighting, atSea, heading: headingOf(from, to), step: 0, at: { x: inside, y: from.y + (to.y - from.y) * share } };
   });
+}
+
+/** What shows as one counter: a stand, or several of the same side that are close together on the screen. */
+export interface Counter extends Stand {
+  /** The stands it is made of. It is where the first of them is, the largest. */
+  readonly parts: readonly Stand[];
+}
+
+/**
+ * How close together stands have to be for one counter, in map units by zoom. It only grows while zooming out, so that two
+ * counters join once and do not part again.
+ */
+const REACH: readonly (readonly [scale: number, reach: number])[] = [[0.08, 290], [0.13, 260], [0.25, 176], [0.46, 118], [0.7, 66], [0.9, 40], [1.4, 31]];
+
+function reachAt(scale: number): number {
+  const i = REACH.findIndex(([at]) => at >= scale);
+  if (i < 1) return REACH.at(i)![1];
+  const [[a, from], [b, to]] = [REACH[i - 1]!, REACH[i]!];
+  return from * (to / from) ** (Math.log(scale / a) / Math.log(b / a));
+}
+
+const gathered = new WeakMap<readonly Stand[], { scale: number; counters: readonly Counter[] }>();
+
+/**
+ * Gathers the armies that would cover each other. It looks at the whole map and never at the part that shows, so that nothing
+ * changes while the map only moves. The largest army stays where it is, and the smaller ones of its side around it join.
+ */
+export function gather(stands: readonly Stand[], scale: number): readonly Counter[] {
+  const known = gathered.get(stands);
+  if (known?.scale === scale) return known.counters;
+  const reach = reachAt(scale);
+  const cells = new Map<string, { first: Stand; parts: Stand[] }[]>();
+  const all: { first: Stand; parts: Stand[] }[] = [];
+  for (const stand of stands.toSorted((a, b) => b.units.length - a.units.length || (a.key < b.key ? -1 : 1))) {
+    const kind = `${stand.side} ${stand.atSea}`;
+    const [col, row] = [Math.floor(stand.at.x / reach), Math.floor(stand.at.y / reach)];
+    let closest: { first: Stand; parts: Stand[] } | null = null;
+    let least = reach;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const group of cells.get(`${kind} ${col + dx} ${row + dy}`) ?? []) {
+      // Counters are wider than they are high.
+      const away = Math.hypot(group.first.at.x - stand.at.x, (group.first.at.y - stand.at.y) * 1.15);
+      if (away < least) [closest, least] = [group, away];
+    }
+    if (closest) {
+      closest.parts.push(stand);
+      continue;
+    }
+    const group = { first: stand, parts: [stand] };
+    all.push(group);
+    const key = `${kind} ${col} ${row}`;
+    const cell = cells.get(key);
+    if (cell) cell.push(group);
+    else cells.set(key, [group]);
+  }
+  const counters = all.map(({ first, parts }): Counter => ({
+    ...first, parts, units: parts.length === 1 ? first.units : parts.flatMap(({ units }) => units), fighting: parts.some(({ fighting }) => fighting),
+  }));
+  gathered.set(stands, { scale, counters });
+  return counters;
 }

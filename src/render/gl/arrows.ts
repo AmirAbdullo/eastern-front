@@ -92,23 +92,27 @@ export function drawInkArrow(ink: Graphics, line: readonly Point[], { width, col
   ink.poly(shape).stroke({ color: rim, width: rimWidth, alpha: alpha * 0.95, join: 'round' });
 }
 
-/** Small wedges that run along a way: somebody marches there. `shift` moves them. */
-export function drawWedges(ink: Graphics, line: readonly Point[], size: number, color: string, shift: number, gap = 0): void {
-  const total = lengthOf(line) - gap;
-  const apart = size * 2.1;
-  for (let far = apart * (0.3 + (shift % 1)); far < total; far += apart) {
+/** A thin line with a head, and small wedges that run along it: somebody marches there. `shift` moves them. */
+export function drawMarch(ink: Graphics, line: readonly Point[], size: number, color: string, shift: number): void {
+  const total = lengthOf(line);
+  if (total < size) return;
+  for (const [stroke, width, alpha] of [['#0c0d08', 0.42, 0.26], ['#f6ecd2', 0.2, 0.62]] as const) {
+    line.forEach(({ x, y }, i) => (i === 0 ? ink.moveTo(x, y) : ink.lineTo(x, y)));
+    ink.stroke({ color: stroke, width: size * width, alpha, cap: 'round', join: 'round' });
+  }
+  const wedge = (far: number, large: number, alpha: number): void => {
     const { at, dx, dy } = along(line, far);
-    const fade = Math.min(far / (apart * 1.5), (total - far) / apart + 0.35, 1);
-    const wedge = (grow: number) => {
-      const s = size * 0.5 * grow;
-      return [
+    for (const [grow, fill, strong] of [[1.5, '#f6ecd2', 0.9], [1, color, 1]] as const) {
+      const s = size * 0.5 * grow * large;
+      ink.poly([
         { x: at.x + dx * s, y: at.y + dy * s }, { x: at.x - dx * s * 0.9 - dy * s, y: at.y - dy * s * 0.9 + dx * s },
         { x: at.x - dx * s * 0.35, y: at.y - dy * s * 0.35 }, { x: at.x - dx * s * 0.9 + dy * s, y: at.y - dy * s * 0.9 - dx * s },
-      ];
-    };
-    ink.poly(wedge(1.5)).fill({ color: '#f6ecd2', alpha: 0.9 * fade });
-    ink.poly(wedge(1)).fill({ color, alpha: fade });
-  }
+      ]).fill({ color: fill, alpha: strong * alpha });
+    }
+  };
+  const apart = size * 6;
+  for (let far = apart * (shift % 1); far < total; far += apart) wedge(far, 0.8, Math.min(far / apart, (total - far) / apart, 1));
+  wedge(total, 1.3, 1);
 }
 
 /** A line to be reached or held, with teeth toward the enemy as on staff maps. */

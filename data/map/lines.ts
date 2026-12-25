@@ -128,16 +128,17 @@ export function ringsOf(arcs: readonly Arc<{ x: number; y: number }>[], sideOf: 
   return new Map([...outlines].map(([side, open]) => {
     const rings: number[][] = [];
     for (const [start, ways] of open) {
-      while (ways.length > 0) {
-        const ring: number[] = [];
-        let corner = start;
-        do {
-          const next = open.get(corner)!.pop()!;
-          ring.push(next.arc);
-          corner = next.end;
-        } while (corner !== start);
-        rings.push(ring);
+      if (ways.length === 0) continue;
+      // Where two parts touch in one point they become one ring, since holes that touch their outline are hard to fill. So a ring
+      // that is closed goes on wherever some of its corners have borders left.
+      const ring: number[] = [];
+      const stack = [{ arc: 0, end: start }];
+      while (stack.length > 0) {
+        const next = open.get(stack.at(-1)!.end)!.pop();
+        if (next) stack.push(next);
+        else ring.push(stack.pop()!.arc);
       }
+      rings.push(ring.toReversed().slice(1));
     }
     return [side, rings];
   }));

@@ -12,9 +12,9 @@ import { COLOR, strokePencil } from './mapView';
 import { drawPattern, stampPattern } from './terrain';
 import { boundsOf, boxOf, seenFrom, wayThrough, type ProvinceShape, type WorldShapes } from './regionShapes';
 import { trace, traceRings } from './trace';
-import { drawGoalLine, drawPlan, drawSectors } from './plans';
+import { drawGoalLine, drawPlan, drawSectors, evened, marchesOf } from './plans';
 import { drawCountries, drawDots, goalCities, isFar } from './overview';
-import type { Stand } from './stands';
+import { gather, type Counter, type Stand } from './stands';
 
 /** Everything one frame of the campaign map needs. Drawing never changes any of it. */
 export interface WorldScene {
@@ -103,19 +103,20 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
   for (const group of state.groups) {
     if (group.side === scene.player) drawPlan(ctx, state, shapes, group, group.id === scene.group, zoom);
   }
-  const shown = scene.stands.filter(({ at }) => meet(seen, { x: at.x - 60, y: at.y - 60, width: 120, height: 120 }));
-  for (const stand of far ? scene.stands : [...new Set([...shown, ...scene.stands.filter(({ side }) => side === scene.player)])]) {
-    drawOrders(ctx, scene, stand, zoom);
+  for (const { side, points, picked, attacks } of marchesOf(scene, far)) {
+    drawArrow(ctx, points, picked ? COLOR.pencil : sideLook[side]!.color, (attacks !== null ? 9 : 5) * zoom, attacks === null);
   }
-  if (scene.drawn.length > 0) drawGoalLine(ctx, wayThrough(shapes, scene.drawn), COLOR.pencil, true, zoom);
-  if (scene.path.length > 1) drawMarch(ctx, wayThrough(shapes, scene.path), zoom);
+  if (scene.drawn.length > 0) drawGoalLine(ctx, evened(wayThrough(shapes, scene.drawn)), COLOR.pencil, true, zoom);
+  if (scene.path.length > 1) drawMarch(ctx, evened(wayThrough(shapes, scene.path)), zoom);
   if (far) {
     // The names stand on top of the dots, and the models beside the names.
     drawDots(ctx, scene, drawCountries(ctx, scene, false), pixelRatio);
     drawCountries(ctx, scene);
     return;
   }
-  const crowded = new Set(scene.stands.filter(({ next }) => next === null).map(({ province }) => province));
+  const counters = gather(scene.stands, camera.scale);
+  const shown = counters.filter(({ at }) => meet(seen, { x: at.x - 60, y: at.y - 60, width: 120, height: 120 }));
+  const crowded = new Set(counters.filter(({ next }) => next === null).map(({ province }) => province));
   const goals = goalCities(scene.world);
   const inView = regionsIn(shapes, seen);
   // Names that would cover others stay away: those of the smallest places first.
@@ -124,7 +125,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
   for (const [id, shape] of inView.toSorted(([a], [b]) => weight(b) - weight(a))) drawPlace(ctx, scene, id, shape, crowded.has(id), goals.has(id), written);
   drawAbroad(ctx, scene, seen, written);
   // Whoever is further down stands in front, and the picked ones before all others.
-  const picked = ({ units }: Stand) => units.some(({ id }) => scene.chosen.has(id));
+  const picked = ({ units }: Counter) => units.some(({ id }) => scene.chosen.has(id));
   const pixels = camera.scale * pixelRatio;
   for (const stand of shown.toSorted((a, b) => Number(picked(a)) - Number(picked(b)) || a.at.y - b.at.y)) drawArmy(ctx, scene, stand, pixels);
   for (const id of Object.keys(state.battles)) drawBattle(ctx, scene, id);
@@ -387,18 +388,6 @@ function drawMarch(ctx: CanvasRenderingContext2D, points: readonly Point[], zoom
   ctx.fill();
 }
 
-/** Where a stand is going: every attack, and the marches of the player's own side. */
-function drawOrders(ctx: CanvasRenderingContext2D, scene: WorldScene, stand: Stand, zoom: number): void {
-  const { shapes, player, chosen } = scene;
-  if (stand.next === null || !(stand.fighting || stand.side === player)) return;
-  const picked = stand.units.some(({ id }) => chosen.has(id));
-  if (zoom > 1 && !picked) return;
-  const longest = stand.units.reduce((a, b) => (b.path.length > a.path.length ? b : a));
-  const steps = stand.fighting ? [stand.next] : longest.path;
-  const points = wayThrough(shapes, steps, stand.at);
-  drawArrow(ctx, points, picked ? COLOR.pencil : sideLook[stand.side]!.color, (stand.fighting ? 9 : 5) * zoom, !stand.fighting);
-}
-
 function drawArrow(ctx: CanvasRenderingContext2D, points: readonly Point[], color: string, width: number, dashed: boolean): void {
   const end = points.at(-1)!;
   const before = points.at(-2)!;
@@ -563,8 +552,8 @@ export function pieceOf({ world, chosen }: Pick<WorldScene, 'world' | 'chosen'>,
   };
 }
 
-function drawArmy(ctx: CanvasRenderingContext2D, scene: WorldScene, stand: Stand, pixels: number): void {
-  const { key, side, units, at } = stand;
+function drawArmy(ctx: CanvasRenderingContext2D, scene: WorldScene, stand: Counter, pixels: number): void {
+  const { key, side, units, at, parts } = stand;
   const { unitTypes } = scene.world.rules.battle;
   const wings = units.filter(({ type }) => unitTypes[type]!.air);
   const size = pieceSize(scene.camera.scale);
@@ -576,7 +565,7 @@ function drawArmy(ctx: CanvasRenderingContext2D, scene: WorldScene, stand: Stand
   drawPiece(ctx, middle, piece, pixels * size);
   if (stand.fighting && scene.fire != null && !stand.atSea) drawFire(ctx, piece, key, scene.fire);
   if (wings.length > 0 && wings.length < units.length) drawWings(ctx, middle, side, wings[0]!.nation, wings.length, pixels * size);
-  if (scene.hungry.has(key)) drawBadge(ctx, { x: 20, y: -13 }, '!', COLOR.pencil);
+  if (parts.some((part) => scene.hungry.has(part.key))) drawBadge(ctx, { x: 20, y: -13 }, '!', COLOR.pencil);
   ctx.restore();
 }
 

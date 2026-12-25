@@ -103,6 +103,47 @@ export interface Line {
   readonly closed?: boolean;
 }
 
+/** How far a line turns away from another one that ends where it starts, from 0 for straight on to pi for back again. */
+function bendOf(before: Ring, after: Ring): number {
+  const [a, b, c, d] = [before.at(-2)!, before.at(-1)!, after[0]!, after[1]!];
+  const turn = Math.abs(Math.atan2(b.y - a.y, b.x - a.x) - Math.atan2(d.y - c.y, d.x - c.x));
+  return Math.min(turn, 2 * Math.PI - turn);
+}
+
+/**
+ * Joins lines that go on where another one ends, so that a front of many borders is one line without a seam. Where three meet,
+ * the two that are the straightest go together. Lines may be turned around for that, unless their direction matters.
+ */
+export function chain(lines: readonly Ring[], turns = true): Ring[] {
+  const keyOf = ({ x, y }: Point) => `${x} ${y}`;
+  const left = new Set(lines.filter(({ length }) => length > 1));
+  const ends = new Map<string, Set<Ring>>();
+  for (const line of left) for (const end of [keyOf(line[0]!), keyOf(line.at(-1)!)]) ends.set(end, (ends.get(end) ?? new Set()).add(line));
+  const take = (line: Ring) => {
+    left.delete(line);
+    for (const end of [line[0]!, line.at(-1)!]) ends.get(keyOf(end))!.delete(line);
+  };
+  /** Goes on from the last point for as long as there are lines. */
+  const extend = (path: Point[], backward: boolean): Point[] => {
+    for (;;) {
+      const end = keyOf(path.at(-1)!);
+      const ways = [...ends.get(end)!].flatMap((line) => [
+        ...(keyOf(line[0]!) === end && (turns || !backward) ? [{ line, way: line }] : []),
+        ...(keyOf(line.at(-1)!) === end && (turns || backward) ? [{ line, way: line.toReversed() }] : []),
+      ]).toSorted((one, other) => bendOf(path, one.way) - bendOf(path, other.way));
+      const [next, ...others] = ways;
+      if (!next || others.some(({ way }) => bendOf(next.way.slice(0, 2).toReversed(), way) < bendOf(path, next.way))) return path;
+      take(next.line);
+      for (const point of next.way.slice(1)) path.push(point);
+    }
+  };
+  return lines.flatMap((start) => {
+    if (!left.has(start)) return [];
+    take(start);
+    return [extend(extend([...start], false).toReversed(), true).toReversed()];
+  });
+}
+
 /** Which triangles belong to each line, so that others of the same lines can show without making them again. */
 export interface Ribbons {
   readonly geometry: Geometry;

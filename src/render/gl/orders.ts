@@ -4,10 +4,10 @@ import type { Point } from '../../core/hex';
 import { toScreen } from '../camera';
 import { isFar } from '../overview';
 import { FONT, PIECE } from '../pieces';
-import { badgeSpot, colorOf, frontLines, meanOf, middleOf } from '../plans';
+import { badgeSpot, colorOf, evened, frontLines, marchesOf, meanOf, middleOf } from '../plans';
 import { wayThrough } from '../regionShapes';
 import { pieceSize, type WorldScene } from '../worldView';
-import { bow, drawInkArrow, drawStaffLine, drawWedges, smoothLine } from './arrows';
+import { bow, drawInkArrow, drawMarch, drawStaffLine, smoothLine } from './arrows';
 import type { Bakery } from './bakery';
 import { createPool } from './pool';
 
@@ -60,7 +60,7 @@ export function createOrders(bakery: Bakery): Orders {
       const color = colorOf(group);
       const lines = frontLines(state, shapes, group);
       const middle = middleOf(lines);
-      const points = wayThrough(shapes, plan.provinces);
+      const points = evened(wayThrough(shapes, plan.provinces));
       const look = { width: (group.id === open ? 17 : 14) * zoom, color, alpha: running ? 1 : 0.8, hollow: !running };
       if (plan.type === 'line') {
         drawStaffLine(plans, points, color, 6 * zoom, running, middle);
@@ -73,24 +73,19 @@ export function createOrders(bakery: Bakery): Orders {
     }
   }
 
-  function drawMoves({ state, shapes, stands, player, chosen, drawn, path, camera }: WorldScene, zoom: number, time: number | null): void {
+  function drawMoves(scene: WorldScene, zoom: number, time: number | null): void {
+    const { state, shapes, drawn, path, camera } = scene;
     moves.clear();
-    const far = isFar(camera);
     const reach = (PIECE / 2) * pieceSize(camera.scale);
-    for (const stand of stands) {
-      if (stand.next === null || !(stand.fighting || stand.side === player)) continue;
-      const picked = stand.units.some(({ id }) => chosen.has(id));
-      if (far && !picked && !stand.fighting) continue;
-      if (far && camera.scale < 0.13 && !picked) continue;
-      const color = picked ? PENCIL : sideLook[stand.side]!.color;
-      const longest = stand.units.reduce((a, b) => (b.path.length > a.path.length ? b : a));
-      const points = wayThrough(shapes, stand.fighting ? [stand.next] : longest.path, stand.at);
-      if (stand.fighting) drawInkArrow(moves, bow(points[0]!, points[1]!), { width: 10 * zoom, color, gap: state.battles[stand.next] ? reach * 0.5 : 0, rim: picked ? '#3a2f08' : '#f6ecd2' });
-      else drawWedges(moves, points.length === 2 ? bow(points[0]!, points[1]!, 0.05) : smoothLine(points), 11 * zoom, color, time === null ? 0 : time * 0.45);
+    for (const { side, points, count, picked, attacks } of marchesOf(scene, isFar(camera))) {
+      if (camera.scale < 0.13 && !picked) continue;
+      const color = picked ? PENCIL : sideLook[side]!.color;
+      if (attacks !== null) drawInkArrow(moves, bow(points[0]!, points[1]!), { width: 10 * zoom, color, gap: state.battles[attacks] ? reach * 0.5 : 0, rim: picked ? '#3a2f08' : '#f6ecd2' });
+      else drawMarch(moves, points.length === 2 ? bow(points[0]!, points[1]!, 0.05) : smoothLine(points), Math.min(9 + count * 0.25, 14) * zoom, color, time === null ? 0 : time * 0.22);
     }
-    if (drawn.length > 0) drawStaffLine(moves, wayThrough(shapes, drawn), PENCIL, 6 * zoom, true, null);
+    if (drawn.length > 0) drawStaffLine(moves, evened(wayThrough(shapes, drawn)), PENCIL, 6 * zoom, true, null);
     if (path.length > 1) {
-      const points = wayThrough(shapes, path);
+      const points = evened(wayThrough(shapes, path));
       drawInkArrow(moves, points.length === 2 ? bow(points[0]!, points[1]!, 0.05) : smoothLine(points), { width: 8 * zoom, color: PENCIL, rim: '#2c2408' });
     }
   }
@@ -99,7 +94,7 @@ export function createOrders(bakery: Bakery): Orders {
     container,
     badges: badges.container,
     update(scene, resolution, time) {
-      const { state, shapes, player, group, camera, stands, chosen, drawn, path } = scene;
+      const { state, shapes, player, group, camera } = scene;
       // Seen from far away, lines and arrows would be too thin, and close up too thick.
       const zoom = Math.max(Math.min(0.85 / camera.scale, 0.55 / camera.scale + 0.35), 0.6);
       const step = Math.round(Math.log(zoom) / Math.log(1.08));
@@ -107,9 +102,7 @@ export function createOrders(bakery: Bakery): Orders {
       const now = [state.groups, state.holders, state.wars, shapes, player, group, step];
       if (now.some((part, i) => part !== known[i])) drawPlans(scene, wide);
       known = now;
-      const some = drawn.length > 0 || path.length > 1 || stands.some((stand) => stand.next !== null && (stand.fighting || stand.side === player || stand.units.some(({ id }) => chosen.has(id))));
-      if (some) drawMoves(scene, wide, time);
-      else moves.clear();
+      drawMoves(scene, wide, time);
       badges.begin();
       for (const army of state.groups) {
         const spot = army.side === player && badgeSpot(state, shapes, army);

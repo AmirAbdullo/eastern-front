@@ -4,6 +4,7 @@ import { t } from '../../text';
 import type { Rect } from '../camera';
 import { meet } from '../layer';
 import { goalCities, isFar } from '../overview';
+import { gather } from '../stands';
 import { FONT, PIECE } from '../pieces';
 import { toScreen } from '../camera';
 import { battleSpot, pieceSize, type WorldScene } from '../worldView';
@@ -193,7 +194,8 @@ export function createNames(bakery: Bakery): Names {
 
       const far = isFar(camera);
       const goals = goalCities(world);
-      const crowded = new Set(scene.stands.filter(({ next }) => next === null).map(({ province }) => province));
+      const counters = gather(scene.stands, scale);
+      const crowded = new Set(counters.filter(({ next }) => next === null).map(({ province }) => province));
       const wanted = new Map<string, { texture: Texture; x: number; y: number }>();
       const taken: Rect[] = [];
       const onScreen = ({ x, y }: { x: number; y: number }, rim = 80) => x > -rim && y > -rim && x < view.width + rim && y < view.height + rim;
@@ -207,7 +209,7 @@ export function createNames(bakery: Bakery): Names {
         return true;
       };
       const size = pieceSize(scale) * scale;
-      if (!far) for (const { at } of scene.stands) {
+      if (!far) for (const { at } of counters) {
         const { x, y } = toScreen(camera, at);
         if (onScreen({ x, y })) taken.push({ x: x - 20 * size, y: y - 15 * size, width: 40 * size, height: 38 * size });
       }

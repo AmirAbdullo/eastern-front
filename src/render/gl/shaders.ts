@@ -126,6 +126,19 @@ void main() {
   tint = mix(tint, country.rgb * country.rgb * (0.75 + lit * 0.9), edge * 0.75);
   float strength = country.a * mix(uPolitics, min(uPolitics + 0.42, 0.97), edge);
   vec3 seen = mix(land, tint, strength);
+  // Occupied land: stripes in the color of the country it belongs to. They keep their size on the screen, and stay on the land
+  // while the map moves. When zooming in makes too much room between them, new ones come up in the middle.
+  int home = int(region.b * 255.0 + 0.5);
+  if (home > 0) {
+    float level = log2(10.0 * uPixel);
+    float apart = exp2(floor(level) + 1.0);
+    float across = (vAt.x + vAt.y) * 0.7071 / apart;
+    vec2 away = abs(fract(vec2(across + 0.5, across)) - 0.5) * apart / uPixel;
+    vec2 stripe = clamp(vec2(2.4) - away, 0.0, 1.0);
+    vec3 theirs = texelFetch(uCountries, ivec2(home, 0), 0).rgb;
+    vec3 deep = mix(theirs, theirs * theirs, 0.45) * (0.4 + lit * 1.25);
+    seen = mix(seen, deep, max(stripe.x, stripe.y * (1.0 - smoothstep(0.35, 0.95, fract(level)))) * region.a);
+  }
   // Land outside the war steps back.
   seen = mix(seen, vec3(lit) * vec3(0.84, 0.8, 0.7) * 0.86, (1.0 - country.a) * 0.62);
   // Along a front the land glows like embers, more where the player's own troops stand.
@@ -133,7 +146,7 @@ void main() {
   float own = smoothstep(0.0, 0.5, field.b);
   float breath = 0.82 + 0.18 * sin(uTime * 1.7 + (vAt.x + vAt.y) * 0.012) * uPulse;
   seen += vec3(1.0, 0.42, 0.13) * heat * heat * (0.22 + 0.36 * own) * breath;
-  // The picked region, and the one under the cursor
+  // The picked province, the one under the cursor, and the rest of their states
   seen = mix(seen, seen * 1.12 + vec3(0.1, 0.085, 0.04), region.g);
   color = vec4(seen, 1.0);
 }
@@ -189,10 +202,15 @@ uniform float uLeast;
 uniform float uShift;
 uniform float uFrom;
 uniform float uPixel;
+uniform vec2 uAppear;
+out float vSeen;
 ${place}
 void main() {
-  float halfWide = max(uWidth * aValue, uLeast * uPixel) * 0.5;
-  if (aValue < uFrom) halfWide = -10.0 * uPixel;
+  // The value of a line is either its width, or how large the land beside it is: then it appears as that grows on the screen.
+  bool sized = uAppear.y > 0.0;
+  vSeen = sized ? smoothstep(uAppear.x, uAppear.y, aValue / uPixel) : 1.0;
+  float halfWide = max(sized ? uWidth : uWidth * aValue, uLeast * uPixel) * 0.5;
+  if (vSeen <= 0.0 || aValue < uFrom) halfWide = -10.0 * uPixel;
   float wide = max(halfWide + uPixel, 0.0);
   vSide = aSide * wide / uPixel;
   vHalf = halfWide / uPixel;
@@ -203,6 +221,7 @@ void main() {
 in float vSide;
 in float vHalf;
 in float vAlong;
+in float vSeen;
 uniform vec4 uColor4;
 uniform vec3 uDash;
 uniform float uSoft;
@@ -214,7 +233,7 @@ void main() {
     float at = mod(vAlong - uTime * uDash.z, uDash.x);
     cover *= clamp(at + 0.5, 0.0, 1.0) * clamp(uDash.y - at + 0.5, 0.0, 1.0);
   }
-  float a = uColor4.a * cover;
+  float a = uColor4.a * cover * vSeen;
   color = vec4(uColor4.rgb * a, a);
 }
 `);

@@ -184,7 +184,7 @@ function drawPlate(ctx: CanvasRenderingContext2D, x: number, top: number, { side
   ctx.globalAlpha = seen;
 }
 
-/** Armies seen from far away: the model, larger than the map would have it, on its base with only the bar. */
+/** Armies seen from far away: the model, larger than the map would have it, on its base, and a plate that can still be read. */
 export function drawSmallPiece(ctx: CanvasRenderingContext2D, center: Point, piece: Piece, pixels: number): void {
   const { side, nation = side, model, heading, health, selected } = piece;
   ctx.beginPath();
@@ -195,7 +195,12 @@ export function drawSmallPiece(ctx: CanvasRenderingContext2D, center: Point, pie
   ctx.lineWidth = selected ? 4.5 : 1.8;
   ctx.stroke();
   drawModel(ctx, { x: center.x, y: center.y + 4 }, model, nation, 0, heading ?? AT_EASE, pixels);
-  drawBar(ctx, center.x - 15, center.y + 17, 30, 4.5, health, healthColor(health));
+  ctx.save();
+  ctx.translate(center.x, center.y + 11);
+  ctx.scale(1.2, 1.2);
+  drawPlate(ctx, 0, 0, piece, nation);
+  drawBar(ctx, -17, 10, 34, 4, health, healthColor(health));
+  ctx.restore();
 }
 
 
