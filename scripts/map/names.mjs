@@ -7,14 +7,14 @@ import textEnglish from '../../data/textEnglish.json' with { type: 'json' };
 const TOWN = 150_000;
 
 /** Gives each province its `name`, null without a town, `points` for what is there, and moves its place to the town. */
-export function nameProvinces(facts, { province, regions, towns, townCell }) {
+export function nameProvinces(facts, { province, regions, towns, townCell, ownProvinces }) {
   const found = [];
   // A town on the coast may be a cell out at sea, which belongs to its province as well.
   const numberAt = (called, at) => province[townCell(called, at)] - 1;
-  const add = (number, at, name, weight, people, known) => {
-    if (number >= 0) found.push({ number, at: [unwrap(at[0]), at[1]], name, weight, people, known });
+  const add = (key, number, at, name, weight, people, known) => {
+    if (number >= 0) found.push({ number, at: [unwrap(at[0]), at[1]], name, weight, people, known, isOwn: ownProvinces.includes(key) });
   };
-  for (const [id, at] of Object.entries(towns)) add(numberAt(id, at), at, textEnglish[`town.${id}`], 0, 0, true);
+  for (const [id, at] of Object.entries(towns)) add(id, numberAt(id, at), at, textEnglish[`town.${id}`], 0, 0, true);
   for (const { geometry, properties } of read('ne_10m_populated_places_simple.json').features) {
     const { name, nameascii, pop_max: people } = properties;
     const { coordinates: at } = geometry;
@@ -23,16 +23,16 @@ export function nameProvinces(facts, { province, regions, towns, townCell }) {
     const keys = [`${own} ${nameascii ?? name}`, name, nameascii];
     const later = keys.find((key) => key in notThen);
     if (later !== undefined) {
-      if (notThen[later]) add(number, at, notThen[later], people, 0, false);
+      if (notThen[later]) add(null, number, at, notThen[later], people, 0, false);
       continue;
     }
-    add(number, at, thenCalled[keys.find((key) => key in thenCalled)] ?? name, people, people, false);
+    add(name, number, at, thenCalled[keys.find((key) => key in thenCalled)] ?? name, people, people, false);
   }
 
-  // Of two towns with the same name, the one that is known has it, and else the bigger one.
+  // A province that was made for a town goes by it. Of two towns with the same name, the one that is known has it, and else the bigger one.
   const taken = new Set([...regions.map(({ id }) => textEnglish[`region.${id}`]), ...Object.keys(towns).map((id) => textEnglish[`town.${id}`])]);
   const best = new Map();
-  for (const town of found.toSorted((a, b) => b.known - a.known || b.weight - a.weight)) {
+  for (const town of found.toSorted((a, b) => b.isOwn - a.isOwn || b.known - a.known || b.weight - a.weight)) {
     if (best.has(town.number) || facts[town.number].isMain || (!town.known && taken.has(town.name))) continue;
     best.set(town.number, town);
     taken.add(town.name);

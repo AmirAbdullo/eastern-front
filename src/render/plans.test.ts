@@ -63,6 +63,31 @@ describe('the number of an army', () => {
     expect(start.holders[provinceAtSpot(shapes, spot)!]).toBe('germany');
   });
 
+  it('is never behind the front of somebody else, however full it gets', () => {
+    // Every place it finds is taken the next time, so it has to try all of them.
+    const counters = frontLines(state, shapes, group).flat().map(({ x, y }) => ({ x: x - 8, y: y - 24, width: 16, height: 32 }));
+    const line = frontLines(state, shapes, group).flat();
+    const seen = new Set<string>();
+    for (let i = 0; i < 80; i++) {
+      const spot = placeBadges({ ...sceneAt(1), state: { ...state, groups: [group] } }, counters).get('1')!;
+      if (!line.includes(spot)) seen.add(start.holders[provinceAtSpot(shapes, spot)!]!);
+      counters.push({ x: spot.x - 10, y: spot.y - 20, width: 20, height: 40 });
+    }
+    expect([...seen]).toEqual(['germany']);
+  });
+
+  it('does not move for a place that is only a little better', () => {
+    const alone = (scale: number) => ({ ...sceneAt(scale), state: { ...state, groups: [group] } });
+    // The plate of a huge counter is under all of the front, so every place is as bad as the others.
+    const all = { x: middle.x - 9000, y: middle.y - 15_000, width: 18_000, height: 20_000 };
+    const before = placeBadges(alone(1), [all]).get('1')!;
+    const little = { x: before.x - 1, y: before.y - 2, width: 2, height: 4 };
+    expect(placeBadges(alone(1), [all, little]).get('1')).toBe(before);
+    // Without a place from before it would go elsewhere.
+    placeBadges(alone(1.1), []);
+    expect(placeBadges(alone(1), [all, little]).get('1')).not.toEqual(before);
+  });
+
   it('rather hides the flag of a counter than its number when there is no room at all', () => {
     // One plate over all of the country, with its number to the right of the middle
     const counter = { x: middle.x - 9000, y: middle.y - 15_000, width: 18_000, height: 20_000 };

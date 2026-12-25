@@ -373,6 +373,13 @@ export interface ArmyGroup {
   readonly number: number;
   /** The provinces it holds against the enemy. They move with the front. */
   readonly front: readonly string[];
+  /**
+   * The province in `front` where its arrow starts, as long as another army looks after that too: nobody leaves it before
+   * somebody else has come.
+   */
+  readonly loan?: string;
+  /** The tick on which its first units got there. */
+  readonly loanSince?: number;
   /** Without a plan it only holds its front. */
   readonly plan: GroupPlan | null;
   /** Whether the plan is being carried out, or only drawn. */

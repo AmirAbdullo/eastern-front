@@ -82,6 +82,8 @@ export const thenCalled: Readonly<Record<string, string>> = {
   Huangshi: 'Hwangshihkang', Jingdezhen: 'Kingtehchen', Jiaozuo: 'Tsiaotso', Houma: 'Kuwo', Sunchon: 'Junsen', Kracheh: 'Kratie',
   'Louang Namtha': 'Luang Namtha', 'Mbanza-Congo': 'São Salvador', Lensk: 'Mukhtuya', Suchboatar: 'Altanbulag', Tazovsky: 'Khalmer-Sede',
   Sparti: 'Sparta', Quanzhou: 'Chuanchow', Quzhou: 'Chuhsien', Serdar: 'Kizyl-Arvat', 'Matočkin Šar': 'Matochkin Shar',
+  // People look for the island and not for its town.
+  Agana: 'Guam',
   // Big towns whose name a bigger one has
   'neworleans Birmingham': 'Birmingham, Alabama', 'karachi Hyderabad': 'Hyderabad, Sindh', 'newyork Portland': 'Portland, Maine', 'bilbao Leon': 'León, Spain',
   'harbin Yichun': 'Tangwangho', 'nanning Yulin': 'Watlam', 'khovd Altay': 'Altai',
@@ -89,8 +91,8 @@ export const thenCalled: Readonly<Record<string, string>> = {
 
 /**
  * Towns in the source that nobody could fight for: built after the war, or a small place that has the people of a big town with its
- * name. Some have the name of an older place right there, which counts for nothing, since nobody knows how big it was. Where there is
- * none, the next town in the province gives it its name.
+ * name, or a part of the big city across the river. Some have the name of an older place right there, which counts for nothing, since
+ * nobody knows how big it was. Where there is none, the next town in the province gives it its name.
  */
 export const notThen: Readonly<Record<string, string | null>> = {
   Volgodonsk: 'Tsimlyanskaya', Liupanshui: 'Shuicheng', Shiyan: 'Fanghsien', Panzhihua: 'Hweili', Wuhai: 'Tengkow', Zhuhai: 'Chungshan',
@@ -100,7 +102,7 @@ export const notThen: Readonly<Record<string, string | null>> = {
   Almetyevsk: null, Neftekamsk: null, Zhangaozen: null, Ekibastuz: null, Arqalyq: null, Nefteyugansk: null, 'Novy Urengoy': null, Yamburg: null,
   Kodinskiy: null, Inta: null, Nadym: null, 'omsk Nakhodka': null,
   // Asia, Africa and Australia. Macau was Portuguese, and the province around it is Chinese.
-  'canton Macau': null, Daqing: null, Itanagar: null, Darkhan: null, Erdenet: null, Palangkaraya: null, Bontang: null, Bhilai: null, 'oran Arak': null,
+  Giza: null, 'canton Macau': null, Daqing: null, Itanagar: null, Darkhan: null, Erdenet: null, Palangkaraya: null, Bontang: null, Bhilai: null, 'oran Arak': null,
   'I-n-Amenas': null, Abuja: null, Kariba: null, Karoi: null, Welkom: null, Newman: null, Exmouth: null, Kununurra: null,
   // America
   'Labrador City': null, 'Churchill Falls': null, Schefferville: null, 'winnipeg Thompson': null, 'Guerrero Negro': null, 'Alta Floresta': null,

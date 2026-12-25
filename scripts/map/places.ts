@@ -111,6 +111,14 @@ export const ownBanks: Readonly<Record<string, readonly [lon: number, lat: numbe
   dnepropetrovsk: [34.95, 48.35], gorky: [44, 56.2], chungking: [106.45, 29.65], 'Novi Sad': [19.8, 45.35], Linz: [14.3, 48.2], Ingolstadt: [11.4, 48.85], Louangphrabang: [102.25, 19.85],
 };
 
+/**
+ * Towns that always get a province of their own, because players look for their battles: by their name in the source, or their key in
+ * data/map/towns.ts. They come on top of the provinces that their region has by its size.
+ */
+export const ownProvinces: readonly string[] = [
+  'Tver', 'grozny', 'dunkirk', 'antwerp', 'cassino', 'elalamein', 'birhakeim', 'nagasaki', 'Agana',
+];
+
 /** Ways through the desert that armies did take, though nothing on the map shows them. */
 export const roads: readonly (readonly [string, string])[] = [['baghdad', 'jerusalem'], ['fezzan', 'tripoli']];
 

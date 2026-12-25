@@ -90,6 +90,9 @@ describe('saves', () => {
     ['campaign.groups.0.side', 'france'],
     ['campaign.groups.0.front', null],
     ['campaign.groups.0.front.0', 'atlantis'],
+    ['campaign.groups.0.loan', 'atlantis'],
+    ['campaign.groups.0.loan', 'moscow'],
+    ['campaign.groups.0.loan', null],
     ['campaign.groups.0.plan.provinces.0', 'atlantis'],
     ['campaign.groups.0.plan.provinces', []],
     ['campaign.units', null],
@@ -129,6 +132,16 @@ describe('saves', () => {
     for (const value of [false, true, 0, 1, '', 'x', [], null, undefined]) {
       expect(() => readSave(broken(start, `campaign.${field}`, value), worlds), `${JSON.stringify(value)}`).toThrow(BadSaveError);
     }
+  });
+
+  it('keep what an army has on loan, and check since when', () => {
+    const [army, ...rest] = attacking.groups;
+    const lent = (loanSince: unknown) => ({ ...attacking, groups: [{ ...army!, loan: army!.front[0]!, loanSince }, ...rest] }) as CampaignState;
+    const read = (campaign: CampaignState) => readSave(writeSave({ player: 'germany', campaign }), worlds).campaign;
+    for (const since of [undefined, 0, 7]) expect(read(lent(since))).toEqual(lent(since));
+    for (const since of [-1, 1.5, 'x', null]) expect(() => read(lent(since)), `${since}`).toThrow(BadSaveError);
+    const { loan: _, ...without } = lent(3).groups[0]!;
+    expect(() => read({ ...attacking, groups: [without, ...rest] })).toThrow(BadSaveError);
   });
 
   it('can be read again after every focus of every country, whatever it builds and wherever', () => {

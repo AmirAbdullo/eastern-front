@@ -1562,7 +1562,7 @@
   "tooltip.recruits": "Gets new units",
   "tooltip.recruits.text": "New units join the closest army that has this switched on.",
   "tooltip.disband": "Disband",
-  "tooltip.disband.text": "The army is gone, its units stay. You then lead them yourself.",
+  "tooltip.disband.text": "The army is gone, its units stay. You then lead them yourself. An army close by that gets new units looks after its front.",
   "tooltip.assign": "Put into this army",
   "tooltip.assign.text": "The army then leads them. Pick it again to go to the army.",
   "tooltip.newArmy": "New army",

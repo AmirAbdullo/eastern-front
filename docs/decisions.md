@@ -117,10 +117,14 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - **The same code leads the player's armies and the computer.** `planGroup()` in `src/ai/strategic.ts` runs the AI's break off, strike and deploy steps for the units, front and goals of one army. The computer has no armies of its own; it plans for all its units at once.
 - **A line or an arrow.** To a line, an army takes everything on the shortest ways there (`planZone`). Along an arrow it takes only the provinces of the arrow. The rules turn a tapped goal into a chain of provinces.
 - **Fronts move by themselves** (`shiftFronts`): a province that is taken goes to the army next to it, and a broken front falls back to the provinces behind.
-- **An arrow moves the front only once it is started.** The army then borrows the province where the way crosses the border (`loan`) and sends one and a half times a province's share of its units there. The army that guards it keeps it until as many units of the other one stand there. Before, it left at once, and the province was empty for weeks. Stopping, replacing or removing the plan gives a loan back.
+- **An arrow moves the front only once it is started.** The army then borrows the province where the way crosses the border (`loan`) and sends one and a half times a province's share of its units there (`sendAhead`). The army that guards it keeps it for now. Before, it left at once, and the province was empty for weeks. Stopping, replacing or removing the plan gives a loan back.
+- **The closest units go, but the front keeps what it needs:** as many as the enemy has opposite and at least half, or one where nobody stands opposite. If too few are left to send, each province keeps only half. Without that second look, an arrow in the middle of a war often sent nobody, because there are as many enemies as units almost everywhere. Sending from all along the front in equal parts looked fairer, but they arrived later and more was lost at home.
+- **A loan ends** (`endLoans`) when the borrower has as many units there as the guards, or enough against the enemies opposite (at least two), or three weeks after its first unit has come, even if that has been sent on since. The weeks count from the arrival and not from the order: counted from the order, crossings were lost, because a single unit took over.
+- **Units sent ahead belong to the loan** (`freeSent`): when it ends or changes, or the enemy comes between, they are free again. Otherwise they would attack the lost crossing on their own, and nothing could stop them.
 - **An arrow whose start is lost gets a new one** (`startArrow`): the way is worked out again from the front, and what the enemy has taken on it becomes a part of the arrow. Only taking the start out of the front by hand leaves it without one.
 - **A plan ends** when the point of its arrow is ours, or when at least one province of it is ours and no enemy holds any of the rest, however that came about. The army holds then.
 - **New fronts are covered** (`coverFront`): a province that has just become front or has just lost its army goes to the closest army that takes recruits, at most eight steps away on foot, and rather to one with fewer than ten provinces. What was front without an army before stays that way, because the player may have left it out on purpose.
+- **An army that is no more hands its front on:** to the army that its units were put into, or else, as when it is disbanded, to the closest ones that take recruits, by the same rule as a new front.
 - **Three stances** set the odds at which it attacks and gives up, and how rested units must be (`stances` in `data/strategicAi.ts`).
 - **Units sent by hand** stay in their army, which leaves them alone until they arrive (`byHand`).
 - A new campaign starts with armies along the whole front, all of them holding. Doing nothing is a defense, not an empty map.
@@ -184,7 +188,7 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 - It plays any side. Weights are in `data/strategicAi.ts`. It gives orders through `applyOrder`, so it cannot cheat.
 - The capital keeps a guard that grows as the enemy comes closer. Fortresses and large industrial cities close to the front keep one too (`strongholds`). Without it, the computer sent everybody forward and Leningrad fell to whoever walked in.
 - **Theaters:** fronts and coasts that hang together. Units stay in theirs until another one is short of a good part of its troops. Otherwise armies travel between the Pacific and the Rhine for months and fight nowhere.
-- **Nobody is sent on a journey of more than 75 days** (`journey`), with loading and sailing counted.
+- **Nobody is sent on a journey of more than 75 days** (`journey`), with loading and sailing counted. Only when a great enemy has given up do units with no front near them go further. Without that exception, the armies in Europe stayed there after Germany fell, and the war against Japan never ended.
 - **The computer does not offer an alliance that a focus of its own will bring later.** Japan joined the Axis a year early and was at war with the Allies before Pearl Harbor.
 - `npm run simulate -- campaign 100` plays the AI against itself. It says so when a side wins more than 65%.
 
@@ -195,35 +199,39 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 
 ### Balance of the three campaigns in Europe
 
-The AI on all sides, 32 campaigns each.
+The AI on all sides: 80 campaigns of each of the first two, 40 of the third.
 
 | Campaign | Won by | Ends (middle) |
 |---|---|---|
-| Eastern Front, 1941 | Germany 63%, USSR 37% | March 1942 |
-| Western Front, 1944 | Allies 66%, Germany 34% | March 1945 |
-| Grand Campaign, 1941 | Germany 50%, USSR and Allies 50% | May 1942 |
+| Eastern Front, 1941 | Germany 46%, USSR 54% | June 1942 |
+| Western Front, 1944 | Allies 51%, Germany 49% | May 1945 |
+| Grand Campaign, 1941 | Germany 48%, USSR and Allies 52% | Nov 1942 |
 
 ### Balance of the world
 
-- **The aim is that history rhymes,** not that both sides win equally often. With the AI on all sides, the Allies won every one of the 24 games below. Only a person changes that.
+- **The aim is that history rhymes,** not that both sides win equally often. With the AI on all sides, the Allies won every one of the 18 games below. Only a person changes that.
 - **`skill` in the scenario is the main lever:** how well a country's troops fight, with dates. The German army starts ahead and loses its lead, the Red Army learns from 1941 on, Japan peaks in 1942. The side panel shows the number for each country.
 - **`node scripts/run-milestones.mjs world1939 8`** plays games side by side and prints when each big event happened next to the real date. It takes numbers to try, like `run-tune.mjs`.
 - Fortifying the Japanese home islands stopped the early landings there, but most games then never ended. A stronger Japan until 1943 works better.
 
-Dates in 8 games from each start (the middle one, and the range):
+Dates with provinces, in 4 games from 1936 and 7 each from 1939 and 1941 (the middle one and the range, or how often):
 
 | Event | Really | From 1936 | From 1939 | From 1941 |
 |---|---|---|---|---|
 | Japan attacks China | July 1937 | Aug 1937, always | | |
 | Austria joins Germany | March 1938 | March 1938, always | | |
 | Germany attacks Poland | Sept 1939 | Sept 1939, always | at the start | |
-| France falls | June 1940 | March 1940 (Nov 1939 to July 1940) | May 1940 (April to Sept 1940) | |
+| Poland falls | Oct 1939 | Sept 1939, once Oct | Dec 1939 (Oct 1939 to Feb 1940) | |
+| France falls | June 1940 | Dec 1940 to Feb 1941 | Aug 1940 (April to Dec 1940) | |
 | Germany attacks the USSR | June 1941 | June 1941, always | June 1941, always | at the start |
+| Kiev is taken | Sept 1941 | Aug and Oct 1941, in 2 of 4 | Nov 1941, in 4 of 7 | Sept 1941, in 5 of 7 |
 | Japan attacks the USA | Dec 1941 | Dec 1941, always | Dec 1941, always | Dec 1941, always |
-| Italy falls | Sept 1943 | March 1943, in 6 of 8 | Feb 1943, in 7 of 8 | Oct 1943, in 6 of 8 |
-| Paris is freed | Aug 1944 | Jan 1943, in 7 of 8 | May 1943, in 7 of 8 | Nov 1943, always |
-| Germany gives up | May 1945 | Dec 1943, in 7 of 8 | Aug 1944, always | Aug 1944, in 6 of 8 |
-| The war ends | Aug 1945 | Oct 1945 (June 1943 to 1948) | Feb 1946 (June 1945 to 1948) | May 1946 (July 1944 to 1948) |
+| Italy falls | Sept 1943 | April 1942 to Feb 1944 | July 1943 (Jan 1943 to April 1944) | Feb 1943 (Oct 1942 to Jan 1944) |
+| Paris is freed | Aug 1944 | May 1942 to June 1943 | July 1943, in 5 of 7 | Dec 1942, in 3 of 7 |
+| Germany gives up | May 1945 | March 1943 to May 1944 | Jan 1944 (Sept 1943 to Aug 1944) | July 1943 (May 1943 to April 1944) |
+| The war ends | Aug 1945 | Jan to Aug 1945 | May 1945 (Aug 1944 to the limit in 1948) | Aug 1944 (July 1944 to Feb 1947) |
+
+- **What does not rhyme:** Germany falls between nine months and two years early, and where Paris is freed, that is mostly early too. Nobody has looked into why. From 1936, France holds out half a year longer than it did. In 4 of the 18 games the war with Japan goes on into 1947 or 1948.
 
 ## Saves
 
