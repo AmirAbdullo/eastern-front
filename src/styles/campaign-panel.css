@@ -525,13 +525,3 @@ button.news:not(:disabled):active {
     display: none;
   }
 }
-
-@media (max-width: 600px) and (max-aspect-ratio: 4/3) {
-  #campaign .leading .details > .equipment {
-    display: none;
-  }
-
-  .dossier-head h2 {
-    font-size: 1.75rem;
-  }
-}

@@ -58,7 +58,7 @@ All of them are in `src/styles/tokens.css`. No other file makes up a new gray or
 ## Space
 
 - Steps of about 0.3 rem between things that belong together, 0.6 between groups, 0.9 to 1.4 at the edge of a panel. This is a strategy game: dense, but lined up.
-- The side panel is 21 rem wide. On a window up to 900 pixels wide that stands upright it lies under the map, always equally high, so that the map never moves away under the pointer, and scrolls as a whole. A phone on its side keeps it at the side, and low windows let the whole panel scroll (`low.css`).
+- The side panel is 21 rem wide. On a window up to 900 pixels wide that stands upright it lies under the map, always equally high, so that the map never moves away under the pointer, and scrolls as a whole. Browser zoom makes such windows on a PC, too. Low windows keep the panel at the side and let all of it scroll (`low.css`).
 - What can be pressed is at least `--press` high: 2.25 rem with a mouse, 2.75 rem (44 pixels) for fingers and on narrow screens.
 - A panel keeps its height when its content changes, so that lists do not jump under the mouse.
 
@@ -70,6 +70,7 @@ All of them are in `src/styles/tokens.css`. No other file makes up a new gray or
 | The one that matters | `.main-button` | brass. **One for each screen or question** |
 | Cannot be undone | `.grave-button` | red. The safe answer next to it is the brass one |
 | Switch | `.toggle` with `.state` | a lever: iron at the left, brass at the right, and the word On or Off |
+| One of a few | `.picks` with `.pick` around real radio buttons | iron plates in a row, the picked one with a brass rim |
 | Slider | `input[type=range]` | brass knob in a slot |
 | Country | `.side`, `.nation-plate` | flag, name, and a line in the color it has on the map |
 | Calendar | `.window` | numbers seen through brass windows |
@@ -100,7 +101,7 @@ A button that is off but should still explain itself has `aria-disabled`, not `d
 ## News (toasts)
 
 - `src/render/toasts.ts`, at the top right of the map. Icon in a colored field: green for good news, red for bad, brass for politics.
-- Four at most, two on a phone, for 5.5 seconds. They wait while the mouse or the focus is on them.
+- Four at most, two in a very narrow window, for 5.5 seconds. They wait while the mouse or the focus is on them.
 - A click goes to the place. The cross puts one away. All of them stay in the list of dispatches.
 - Only what the player would want to know. Everything else goes only into the list.
 
@@ -109,7 +110,7 @@ A button that is off but should still explain itself has `aria-disabled`, not `d
 - 150 ms for small things, 220 ms for panels and dialogs. Quick at first, then slower. A fade and a few pixels, never a bounce.
 - Leaving is faster than coming, and nothing waits for it: the next screen is there and takes clicks while the old one fades.
 - Screens and dialogs move with CSS alone, in `src/styles/motion.css`.
-- With reduced motion switched on, nothing moves.
+- With reduced motion switched on, nothing moves. The settings can say it another way than the computer, so styles look at `[data-motion]` and never at `prefers-reduced-motion`.
 
 ## Words
 
@@ -124,7 +125,7 @@ A button that is off but should still explain itself has `aria-disabled`, not `d
 | put a number next to its icon, sunk into the iron | put every number in a card of its own |
 | use brass once and mean it | make everything gold |
 | use a line with a small heading to separate | use empty space the size of a panel |
-| check 390, 820, 1440 and 1920 pixels | check only your own screen |
+| check 1280, 1920 and 2560 pixels, and a browser zoom of 200% | check only your own screen |
 
 # Part 2: the table
 

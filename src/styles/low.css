@@ -1,5 +1,5 @@
 /*
- * Low windows: a phone on its side, or a page that is zoomed in. The panel stays at the side of the map and scrolls as a
+ * Low windows, such as a page that is zoomed in. The panel stays at the side of the map and scrolls as a
  * whole, because its lists would shrink to nothing. It comes late, so that it wins over the screens it changes.
  */
 

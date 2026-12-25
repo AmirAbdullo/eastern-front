@@ -196,7 +196,7 @@ Updates run in the order ground, scenery, orders, names, counters, because names
 
 **Lines and lakes.** The coast line is in `drawing`, over the ends of the borders: it stays sharp at every quality and covers the steps of the mask in both targets. Lines must not cross lakes. The lakes cannot be holes in the mask (Lake Huron and Georgian Bay touch after `soften`, and the triangles break), and PixiJS cannot nest inverse masks. So ground paints the lakes a second time over the lines. Once `drawing` has its own target (C, stage 1), these become plain areas with `blendMode = 'erase'`. That is a change in `offLakes` of `view.ts` alone, and `ground.ts` stays as it is. It has to come **in the same commit as the kept `drawing`**: today the second lakes move with the waves while ground says `drawing: false`.
 
-**`drawing: true`** costs a repaint. `orders.ts` (E) says it whenever a march shows, also at rest. It has to compare the marches first.
+**`drawing: true`** costs a repaint. `orders.ts` compares the marches and says it only when something about them is new. The wedges on them run only while the clock of the campaign does, so nothing is painted again on pause.
 
 **Timing:** `measure` may be called more than once for a pass in one frame, and the times are added up. Outside of a frame, while a map is prepared, it only draws.
 
@@ -305,6 +305,9 @@ graphics(): Quality;   picked(): { preset, own };   found(): { card, preset };
 setPreset(preset | 'auto');   setPart(key, value);
 whenGraphicsChange(listener: (next: Quality) => void): () => void;   // returns what ends it
 foundCard(name, pixels);                                     // the map says it before it asks for graphics()
+presetFor(name, pixels): Preset;   plainName(name);          // the table below, and the part of the name that people know
+inUse(): Preset;   isLowered();                              // the preset that counts now, and whether stepDown() was needed
+sharpness(pixelsOfTheWindow): number;   setSharpness(share); // the slider for the resolution: min(scale, sqrt(mostPixels / pixels))
 stepDown(): boolean;                                         // one preset lower until the page closes or the player picks. False = nothing lower
 // stored as eastern-front.graphics. E adds gpu, found, ms and pixels when it starts to measure
 { v: 1, preset: 'auto'|'low'|'medium'|'high'|'ultra', own: Partial<Quality> }
@@ -332,17 +335,19 @@ stepDown(): boolean;                                         // one preset lower
 | `post` | uniform of the composite; bend 0 | C; D for the bend |
 | `trees` | number of instances | D, reads `frame.graphics` |
 | `formations` | other counters | E, reads `frame.graphics` |
-| `bakery` | a number | C, `bakery.setMost` (works); E for `models/sprites.ts` |
+| `bakery` | a number | C, `bakery.setMost` (works, and hands it on to `models/sprites.ts`) |
 | `idle`, `fps` | frames left out | C, `mapStage.ts`: says "more to do" and does not draw |
 
-**Not in `Quality`:** edge scrolling is `scrollsAtEdge()` in `src/screens/steering.ts` (E writes the switch, D reads it). Motion (system, reduced, full) goes into `src/render/motion.ts` with a key of its own, and `reducedMotion()` stays as it is for everybody else (E).
+**Not in `Quality`:** edge scrolling is `scrollsAtEdge()` in `src/screens/steering.ts` (the switch is there, D reads it). Motion (system, reduced, full) is in `src/render/motion.ts` with a key of its own, and `reducedMotion()` stays as it is for everybody else. Styles never ask the computer themselves: they use `:where([data-motion='full'])` and `:where([data-motion='reduced'])`. `whenMotionChanges()` tells who has to draw once more.
+
+**Say "soon" no longer than it is true.** The menu is `src/screens/graphicsSettings.ts`. The list `SOON` in it has every setting that the map does not follow yet, and those say "soon" in the menu. Whoever builds one takes it off the list in the same commit (C: `scale` with the targets, `fps` with the pacing, `clouds`, `post`; B: `shadows`, `water`). That one line may be changed by everybody.
 
 - `drawing` always has MSAA 4. Without MSAA in `surface`, the coast line is at least 1.6 px wide. Snow, mud and the color of the depth stay on in Low.
 - **Water off:** no waves, foam or glint. **Post off:** no bloom, night, vignette or bend.
-- **By name of the card** (`WEBGL_debug_renderer_info`): UHD, HD Graphics, Vega, `Radeon(TM) Graphics`, MX, Adreno, Mali → Low. GTX 9x0/10x0/16x0, RX 400-5600, Iris, Arc A, Apple M → High. RTX, RX 5700 and newer, Arc B → Ultra (High above 5 M pixels). Unknown → Medium.
+- **By name of the card** (`WEBGL_debug_renderer_info`, in `presetFor`): UHD, HD Graphics, Vega with "Graphics" behind it, `Radeon(TM) Graphics`, MX, Adreno, Mali → Low. GTX 9x0/10x0/16x0, RX 400-5600, RX Vega, Iris, Arc A, Apple M → High. RTX, RX 5700 and newer, Arc B → Ultra (High above 5 M pixels). Unknown → Medium.
 - **Measured once** for each card, size and version, on the first map of a campaign, never on the title: three cameras at High, then the best preset with `ms * [.25,.55,1,1.4] <= 9`. Moves the guess by one step at most.
 - **Guard,** only in Auto: after two bad windows of 3 s (card over 15 ms; without a timer, p75 of the interval over 21 ms while our own draw takes under 8 ms) → scale .85, .75, MSAA off, one preset down with `stepDown()`. The first three are E's own, and just as temporary. E writes it as `src/render/guard.ts`, and C calls it once a frame from `mapStage.ts`. With a chosen preset: one hint for each session.
-- **Menu:** a section "Graphics" before Sound: presets, the card that was found, switches for shadows, water, clouds, post-processing and edge scrolling, a slider for the resolution, frame limit, motion (system, reduced, full), "Test again". Without WebGL it says so and hides the rest.
+- **Menu:** a section "Graphics" before Sound: presets, the card that was found, switches for shadows, water, clouds and post-processing, a slider for the resolution, frame limit, and "Test again" once there is a test. Without WebGL it says so and hides the rest. Edge scrolling and motion are under "Screen", because they work without the card as well. `node scripts/look/settings.mjs <url> <outdir>` tries all of it with the keyboard.
 
 ## 3. Who does what
 
@@ -354,7 +359,7 @@ Every file has exactly one owner. Wishes go to the owner, as a patch if you like
 | **B** | `src/render/gl/{ground,relief}.ts`, `src/render/gl/shaders/{field,land,water,river,relief}.ts`, `data/{mapLook,mapLook.test,look,look.test}.ts` |
 | **C** | `src/render/gl/{frame,targets,view,post,sky,timing,worldMap,geometry,geometry.test,pool}.ts`, `src/render/gl/shaders/{common,ribbon,post}.ts`, `src/render/{mapStage,mapStage.test}.ts`, `desktop/main.js` |
 | **D** | `src/render/{camera,camera.test,viewport,viewport.test,input,input.test,lod,lod.test,regionShapes}.ts`, `src/screens/{campaign,battle,titleMap}.ts`, `src/render/gl/scenery.ts`, `src/render/gl/shaders/scenery.ts`, `scripts/art/scenery.mjs`, `src/art/scenery.webp` |
-| **E** | `src/render/{graphics,graphics.test,guard,guard.test,when,when.test,worldView,worldView.test,motion,layer,stands,stands.test,overview,pieces,plans,plans.test,mover,mover.test,trace,toasts}.ts`, `src/render/gl/{armies,names,names.test,labels,orders,arrows,bakery,bakery.test}.ts`, `src/render/models/sprites.ts`, `src/screens/{settings,steering,title,help}.ts`, `src/styles/*`, `src/art/title-map.webp`, `data/{graphics,textEnglish}.json`, `index.html`, `vite.config.ts`, `scripts/look/*`, `README.md`, `STYLE.md`, `NEXT_STEPS.md`, `docs/*` except `map.md` |
+| **E** | `src/render/{graphics,graphics.test,guard,guard.test,when,when.test,worldView,worldView.test,motion,motion.test,layer,stands,stands.test,overview,pieces,plans,plans.test,mover,mover.test,trace,toasts}.ts`, `src/render/gl/{armies,names,names.test,labels,orders,orders.test,arrows,bakery,bakery.test}.ts`, `src/render/models/sprites.ts`, `src/screens/{settings,graphicsSettings,steering,title,help}.ts`, `src/styles/*`, `src/art/title-map.webp`, `data/{graphics,textEnglish}.json`, `index.html`, `vite.config.ts`, `scripts/look/*`, `README.md`, `STYLE.md`, `NEXT_STEPS.md`, `docs/*` except `map.md` |
 
 ### A. Data
 **Order:** (1) slopes, heights, depth, coast, loader; the painted pictures stay; (2) biomes, and `flows.ts`; (3) climate; (4) detail and noise, normals from a height field, no painted light; (5) rails and places (merge junctions closer than 8 units, a list of places without rails); (6) erosion and the inset of Europe (receiver chosen at random by slope, against a grid pattern on plains).
@@ -394,7 +399,7 @@ Every file has exactly one owner. Wishes go to the owner, as a patch if you like
 | 5 | everyone | score, fix, repeat |
 
 - Whoever comes later in a stage merges what is there first and proves again.
-- In every stage, the results of the automatic campaigns are identical to those before, and `src/core`, `src/ai` and `data/campaigns` do not change.
+- In every stage, the results of the automatic campaigns are identical to those before (`outcomes.mjs`), and `src/core`, `src/ai` and `data/campaigns` do not change.
 - At the end: `npm run check`, `npm test`, desktop Lighthouse 95+, a new `title-map.webp`.
 
 **The start screen stays light.** `src/render/{graphics,lod}.ts`, `data/mapLook.ts` and everything in `gl/` load only with the map. Nothing that the start screen loads may import them. E: the menu needs `graphics.ts` on the title, so load that section when it opens. `steering.ts` and `motion.ts` may load at once.
@@ -465,6 +470,9 @@ Vite allows one preview for each project, so the second one needs `--bypass-lock
 | `maps.mjs <url> <outdir>` | five campaigns one after the other in one page |
 | `bytes.mjs <url>` | what the start screen loads |
 | `save.mjs` | makes the late war anew, in the east and in the world |
+| `sheet.mjs <url> <outdir> [words]` | all pictures of section 5 in 2560x1440, always with the same cameras. About four minutes |
+| `settings.mjs <url> <outdir>` | the menu with the keyboard, in narrow windows, without a graphics card and without storage |
+| `outcomes.mjs` | whether the rules and the computer player still do exactly what they did: plays seven campaigns for 400 days and compares the end with `outcomes.json`. Under a minute, no Chrome |
 
 - **The late war** is played by the computer on first use (about 15 s) and kept in `node_modules/.cache/look`. It always comes out the same. It changes when the rules or the computer player change, so take both sets of pictures with the same one.
 - **`--date`** changes only the tick: the armies stay where they are. That is meant for looking at seasons.
@@ -481,7 +489,7 @@ Vite allows one preview for each project, so the second one needs `--bypass-lock
 | D | tests of the camera; the tour; `speed.mjs` at 1.8 with trees |
 | E | the pictures of section 5; `--armies` at .8 and 2.5; `bytes.mjs` after the menu |
 
-Everyone, before every merge: `npx tsc --noEmit`, `npx tsc -p tsconfig.core.json`, `npm run -s check`, `npx vite build`, and the tests, in four parts if the computer is busy (`npx vitest run --shard=1/4`).
+Everyone, before every merge: `node scripts/look/outcomes.mjs`, `npx tsc --noEmit`, `npx tsc -p tsconfig.core.json`, `npm run -s check`, `npx vite build`, and the tests, in four parts if the computer is busy (`npx vitest run --shard=1/4`).
 
 ## 7. Risks and what to do then
 
@@ -498,7 +506,7 @@ Everyone, before every merge: `npx tsc --noEmit`, `npx tsc -p tsconfig.core.json
 | Lossy planes show blocks in the slopes | quality 90 (about 50% larger [E]), or a blur of .7 texel before encoding | A |
 | The title gets slow | it waits only for climate, depth, coast, biomes and heights. Slopes, bake and detail come after idle, and so does the service worker. Below 95: `title-map.webp` instead | A; E for the title |
 | Memory on cards with 4 GB | `stepDown()` when an allocation fails (`OUT_OF_MEMORY`) | C |
-| The name of a country comes out garbled: letters of JAPAN were missing in 1 of 54 views of the build of stage 0, and in none of 55 before it. Never seen again, cause unknown | save the picture, and look at how `engrave` in `labels.ts` paints and uploads while several pages are busy | E |
+| The name of a country comes out garbled: letters of JAPAN were missing in 1 of 54 views of the build of stage 0, and in none of 55 before it. Never seen again, cause unknown. Reading `labels.ts` showed nothing. Four pages at once painted 2800 names the way `engrave` does and read them back from the card: all were whole | save the picture when it shows again. Untested idea: `willReadFrequently: true` for the canvas in `engrave`, so that Chrome paints the letters without the graphics card | E |
 | Everybody needs `campaign.ts` | D owns it, others send patches | D |
 | The rules change by accident | identical automatic campaigns are a condition for every merge | everyone, E compares |
 
@@ -516,13 +524,13 @@ The game is for the PC. Nobody tests phones any more, but nothing that works in 
 | `src/render/gl/pictures.ts:107-109` | `deviceMemory` and screens under 600 | A1 |
 | `src/render/gl/pictures.ts:5`, `scripts/map/paint.mjs:210-211` | `land-small.webp`. Low needs it until the painted pictures go | A, stage 2 |
 | `docs/map.md:64` | "Phones get the small one" | A, stage 2 |
-| `src/render/layer.ts:19` | 7 M pixels → 16 M | E3 |
-| `src/render/models/sprites.ts:25,157` | 20 M pixels → `bakery` of the preset. `gl/bakery.ts` has it already | E3 |
-| `src/screens/title.ts:89-93` | no photos under 601 px | E3 |
-| `src/styles/tokens.css:75` | `any-pointer: coarse` → `pointer: coarse`: laptops with a touch screen get buttons for fingers today | E3 |
-| `title.css:554`, `topbar.css:272`, `toasts.css:108`, `boards.css:615`, `battle-panel.css:283`, `campaign-panel.css:529` in `src/styles` | blocks for 600 px that only polish. One at a time, with a look at 375 px | E3 |
-| `index.html:89`, `data/textEnglish.json:38` | `about.installPhone` | E3 |
-| `NEXT_STEPS.md:13-15`, `STYLE.md:61,103` | trying it on a phone, lines about phones | E3 |
+| `src/render/layer.ts:19` | 7 M pixels → 16 M | E3, done |
+| `src/render/models/sprites.ts:25,157` | 20 M pixels → `bakery` of the preset. `gl/bakery.ts` has it already | E3, done |
+| `src/screens/title.ts:89-93` | no photos under 601 px | E3, done |
+| `src/styles/tokens.css:75` | `any-pointer: coarse` → `pointer: coarse`: laptops with a touch screen get buttons for fingers today | E3, done |
+| `title.css:554`, `topbar.css:272`, `toasts.css:108`, `boards.css:615`, `battle-panel.css:283`, `campaign-panel.css:529` in `src/styles` | blocks for 600 px that only polish. What stays: the production board, two pieces of news at once and covers without pictures, which are unusable at 375 px otherwise | E3, done |
+| `index.html:89`, `data/textEnglish.json:38` | `about.installPhone` | E3, done |
+| `NEXT_STEPS.md:13-15`, `STYLE.md:61,103` | trying it on a phone, lines about phones | E3, done |
 
 Old Lighthouse results for phones in `docs/decisions.md` stay as history. E adds: "PC only from now on. The bar is 60 fps at 1080p and 1440p, and desktop Lighthouse 95."
 

@@ -86,11 +86,7 @@ const choices = worlds.map(({ scenario: { id } }) => {
   label.append(input, words, photo);
   return { id, label, input, clip: () => photo.append(productPicture(line, nation, 300)) };
 });
-// Phones show no photos, see title.css.
-const photos = matchMedia('(min-width: 601px)');
-const clipPhotos = (): void => choices.forEach(({ clip }) => clip());
-if (photos.matches) clipPhotos();
-else photos.addEventListener('change', clipPhotos, { once: true });
+for (const { clip } of choices) clip();
 part(screen, 'campaigns').append(...choices.map(({ label }) => label));
 pick(picked.scenario.id);
 

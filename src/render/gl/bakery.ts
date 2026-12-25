@@ -1,5 +1,5 @@
 import type { Texture } from 'pixi.js';
-import { borrowedSprites } from '../models/sprites';
+import { borrowedSprites, keepSprites } from '../models/sprites';
 import { textureOf } from './labels';
 
 /** Pictures of pieces and signs, painted once with the canvas and then only moved by the graphics card. */
@@ -36,6 +36,8 @@ export function createBakery(most = MOST_PIXELS): Bakery {
   const kept = new Map<string, Kept>();
   const last = new Map<string, Kept>();
   let [frame, painted, behind, pixels] = [0, 0, false, 0];
+  // The models have pictures of their own, from which these are painted.
+  keepSprites(most);
   return {
     get(key, width, height, paint, who) {
       let entry = kept.get(key);
@@ -81,6 +83,7 @@ export function createBakery(most = MOST_PIXELS): Bakery {
     },
     setMost(next) {
       most = next;
+      keepSprites(next);
     },
     sweep() {
       const wasBehind = behind;

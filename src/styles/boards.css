@@ -446,7 +446,7 @@
 /* ---------- Settings ---------- */
 
 #settings {
-  width: min(34rem, calc(100% - 1rem));
+  width: min(40rem, calc(100% - 1rem));
 }
 
 #settings section + section {
@@ -482,9 +482,60 @@
   font-weight: 500;
 }
 
+.card-found {
+  padding: 0 0.8rem;
+}
+
+/* Two next to each other: they are short, and there are many. */
+.levers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.3rem;
+  margin-block: 0.3rem;
+}
+
+#settings .levers .toggle {
+  margin-top: 0;
+}
+
+/* What the preset is for. As high with the button as without it, so that nothing jumps. */
+.preset-about {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--press);
+  padding: 0 0.8rem 0 calc(0.8rem + var(--label-column) + 0.75rem);
+}
+
+.preset-about p {
+  flex: 1;
+}
+
+.preset-about p,
+.motion-about,
+.soon-about {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.motion-about,
+.soon-about {
+  padding: 0.3rem 0.8rem 0;
+}
+
+.soon {
+  color: var(--brass-400);
+  font-size: var(--size-small);
+  font-weight: 500;
+}
+
+#settings {
+  --label-column: 6.5rem;
+}
+
 .slider {
   display: grid;
-  grid-template-columns: 6.5rem minmax(0, 1fr) 2.5rem;
+  grid-template-columns: var(--label-column) minmax(0, 1fr) 2.5rem;
   align-items: center;
   gap: 0.75rem;
   padding: 0 0.8rem;
@@ -612,12 +663,8 @@
   }
 }
 
+/* A page that is zoomed in a lot: here is only what would run out of the board otherwise. */
 @media (max-width: 600px) {
-  .board {
-    border-width: 8px;
-    border-image-width: 28px;
-  }
-
   .resources li {
     padding: 0.4rem 0.45rem 0.5rem;
   }
@@ -664,14 +711,31 @@
     gap: 0.5rem;
   }
 
+  #settings {
+    --label-column: 5rem;
+  }
+
   .slider {
-    grid-template-columns: 5rem minmax(0, 1fr) 2rem;
+    grid-template-columns: var(--label-column) minmax(0, 1fr) 2rem;
     padding: 0;
   }
 
-  .toggle .state {
-    font-size: 0;
-    min-width: 2.4rem;
+  .levers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The name above, and as many plates in a row as there is room for */
+  .picks {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
     padding: 0;
+  }
+
+  .picks > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  :is(.card-found, .preset-about, .motion-about, .soon-about) {
+    padding-inline: 0;
   }
 }

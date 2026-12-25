@@ -199,7 +199,7 @@ main > .for-readers {
 }
 
 /*
- * Narrow and upright: the panel goes below the map. A phone on its side has no height for that, so it keeps the panel at
+ * Narrow and upright: the panel goes below the map. A low window has no height for that, so it keeps the panel at
  * the side; low.css has the rest for low windows. The same question is asked wherever this layout is meant.
  */
 @media (max-width: 900px) and (max-aspect-ratio: 4/3) {

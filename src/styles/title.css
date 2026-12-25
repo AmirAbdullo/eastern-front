@@ -511,7 +511,7 @@
 }
 
 @media (max-width: 900px) {
-  /* The live map would keep a phone busy for seconds, and little of it shows. title.ts has the same width. */
+  /* Little of the live map would show. title.ts has the same width. */
   #title .backdrop {
     background: url('../art/title-map.webp') center top / cover;
     /* The tint is in the picture already. */
@@ -551,59 +551,9 @@
   }
 }
 
+/* On a page that is zoomed in a lot, the pictures would stick out of their covers. */
 @media (max-width: 600px) {
-  .title-box {
-    padding: 0.75rem 0.75rem 1.25rem;
-  }
-
-  .title-menu > :not(.main-button) {
-    flex-basis: 100%;
-  }
-
-  .game-name {
-    /* The menu button is next to it. */
-    font-size: min(17vw, 5rem);
-  }
-
-  .tagline {
-    font-size: 0.8125rem;
-  }
-
-  .tagline::before {
+  .campaign-choice .photo {
     display: none;
-  }
-
-  .campaign-choice {
-    padding: 0.4rem 0.5rem 0.5rem;
-  }
-
-  .campaign-choice .photo,
-  .dossier-line {
-    display: none;
-  }
-
-  .dossier-year {
-    font-size: 2.5rem;
-  }
-
-  .dossier-name {
-    font-size: 0.9375rem;
-    letter-spacing: 0.01em;
-  }
-
-  .briefing {
-    padding: 0.5rem 0.75rem 0.75rem;
-  }
-
-  .briefing .sides {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .briefing .few .nation-plate {
-    min-height: 6.5rem;
-  }
-
-  .briefing .few .flag-pair:not(:has(.flag + .flag)) {
-    scale: 1;
   }
 }
