@@ -1,0 +1,304 @@
+/* The panel next to a battle on the hex map */
+
+#battle aside > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.turn {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font: 400 1.5rem / 1 var(--display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.turn .window {
+  min-width: 1.5em;
+}
+
+/* ---------- Both armies: their flags, their strength, and where they break ---------- */
+
+.flags {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.flags li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  padding: 0.4rem 0.6rem 0.5rem;
+  border: 1px solid var(--edge);
+  border-left: 0.3rem solid var(--side);
+  border-radius: 2px;
+  background: var(--iron-plate);
+  box-shadow: var(--bevel);
+}
+
+.flags .flag-pair {
+  height: auto;
+}
+
+.army-name {
+  grid-column: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pennants {
+  display: flex;
+  gap: 0.1rem;
+}
+
+.pennants .icon {
+  width: 1.1rem;
+  height: 1.1rem;
+  color: var(--iron-500);
+}
+
+.pennants .held {
+  color: var(--brass-300);
+}
+
+.army-hp {
+  min-width: 3.2rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.army-bar {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 0.4rem;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.35), transparent 50%), linear-gradient(90deg, #8db14e calc(var(--share) * 100%), var(--iron-950) 0);
+  box-shadow: 0 0 0 1px var(--edge);
+}
+
+.army-bar::after {
+  position: absolute;
+  top: -0.2rem;
+  bottom: -0.2rem;
+  left: calc(var(--breaks) * 100%);
+  width: 2px;
+  background: var(--red-bright);
+  box-shadow: 0 0 0 1px var(--edge);
+  content: '';
+}
+
+#battle .side {
+  padding: 0.3rem 0.5rem;
+  font-size: 1.1875rem;
+}
+
+#battle .details {
+  flex: 0 1 auto;
+  min-height: 15rem;
+}
+
+#battle .report {
+  height: 5.5rem;
+}
+
+#battle .dispatches:has(.report:empty) {
+  display: none;
+}
+
+/* ---------- Units ---------- */
+
+.move-pips {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.move-pips i {
+  width: 0.3rem;
+  height: 0.85rem;
+  background: #0b0d0c;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.1);
+}
+
+.move-pips .on {
+  background: linear-gradient(180deg, var(--brass-200), var(--brass-400));
+}
+
+.unit-hp {
+  min-width: 2.9rem;
+  font-size: var(--size-small);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.end-turn {
+  flex: none;
+  min-height: 3.25rem;
+  font: 400 1.75rem / 1 var(--display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.end-turn .icon {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+/* ---------- What ground does ---------- */
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--size-small);
+}
+
+th {
+  padding: 0.2rem 0;
+  color: var(--text-soft);
+  font-weight: 500;
+  text-align: right;
+}
+
+th[scope='row'] {
+  text-align: left;
+}
+
+td {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+tr + tr {
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+}
+
+@media (max-width: 900px) {
+  #battle aside {
+    display: grid;
+    grid-template:
+      'status end' auto
+      'flags flags' auto
+      'details details' 8.75rem
+      'units units' auto / minmax(0, 1fr) auto;
+    gap: 0.45rem 0.75rem;
+    padding: 0.6rem 0.75rem;
+  }
+
+  #battle aside > header {
+    grid-area: status;
+    justify-content: flex-start;
+  }
+
+  .end-turn {
+    grid-area: end;
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    font-size: 1.375rem;
+  }
+
+  #battle .details {
+    grid-area: details;
+    min-height: 0;
+  }
+
+  .flags {
+    grid-area: flags;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .flags li {
+    gap: 0.25rem 0.35rem;
+    padding: 0.3rem 0.45rem 0.4rem;
+    font-size: var(--size-small);
+  }
+
+  #battle .note-paper .kicker,
+  .army-hp {
+    display: none;
+  }
+
+  #battle .list-title {
+    display: none;
+  }
+
+  #battle .units {
+    grid-area: units;
+    grid-auto-columns: max-content;
+    grid-auto-flow: column;
+    margin: 0;
+    padding: 1px 1px 0.3rem;
+    overflow: auto hidden;
+  }
+
+  /* An attack forecast needs the room more than the unit's basic numbers do. */
+  #battle .details:has(.strong) :is(.stats, .facts, .equipment) {
+    display: none;
+  }
+
+  /* Over the map, so the map keeps its size. Taps go through to the hexes. */
+  #battle .dispatches {
+    position: fixed;
+    z-index: 1;
+    top: 0.625rem;
+    right: 0.5rem;
+    left: 4rem;
+    pointer-events: none;
+  }
+
+  #battle .dispatches > h2 {
+    display: none;
+  }
+
+  #battle .report {
+    height: auto;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.5);
+  }
+
+  /* Only the latest, so that most of the map stays in sight */
+  #battle .report p:not(:last-child) {
+    display: none;
+  }
+
+  /* The banner says how it ended. */
+  .screen:has(.banner:not([hidden])) .dispatches {
+    display: none;
+  }
+
+  .turn {
+    font-size: clamp(1.25rem, 5vw, 1.5rem);
+  }
+
+  #battle .side {
+    padding: 0.2rem 0.5rem;
+    font-size: clamp(1rem, 4.4vw, 1.25rem);
+  }
+}
+
+@media (max-width: 600px) {
+  /* The flag says enough, next to a turn and a button. */
+  #battle .side {
+    gap: 0.3rem;
+    padding: 0.4rem;
+    font-size: 0;
+  }
+
+  .flags .flag + .flag {
+    display: none;
+  }
+
+  .flags .flag-pair .flag {
+    width: auto;
+    height: 0.9rem;
+  }
+
+  .pennants .icon {
+    width: 0.8rem;
+    height: 0.8rem;
+  }
+}

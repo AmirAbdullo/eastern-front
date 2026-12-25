@@ -1,0 +1,184 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--iron-950);
+  color: var(--text);
+  font: 500 var(--size-text) / 1.35 var(--type);
+  font-synthesis: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Every screen lies on the same table, so that one can fade over the other. */
+.screen {
+  --side-panel: 21rem;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--side-panel);
+  background: var(--iron-950);
+}
+
+main {
+  position: relative;
+  min-height: 0;
+}
+
+/* The map lies in its frame, a little lower than the iron around it. */
+.screen > main:has(.map)::after {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 1px var(--edge), inset 0 0 0 2px rgb(168 132 63 / 0.35), inset 0 3px 14px 2px rgb(0 0 0 / 0.55), inset 0 0 90px rgb(8 10 9 / 0.35);
+  pointer-events: none;
+  content: '';
+}
+
+/* The picture of the graphics card lies right behind the canvas that listens to the mouse. */
+.gl-map {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+
+.map.is-clear,
+.backdrop.is-clear {
+  position: relative;
+  background: none;
+}
+
+.map {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--pencil);
+  outline-offset: 2px;
+}
+
+.map:focus-visible {
+  z-index: 1;
+  outline: 1px solid var(--brass-300);
+  outline-offset: -4px;
+}
+
+h1,
+h2,
+h3,
+strong,
+b {
+  font-weight: 700;
+}
+
+h2 {
+  font: 400 var(--size-head) / 1.05 var(--display);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+/* The small brass words above a name. */
+.kicker {
+  color: var(--brass-400);
+  font-size: var(--size-label);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: var(--brass-300);
+}
+
+/* ---------- Icons ---------- */
+
+.icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  overflow: visible;
+}
+
+.icon .line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+}
+
+.icon .tint {
+  fill: currentColor;
+  opacity: 0.22;
+}
+
+.icon .solid {
+  fill: currentColor;
+}
+
+/* ---------- Flags ---------- */
+
+/* Flags are as high as the place needs, and as wide as their country made them. */
+.flag {
+  display: inline-block;
+  margin: 0 0.3em 0 0.1em;
+  vertical-align: -0.12em;
+  /* Black stripes on a dark panel and white ones on a light plate both need an edge. */
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55), 0 1px 2px rgb(0 0 0 / 0.5);
+}
+
+.with-flag {
+  white-space: nowrap;
+}
+
+/* ---------- Scrolling ---------- */
+
+* {
+  scrollbar-color: var(--iron-500) transparent;
+  scrollbar-width: thin;
+}
+
+/* ---------- For keyboards and readers of the screen ---------- */
+
+.skip {
+  position: absolute;
+  z-index: 3;
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: 0.6rem 1rem;
+  background: var(--brass-face);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.skip:not(:focus),
+.for-readers {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .screen {
+    --side-panel: 0rem;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+}

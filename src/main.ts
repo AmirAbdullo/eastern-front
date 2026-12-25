@@ -1,8 +1,15 @@
+import '@fontsource-variable/league-gothic/wdth.css';
 import '@fontsource-variable/sofia-sans-condensed/wght.css';
+import '@fontsource/libre-caslon-text/latin-400.css';
+import '@fontsource/libre-caslon-text/latin-400-italic.css';
+import '@fontsource/libre-caslon-text/latin-ext-400.css';
+import '@fontsource/libre-caslon-text/latin-ext-400-italic.css';
 // Right away: Chrome makes its offer to install once, often before the screens have loaded.
 import './pwa';
-import './style.css';
+import './styles/index.css';
 import { settleIn } from './desktop';
+import { placeIcons } from './render/icons';
+import { listenForTips } from './render/tooltip';
 import { t } from './text';
 
 for (const node of document.querySelectorAll<HTMLElement>('[data-text]')) {
@@ -11,6 +18,8 @@ for (const node of document.querySelectorAll<HTMLElement>('[data-text]')) {
 for (const node of document.querySelectorAll<HTMLElement>('[data-label]')) {
   node.setAttribute('aria-label', t(node.dataset.label!));
 }
+placeIcons(document);
+listenForTips();
 
 settleIn();
 

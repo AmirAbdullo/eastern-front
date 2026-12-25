@@ -1,0 +1,399 @@
+/* ---------- The iron cabinet at the side of a map ---------- */
+
+aside {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-height: 0;
+  padding: 0.85rem 0.9rem;
+  border-left: 1px solid var(--edge);
+  background: var(--iron-face);
+  box-shadow: inset 1px 0 0 rgb(255 255 255 / 0.1), -4px 0 14px rgb(0 0 0 / 0.4);
+}
+
+.details {
+  margin-right: -0.4rem;
+  padding-right: 0.4rem;
+  overflow-y: auto;
+}
+
+.details > * + * {
+  margin-top: 0.45rem;
+}
+
+.stats {
+  color: var(--text-soft);
+  line-height: 1.3;
+}
+
+.stats > .icon {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-right: 0.35rem;
+  color: var(--brass-400);
+  vertical-align: -0.2rem;
+}
+
+/* What an order would do */
+.order {
+  padding-left: 0.6rem;
+  border-left: 3px solid var(--brass-400);
+  color: var(--brass-200);
+}
+
+.order.strong {
+  font-weight: 700;
+}
+
+.order.alarm {
+  border-color: var(--red);
+  color: var(--red-bright);
+}
+
+.order .icon {
+  margin-right: 0.35rem;
+  vertical-align: -0.25rem;
+}
+
+/* A line of brass with a title in it, between the drawers of the cabinet */
+.list-title,
+.dispatches > h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--brass-400);
+  font: 700 var(--size-label) / 1.2 var(--type);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.list-title::after,
+.dispatches > h2::after {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--brass-line), transparent);
+  content: '';
+}
+
+/* ---------- The top of a dossier ---------- */
+
+.dossier-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--brass-line);
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.5);
+}
+
+.dossier-head h2 {
+  margin-top: 0.1rem;
+  font-size: var(--size-title);
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
+.dossier-head h2 .icon {
+  width: 1.4rem;
+  height: 1.4rem;
+  margin-left: 0.4rem;
+  color: var(--brass-300);
+  vertical-align: 0.05em;
+}
+
+.dossier-flags {
+  display: flex;
+  flex: none;
+  gap: 0.3rem;
+}
+
+.dossier-flags .flag {
+  margin: 0;
+}
+
+/* ---------- Numbers with pictures ---------- */
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.fact {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.55rem 0.2rem 0.4rem;
+  border-radius: 2px;
+  background: rgb(0 0 0 / 0.28);
+  box-shadow: var(--sunk);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.fact .icon {
+  color: var(--brass-400);
+}
+
+.fact strong {
+  color: var(--text);
+  font-size: var(--size-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Instruments: a name, a number, and how full it is ---------- */
+
+.bar {
+  position: relative;
+  display: block;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--iron-950);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.8), 0 1px 0 rgb(255 255 255 / 0.07);
+  --level: var(--brass-400);
+}
+
+.bar::after {
+  position: absolute;
+  inset: 1px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.35), transparent 50%), var(--level);
+  transform: scaleX(var(--share, 0));
+  transform-origin: left;
+  transition: transform var(--calm) linear;
+  content: '';
+}
+
+:is(.good, [data-level='good']) > .bar {
+  --level: #8db14e;
+}
+
+:is(.fair, [data-level='fair']) > .bar {
+  --level: var(--amber);
+}
+
+:is(.poor, [data-level='poor']) > .bar {
+  --level: #d2503f;
+}
+
+.gauge {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.2rem 0.4rem;
+  font-size: var(--size-small);
+  line-height: 1.1;
+}
+
+.gauge .icon {
+  width: 1rem;
+  height: 1rem;
+  color: var(--brass-400);
+}
+
+.gauge-name {
+  color: var(--text-soft);
+}
+
+.gauge strong {
+  grid-column: -2;
+  font-variant-numeric: tabular-nums;
+}
+
+.gauge .bar {
+  grid-column: 1 / -1;
+}
+
+/* ---------- Lists: units, armies, battles ---------- */
+
+.units {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 0.2rem;
+  min-height: 0;
+  margin-right: -0.4rem;
+  padding: 1px 0.4rem 1px 1px;
+  overflow-y: auto;
+}
+
+.unit {
+  position: relative;
+  display: flex;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0 0.6rem;
+  overflow: hidden;
+  text-align: left;
+}
+
+.unit .symbol {
+  color: var(--brass-400);
+}
+
+.unit-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unit-status {
+  margin-left: auto;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* How well it stands, along the foot of the plate */
+.unit .bar {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.unit .bar::after {
+  inset: 0;
+  opacity: 0.85;
+}
+
+/* Only what is worn needs a look. */
+.unit.whole .bar {
+  display: none;
+}
+
+.unit.spent:not([aria-pressed='true']) {
+  background: var(--iron-grain), var(--iron-800);
+  color: var(--text-soft);
+}
+
+.unit.spent .symbol {
+  color: var(--text-soft);
+}
+
+/* ---------- Pictures of equipment ---------- */
+
+/* Models stand on the same light ground everywhere, or the dark ones would be lost on a dark panel. */
+.picture {
+  flex: none;
+  width: var(--width);
+  max-width: 100%;
+  aspect-ratio: 1 / 0.62;
+  border: 1px solid var(--edge);
+  border-radius: 1px;
+  background: radial-gradient(ellipse at 50% 60%, #e4dcb4, #b3aa7e);
+  box-shadow: 0 0 0 1px var(--brass-700), 0 1px 3px rgb(0 0 0 / 0.5);
+}
+
+.equipment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.75rem;
+}
+
+.equipment li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  line-height: 1.15;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.75rem;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+/* ---------- What was reported: slips of paper in a tray ---------- */
+
+.dispatches {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.report {
+  height: 7.5rem;
+  overflow-y: auto;
+  padding: 0.3rem 0;
+  border: 1px solid var(--edge);
+  background: var(--paper-grain), var(--paper-sheet);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.08), inset 0 0 14px rgb(120 88 40 / 0.35);
+  color: var(--ink);
+  font-size: var(--size-small);
+  line-height: 1.25;
+  scrollbar-color: var(--paper-400) transparent;
+}
+
+.report > * {
+  padding: 0.2rem 0.6rem;
+}
+
+.report > * + * {
+  border-top: 1px solid rgb(90 76 51 / 0.22);
+}
+
+/* ---------- The result of a campaign or a battle ---------- */
+
+.banner {
+  position: fixed;
+  z-index: 1;
+  top: 1.25rem;
+  left: calc((100% - var(--side-panel)) / 2);
+  width: min(32rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0.75rem 1rem 1rem;
+  overflow-y: auto;
+  border: 12px solid transparent;
+  border-image: url('../art/frame.svg') 40 / 36px;
+  background: var(--iron-face);
+  background-clip: padding-box;
+  filter: drop-shadow(0 12px 24px rgb(0 0 0 / 0.6));
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+.banner h2 {
+  color: var(--brass-300);
+  font-size: 3.5rem;
+  line-height: 1;
+  outline: none;
+}
+
+.banner-text {
+  margin-top: 0.4rem;
+}
+
+.banner .sides {
+  margin-top: 0.9rem;
+}
+
+.banner .nation-plate {
+  flex: 1 1 7.5rem;
+}
+
+@media (max-width: 900px) {
+  aside {
+    border-top: 1px solid var(--edge);
+    border-left: 0;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 -4px 14px rgb(0 0 0 / 0.4);
+  }
+
+  /* Below the menu button */
+  .banner {
+    top: 4.25rem;
+    max-height: calc(100dvh - 5rem);
+  }
+
+  .banner h2 {
+    font-size: 2.75rem;
+  }
+}

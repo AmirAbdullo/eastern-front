@@ -1,9 +1,11 @@
 import { canInstall, install, onAppChange, update, updateReady } from '../pwa';
 import { part } from '../render/parts';
-import { listenForClicks, soundOn, switchSound } from '../sound';
+import { listenForClicks } from '../sound';
 import { t } from '../text';
-import { currentCampaign, onTheTable, pausesForBattles, switchPause } from './campaign';
+import { currentCampaign, onTheTable } from './campaign';
+import './help';
 import { savesWork } from './saves';
+import { showSwitches } from './settings';
 
 const menu = document.querySelector<HTMLElement>('#menu')!;
 const button = part<HTMLButtonElement>(menu, 'menu-button');
@@ -11,9 +13,6 @@ const list = part(menu, 'menu-list');
 const toCampaign = part(menu, 'to-campaign');
 const installButton = part(menu, 'install');
 const updateButton = part(menu, 'update');
-const soundButton = part(menu, 'sound');
-const pauseButton = part(menu, 'battle-pause');
-const help = document.querySelector<HTMLDialogElement>('#help')!;
 
 /** An update reloads the page, which must not cost the player a campaign the browser cannot keep. */
 const mayUpdate = (): boolean => updateReady() && (savesWork() || !currentCampaign());
@@ -22,10 +21,7 @@ function refresh(): void {
   toCampaign.hidden = !onTheTable();
   installButton.hidden = !canInstall();
   updateButton.hidden = !mayUpdate();
-  for (const [toggle, on] of [[soundButton, soundOn()], [pauseButton, pausesForBattles()]] as const) {
-    toggle.setAttribute('aria-checked', String(on));
-    toggle.querySelector('.state')!.textContent = t(on ? 'menu.on' : 'menu.off');
-  }
+  showSwitches();
   button.classList.toggle('news', mayUpdate());
   button.setAttribute('aria-label', t(mayUpdate() ? 'menu.labelUpdate' : 'menu.label'));
 }
@@ -63,14 +59,6 @@ menu.addEventListener('focusout', (event) => {
   if (event.relatedTarget && !menu.contains(event.relatedTarget as Node)) open(false);
 });
 
-soundButton.addEventListener('click', () => {
-  switchSound(!soundOn());
-  refresh();
-});
-pauseButton.addEventListener('click', () => {
-  switchPause(!pausesForBattles());
-  refresh();
-});
 listenForClicks();
 
 installButton.addEventListener('click', install);
@@ -80,13 +68,3 @@ onAppChange(() => {
   refresh();
   if (!before && mayUpdate()) part(menu, 'menu-news').textContent = t('menu.updateReady');
 });
-
-/* ---------- How to play, from here and from the start screen ---------- */
-
-for (const opener of document.querySelectorAll('[data-action=open-help]')) {
-  opener.addEventListener('click', () => {
-    help.showModal();
-    help.scrollTop = 0;
-  });
-}
-part(help, 'close-help').addEventListener('click', () => help.close());

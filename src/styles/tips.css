@@ -1,0 +1,83 @@
+/* One card for everything that is explained: parts of the page, and what stands on the map */
+
+.tooltip {
+  width: max-content;
+  max-width: 19rem;
+  margin: 0;
+  padding: 0.55rem 0.75rem 0.65rem;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  background: var(--iron-face);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), inset 0 0 0 2px var(--iron-900), inset 0 0 0 3px var(--brass-line), 0 8px 22px rgb(0 0 0 / 0.65);
+  color: var(--text);
+  font-size: var(--size-small);
+  line-height: 1.32;
+  pointer-events: none;
+}
+
+.tooltip:popover-open {
+  position: fixed;
+  inset: auto;
+}
+
+.tooltip-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--brass-200);
+  font-size: var(--size-text);
+}
+
+.tooltip-title kbd {
+  margin-left: auto;
+}
+
+.tooltip-title .icon {
+  color: var(--brass-400);
+}
+
+.tooltip-text {
+  margin-top: 0.2rem;
+  color: #cfccbd;
+}
+
+.tooltip-fact {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin-top: 0.15rem;
+  color: var(--text-soft);
+}
+
+.tooltip-fact strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.tooltip-warning {
+  margin-top: 0.35rem;
+  color: var(--amber);
+  font-weight: 700;
+}
+
+/* The one next to the mouse on the map */
+.tip {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+}
+
+.tip > strong {
+  color: var(--brass-200);
+  font-size: var(--size-text);
+}
+
+.tip .equipment {
+  flex-direction: column;
+  margin: 0.45rem 0;
+}
+
+.tip p {
+  color: #cfccbd;
+}

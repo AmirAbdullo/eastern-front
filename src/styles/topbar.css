@@ -1,0 +1,319 @@
+/* The bar with the clock, over the map and its panel */
+
+#campaign {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.topbar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 0.9rem;
+  min-height: 4rem;
+  padding: 0.4rem 0.9rem 0.4rem 4.25rem;
+  border-bottom: 1px solid var(--edge);
+  background: var(--iron-plate);
+  box-shadow: var(--bevel), inset 0 -4px 0 var(--iron-900), inset 0 -5px 0 var(--brass-line), 0 4px 14px rgb(0 0 0 / 0.5);
+}
+
+.topbar .side {
+  min-height: 2.75rem;
+  padding: 0 0.9rem 0 0.7rem;
+  font-size: 1.5rem;
+}
+
+/* ---------- The calendar: numbers on drums, seen through windows in the brass ---------- */
+
+.window {
+  position: relative;
+  display: inline-block;
+  padding: 0.18em 0.3em 0.12em;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  background: linear-gradient(180deg, #050606, #23282a 42%, #2c3230 50%, #1a1e1d 52%, #050606);
+  box-shadow: 0 0 0 1px var(--brass-500), 0 1px 0 1px rgb(255 255 255 / 0.12), inset 0 0 6px #000;
+  color: #f4ecd6;
+  font: 400 1em / 1 var(--display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.date {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 1.625rem;
+  line-height: 1;
+}
+
+.date .day {
+  min-width: 2.1ch;
+}
+
+.date .month {
+  min-width: 4.3ch;
+}
+
+.date .hour {
+  color: var(--brass-300);
+}
+
+/* Only for readers of the screen and for copying */
+.comma {
+  width: 0;
+  overflow: hidden;
+}
+
+/* ---------- The clock ---------- */
+
+.speed {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border-radius: 2px;
+  background: rgb(0 0 0 / 0.35);
+  box-shadow: var(--sunk);
+}
+
+.speed button {
+  width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0;
+}
+
+.speed .pause {
+  width: 3.25rem;
+}
+
+.speed .pause .icon {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+/* Standing still is the thing to notice, so then the key is brass. */
+.speed .stopped:not(:disabled) {
+  border-color: #2b210d;
+  background: var(--brass-face);
+  box-shadow: inset 0 1px 0 rgb(255 250 225 / 0.7), inset 0 -1px 0 rgb(58 45 20 / 0.6);
+  color: #1d1607;
+}
+
+.pips {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.2rem;
+  height: 1.7rem;
+  padding: 0 0.35rem;
+}
+
+.pips i {
+  width: 0.4rem;
+  height: calc(45% + 13% * var(--step, 0));
+  border-radius: 1px;
+  background: #0b0d0c;
+  box-shadow: inset 0 1px 1px #000, 0 1px 0 rgb(255 255 255 / 0.1);
+}
+
+.pips i:nth-child(2) { --step: 1; }
+.pips i:nth-child(3) { --step: 2; }
+.pips i:nth-child(4) { --step: 3; }
+.pips i:nth-child(5) { --step: 4; }
+
+.pips .on {
+  background: linear-gradient(180deg, #ffe9ad, var(--amber));
+  box-shadow: 0 0 5px rgb(221 159 51 / 0.45);
+}
+
+/* ---------- The focus under way ---------- */
+
+.focus-button {
+  position: relative;
+  justify-content: flex-start;
+  min-width: 13rem;
+  max-width: 20rem;
+  min-height: 2.75rem;
+  overflow: hidden;
+}
+
+.focus-button > .icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--brass-400);
+}
+
+.focus-button .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focus-button .days {
+  margin-left: auto;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  white-space: nowrap;
+}
+
+.focus-button::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--brass-500), var(--brass-300)) 0 / calc(var(--share, 0) * 100%) 100% no-repeat, #0b0d0c;
+  content: '';
+}
+
+.focus-button.free {
+  border-color: var(--amber);
+  color: var(--brass-200);
+}
+
+.focus-button.free > .icon {
+  color: var(--amber);
+}
+
+/* ---------- What there is ---------- */
+
+.purse {
+  gap: 0;
+  min-height: 2.75rem;
+  margin-left: auto;
+  padding: 0;
+}
+
+.purse > span {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 0.35rem;
+  padding: 0 0.7rem;
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* An engraved line between two of them */
+.purse > span + span {
+  border-left: 1px solid rgb(0 0 0 / 0.5);
+  box-shadow: inset 1px 0 0 rgb(255 255 255 / 0.08);
+}
+
+.purse .symbol {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--brass-400);
+}
+
+.purse .short,
+.purse .short .symbol {
+  color: var(--amber);
+}
+
+.purse .flow {
+  display: none;
+}
+
+@media (min-width: 1700px) {
+  .purse .flow {
+    display: flex;
+  }
+}
+
+@media (max-width: 1240px) {
+  .topbar {
+    gap: 0.6rem;
+  }
+
+  .focus-button {
+    min-width: 9rem;
+  }
+
+  .purse > span {
+    padding: 0 0.5rem;
+  }
+}
+
+@media (max-width: 900px) {
+  #campaign {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding: 0.5rem 0.5rem 0.75rem 3.9rem;
+  }
+
+  .date {
+    margin-right: auto;
+  }
+
+  .speed button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .topbar .side {
+    font-size: 1.25rem;
+  }
+}
+
+/* No room for one row on a phone: the clock first, then who and when, then the focus and the factories. */
+@media (max-width: 600px) {
+  .topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-left: 0.5rem;
+  }
+
+  .topbar .speed {
+    grid-column: 1 / -1;
+    margin-left: 3.4rem;
+  }
+
+  .topbar .speed .pause {
+    flex: 1;
+  }
+
+  .topbar .side,
+  .topbar .date {
+    order: 1;
+  }
+
+  .topbar .side {
+    min-height: 2.25rem;
+    padding: 0 0.5rem;
+  }
+
+  .topbar .flag {
+    width: auto;
+    height: 1rem;
+  }
+
+  .date {
+    margin: 0;
+    font-size: 1.375rem;
+  }
+
+  .focus-button,
+  .topbar .purse {
+    order: 2;
+  }
+
+  .focus-button {
+    min-width: 0;
+    max-width: none;
+  }
+
+  .topbar .purse {
+    margin: 0;
+  }
+
+  /* The board has the rest. */
+  .purse > span:not(:first-child) {
+    display: none;
+  }
+}

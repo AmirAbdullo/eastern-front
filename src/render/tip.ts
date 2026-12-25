@@ -8,7 +8,7 @@ export interface Tip {
 }
 
 export function createTip(canvas: HTMLCanvasElement): Tip {
-  const card = element('div', 'tip');
+  const card = element('div', 'tip tooltip');
   card.hidden = true;
   card.setAttribute('aria-hidden', 'true');
   canvas.after(card);

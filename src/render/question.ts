@@ -1,3 +1,5 @@
+import { t } from '../text';
+import { icon } from './icons';
 import { element, flaggedLine } from './parts';
 
 export interface Answer<T extends string> {
@@ -12,6 +14,8 @@ export interface Question<T extends string> {
   readonly answers: readonly Answer<T>[];
   /** What Escape and a click next to the box mean. Without it the question has to be answered. */
   readonly dismiss?: T;
+  /** The answer that cannot be taken back. */
+  readonly grave?: T;
 }
 
 /**
@@ -42,12 +46,16 @@ export function ask<T extends string>(
         button.type = 'button';
         button.dataset.action = `answer-${id}`;
         button.textContent = text;
+        if (id === question.answers[0]!.id) button.className = 'main-button';
+        if (id === question.grave) button.className = 'grave-button';
         button.addEventListener('click', () => answer(id));
         return button;
       }),
     );
     dialog.setAttribute('aria-labelledby', title.id);
-    dialog.replaceChildren(title, ...question.lines.map((line) => flaggedLine('p', '', line, 16)), buttons);
+    const head = element('p', 'kicker', t('question.head'));
+    head.prepend(icon('report'));
+    dialog.replaceChildren(head, title, ...question.lines.map((line) => flaggedLine('p', '', line, 16)), buttons);
 
     const { dismiss } = question;
     const { signal } = done;

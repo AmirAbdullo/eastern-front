@@ -65,4 +65,4 @@ All flags are drawn for this game after written descriptions, with no pictures f
 
 ### Font
 
-Sofia Sans Condensed, under the SIL Open Font License.
+Sofia Sans Condensed, League Gothic and Libre Caslon Text, all under the SIL Open Font License.

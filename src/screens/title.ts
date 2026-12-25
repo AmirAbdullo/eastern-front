@@ -1,17 +1,20 @@
 import { loadMap, map } from '../../data/map';
 import { BadSaveError, readSave, type SavedCampaign } from '../core/campaign/save';
+import type { World } from '../core/campaign/types';
 import { createCampaign, dayOf } from '../core/campaign/world';
 import { countriesOf, countryList, dateOf, longDate, regionList, taskText } from '../render/campaignPanel';
 import { useFlagsOf, whenFlagLoads } from '../render/flags';
 import { whenBaked } from '../render/models/sprites';
 import { element, part, sideButton } from '../render/parts';
+import { productPicture } from '../render/pictures';
 import { ask } from '../render/question';
 import { createMapStage } from '../render/mapStage';
 import { t } from '../text';
 import { standsOf, type Stand } from '../render/stands';
-import type { CampaignState, World } from '../core/campaign/types';
+import type { CampaignState } from '../core/campaign/types';
 import { matchOpen } from './battle';
-import { currentCampaign, loadCampaign, newCampaign } from './campaign';
+import { currentCampaign, loadCampaign, newCampaign, onTheTable, startTutorial } from './campaign';
+import { inLessons } from './teacher';
 import { download, saveUnreadable, savesWork, stored } from './saves';
 import { shapesOf, worldOf, worlds } from './worlds';
 
@@ -37,8 +40,10 @@ export function showTitle(): void {
   // The hex map is taken while a battle of the campaign is open.
   part(screen, 'to-practice').hidden = matchOpen();
   saveFile.hidden = unfinished === null;
+  // Somebody without a campaign is probably new here.
+  part(screen, 'tutorial').classList.toggle('main-button', unfinished === null);
   if (unfinished) {
-    go.textContent = t('title.continue', aboutUnfinished(unfinished));
+    part(go, 'unfinished').textContent = t('title.continue', aboutUnfinished(unfinished));
   }
   note.textContent = !savesWork() ? t('title.noStorage') : saveUnreadable() ? t(`title.${saveUnreadable()!}`) : '';
   askForMap();
@@ -54,6 +59,12 @@ function aboutUnfinished({ player, campaign }: SavedCampaign) {
 
 /* ---------- Picking a campaign ---------- */
 
+/** What is clipped to the cover of each dossier. */
+const covers: Readonly<Record<string, readonly [line: string, nation: string]>> = {
+  world1936: ['building', 'uk'], world1939: ['planes', 'germany'], world1941: ['planes', 'japan'],
+  grandCampaign: ['tanks', 'uk'], barbarossa: ['tanks', 'ussr'], overlord: ['tanks', 'usa'],
+};
+
 const choices = worlds.map(({ scenario: { id } }) => {
   const label = element('label', 'campaign-choice');
   const input = document.createElement('input');
@@ -65,7 +76,15 @@ const choices = worlds.map(({ scenario: { id } }) => {
     pick(id);
     draw();
   });
-  label.append(input, element('span', '', t(`campaign.${id}`)));
+  const [line, nation] = covers[id] ?? ['guns', 'uk'];
+  const words = element('span', 'dossier-words');
+  words.append(
+    element('span', 'dossier-year', t(`campaign.${id}.year`)), ' ', element('strong', 'dossier-name', t(`campaign.${id}.name`)), ' ',
+    element('span', 'dossier-line', t(`campaign.${id}.line`)),
+  );
+  const photo = element('span', 'photo');
+  photo.append(productPicture(line, nation, 128));
+  label.append(input, words, photo);
   return { id, label, input };
 });
 part(screen, 'campaigns').append(...choices.map(({ label }) => label));
@@ -76,6 +95,7 @@ function pick(id: string): void {
   useFlagsOf(picked.scenario.startDate);
   for (const choice of choices) choice.input.checked = choice.id === id;
   const { sides, playable = sides, factions = {}, surprised, aid = [] } = picked.scenario;
+  part(screen, 'briefing-title').textContent = t(`campaign.${id}`);
   part(screen, 'intro').textContent = t(`campaign.${id}.intro`);
   const { victory, deadline } = picked.scenario;
   if (victory) {
@@ -103,7 +123,20 @@ function pick(id: string): void {
   if (aid[0] && !victory) lines.push(t('campaign.aid', { side: t(`side.${aid[0].side}`), date: longDate(aid[0].from) }));
   lines.push(t('campaign.choice'));
   part(screen, 'rules').textContent = lines.join(' ');
-  part(screen, 'sides').replaceChildren(...playable.map((side) => sideButton(side, (chosen) => void start(chosen))));
+  part(screen, 'sides').replaceChildren(...playable.map((side) => {
+    const button = sideButton(side, (chosen) => void start(chosen), noteOn(picked, side));
+    button.dataset.tip = 'nation';
+    return button;
+  }));
+  part(screen, 'sides').classList.toggle('few', playable.length <= 4);
+}
+
+/** Whom a country stands with at the start, or how it is governed. */
+function noteOn({ scenario: { factions = {}, ideologies } }: World, side: string): string {
+  const faction = factions[side];
+  if (!ideologies) return '';
+  const alone = t(`ideology.${ideologies[side] ?? 'neutral'}`);
+  return faction ? t(`faction.${faction}`) : alone[0]!.toUpperCase() + alone.slice(1);
 }
 
 /* ---------- The map in the background: the campaign as it stands ---------- */
@@ -196,6 +229,12 @@ async function start(side: string): Promise<void> {
 go.addEventListener('click', () => {
   if (currentCampaign()) location.hash = currentCampaign()!.campaign.hexBattle ? 'battle' : 'campaign';
   else if (unfinished) void opened(loadCampaign(unfinished));
+});
+
+part(screen, 'tutorial').addEventListener('click', () => {
+  // Whoever only had a look at the start screen goes on with the lesson they were in.
+  if (inLessons() && onTheTable()) location.hash = matchOpen() ? 'battle' : 'campaign';
+  else void opened(startTutorial());
 });
 
 saveFile.addEventListener('click', () => {

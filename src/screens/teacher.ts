@@ -109,7 +109,7 @@ export function teach(desk: Desk | null): void {
     return;
   }
   // What is on top of the map would cover the card, or could not be used while it shows.
-  coach.sit(document.querySelector<HTMLElement>('dialog[open]:not(.question)') ?? document.body);
+  coach.sit(document.querySelector<HTMLElement>('dialog[open]:not(.question)') ?? document.body, desk.screen);
   if (at !== null) {
     at = lessonNow(desk, at);
     const { id, holds } = lessons[at]!;

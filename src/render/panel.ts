@@ -7,8 +7,11 @@ import { hexKey, sameHex, type Hex } from '../core/hex';
 import type { Reach } from '../core/movement';
 import type { BattleState, Ruleset, Unit, Wing } from '../core/types';
 import { t } from '../text';
-import { named } from './named';
-import { element, flaggedLine, fullName, part, showReport, showSide, sideButton, symbolIcon, unitName } from './parts';
+import { fill, flagIcons } from './flags';
+import { icon } from './icons';
+import {
+  counter, element, fact, fullName, gauge, part, setLabel, showReport, showSide, sideButton, symbolIcon, unitName,
+} from './parts';
 import { equipmentRow } from './pictures';
 
 export interface PanelView {
@@ -75,7 +78,7 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
   const banner = part(screen, 'banner');
   const bannerTitle = part(screen, 'banner-title');
   let computerMoves = false;
-  const rows = new Map<string, { button: HTMLButtonElement; status: HTMLElement }>();
+  const rows = new Map<string, { button: HTMLButtonElement; status: HTMLElement; brief: HTMLElement; moves: HTMLElement }>();
   endTurn.addEventListener('click', () => (computerMoves ? actions.skip() : actions.endTurn()));
 
   function rebuildList(units: readonly (Unit | Wing)[]): void {
@@ -87,10 +90,12 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
         button.className = 'unit';
         button.dataset.action = 'select-unit';
         button.dataset.unit = unit.id;
-        const status = element('span', 'unit-status');
-        button.append(symbolIcon(unit.type), element('span', 'unit-name', unitName(unit)), status);
+        const status = element('span', 'for-readers');
+        const [brief, moves] = [element('strong', 'unit-hp'), element('span', 'move-pips')];
+        for (const node of [brief, moves]) node.setAttribute('aria-hidden', 'true');
+        button.append(symbolIcon(unit.type), element('span', 'unit-name', unitName(unit)), moves, brief, element('i', 'bar'), status);
         button.addEventListener('click', () => actions.selectUnit(unit.id));
-        rows.set(unit.id, { button, status });
+        rows.set(unit.id, { button, status, brief, moves });
         const item = document.createElement('li');
         item.append(button);
         return item;
@@ -100,21 +105,27 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
 
   /* ---------- Details ---------- */
 
+  function facts(...items: HTMLElement[]): HTMLElement {
+    const row = element('ul', 'facts');
+    row.append(...items);
+    return row;
+  }
+
   function describeUnit({ state, player }: PanelView, unit: Unit, name: string): HTMLElement[] {
     const def = unitTypeDef(rules, unit.type);
     return [
       element('h2', '', name),
-      equipmentRow([unit]),
-      element('p', '', t(unit.side === player ? 'unit.status' : 'unit.waiting', {
-        hp: unit.hp,
-        maxHp: def.hp,
-        left: unit.movesLeft,
-        total: def.movement,
-        terrain: t(`terrain.${terrainAt(state, unit.hex)}`),
-      })),
-      element('p', 'stats', t('unit.stats', {
-        attack: def.attack, defense: def.defense, range: span(def.range),
-      })),
+      equipmentRow([unit], 92),
+      gauge(t('gauge.strength'), t('tip.unit', { hp: unit.hp, maxHp: def.hp }), unit.hp / def.hp, { icon: 'strength', tip: 'unitStrength' }),
+      unit.side === player
+        ? gauge(t('gauge.moves'), t('gauge.of', { left: unit.movesLeft, total: def.movement }), unit.movesLeft / def.movement, { icon: 'moves', tip: 'moves', level: false })
+        : element('p', 'stats', t('unit.waitingMoves', { total: def.movement })),
+      facts(
+        fact('attack', t('unit.attack'), String(def.attack), 'attackValue'),
+        fact('shield', t('unit.defense'), String(def.defense), 'defenseValue'),
+        fact('focus', t('unit.range'), span(def.range), 'rangeValue'),
+      ),
+      element('p', 'stats', t('unit.where', { terrain: t(`terrain.${terrainAt(state, unit.hex)}`) })),
     ];
   }
 
@@ -136,8 +147,8 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
     const { state, focus, targets } = view;
     const lines = [
       element('h2', '', unitName(wing)),
-      equipmentRow([wing]),
-      element('p', '', t('wing.status', { hp: wing.hp, maxHp: unitTypeDef(rules, wing.type).hp })),
+      equipmentRow([wing], 92),
+      gauge(t('gauge.strength'), t('tip.unit', { hp: wing.hp, maxHp: unitTypeDef(rules, wing.type).hp }), wing.hp / unitTypeDef(rules, wing.type).hp, { icon: 'strength', tip: 'unitStrength' }),
     ];
     const target = focus && targets.find(({ hex }) => sameHex(hex, focus));
     if (target) lines.push(...describeAttack(view, target, forecastStrike(state, rules, wing, target)));
@@ -224,7 +235,9 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
     }
     const { holder, lastTurn } = state.limits;
     const task = t(player === holder ? 'info.defend' : 'info.attack', { turns: lastTurn, flags });
-    return [element('h2', '', title), element('p', '', task), element('p', 'stats', t('info.hint'))];
+    const orders = element('div', 'note-paper');
+    orders.append(element('p', 'kicker', t('campaign.orders')), element('p', '', task));
+    return [element('h2', '', title), orders, element('p', 'stats', t('info.hint'))];
   }
 
   /** Asks for a side before the first battle, and again with the result after each one. */
@@ -268,17 +281,36 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
     bannerTitle.focus();
   }
 
-  function describeFlags(state: BattleState): HTMLElement[] {
+  /** What every side holds, and how close its army is to breaking. */
+  function updateFlags(state: BattleState): void {
     const total = state.objectives.length;
-    return state.sides.map((id) => {
+    fill(flags, state.sides.map((id) => {
       const count = state.objectives.filter(({ owner }) => owner === id).length;
-      const text = t(state.limits ? 'flags.strength' : 'flags.count', {
-        side: named(id), count, total, hp: armyHp(state.units, id), limit: breakingPoint(state, id) ?? 0,
-      });
-      const item = flaggedLine('li', '', text);
+      const [hp, limit] = [armyHp(state.units, id), breakingPoint(state, id)];
+      const item = element('li', '');
+      item.dataset.tip = limit === null ? 'flags' : 'breaking';
       item.style.setProperty('--side', sideLook[id]!.color);
+      const pair = element('span', 'flag-pair');
+      pair.append(...flagIcons(id, 16));
+      item.append(pair, element('strong', 'army-name', t(`side.${id}`)), element('span', 'for-readers', t(state.limits ? 'flags.strength' : 'flags.count', {
+        side: '', count, total, hp, limit: limit ?? 0,
+      })));
+      const held = element('span', 'pennants');
+      held.setAttribute('aria-hidden', 'true');
+      held.append(...state.objectives.map((_, i) => icon('flag', i < count ? 'held' : '')));
+      item.append(held);
+      if (limit !== null) {
+        const start = Math.max(state.limits!.startHp[id]!, 1);
+        const bar = element('span', 'army-bar');
+        bar.setAttribute('aria-hidden', 'true');
+        bar.style.setProperty('--share', String(Math.min(hp / start, 1)));
+        bar.style.setProperty('--breaks', String(limit / start));
+        const number = element('span', 'army-hp', t('gauge.hp', { hp }));
+        number.setAttribute('aria-hidden', 'true');
+        item.append(number, bar);
+      }
       return item;
-    });
+    }));
   }
 
   return {
@@ -287,27 +319,36 @@ export function createPanel(screen: HTMLElement, rules: Ruleset, actions: PanelA
       // Wings come first, because the map does not show them.
       const own = [...state.wings, ...state.units].filter(({ side }) => side === (player ?? state.activeSide));
       const last = state.limits?.lastTurn;
-      turn.textContent = last === undefined
+      fill(turn, counter(last === undefined
         ? t('turn.number', { turn: state.turn })
-        : t('turn.numberOf', { turn: Math.min(state.turn, last), last });
-      showSide(side, state.activeSide);
-      flags.replaceChildren(...describeFlags(state));
+        : t('turn.numberOf', { turn: Math.min(state.turn, last), last })));
+      showSide(side, state.activeSide, 14);
+      updateFlags(state);
       details.replaceChildren(...describe(view));
       showReport(report, view.report);
 
       if (own.length !== rows.size || own.some((unit) => !rows.has(unit.id))) rebuildList(own);
       for (const unit of own) {
-        const { button, status } = rows.get(unit.id)!;
+        const { button, status, brief, moves } = rows.get(unit.id)!;
+        const { hp, movement } = unitTypeDef(rules, unit.type);
+        const [left, all] = 'struck' in unit ? [unit.struck ? 0 : 1, 1] : [unit.movesLeft, movement];
         status.textContent = 'struck' in unit
           ? t(unit.struck ? 'wing.rowSpent' : 'wing.row', { hp: unit.hp })
-          : t('unit.row', { hp: unit.hp, left: unit.movesLeft, total: unitTypeDef(rules, unit.type).movement });
+          : t('unit.row', { hp: unit.hp, left, total: all });
+        brief.textContent = t('gauge.hp', { hp: unit.hp });
+        if (moves.childElementCount !== all) moves.replaceChildren(...Array.from({ length: all }, () => element('i', '')));
+        [...moves.children].forEach((pip, i) => pip.classList.toggle('on', i < left));
+        button.style.setProperty('--share', String(unit.hp / hp));
+        button.classList.toggle('whole', unit.hp === hp);
+        button.dataset.level = unit.hp > hp * 0.6 ? 'good' : unit.hp > hp * 0.3 ? 'fair' : 'poor';
         button.classList.toggle('spent', spent.has(unit.id));
         button.setAttribute('aria-pressed', String(unit.id === (selected ?? view.wing)?.id));
       }
 
       endTurn.disabled = state.victory !== null || player === null;
       computerMoves = !endTurn.disabled && view.computerMoves;
-      endTurn.textContent = t(computerMoves ? 'turn.skip' : 'turn.end');
+      setLabel(endTurn, t(computerMoves ? 'turn.skip' : 'turn.end'), computerMoves ? 'skip' : 'check');
+      endTurn.dataset.tip = computerMoves ? 'skipAhead' : 'endTurn';
       updateBanner(view);
     },
     announce(message) {

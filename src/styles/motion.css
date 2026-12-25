@@ -1,0 +1,134 @@
+/* Things fade and move a few pixels. Nothing here waits for an animation, so nothing blocks a click. */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The old screen fades out over the new one, which is already there and already takes clicks. */
+  .screen {
+    transition: opacity 180ms ease-out, display 180ms allow-discrete;
+  }
+
+  .screen[hidden] {
+    z-index: 1;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .screen > :is(aside, .topbar) {
+    transition: translate var(--calm) var(--out), opacity var(--calm) var(--out);
+  }
+
+  @starting-style {
+    .screen > aside {
+      opacity: 0;
+      translate: 0.75rem 0;
+    }
+
+    .screen > .topbar {
+      opacity: 0;
+      translate: 0 -0.5rem;
+    }
+  }
+
+  .title-box > *,
+  .about-box > * {
+    transition: translate var(--calm) var(--out), opacity var(--calm) var(--out);
+  }
+
+  @starting-style {
+    .title-box > *,
+    .about-box > * {
+      opacity: 0;
+      translate: 0 0.5rem;
+    }
+  }
+
+  /* The map under the lamp drifts, so slowly that nobody sees it start. */
+  .backdrop,
+  #title .gl-map {
+    animation: drift 90s ease-in-out infinite alternate;
+  }
+
+  @keyframes drift {
+    from { transform: scale(1.02); }
+    to { transform: scale(1.09) translate(-1.2%, 1%); }
+  }
+
+  dialog,
+  dialog::backdrop {
+    opacity: 0;
+    transition: opacity var(--quick) ease-out, scale var(--quick) ease-out, translate var(--quick) ease-out, overlay var(--quick) allow-discrete, display var(--quick) allow-discrete;
+  }
+
+  dialog {
+    scale: 0.985;
+    translate: 0 0.5rem;
+  }
+
+  dialog[open],
+  dialog[open]::backdrop {
+    opacity: 1;
+    scale: none;
+    translate: none;
+    transition-duration: var(--calm);
+  }
+
+  @starting-style {
+    dialog[open],
+    dialog[open]::backdrop {
+      opacity: 0;
+    }
+
+    dialog[open] {
+      scale: 0.985;
+      translate: 0 0.5rem;
+    }
+  }
+
+  .menu-list,
+  .banner,
+  .tooltip:popover-open {
+    transition: opacity var(--quick) ease-out, translate var(--quick) ease-out;
+  }
+
+  @starting-style {
+    .menu-list {
+      opacity: 0;
+      translate: 0 -0.4rem;
+    }
+
+    .banner {
+      opacity: 0;
+      translate: 0 -0.75rem;
+    }
+
+    .tooltip:popover-open {
+      opacity: 0;
+    }
+  }
+
+  .toast {
+    animation: toast-in var(--calm) var(--out);
+    transition: opacity var(--quick), translate var(--quick);
+  }
+
+  .toast.leaving {
+    opacity: 0;
+    translate: 1rem 0;
+  }
+
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      translate: 1.5rem 0;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    transition: none !important;
+    animation: none !important;
+  }
+}

@@ -1,5 +1,6 @@
 import { armyHp, unitById, wingById } from '../../core/battle';
 import type { BattleEvent, BattleState } from '../../core/types';
+import { storage } from '../../storage';
 
 /*
  * Counts what happens in a battle, for the report after it. The rules know nothing of it: it only watches the events and
@@ -121,7 +122,7 @@ const nameOf = (state: BattleState): string => {
 
 export function keepTally(tally: Tally, state: BattleState): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ name: nameOf(state), tally }));
+    storage.setItem(KEY, JSON.stringify({ name: nameOf(state), tally }));
   } catch {
     // Without storage, a battle that goes on after a reload counts from there.
   }
@@ -130,7 +131,7 @@ export function keepTally(tally: Tally, state: BattleState): void {
 /** The tally of a battle that was left open, if it is still there and makes sense. */
 export function keptTally(state: BattleState): Tally | null {
   try {
-    const { name, tally } = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { name: string; tally: Tally };
+    const { name, tally } = JSON.parse(storage.getItem(KEY) ?? 'null') as { name: string; tally: Tally };
     if (name !== nameOf(state) || !Array.isArray(tally.start) || !Array.isArray(tally.gone)) return null;
     if (typeof tally.dealt !== 'object' || typeof tally.kills !== 'object' || typeof tally.flags !== 'object') return null;
     const known = new Set(tally.start.map(({ id }) => id));

@@ -2,7 +2,9 @@ import { daysLeft, focusStatus, isMet, treeOf, type FocusStatus } from '../core/
 import type { CampaignState, World } from '../core/campaign/types';
 import { t } from '../text';
 import { conditionText, effectsText } from './focusText';
-import { element, flaggedLine, part } from './parts';
+import { closeFromOutside } from './dialogs';
+import { icon, setIcon, type IconName } from './icons';
+import { element, flaggedLine, part, setLabel } from './parts';
 
 export interface FocusActions {
   pick(focus: string | null): void;
@@ -14,9 +16,12 @@ export interface FocusBoard {
   update(world: World, state: CampaignState, player: string): void;
 }
 
-/** The size of a field in the picture of the tree, and of the card in it. In pixels. */
-const FIELD = { width: 143, height: 104 };
-const CARD = { width: 133, height: 76 };
+/** The size of a field in the picture of the tree, and of the card in it. In sixteenths of the page's text size, so it grows with it. */
+const FIELD = { width: 150, height: 104 };
+const CARD = { width: 138, height: 74 };
+const rem = (value: number) => `${value / 16}rem`;
+
+const branchIcons: Readonly<Record<string, IconName>> = { political: 'flag', industry: 'factory', military: 'infantry' };
 
 /** The dialog with a side's focus tree. A card shows what it does below the tree, where it can be started. */
 export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusActions): FocusBoard {
@@ -30,7 +35,9 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
   let looking: string | null = null;
   let latest: [World, CampaignState, string] | null = null;
   const cards = new Map<string, HTMLButtonElement>();
+  const roads: { readonly path: SVGPathElement; readonly from: string }[] = [];
   part(dialog, 'close').addEventListener('click', () => dialog.close());
+  closeFromOutside(dialog);
   staff.addEventListener('click', () => actions.setStaff(staff.getAttribute('aria-checked') !== 'true'));
   start.addEventListener('click', () => {
     if (start.getAttribute('aria-disabled') === 'true' || !latest || looking === null) return;
@@ -48,11 +55,13 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
     const defs = Object.entries(tree);
     const columns = Math.max(0, ...defs.map(([, { at }]) => at[0])) + 1;
     const rows = Math.max(0, ...defs.map(([, { at }]) => at[1])) + 1;
-    picture.style.width = `${columns * FIELD.width}px`;
-    picture.style.height = `${rows * FIELD.height}px`;
+    picture.style.width = rem(columns * FIELD.width);
+    picture.style.height = rem(rows * FIELD.height);
     const ns = 'http://www.w3.org/2000/svg';
     const lines = document.createElementNS(ns, 'svg');
     lines.setAttribute('aria-hidden', 'true');
+    lines.setAttribute('viewBox', `0 0 ${columns * FIELD.width} ${rows * FIELD.height}`);
+    roads.length = 0;
     const middle = (column: number) => (column + 0.5) * FIELD.width;
     const top = (row: number) => row * FIELD.height + (FIELD.height - CARD.height) / 2;
     for (const [, { at, needs = [] }] of defs) {
@@ -62,6 +71,7 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
         const [x1, y1, x2, y2] = [middle(from[0]), top(from[1]) + CARD.height, middle(at[0]), top(at[1])];
         path.setAttribute('d', `M${x1} ${y1}V${y2 - 14}H${x2}V${y2}`);
         lines.append(path);
+        roads.push({ path, from: need });
       }
     }
     cards.clear();
@@ -71,9 +81,9 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
       card.type = 'button';
       card.dataset.action = 'look-focus';
       card.dataset.focus = id;
-      card.style.left = `${middle(at[0]) - CARD.width / 2}px`;
-      card.style.top = `${top(at[1])}px`;
-      card.append(element('span', 'focus-name', t(`focus.${id}`)), element('span', 'focus-state'));
+      card.style.left = rem(middle(at[0]) - CARD.width / 2);
+      card.style.top = rem(top(at[1]));
+      card.append(icon(branchIcons[branch] ?? 'focus', 'branch'), element('span', 'focus-name', t(`focus.${id}`)), element('span', 'focus-state'));
       card.addEventListener('click', () => look(id));
       cards.set(id, card);
     }
@@ -99,8 +109,10 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
       looking = current ?? Object.keys(tree).find((id) => focusStatus(state, world, player, id) === 'open') ?? Object.keys(tree)[0] ?? null;
     }
     const left = daysLeft(state, world, player);
-    summary.textContent = current === null ? t('focus.none')
+    const said = current === null ? t('focus.none')
       : t('focus.now', { focus: t(`focus.${current}`), days: Math.max(Math.ceil(left), 1) });
+    if (summary.textContent !== said) summary.textContent = said;
+    summary.classList.toggle('short', current === null);
     const does = state.industry[player]!.staff.focuses;
     staff.setAttribute('aria-checked', String(does));
     part(staff, 'state').textContent = t(does ? 'menu.on' : 'menu.off');
@@ -108,12 +120,17 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
       const status = focusStatus(state, world, player, id);
       card.dataset.status = status;
       card.setAttribute('aria-pressed', String(id === looking));
-      card.querySelector('.focus-state')!.textContent = shortState(status, tree[id]!.days, left);
+      const line = card.querySelector('.focus-state')!;
+      const text = shortState(status, tree[id]!.days, left);
+      if (line.textContent !== text) line.textContent = text;
+      if (status === 'done') setIcon(line, 'check');
+      if (status === 'current') card.style.setProperty('--share', String(1 - left / tree[id]!.days));
     }
+    for (const { path, from } of roads) path.classList.toggle('done', focusStatus(state, world, player, from) === 'done');
     if (looking === null) return;
     const def = tree[looking]!;
     const status = focusStatus(state, world, player, looking);
-    const lines = [element('h3', '', t(`focus.${looking}`)), flaggedLine('p', '', effectsText(def))];
+    const lines = [element('h3', '', t(`focus.${looking}`)), flaggedLine('p', 'effects', effectsText(def), 15)];
     const open = (def.needs ?? []).filter((id) => !['done', 'pointless'].includes(focusStatus(state, world, player, id)));
     const unmet = (def.when ?? []).filter((condition) => !isMet(state, world, player, condition));
     const names = (ids: readonly string[]) => new Intl.ListFormat('en-GB').format(ids.map((id) => t(`focus.${id}`)));
@@ -126,7 +143,7 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
       if (conditions.length > 0) lines.push(flaggedLine('p', 'conditions', conditions.join(' ')));
     } else lines.push(element('p', 'conditions', t(`focusAbout.${status}`)));
     about.replaceChildren(...lines);
-    start.textContent = status === 'current' ? t('focus.stop') : t('focus.start', { days: def.days });
+    setLabel(start, status === 'current' ? t('focus.stop') : t('focus.start', { days: def.days }), status === 'current' ? 'halt' : 'focus');
     start.setAttribute('aria-disabled', String(status !== 'open' && status !== 'current'));
   }
 

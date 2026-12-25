@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#232a22" />
+    <meta name="theme-color" content="#161a19" />
     <link rel="icon" href="./favicon.ico" sizes="48x48" />
     <link rel="icon" href="./favicon.svg" sizes="any" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon-180x180.png" />
@@ -12,42 +12,56 @@
     <h1 class="for-readers" data-text="app.title"></h1>
     <a class="skip" href="#title" data-text="app.skip"></a>
     <div id="menu">
-      <button type="button" class="menu-button" aria-expanded="false" aria-controls="menu-list" data-action="toggle-menu" data-label="menu.label">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
-      </button>
+      <button type="button" class="menu-button" aria-expanded="false" aria-controls="menu-list" data-action="toggle-menu" data-icon="menu" data-label="menu.label" data-tip="menu"></button>
       <nav class="menu-list" id="menu-list" data-label="menu.label" hidden>
-        <a href="#title" data-action="open-title" data-text="screen.title"></a>
-        <a class="to-campaign" href="#campaign" data-action="menu-campaign" data-text="screen.campaign"></a>
-        <button type="button" data-action="open-help" data-text="help.title"></button>
-        <a href="#about" data-action="open-about" data-text="about.title"></a>
-        <button type="button" class="sound toggle" role="switch" data-action="toggle-sound"><span data-text="menu.sound"></span><span class="state" aria-hidden="true"></span></button>
-        <button type="button" class="battle-pause toggle" role="switch" data-action="pause-for-battles"><span data-text="clock.pauseForBattles"></span><span class="state" aria-hidden="true"></span></button>
-        <button type="button" class="install" data-action="install" data-text="menu.install" hidden></button>
-        <button type="button" class="update" data-action="update" data-text="menu.update" hidden></button>
-        <button type="button" class="quit" data-action="quit" data-only="desktop" data-text="menu.quit" hidden></button>
+        <a href="#title" data-action="open-title" data-icon="star"><span data-text="screen.title"></span></a>
+        <a class="to-campaign" href="#campaign" data-action="menu-campaign" data-icon="overview"><span data-text="screen.campaign"></span></a>
+        <button type="button" data-action="open-help" data-icon="help"><span data-text="help.title"></span></button>
+        <button type="button" data-action="open-settings" data-icon="settings"><span data-text="settings.title"></span></button>
+        <a href="#about" data-action="open-about" data-icon="info"><span data-text="about.title"></span></a>
+        <button type="button" class="sound toggle" role="switch" data-action="toggle-sound" data-icon="soundOn"><span data-text="menu.sound"></span><span class="state" aria-hidden="true"></span></button>
+        <button type="button" class="fullscreen toggle" role="switch" data-action="toggle-fullscreen" data-icon="fullscreen"><span data-text="settings.fullscreen"></span><span class="state" aria-hidden="true"></span></button>
+        <button type="button" class="install" data-action="install" data-icon="install" hidden><span data-text="menu.install"></span></button>
+        <button type="button" class="update" data-action="update" data-icon="update" hidden><span data-text="menu.update"></span></button>
+        <button type="button" class="quit" data-action="quit" data-only="desktop" data-icon="back" hidden><span data-text="menu.quit"></span></button>
       </nav>
       <p class="menu-news for-readers" role="status"></p>
     </div>
     <div class="screen" id="title" hidden>
+      <canvas class="backdrop" aria-hidden="true"></canvas>
       <main class="title-box" tabindex="-1">
-        <p class="game-name" aria-hidden="true" data-text="app.title"></p>
-        <button type="button" class="continue main-button" data-action="continue" hidden></button>
+        <div class="masthead">
+          <p class="game-name" aria-hidden="true" data-text="app.title"></p>
+          <p class="tagline" data-text="title.tagline"></p>
+        </div>
+        <nav class="title-menu" data-label="title.menu" data-tip-side="right">
+          <button type="button" class="continue main-button" data-action="continue" data-icon="play" hidden><span class="label"><strong data-text="title.goOn"></strong> <span class="unfinished"></span></span></button>
+          <button type="button" class="tutorial" data-action="start-tutorial" data-icon="medal"><span class="label"><strong data-text="title.tutorial"></strong> <span class="unfinished" data-text="title.tutorialAbout"></span></span></button>
+          <a class="to-practice" href="#practice" data-action="open-practice" data-icon="war" data-tip="practice"><span data-text="screen.practice"></span></a>
+          <button type="button" class="load-file" data-action="load-file" data-icon="load" data-tip="loadFile"><span data-text="title.loadFile"></span></button>
+          <button type="button" class="save-file" data-action="save-file" data-icon="save" data-tip="saveFile" hidden><span data-text="title.saveFile"></span></button>
+          <button type="button" class="open-help" data-action="open-help" data-icon="help"><span data-text="help.title"></span></button>
+          <button type="button" data-action="open-settings" data-icon="settings"><span data-text="settings.title"></span></button>
+          <a href="#about" data-action="open-about" data-icon="info"><span data-text="about.title"></span></a>
+          <button type="button" class="quit" data-action="quit" data-only="desktop" data-icon="back" hidden><span data-text="menu.quit"></span></button>
+          <input type="file" class="file-picker" accept=".json,application/json" data-label="title.loadFile" hidden />
+        </nav>
+        <p class="note" role="status"></p>
         <fieldset class="campaigns">
           <legend data-text="title.campaigns"></legend>
         </fieldset>
-        <p class="intro"></p>
-        <ul class="tasks"></ul>
-        <p class="rules"></p>
-        <div class="sides"></div>
-        <div class="more">
-          <button type="button" class="open-help" data-action="open-help" data-text="help.title"></button>
-          <a class="to-practice" href="#practice" data-action="open-practice" data-text="screen.practice"></a>
-          <button type="button" class="save-file" data-action="save-file" data-text="title.saveFile" hidden></button>
-          <button type="button" class="load-file" data-action="load-file" data-text="title.loadFile"></button>
-          <input type="file" class="file-picker" accept=".json,application/json" data-label="title.loadFile" hidden />
-          <button type="button" class="quit" data-action="quit" data-only="desktop" data-text="menu.quit" hidden></button>
-        </div>
-        <p class="note" role="status"></p>
+        <section class="briefing" aria-labelledby="briefing-title">
+          <div class="orders">
+            <h2 class="briefing-title" id="briefing-title"></h2>
+            <p class="intro"></p>
+            <ul class="tasks"></ul>
+            <p class="rules"></p>
+          </div>
+          <div class="nations" role="group" aria-labelledby="nations-title">
+            <h2 class="nations-title" id="nations-title" data-text="title.nations"></h2>
+            <div class="sides"></div>
+          </div>
+        </section>
         <section class="consent" aria-labelledby="consent-text" hidden>
           <p id="consent-text" data-text="consent.text"></p>
           <div class="more">
@@ -57,10 +71,11 @@
         </section>
         <dialog class="question" id="title-question"></dialog>
       </main>
-      <canvas class="backdrop" aria-hidden="true"></canvas>
     </div>
     <div class="screen" id="about" hidden>
       <main class="about-box" tabindex="-1">
+        <div class="sheet">
+        <p class="kicker" data-text="app.title"></p>
         <h2 data-text="about.title"></h2>
         <p data-text="about.game"></p>
         <p data-text="about.numbers"></p>
@@ -80,35 +95,33 @@
         <p data-text="about.flags"></p>
         <p><span data-text="about.font"></span> <a href="https://openfontlicense.org" target="_blank" rel="noopener" data-action="font-license" data-text="about.fontLicense"></a></p>
         <p class="version"></p>
+        </div>
       </main>
     </div>
     <div class="screen" id="campaign" hidden>
       <header class="topbar">
         <p class="side"></p>
-        <p class="date"></p>
+        <p class="date" data-tip="date"></p>
         <div class="speed" role="group" data-label="clock.label">
-          <button type="button" class="pause" data-action="toggle-pause">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M7 5v14M17 5v14" /><path class="arrow" d="M7 4l13 8-13 8z" /></svg>
-          </button>
-          <button type="button" class="slower" data-action="slower" data-label="clock.slower">−</button>
-          <span class="pips" role="img"></span>
-          <button type="button" class="faster" data-action="faster" data-label="clock.faster">+</button>
+          <button type="button" class="pause" data-action="toggle-pause" data-tip="pause"></button>
+          <button type="button" class="slower" data-action="slower" data-icon="slower" data-label="clock.slower" data-tip="slower"></button>
+          <span class="pips" role="img" data-tip="speed"></span>
+          <button type="button" class="faster" data-action="faster" data-icon="faster" data-label="clock.faster" data-tip="faster"></button>
         </div>
-        <button type="button" class="focus-button" data-action="open-focuses"></button>
+        <button type="button" class="focus-button" data-action="open-focuses" data-icon="focus"><span class="label"></span><span class="days"></span></button>
         <button type="button" class="purse" data-action="open-production"></button>
       </header>
       <main>
         <canvas class="map" id="campaign-map" tabindex="0" role="application" data-label="campaignMap.label" aria-describedby="campaign-help"></canvas>
-        <div class="zoom">
-          <button type="button" data-action="overview" data-label="map.overview">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
-          </button>
-          <button type="button" data-action="zoom-in" data-label="map.zoomIn">+</button>
-          <button type="button" data-action="zoom-out" data-label="map.zoomOut">−</button>
+        <div class="zoom" data-tip-side="right">
+          <button type="button" data-action="overview" data-icon="overview" data-label="map.overview" data-tip="overview"></button>
+          <button type="button" data-action="zoom-in" data-icon="plus" data-label="map.zoomIn" data-tip="zoomIn"></button>
+          <button type="button" data-action="zoom-out" data-icon="minus" data-label="map.zoomOut" data-tip="zoomOut"></button>
         </div>
         <div class="corner">
-          <a class="switch" href="#battle" data-action="open-battle" data-text="screen.backToBattle" hidden></a>
+          <a class="switch" href="#battle" data-action="open-battle" data-icon="battle" hidden><span data-text="screen.backToBattle"></span></a>
         </div>
+        <div class="toasts" role="group" data-label="toast.label"></div>
         <section class="banner" aria-labelledby="campaign-banner-title">
           <h2 class="banner-title" id="campaign-banner-title" tabindex="-1"></h2>
           <p class="banner-text"></p>
@@ -117,50 +130,53 @@
         <p id="campaign-help" class="for-readers" data-text="campaignMap.help"></p>
         <dialog class="question" id="campaign-question"></dialog>
       </main>
-      <aside>
+      <aside data-tip-side="left">
         <section class="details"></section>
         <div class="actions">
-          <button type="button" class="fight main-button" data-action="fight-battle" data-text="battle.fight" hidden></button>
-          <button type="button" class="halt" data-action="halt" data-text="army.halt" hidden></button>
-          <button type="button" class="join" data-action="join-faction" hidden></button>
-          <button type="button" class="declare" data-action="declare-war" hidden></button>
+          <button type="button" class="fight main-button" data-action="fight-battle" data-icon="war" data-tip="fight" hidden><span data-text="battle.fight"></span></button>
+          <button type="button" class="halt" data-action="halt" data-icon="halt" data-tip="halt" hidden><span data-text="army.halt"></span></button>
+          <button type="button" class="join" data-action="join-faction" data-icon="faction" data-tip="join" hidden><span class="label"></span></button>
+          <button type="button" class="declare" data-action="declare-war" data-icon="war" data-tip="declare" hidden><span class="label"></span></button>
         </div>
         <div class="army" hidden>
           <div class="tools">
-            <button type="button" class="run main-button" data-action="run-plan"></button>
-            <button type="button" data-action="draw-line" data-tool="line" data-text="group.line"></button>
-            <button type="button" data-action="draw-arrow" data-tool="arrow" data-text="group.arrow"></button>
-            <button type="button" data-action="draw-front" data-tool="front" data-text="group.front"></button>
-            <button type="button" data-action="add-units" data-tool="units" data-text="group.units"></button>
+            <button type="button" class="run main-button" data-action="run-plan" data-tip="run"><span class="label"></span></button>
+            <button type="button" data-action="draw-line" data-tool="line" data-icon="line" data-tip="drawLine"><span data-text="group.line"></span></button>
+            <button type="button" data-action="draw-arrow" data-tool="arrow" data-icon="arrow" data-tip="drawArrow"><span data-text="group.arrow"></span></button>
+            <button type="button" data-action="draw-front" data-tool="front" data-icon="front" data-tip="drawFront"><span data-text="group.front"></span></button>
+            <button type="button" data-action="add-units" data-tool="units" data-icon="units" data-tip="addUnits"><span data-text="group.units"></span></button>
           </div>
           <div class="stances" role="group" data-label="group.stance">
-            <button type="button" data-action="stance" data-stance="careful" data-text="stance.careful"></button>
-            <button type="button" data-action="stance" data-stance="balanced" data-text="stance.balanced"></button>
-            <button type="button" data-action="stance" data-stance="bold" data-text="stance.bold"></button>
+            <button type="button" data-action="stance" data-stance="careful" data-tip="careful" data-text="stance.careful"></button>
+            <button type="button" data-action="stance" data-stance="balanced" data-tip="balanced" data-text="stance.balanced"></button>
+            <button type="button" data-action="stance" data-stance="bold" data-tip="bold" data-text="stance.bold"></button>
           </div>
           <div class="tools">
-            <button type="button" class="recruits" data-action="recruits" data-text="group.recruits"></button>
-            <button type="button" class="disband" data-action="disband" data-text="group.disband"></button>
+            <button type="button" class="recruits" data-action="recruits" data-icon="training" data-tip="recruits"><span data-text="group.recruits"></span></button>
+            <button type="button" class="disband" data-action="disband" data-icon="disband" data-tip="disband"><span data-text="group.disband"></span></button>
           </div>
         </div>
         <div class="assign" role="group" data-label="group.assign" hidden></div>
         <div class="train" hidden></div>
-        <div class="report"></div>
         <h2 class="list-title"></h2>
         <ul class="units"></ul>
+        <section class="dispatches" aria-labelledby="dispatches-title">
+          <h2 id="dispatches-title" data-text="report.title"></h2>
+          <div class="report"></div>
+        </section>
       </aside>
       <p class="live for-readers" aria-live="polite"></p>
     </div>
     <div class="screen" id="battle" hidden>
       <main>
         <canvas class="map" id="battle-map" tabindex="0" role="application" data-label="map.label" aria-describedby="battle-help"></canvas>
-        <div class="zoom">
-          <button type="button" data-action="zoom-in" data-label="map.zoomIn">+</button>
-          <button type="button" data-action="zoom-out" data-label="map.zoomOut">−</button>
+        <div class="zoom" data-tip-side="right">
+          <button type="button" data-action="zoom-in" data-icon="plus" data-label="map.zoomIn" data-tip="zoomIn"></button>
+          <button type="button" data-action="zoom-out" data-icon="minus" data-label="map.zoomOut" data-tip="zoomOut"></button>
         </div>
         <div class="corner">
-          <button type="button" class="finish" data-action="finish-match" data-text="battle.finish" hidden></button>
-          <a class="switch" href="#campaign" data-action="open-campaign" data-text="screen.campaign" hidden></a>
+          <button type="button" class="finish" data-action="finish-match" data-icon="skip" data-tip="finish" hidden><span data-text="battle.finish"></span></button>
+          <a class="switch" href="#campaign" data-action="open-campaign" data-icon="overview" data-tip="toCampaign" hidden><span data-text="screen.campaign"></span></a>
         </div>
         <section class="banner" aria-labelledby="battle-banner-title">
           <h2 class="banner-title" id="battle-banner-title" tabindex="-1"></h2>
@@ -169,84 +185,130 @@
         </section>
         <p id="battle-help" class="for-readers" data-text="map.help"></p>
       </main>
-      <aside>
+      <aside data-tip-side="left">
         <header>
-          <p class="turn"></p>
+          <p class="turn" data-tip="turn"></p>
           <p class="side"></p>
         </header>
         <ul class="flags"></ul>
         <section class="details"></section>
-        <div class="report"></div>
+        <section class="dispatches" aria-labelledby="battle-report-title">
+          <h2 id="battle-report-title" data-text="report.battle"></h2>
+          <div class="report"></div>
+        </section>
         <h2 class="list-title" data-text="unit.listTitle"></h2>
         <ul class="units"></ul>
-        <button type="button" class="end-turn" data-action="end-turn" data-text="turn.end"></button>
+        <button type="button" class="end-turn main-button" data-action="end-turn"><span class="label" data-text="turn.end"></span></button>
       </aside>
       <p class="live for-readers" aria-live="polite"></p>
     </div>
-    <dialog class="help board" id="production" aria-labelledby="production-title">
-      <header>
-        <h2 id="production-title" tabindex="-1" autofocus data-text="production.title"></h2>
-        <button type="button" class="close" data-action="close-production" data-text="help.close"></button>
+    <dialog class="board" id="production" aria-labelledby="production-title">
+      <header class="board-head">
+        <h2 id="production-title" tabindex="-1" autofocus data-icon="factory"><span data-text="production.title"></span></h2>
+        <p class="summary" role="status"></p>
+        <button type="button" class="close" data-action="close-production" data-icon="close" data-label="help.close" data-tip="close"></button>
       </header>
-      <p class="summary" role="status"></p>
-      <div class="staff">
-        <button type="button" role="switch" class="staff-lines" data-action="staff-lines"><span data-text="production.staffLines"></span> <span class="state"></span></button>
-        <button type="button" role="switch" class="staff-training" data-action="staff-training"><span data-text="production.staffTraining"></span> <span class="state"></span></button>
+      <div class="board-body">
+        <div class="staff">
+          <button type="button" role="switch" class="staff-lines toggle" data-action="staff-lines" data-tip="staffLines"><span data-text="production.staffLines"></span> <span class="state"></span></button>
+          <button type="button" role="switch" class="staff-training toggle" data-action="staff-training" data-tip="staffTraining"><span data-text="production.staffTraining"></span> <span class="state"></span></button>
+        </div>
+        <ul class="resources"></ul>
+        <ul class="lines"></ul>
+        <p class="note" data-text="production.note"></p>
       </div>
-      <ul class="resources"></ul>
-      <ul class="lines"></ul>
-      <p class="note" data-text="production.note"></p>
     </dialog>
-    <dialog class="help board" id="focuses" aria-labelledby="focuses-title">
-      <header>
-        <h2 id="focuses-title" tabindex="-1" autofocus data-text="focus.title"></h2>
-        <button type="button" class="close" data-action="close-focuses" data-text="help.close"></button>
+    <dialog class="board" id="focuses" aria-labelledby="focuses-title">
+      <header class="board-head">
+        <h2 id="focuses-title" tabindex="-1" autofocus data-icon="focus"><span data-text="focus.title"></span></h2>
+        <p class="summary" role="status"></p>
+        <div class="staff">
+          <button type="button" role="switch" class="staff-focuses toggle" data-action="staff-focuses" data-tip="staffFocuses"><span data-text="focus.staff"></span> <span class="state"></span></button>
+        </div>
+        <button type="button" class="close" data-action="close-focuses" data-icon="close" data-label="help.close" data-tip="close"></button>
       </header>
-      <p class="summary" role="status"></p>
-      <div class="staff">
-        <button type="button" role="switch" class="staff-focuses" data-action="staff-focuses"><span data-text="focus.staff"></span> <span class="state"></span></button>
-      </div>
       <div class="tree-frame"><div class="tree"></div></div>
       <footer>
         <div class="about-focus" aria-live="polite"></div>
-        <button type="button" class="start-focus main-button" data-action="start-focus"></button>
+        <button type="button" class="start-focus main-button" data-action="start-focus"><span class="label"></span></button>
       </footer>
     </dialog>
-    <dialog class="help" id="help" aria-labelledby="help-title">
-      <h2 id="help-title" tabindex="-1" autofocus data-text="help.title"></h2>
-      <h3 data-text="help.campaign"></h3>
-      <ul>
-        <li data-text="help.goal"></li>
-        <li data-text="help.time"></li>
-        <li data-text="help.march"></li>
-        <li data-text="help.armies"></li>
-        <li data-text="help.plans"></li>
-        <li data-text="help.clash"></li>
-        <li data-text="help.focuses"></li>
-        <li data-text="help.world"></li>
-        <li data-text="help.production"></li>
-        <li data-text="help.train"></li>
-        <li data-text="help.minor"></li>
-        <li data-text="help.supply"></li>
-        <li data-text="help.sea"></li>
-        <li data-text="help.retreat"></li>
-      </ul>
-      <h3 data-text="help.battle"></h3>
-      <ul>
-        <li data-text="help.fight"></li>
-        <li data-text="help.win"></li>
-        <li data-text="help.units"></li>
-        <li data-text="help.air"></li>
-        <li data-text="help.ground"></li>
-      </ul>
-      <h3 data-text="help.controls"></h3>
-      <ul>
-        <li data-text="help.map"></li>
-        <li data-text="help.keys"></li>
-        <li data-only="desktop" data-text="help.fullscreen" hidden></li>
-        <li data-text="help.saving"></li>
-      </ul>
-      <button type="button" class="close-help main-button" data-action="close-help" data-text="help.close"></button>
+    <dialog class="board" id="settings" aria-labelledby="settings-title">
+      <header class="board-head">
+        <h2 id="settings-title" tabindex="-1" autofocus data-icon="settings"><span data-text="settings.title"></span></h2>
+        <button type="button" class="close" data-action="close-settings" data-icon="close" data-label="help.close" data-tip="close"></button>
+      </header>
+      <div class="board-body">
+        <section aria-labelledby="settings-sound">
+          <h3 id="settings-sound" data-text="settings.sound"></h3>
+          <button type="button" role="switch" class="sound toggle" data-action="toggle-sound" data-icon="soundOn"><span data-text="menu.sound"></span> <span class="state" aria-hidden="true"></span></button>
+          <label class="slider"><span data-text="settings.master"></span><input type="range" min="0" max="100" step="5" data-action="set-volume" data-channel="master" /><output></output></label>
+          <label class="slider"><span data-text="settings.music"></span><input type="range" min="0" max="100" step="5" data-action="set-volume" data-channel="music" /><output></output></label>
+          <label class="slider"><span data-text="settings.effects"></span><input type="range" min="0" max="100" step="5" data-action="set-volume" data-channel="effects" /><output></output></label>
+        </section>
+        <section aria-labelledby="settings-game">
+          <h3 id="settings-game" data-text="settings.game"></h3>
+          <button type="button" role="switch" class="battle-pause toggle" data-action="pause-for-battles" data-icon="pause"><span><span data-text="clock.pauseForBattles"></span> <small data-text="settings.pauseAbout"></small></span> <span class="state" aria-hidden="true"></span></button>
+          <button type="button" role="switch" class="hints toggle" data-action="toggle-hints" data-icon="info"><span><span data-text="settings.hints"></span> <small data-text="settings.hintsAbout"></small></span> <span class="state" aria-hidden="true"></span></button>
+        </section>
+        <section aria-labelledby="settings-screen">
+          <h3 id="settings-screen" data-text="settings.screen"></h3>
+          <button type="button" role="switch" class="fullscreen toggle" data-action="toggle-fullscreen" data-icon="fullscreen"><span data-text="settings.fullscreen"></span> <span class="state" aria-hidden="true"></span></button>
+        </section>
+        <section class="statistics-settings" aria-labelledby="settings-statistics" hidden>
+          <h3 id="settings-statistics" data-text="settings.statistics"></h3>
+          <button type="button" role="switch" class="statistics-switch toggle" data-action="switch-statistics" data-icon="organization"><span><span data-text="settings.count"></span> <small data-text="settings.countAbout"></small></span> <span class="state" aria-hidden="true"></span></button>
+        </section>
+      </div>
+    </dialog>
+    <dialog class="board" id="help" aria-labelledby="help-title">
+      <header class="board-head">
+        <h2 id="help-title" tabindex="-1" autofocus data-icon="help"><span data-text="help.title"></span></h2>
+        <div class="tabs" role="tablist" data-label="help.title">
+          <button type="button" role="tab" id="help-tab-campaign" aria-controls="help-campaign" data-action="help-tab" data-text="help.campaign"></button>
+          <button type="button" role="tab" id="help-tab-battle" aria-controls="help-battle" data-action="help-tab" data-text="help.battle"></button>
+          <button type="button" role="tab" id="help-tab-controls" aria-controls="help-controls" data-action="help-tab" data-text="help.controls"></button>
+        </div>
+        <button type="button" class="close close-help" data-action="close-help" data-icon="close" data-label="help.close" data-tip="close"></button>
+      </header>
+      <div class="manual">
+        <div class="page" role="tabpanel" id="help-campaign" aria-labelledby="help-tab-campaign" tabindex="0">
+          <ul>
+            <li data-icon="star"><h3 data-text="helpTitle.goal"></h3><p data-text="help.goal"></p></li>
+            <li data-icon="calendar"><h3 data-text="helpTitle.time"></h3><p data-text="help.time"></p></li>
+            <li data-icon="army"><h3 data-text="helpTitle.armies"></h3><p data-text="help.armies"></p></li>
+            <li data-icon="arrow"><h3 data-text="helpTitle.plans"></h3><p data-text="help.plans"></p></li>
+            <li data-icon="moves"><h3 data-text="helpTitle.march"></h3><p data-text="help.march"></p></li>
+            <li data-icon="battle"><h3 data-text="helpTitle.clash"></h3><p data-text="help.clash"></p></li>
+            <li data-icon="focus"><h3 data-text="helpTitle.focuses"></h3><p data-text="help.focuses"></p></li>
+            <li data-icon="overview"><h3 data-text="helpTitle.world"></h3><p data-text="help.world"></p></li>
+            <li data-icon="factory"><h3 data-text="helpTitle.production"></h3><p data-text="help.production"></p></li>
+            <li data-icon="training"><h3 data-text="helpTitle.train"></h3><p data-text="help.train"></p></li>
+            <li data-icon="steel"><h3 data-text="helpTitle.minor"></h3><p data-text="help.minor"></p></li>
+            <li data-icon="supply"><h3 data-text="helpTitle.supply"></h3><p data-text="help.supply"></p></li>
+            <li data-icon="sea"><h3 data-text="helpTitle.sea"></h3><p data-text="help.sea"></p></li>
+            <li data-icon="regionLost"><h3 data-text="helpTitle.retreat"></h3><p data-text="help.retreat"></p></li>
+          </ul>
+        </div>
+        <div class="page" role="tabpanel" id="help-battle" aria-labelledby="help-tab-battle" tabindex="0" hidden>
+          <ul>
+            <li data-icon="war"><h3 data-text="helpTitle.fight"></h3><p data-text="help.fight"></p></li>
+            <li data-icon="flag"><h3 data-text="helpTitle.win"></h3><p data-text="help.win"></p></li>
+            <li data-icon="infantry"><h3 data-text="helpTitle.units"></h3><p data-text="help.units"></p></li>
+            <li data-icon="air"><h3 data-text="helpTitle.air"></h3><p data-text="help.air"></p></li>
+            <li data-icon="hills"><h3 data-text="helpTitle.ground"></h3><p data-text="help.ground"></p></li>
+          </ul>
+        </div>
+        <div class="page" role="tabpanel" id="help-controls" aria-labelledby="help-tab-controls" tabindex="0" hidden>
+          <ul>
+            <li data-icon="overview"><h3 data-text="helpTitle.map"></h3><p data-text="help.map"></p></li>
+            <li data-icon="info"><h3 data-text="helpTitle.tips"></h3><p data-text="help.tips"></p></li>
+            <li data-icon="save"><h3 data-text="helpTitle.saving"></h3><p data-text="help.saving"></p></li>
+          </ul>
+          <h3 class="keys-title" data-text="help.keysTitle"></h3>
+          <dl class="keys"></dl>
+        </div>
+      </div>
     </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>

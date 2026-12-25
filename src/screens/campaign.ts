@@ -10,12 +10,13 @@ import type { SavedCampaign } from '../core/campaign/save';
 import { canGuard, frontRegions } from '../core/campaign/groups';
 import type { ArmyGroup, CampaignEvent, CampaignState, CampaignUnit, Order, World } from '../core/campaign/types';
 import {
-  areEnemies, areFriends, armyIn, createCampaign, isThere, neighborsOf, onGround, regionDef, sharesVictory, suppliedRegions,
+  areEnemies, areFriends, armyIn, createCampaign, dayOf, isThere, neighborsOf, onGround, regionDef, sharesVictory, suppliedRegions,
   ticksPerDay,
 } from '../core/campaign/world';
 import type { Point } from '../core/hex';
 import {
-  countDays, countUnits, createCampaignPanel, dateOf, groupName, leanPercent, meanOrg, regionName, totalHp, type News, type Tool,
+  countDays, countUnits, createCampaignPanel, dateOf, groupName, leanPercent, meanOrg, regionName, shortDate, totalHp, type News, type NewsKind,
+  type Tool,
 } from '../render/campaignPanel';
 import { listenToMap } from '../render/input';
 import { useFlagsOf, whenFlagLoads } from '../render/flags';
@@ -24,6 +25,7 @@ import { named, plain } from '../render/named';
 import { element, flaggedLine, nationChips } from '../render/parts';
 import { equipmentRow } from '../render/pictures';
 import { createTip } from '../render/tip';
+import { createToasts } from '../render/toasts';
 import { reducedMotion } from '../render/motion';
 import { createMover } from '../render/mover';
 import { DOT_REACH, isFar } from '../render/overview';
@@ -67,7 +69,7 @@ const screen = document.querySelector<HTMLElement>('#campaign')!;
 const canvas = screen.querySelector<HTMLCanvasElement>('.map')!;
 const bar = screen.querySelector<HTMLElement>('.topbar')!;
 // The news hang below it on small screens.
-new ResizeObserver(() => screen.style.setProperty('--bar', `${bar.offsetHeight}px`)).observe(bar);
+new ResizeObserver(() => document.documentElement.style.setProperty('--bar', `${bar.offsetHeight}px`)).observe(bar);
 const toBattle = screen.querySelector<HTMLElement>('[data-action=open-battle]')!;
 
 /* ---------- State: the campaign itself, and what the player is looking at ---------- */
@@ -207,6 +209,11 @@ const panel = createCampaignPanel(screen, campaignRules, {
   newCampaign: (side) => void newCampaign(world.scenario.id, side),
 });
 
+const toasts = createToasts(screen.querySelector<HTMLElement>('.toasts')!, (region) => {
+  look(region);
+  viewport.show(centerOf(region), RIM);
+});
+
 const production = createProductionBoard(document.querySelector<HTMLDialogElement>('#production')!, {
   setLine(line, factories) {
     // Whoever changes a line wants it to stay that way.
@@ -224,9 +231,10 @@ const focuses = createFocusBoard(document.querySelector<HTMLDialogElement>('#foc
 /* ---------- Time ---------- */
 
 function tick(): void {
+  const { owners } = campaign;
   const result = playTick(campaign, world, strategicWeights, (side) => side !== player);
   campaign = result.state;
-  if (result.events.length > 0) tell(result.events);
+  if (result.events.length > 0) tell(result.events, owners);
   if (campaign.winner || isGone()) finish();
 }
 
@@ -681,6 +689,7 @@ async function declareWar(on: string): Promise<void> {
     lines: [t('declare.text', { sides: new Intl.ListFormat('en-GB').format(foes) })],
     answers: [{ id: 'peace', text: t('declare.no') }, { id: 'war', text: t('declare.yes') }],
     dismiss: 'peace',
+    grave: 'war',
   });
   if (answer !== 'war') return;
   tell(order({ type: 'declare', on }));
@@ -752,10 +761,14 @@ export function switchPause(on: boolean): void {
 
 /* ---------- News ---------- */
 
-function tell(events: readonly CampaignEvent[]): void {
-  const news = [...describeWars(events), ...events.flatMap(describeEvent)];
+/** `before` says who held what until now. */
+function tell(events: readonly CampaignEvent[], before = campaign.owners): void {
+  const news = [...describeWars(events), ...events.flatMap((event) => describeEvent(event, before))];
   if (news.length > 0) {
-    report = [...report, ...news].slice(-MOST_NEWS);
+    // Without the year, which the calendar shows.
+    const day = shortDate(dayOf(world, campaign.tick)).replace(/ \d+$/, '');
+    report = [...report, ...news.map((one) => ({ ...one, day }))].slice(-MOST_NEWS);
+    toasts.show(news);
     panel.announce(plain(news.map(({ text }) => text).join(' ')));
   }
   const mine = events.some((event) => event.type === 'battleStarted' && isOurs(event.attacker, event.defender));
@@ -792,6 +805,7 @@ function describeWars(events: readonly CampaignEvent[]): News[] {
     else wars.set(on[0]!, { sides: [side], on });
   }
   return [...wars.values()].map(({ sides, on }) => ({
+    kind: 'war',
     text: sides.length === 1 && on.length === 1
       ? t('campaignReport.war', { side: names(sides), enemy: names(on) }) : t('campaignReport.wars', { sides: names(sides), enemies: names(on) }),
     region: null,
@@ -799,19 +813,20 @@ function describeWars(events: readonly CampaignEvent[]): News[] {
 }
 
 /** What the player hears about: their own war, and cities that change hands anywhere. */
-function describeEvent(event: CampaignEvent): News[] {
+function describeEvent(event: CampaignEvent, before: CampaignState['owners']): News[] {
   const side = (id: string) => named(id);
-  const line = (key: string, region: string | null, vars: Record<string, string | number> = {}): News[] => [
-    { text: t(`campaignReport.${key}`, { ...vars, region: region === null ? '' : regionName(region) }), region },
+  const ours = (id: string) => player !== null && areFriends(campaign, player, id);
+  const line = (kind: NewsKind, key: string, region: string | null, vars: Record<string, string | number> = {}): News[] => [
+    { kind, text: t(`campaignReport.${key}`, { ...vars, region: region === null ? '' : regionName(region) }), region },
   ];
   switch (event.type) {
     case 'battleStarted':
       // The map shows it. Only somebody who stops for battles needs to hear which one it is.
       if (!isOurs(event.attacker, event.defender) || !pausesForBattles()) return [];
-      return line('started', event.region, { side: side(event.attacker), enemy: side(event.defender) });
+      return line('battle', 'started', event.region, { side: side(event.attacker), enemy: side(event.defender) });
     case 'battleEnded':
       if (!isOurs(event.attacker, event.defender) || event.attackerLoss + event.defenderLoss < SKIRMISH) return [];
-      return line(event.won ? 'won' : 'lost', event.region, {
+      return line(event.won === ours(event.attacker) ? 'battleWon' : 'battleLost', event.won ? 'won' : 'lost', event.region, {
         side: side(event.attacker), enemy: side(event.defender),
         hp: Math.round(event.attackerLoss), enemyHp: Math.round(event.defenderLoss),
       });
@@ -819,38 +834,38 @@ function describeEvent(event: CampaignEvent): News[] {
       const { home } = regionDef(world, event.region);
       if (!campaign.factories[event.region] && !isOurs(event.side, home)) return [];
       if (isMinor(event.region, event.side, home)) return [];
-      return line('captured', event.region, { side: side(event.side) });
+      return line(ours(event.side) ? 'regionTaken' : ours(before[event.region] ?? home) ? 'regionLost' : 'region', 'captured', event.region, { side: side(event.side) });
     }
     case 'planDone': {
       const group = campaign.groups.find(({ id }) => id === event.group);
-      return group && isOurs(event.side) ? line('planDone', event.region, { army: groupName(group) }) : [];
+      return group && isOurs(event.side) ? line('plan', 'planDone', event.region, { army: groupName(group) }) : [];
     }
     case 'trapped':
       if (world.scenario.majors && !isOurs(event.side)) return [];
-      return line('trapped', event.region, { side: side(event.side), units: countUnits(event.units) });
+      return line('supply', 'trapped', event.region, { side: side(event.side), units: countUnits(event.units) });
     case 'aid':
       if (world.scenario.majors && !isOurs(event.side)) return [];
-      return line('aid', null, { side: side(event.side) });
+      return line('aid', 'aid', null, { side: side(event.side) });
     case 'built':
-      return isOurs(event.side) ? line('built', event.region) : [];
+      return isOurs(event.side) ? line('factory', 'built', event.region) : [];
     case 'arrived':
       // What the others train shows on the map. In the report it would only be noise.
       if (!isOurs(event.side)) return [];
-      return line('arrived', event.region, { type: t(`unit.${event.unitType}`) });
+      return line('unit', 'arrived', event.region, { type: t(`unit.${event.unitType}`) });
     case 'focusDone':
-      return isOurs(event.side) ? line('focusDone', null, { focus: t(`focus.${event.focus}`) }) : [];
+      return isOurs(event.side) ? line('focus', 'focusDone', null, { focus: t(`focus.${event.focus}`) }) : [];
     case 'joined':
-      return line('joined', null, { side: side(event.side), faction: t(`faction.${event.faction}`) });
+      return line('faction', 'joined', null, { side: side(event.side), faction: t(`faction.${event.faction}`) });
     case 'guaranteed':
       if (world.scenario.majors && !isOurs(event.side, event.other)) return [];
-      return line('guaranteed', null, { side: side(event.side), other: side(event.other) });
+      return line('faction', 'guaranteed', null, { side: side(event.side), other: side(event.other) });
     case 'annexed':
-      return line('annexed', null, { side: side(event.side), other: side(event.other) });
+      return line('capitulation', 'annexed', null, { side: side(event.side), other: side(event.other) });
     case 'capitulated':
-      return line('capitulated', null, { side: side(event.side) });
+      return line('capitulation', 'capitulated', null, { side: side(event.side) });
     case 'handedOver':
       if (isMinor(event.region, event.side, regionDef(world, event.region).home)) return [];
-      return line('handedOver', event.region, { side: side(event.side) });
+      return line(ours(event.side) ? 'regionTaken' : 'region', 'handedOver', event.region, { side: side(event.side) });
     case 'war':
     case 'hexBattle':
     case 'won':
@@ -892,6 +907,7 @@ function open(next: SavedCampaign): void {
   useFlagsOf(world.scenario.startDate);
   shapes = shapesOf(campaign.scenarioId);
   report = [];
+  toasts.clear();
   part = 0;
   mover.reset();
   focus = null;
