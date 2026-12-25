@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { campaignRules } from '../../data/campaigns/campaignRules';
 import { strategicWeights } from '../../data/strategicAi';
 import { applyOrder } from '../core/campaign/orders';
-import type { CampaignScenario, CampaignState, Order, World } from '../core/campaign/types';
-import { armyIn, createCampaign } from '../core/campaign/world';
+import { holding, placed, stateWorld } from '../core/campaign/testWorld';
+import type { CampaignScenario, CampaignState, Industry, Order, World } from '../core/campaign/types';
+import { armyIn, createCampaign, heldShare } from '../core/campaign/world';
 import { planOrders, playTick } from './strategic';
 
-/** A row of regions: home, a, b, c, d, enemyHome. "me" starts with the first `mine` of them. */
+/** A row of regions with one province each: home, a, b, c, d, enemyHome. "me" starts with the first `mine` of them, and nobody trains units for "foe". */
 const NAMES = ['home', 'a', 'b', 'c', 'd', 'enemyHome'] as const;
 function row(mine: number, armies: CampaignScenario['armies'], stock = 0): { w: World; state: CampaignState } {
   const w: World = {
@@ -15,10 +16,12 @@ function row(mine: number, armies: CampaignScenario['armies'], stock = 0): { w: 
       id: 'row', sides: ['me', 'foe'], wars: [['foe', 'me']], startDate: '1941-01-01',
       goals: { me: ['enemyHome'], foe: ['home'] },
       regions: Object.fromEntries(
+        NAMES.map((name, i) => [name, { home: i < mine ? 'me' : 'foe', factories: i === 0 || i === NAMES.length - 1 ? 8 : 0 }]),
+      ),
+      provinces: Object.fromEntries(
         NAMES.map((name, i) => [name, {
-          home: i < mine ? 'me' : 'foe',
+          region: name,
           terrain: 'plains',
-          factories: i === 0 || i === NAMES.length - 1 ? 8 : 0,
           neighbors: Object.fromEntries(
             [NAMES[i - 1], NAMES[i + 1]].filter((id) => id !== undefined).map((id) => [id, 200]),
           ),
@@ -29,7 +32,9 @@ function row(mine: number, armies: CampaignScenario['armies'], stock = 0): { w: 
   };
   const state = createCampaign(w);
   const pool = Object.fromEntries(Object.keys(campaignRules.industry.equipment).map((kind) => [kind, stock]));
-  return { w, state: { ...state, industry: { ...state.industry, me: { ...state.industry.me!, pool } } } };
+  const { me, foe } = state.industry as { me: Industry; foe: Industry };
+  const idle = { ...foe, staff: { lines: false, training: false, focuses: false } };
+  return { w, state: { ...state, industry: { me: { ...me, pool }, foe: idle } } };
 }
 
 const plan = (w: World, state: CampaignState): Order[] => planOrders(state, w, 'me', strategicWeights);
@@ -93,6 +98,41 @@ describe('strategic AI', () => {
   });
 });
 
+describe('strategic AI in regions of several provinces', () => {
+  /** The small world with states, by the real rules. */
+  function states(armies: CampaignScenario['armies']): { w: World; state: CampaignState } {
+    const { scenario } = stateWorld(armies);
+    const provinces = Object.fromEntries(Object.entries(scenario.provinces).map(([id, def]) =>
+      [id, { ...def, terrain: def.terrain === 'open' ? 'plains' : def.terrain }]));
+    const regions = Object.fromEntries(Object.entries(scenario.regions).map(([id, { home, factories = 0 }]) => [id, { home, factories }]));
+    const w: World = { rules: campaignRules, scenario: { ...scenario, regions, provinces } };
+    return { w, state: createCampaign(w) };
+  }
+  const marches = (w: World, state: CampaignState, days: number): CampaignState => {
+    for (let i = 0; i < days * 4 && !state.winner; i++) state = playTick(state, w, strategicWeights, (side) => side === 'red').state;
+    return state;
+  };
+
+  it('covers every province of its front', () => {
+    const { w, state } = states({ redCity: { infantry: 8 }, town: { infantry: 6 } });
+    const gathered = { ...state, units: state.units.map((unit) => (unit.side === 'red' ? { ...unit, province: 'redCity' } : unit)) };
+    const later = marches(w, gathered, 12);
+    for (const id of ['redCity-1', 'redCity-2']) expect(armyIn(later, id).length, id).toBeGreaterThan(0);
+  });
+
+  it('takes a region province by province', () => {
+    const { w, state } = states({ redCity: { infantry: 8, tank: 4 }, 'town-3': { infantry: 1 } });
+    const later = marches(w, state, 60);
+    expect([later.owners.town, heldShare(later, w, 'town')]).toEqual(['red', 1]);
+  });
+
+  it('leaves the empty provinces around a city for the city itself', () => {
+    const { w, state } = states({ redCity: { infantry: 2 }, 'blueCity-2': { infantry: 1 } });
+    const close = placed(placed(holding(w, state, 'red', 'town', 'town-1', 'blueCity-1'), 'redCity-1', 'blueCity-1'), 'redCity-2', 'blueCity-1');
+    expect(planOrders(close, w, 'red', strategicWeights)).toContainEqual(expect.objectContaining({ type: 'move', to: 'blueCity' }));
+  });
+});
+
 describe('armies of the player', () => {
   const army = { b: { infantry: 5, tank: 3 }, c: { infantry: 1 }, d: { infantry: 1 } };
   /** Nobody is played by the computer, so only the plans of the armies move anybody. */
@@ -105,13 +145,13 @@ describe('armies of the player', () => {
 
   it('hold their front until a plan is carried out', () => {
     const { w, state } = row(3, army);
-    const ready = order(w, state, { type: 'organize' }, { type: 'plan', group: 'me-1', plan: { type: 'line', regions: ['c'] } });
+    const ready = order(w, state, { type: 'organize' }, { type: 'plan', group: 'me-1', plan: { type: 'line', provinces: ['c'] } });
     expect(watch(w, ready, 40).owners.c).toBe('foe');
   });
 
   it('advance to their line, and stop there', () => {
     const { w, state } = row(3, army);
-    const go = order(w, state, { type: 'organize' }, { type: 'plan', group: 'me-1', plan: { type: 'line', regions: ['c'] } },
+    const go = order(w, state, { type: 'organize' }, { type: 'plan', group: 'me-1', plan: { type: 'line', provinces: ['c'] } },
       { type: 'manage', group: 'me-1', running: true });
     const later = watch(w, go, 120);
     expect([later.owners.c, later.owners.d]).toEqual(['me', 'foe']);
@@ -133,7 +173,7 @@ describe('armies of the player', () => {
   it('attack at worse odds when they are bold', () => {
     const { w, state } = row(3, { b: { infantry: 5, tank: 2 }, c: { infantry: 4 } });
     const attacks = (stance: 'careful' | 'bold') => {
-      const go = order(w, state, { type: 'organize' }, { type: 'plan', group: 'me-1', plan: { type: 'arrow', regions: ['c'] } },
+      const go = order(w, state, { type: 'organize' }, { type: 'plan', group: 'me-1', plan: { type: 'arrow', provinces: ['c'] } },
         { type: 'manage', group: 'me-1', running: true, stance });
       return watch(w, go, 3).battles.c !== undefined;
     };

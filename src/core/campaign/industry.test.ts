@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildSite, factoriesOf, missingOf, outputOf, resourcesOf, splitFactories, supplyOf, trimLines, wearOf,
 } from './industry';
-import { give, pass, testRules, testWorld } from './testWorld';
+import { give, holding, pass, testRules, testWorld } from './testWorld';
 import type { CampaignRules, CampaignScenario, CampaignState, IndustryRules, World } from './types';
 import { armyIn, createCampaign } from './world';
 
@@ -38,14 +38,14 @@ describe('factories', () => {
 
   it('do half as much for a side they do not belong to', () => {
     const { w, s } = begin({});
-    expect(factoriesOf({ ...s, owners: { ...s.owners, middle: 'red' } }, w, 'red')).toBe(33);
-    expect(factoriesOf({ ...s, owners: { ...s.owners, blueCity: 'red' } }, w, 'blue')).toBe(6);
+    expect(factoriesOf(holding(w, s, 'red', 'middle'), w, 'red')).toBe(33);
+    expect(factoriesOf(holding(w, s, 'red', 'blueCity'), w, 'blue')).toBe(6);
   });
 
   it('leave the biggest line first when their region is lost', () => {
     const { w, s } = begin({});
     expect(factoriesOf(s, w, 'blue')).toBe(66);
-    const { lines } = trimLines({ ...s, owners: { ...s.owners, middle: 'red' } }, w, 'blue');
+    const { lines } = trimLines(holding(w, s, 'red', 'middle'), w, 'blue');
     expect([lines.arms!.factories, lines.engines!.factories]).toEqual([30, 30]);
   });
 
@@ -128,7 +128,7 @@ describe('building', () => {
     expect(state.factories.redCity).toBe(31);
     expect(factoriesOf(state, w, 'red')).toBe(31);
     expect(buildSite(s, w, 'blue')).toBe('blueCity');
-    expect(buildSite({ ...s, owners: { ...s.owners, redCity: 'blue' } }, w, 'red')).toBeNull();
+    expect(buildSite(holding(w, s, 'blue', 'redCity'), w, 'red')).toBeNull();
   });
 });
 

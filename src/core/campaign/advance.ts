@@ -40,6 +40,7 @@ export function advance(state: CampaignState, world: World): CampaignResult {
   if (!draft.winner) checkEnd(draft, world, events);
   if (!newDay || draft.winner) return { state: draft, events };
   let next = focusADay(draft, world, events);
+  if (next.holders !== draft.holders) next = refit(next, world);
   if (world.scenario.surrender) {
     next = backHome(next, world);
     for (const side of world.scenario.sides) {
@@ -356,7 +357,7 @@ function mopUp(draft: Draft, world: World, armies: Armies, events: CampaignEvent
     }
     if (open || winners.size === 0) continue;
     const [winner] = [...winners].reduce((best, one) => (one[1] > best[1] ? one : best));
-    for (const id of pocket) takeProvince(draft, world, armies, winner, id, events);
+    for (const id of pocket) checkGoals(draft, world, takeProvince(draft, world, armies, winner, id, events), events);
   }
 }
 

@@ -3,10 +3,10 @@ import { advance } from './advance';
 import { forecast } from './combat';
 import { applyOrder } from './orders';
 import { findRoute } from './route';
-import { give, idsIn, pass, testWorld } from './testWorld';
+import { give, holding, idsIn, pass, placed, testWorld } from './testWorld';
 import { FULL_ORG, type CampaignState, type World } from './types';
 import {
-  areEnemies, areFriends, armyIn, createCampaign, dayOf, hourOf, sharesVictory, suppliedRegions, trainingProblem,
+  areEnemies, areFriends, armyIn, createCampaign, dayOf, hourOf, sharesVictory, suppliedProvinces, trainingProblem,
 } from './world';
 
 const begin = (...args: Parameters<typeof testWorld>): { w: World; s: CampaignState } => {
@@ -14,7 +14,7 @@ const begin = (...args: Parameters<typeof testWorld>): { w: World; s: CampaignSt
   return { w, s: createCampaign(w) };
 };
 const go = (w: World, s: CampaignState, from: string, to: string) =>
-  give(w, s, s.owners[from]!, { type: 'move', unitIds: idsIn(s, from), to });
+  give(w, s, s.holders[from]!, { type: 'move', unitIds: idsIn(s, from), to });
 
 describe('setting up', () => {
   it('puts everybody in place, at full strength, in a state that survives JSON', () => {
@@ -28,8 +28,8 @@ describe('setting up', () => {
   it('refuses maps where a neighbor does not agree, also on the distance', () => {
     const w = testWorld({});
     for (const neighbors of [{ redField: 100 }, { redField: 100, middle: 90 }] as Record<string, number>[]) {
-      const regions = { ...w.scenario.regions, redWood: { ...w.scenario.regions.redWood!, neighbors } };
-      expect(() => createCampaign({ ...w, scenario: { ...w.scenario, regions } })).toThrow(/redWood/);
+      const provinces = { ...w.scenario.provinces, redWood: { ...w.scenario.provinces.redWood!, neighbors } };
+      expect(() => createCampaign({ ...w, scenario: { ...w.scenario, provinces } })).toThrow(/redWood/);
     }
   });
 
@@ -73,7 +73,7 @@ describe('marching', () => {
     expect(pass(w, raid, 3).state.owners.middle).toBe('blue');
     const { state, events } = pass(w, raid, 4);
     expect(state.owners.middle).toBe('red');
-    expect(events).toContainEqual({ type: 'captured', side: 'red', from: 'redField', region: 'middle' });
+    expect(events).toContainEqual({ type: 'captured', side: 'red', from: 'redField', province: 'middle' });
   });
 
   it('goes on to a far place by itself, and stops when told to', () => {
@@ -85,20 +85,20 @@ describe('marching', () => {
     expect(idsIn(pass(w, halted, 10).state, 'redCity')).toHaveLength(1);
   });
 
-  it('keeps what it has covered when the next region stays the same', () => {
+  it('keeps what it has covered when the next province stays the same', () => {
     const { w, s } = begin({ redCity: { foot: 1 } });
     const on = pass(w, go(w, s, 'redCity', 'redField'), 2).state;
     expect(go(w, on, 'redCity', 'redWood').units[0]!.covered).toBe(on.units[0]!.covered);
   });
 
-  it('avoids regions with an enemy army when there is a way around', () => {
+  it('avoids provinces with an enemy army when there is a way around', () => {
     const { w, s } = begin({ middle: { foot: 1 } });
-    const others = { ...s, owners: { ...s.owners, middle: 'red', blueWood: 'red' } };
+    const others = holding(w, s, 'red', 'middle', 'blueWood');
     expect(findRoute(others, w, 'red', 'redField', 'blueWood')).toEqual(['middle', 'blueWood']);
     expect(findRoute(s, w, 'red', 'redCity', 'redWood')).toEqual(['redField', 'redWood']);
   });
 
-  it('is refused for units of somebody else, unknown regions and wings alone over enemy land', () => {
+  it('is refused for units of somebody else, unknown provinces and wings alone over enemy land', () => {
     const { w, s } = begin({ redField: { foot: 1, wing: 1 }, middle: { foot: 1 } });
     const move = (side: string, unitIds: string[], to: string) => () => applyOrder(s, w, side, { type: 'move', unitIds, to });
     expect(move('blue', ['red-foot-1'], 'redCity')).toThrow();
@@ -109,17 +109,17 @@ describe('marching', () => {
 
   it('crosses the sea at the pace of ships, and only lands where a side can', () => {
     const w = testWorld({ redCity: { foot: 1 } }, {}, { landings: ['blue'] });
-    const { redCity, blueCity } = w.scenario.regions;
-    const regions = {
-      ...w.scenario.regions,
+    const { redCity, blueCity } = w.scenario.provinces;
+    const provinces = {
+      ...w.scenario.provinces,
       redCity: { ...redCity!, neighbors: { ...redCity!.neighbors, blueCity: 100 }, sea: ['blueCity'] },
       blueCity: { ...blueCity!, neighbors: { ...blueCity!.neighbors, redCity: 100 }, sea: ['redCity'] },
     };
-    const sea = { ...w, scenario: { ...w.scenario, regions } };
+    const sea = { ...w, scenario: { ...w.scenario, provinces } };
     const s = createCampaign(sea);
     expect(findRoute(s, sea, 'red', 'redCity', 'blueCity')).toEqual(['redField', 'middle', 'blueField', 'blueCity']);
     expect(findRoute(s, sea, 'blue', 'blueCity', 'redCity')).toEqual(['redCity']);
-    const friends = { ...s, owners: { ...s.owners, blueCity: 'red' } };
+    const friends = holding(sea, s, 'red', 'blueCity');
     expect(idsIn(pass(sea, go(sea, friends, 'redCity', 'blueCity'), 2).state, 'blueCity')).toHaveLength(1);
   });
 });
@@ -129,16 +129,16 @@ describe('battles', () => {
     const { w, s } = begin({ redField: { foot: 3, fast: 2 }, middle: { foot: 2 } });
     const attack = go(w, s, 'redField', 'middle');
     const early = pass(w, attack, 1);
-    expect(early.events[0]).toEqual({ type: 'battleStarted', region: 'middle', attacker: 'red', defender: 'blue' });
+    expect(early.events[0]).toEqual({ type: 'battleStarted', province: 'middle', attacker: 'red', defender: 'blue' });
     expect(early.state.battles.middle).toMatchObject({ attacker: 'red', defender: 'blue', since: 1 });
     expect(early.state.owners.middle).toBe('blue');
     const late = pass(w, attack, 25);
     const ended = late.events.find((event) => event.type === 'battleEnded');
-    expect(ended).toMatchObject({ region: 'middle', won: true });
+    expect(ended).toMatchObject({ province: 'middle', won: true });
     expect(late.state.owners.middle).toBe('red');
     expect(late.state.battles).toEqual({});
     // Beaten, not destroyed: they fell back to a neighbor.
-    expect(late.state.units.filter(({ side }) => side === 'blue').map(({ region }) => region)).toEqual(['blueField', 'blueField']);
+    expect(late.state.units.filter(({ side }) => side === 'blue').map(({ province }) => province)).toEqual(['blueField', 'blueField']);
   });
 
   it('end when a tired attacker breaks off', () => {
@@ -146,7 +146,7 @@ describe('battles', () => {
     const { state, events } = pass(w, go(w, s, 'redField', 'middle'), 20);
     expect(events.find((event) => event.type === 'battleEnded')).toMatchObject({ won: false });
     expect(state.owners.middle).toBe('blue');
-    expect(state.units.find(({ side }) => side === 'red')).toMatchObject({ region: 'redField', path: [] });
+    expect(state.units.find(({ side }) => side === 'red')).toMatchObject({ province: 'redField', path: [] });
   });
 
   it('cost both sides strength and organization', () => {
@@ -160,10 +160,10 @@ describe('battles', () => {
   });
 
   it('destroy whoever has nowhere to fall back to', () => {
-    const { w, s } = begin({ redField: { foot: 3, fast: 2 }, middle: { foot: 1 } });
-    const cut = { ...s, owners: { ...s.owners, blueField: 'red', blueWood: 'red', redWood: 'red' } };
+    const { w, s } = begin({ redCity: { foot: 1 }, redField: { foot: 3, fast: 2 }, middle: { foot: 1 } });
+    const cut = placed(holding(w, s, 'red', 'blueField', 'blueWood'), 'redCity', 'blueField');
     const { state, events } = pass(w, go(w, cut, 'redField', 'middle'), 15);
-    expect(events).toContainEqual({ type: 'trapped', side: 'blue', region: 'middle', units: 1 });
+    expect(events).toContainEqual({ type: 'trapped', side: 'blue', province: 'middle', units: 1 });
     expect(state.units.some(({ side }) => side === 'blue')).toBe(false);
   });
 
@@ -171,17 +171,17 @@ describe('battles', () => {
     const { w, s } = begin({
       redField: { foot: 4 }, redWood: { foot: 4, wing: 1 }, middle: { foot: 6 }, blueField: { fast: 4 }, blueWood: { foot: 2 },
     });
-    const at = (...regions: string[]) => regions.flatMap((id) => armyIn(s, id));
+    const at = (...provinces: string[]) => provinces.flatMap((id) => armyIn(s, id));
     const ground = (list: typeof s.units) => list.filter(({ type }) => type !== 'wing');
-    const lean = (attackers: typeof s.units, region = 'middle', state = s) =>
-      forecast(state, w, attackers, armyIn(state, region), region).balance;
+    const lean = (attackers: typeof s.units, province = 'middle', state = s) =>
+      forecast(state, w, attackers, armyIn(state, province), province).balance;
     const four = at('redField');
     expect(lean(ground(at('redField', 'redWood')))).toBeGreaterThan(lean(four));
     expect(lean(at('redWood'))).toBeGreaterThan(lean(ground(at('redWood'))));
     const two = armyIn(s, 'blueWood');
     const open = forecast(s, w, four, two, 'blueField').balance;
     expect(open).toBeGreaterThan(forecast(s, w, four, two, 'blueWood').balance);
-    const cut = { ...s, owners: { ...s.owners, redCity: 'blue' } };
+    const cut = holding(w, s, 'blue', 'redCity');
     expect(lean(four, 'middle', cut)).toBeLessThan(lean(four));
   });
 
@@ -206,9 +206,9 @@ describe('friends', () => {
 
   it('share their land, their supply and the victory', () => {
     const { w, s } = begin({ redField: { foot: 1 } }, {}, allies);
-    const mixed = { ...s, owners: { ...s.owners, middle: 'green', blueWood: 'red' } };
+    const mixed = holding(w, holding(w, s, 'green', 'middle'), 'red', 'blueWood');
     expect(areFriends(mixed, 'red', 'green') && !areEnemies(mixed, 'red', 'green')).toBe(true);
-    expect(suppliedRegions(mixed, w, 'red').has('blueWood')).toBe(true);
+    expect(suppliedProvinces(mixed, w, 'red').has('blueWood')).toBe(true);
     expect(idsIn(pass(w, go(w, mixed, 'redField', 'middle'), 4).state, 'middle')).toHaveLength(1);
     expect(sharesVictory({ ...mixed, winner: 'red' }, w, 'green')).toBe(true);
     expect(sharesVictory({ ...mixed, winner: 'red' }, w, 'blue')).toBe(false);
@@ -222,10 +222,10 @@ describe('friends', () => {
 });
 
 describe('supply', () => {
-  it('comes from home cities over own regions, and units wither without it', () => {
+  it('comes from home cities over own provinces, and units wither without it', () => {
     const { w, s } = begin({ blueWood: { foot: 1 }, redCity: { foot: 1 } });
-    const cut = { ...s, owners: { ...s.owners, middle: 'red', blueField: 'red' } };
-    expect(suppliedRegions(cut, w, 'blue')).toEqual(new Set(['blueCity']));
+    const cut = holding(w, s, 'red', 'middle', 'blueField');
+    expect(suppliedProvinces(cut, w, 'blue')).toEqual(new Set(['blueCity']));
     const { state } = pass(w, cut, 4);
     expect(armyIn(state, 'blueWood')[0]!.hp).toBeCloseTo(6);
     expect(armyIn(state, 'blueWood')[0]!.org).toBeCloseTo(60);
@@ -234,9 +234,8 @@ describe('supply', () => {
 
   it('lets units recover, half as fast far from home', () => {
     const { w, s } = begin({ redCity: { foot: 1 }, redField: { foot: 1 } });
-    const tired = { ...s, owners: { ...s.owners, middle: 'red' }, units: s.units.map((unit) => ({
-      ...unit, hp: 5, org: 20, region: unit.region === 'redField' ? 'middle' : unit.region,
-    })) };
+    const weak = { ...s, units: s.units.map((unit) => ({ ...unit, hp: 5, org: 20 })) };
+    const tired = placed(holding(w, weak, 'red', 'middle'), 'redField', 'middle');
     const { state } = pass(w, tired, 4);
     expect([armyIn(state, 'redCity')[0]!.org, armyIn(state, 'middle')[0]!.org]).toEqual([60, 40]);
     expect([armyIn(state, 'redCity')[0]!.hp, armyIn(state, 'middle')[0]!.hp]).toEqual([7, 6]);
@@ -257,7 +256,7 @@ describe('training', () => {
 
   it('says why a city cannot train', () => {
     const { w, s } = begin({});
-    const rich = { ...s, industry: { ...s.industry, blue: { ...s.industry.blue!, pool: { arms: 2, engines: 9 } } }, owners: { ...s.owners, middle: 'red' } };
+    const rich = { ...holding(w, s, 'red', 'middle'), industry: { ...s.industry, blue: { ...s.industry.blue!, pool: { arms: 2, engines: 9 } } } };
     expect(trainingProblem(rich, w, 'red', 'redField', 'foot')).toBe('notHome');
     expect(trainingProblem(rich, w, 'red', 'middle', 'foot')).toBe('notHome');
     expect(trainingProblem(rich, w, 'blue', 'blueCity', 'foot')).toBe('equipment');
@@ -269,17 +268,15 @@ describe('training', () => {
 
   it('stops where the enemy marches in', () => {
     const { w, s } = begin({ redField: { fast: 1 } });
-    const regions = { ...w.scenario.regions, middle: { ...w.scenario.regions.middle! } };
-    const world2 = { ...w, scenario: { ...w.scenario, regions } };
-    const training = give(world2, s, 'blue', { type: 'train', region: 'middle', unitType: 'fast' });
-    expect(pass(world2, go(world2, training, 'redField', 'middle'), 5).state.training).toEqual([]);
+    const training = give(w, s, 'blue', { type: 'train', region: 'middle', unitType: 'fast' });
+    expect(pass(w, go(w, training, 'redField', 'middle'), 5).state.training).toEqual([]);
   });
 });
 
 describe('winning', () => {
   it('ends the campaign when a side holds its goals', () => {
     const { w, s } = begin({ blueField: { foot: 1 } }, {}, {});
-    const close = { ...s, owners: { ...s.owners, blueField: 'red' }, units: s.units.map((unit) => ({ ...unit, side: 'red' })) };
+    const close = { ...holding(w, s, 'red', 'blueField'), units: s.units.map((unit) => ({ ...unit, side: 'red' })) };
     const attack = give(w, close, 'red', { type: 'move', unitIds: idsIn(s, 'blueField'), to: 'blueCity' });
     const { state, events } = pass(w, attack, 10);
     expect(state.winner).toBe('red');
@@ -298,9 +295,9 @@ describe('winning', () => {
 describe('a beaten pocket', () => {
   it('gives itself up when nobody around it has supply', () => {
     // Red stands on both sides of the middle, so blue in the middle is cut off.
-    const { w, s } = begin({ redField: { foot: 5 }, middle: { foot: 1 } });
-    const cut = { ...s, owners: { ...s.owners, blueField: 'red', blueWood: 'red' } };
+    const { w, s } = begin({ redCity: { foot: 1 }, redField: { foot: 5 }, middle: { foot: 1 } });
+    const cut = placed(holding(w, s, 'red', 'blueField', 'blueWood'), 'redCity', 'blueField');
     const { events } = pass(w, go(w, cut, 'redField', 'middle'), 20);
-    expect(events).toContainEqual({ type: 'trapped', side: 'blue', region: 'middle', units: 1 });
+    expect(events).toContainEqual({ type: 'trapped', side: 'blue', province: 'middle', units: 1 });
   });
 });

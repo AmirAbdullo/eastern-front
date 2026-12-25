@@ -1,8 +1,8 @@
 import type { Ruleset } from '../types';
 import { advance } from './advance';
 import { applyOrder } from './orders';
-import type { CampaignEvent, CampaignRules, CampaignScenario, CampaignState, Order, World } from './types';
-import { armyIn } from './world';
+import type { CampaignEvent, CampaignRules, CampaignScenario, CampaignState, Order, RegionDef, World } from './types';
+import { armyIn, heirOf } from './world';
 
 /* A small made-up war for the tests of the rules, so that they do not depend on the balance of the game. */
 
@@ -51,7 +51,9 @@ export const testRules: CampaignRules = {
   marchOrg: 0,
   hungerHp: 1,
   hungerOrg: 10,
-  ground: { open: { like: 'open', speed: 1 }, fort: { like: 'fort', speed: 1 } },
+  ground: {
+    open: { like: 'open', speed: 1 }, fort: { like: 'fort', speed: 1 }, marsh: { like: 'open', speed: 0.5, defense: 2 },
+  },
   combat: {
     pace: 4, bite: 0.03, width: 3, flank: 1, guns: 1, breakOff: 10, landing: 0.5, hungry: 0.5, river: 1, airRange: 1, surprised: 0.5,
     digIn: 0, digDays: 4, flak: 0.05, openGround: 'open',
@@ -62,24 +64,25 @@ export const testRules: CampaignRules = {
   },
 };
 
+const region = (home: string, factories = 0): RegionDef => ({
+  home, factories, ...(factories > 9 && { resources: { iron: 100, fuel: 100 } }),
+});
+const province = (of: string, neighbors: string, terrain = 'open') => ({
+  region: of, terrain, neighbors: Object.fromEntries(neighbors.split(' ').map((other) => [other, 100])),
+});
+
 /**
  *   redCity - redField - middle - blueField - blueCity
  *                 \      /    \      /
  *                  redWood    blueWood
- * Every step is 100 km: four days on foot, or eight into enemy country. Every region has one province here, except where
- * a test adds more.
+ * Every step is 100 km: four days on foot, or eight into enemy country. Every region has one province here:
+ * `stateWorld` has more.
  */
 export function testWorld(
   armies: CampaignScenario['armies'],
   rules: Partial<CampaignRules> = {},
   scenario: Partial<CampaignScenario> = {},
 ): World {
-  const region = (home: string, factories = 0) => ({
-    home, factories, ...(factories > 9 && { resources: { iron: 100, fuel: 100 } }),
-  });
-  const province = (id: string, neighbors: string, terrain = 'open') => ({
-    region: id, terrain, neighbors: Object.fromEntries(neighbors.split(' ').map((other) => [other, 100])),
-  });
   return {
     rules: { ...testRules, ...rules },
     scenario: {
@@ -110,6 +113,57 @@ export function testWorld(
       ...scenario,
     },
   };
+}
+
+/**
+ *   redCity --- redCity-1 --- town-1 ---- town --- blueCity-1 --- blueCity
+ *        \      /                |          |            |        /
+ *        redCity-2 ~~~~~~~~~~ town-2 --- town-3 ---- blueCity-2
+ * Three regions of several provinces, again with 100 km for every step. A river runs between redCity-2 and town-2, and town-3
+ * is a marsh.
+ */
+export function stateWorld(
+  armies: CampaignScenario['armies'],
+  rules: Partial<CampaignRules> = {},
+  scenario: Partial<CampaignScenario> = {},
+): World {
+  return {
+    rules: { ...testRules, combat: { ...testRules.combat, river: 0.5 }, ...rules },
+    scenario: {
+      id: 'states',
+      sides: ['red', 'blue'],
+      wars: [['red', 'blue']],
+      startDate: '1941-01-01',
+      goals: { red: ['blueCity'], blue: ['redCity'] },
+      regions: { redCity: region('red', 30), town: region('blue', 40), blueCity: region('blue', 60) },
+      provinces: {
+        'redCity': province('redCity', 'redCity-1 redCity-2'),
+        'redCity-1': province('redCity', 'redCity redCity-2 town-1'),
+        'redCity-2': { ...province('redCity', 'redCity redCity-1 town-2'), rivers: ['town-2'] },
+        'town': province('town', 'town-1 town-3 blueCity-1'),
+        'town-1': province('town', 'redCity-1 town town-2'),
+        'town-2': { ...province('town', 'redCity-2 town-1 town-3'), rivers: ['redCity-2'] },
+        'town-3': province('town', 'town town-2 blueCity-2', 'marsh'),
+        'blueCity': province('blueCity', 'blueCity-1 blueCity-2'),
+        'blueCity-1': province('blueCity', 'town blueCity blueCity-2'),
+        'blueCity-2': province('blueCity', 'town-3 blueCity blueCity-1'),
+      },
+      armies,
+      ...scenario,
+    },
+  };
+}
+
+/** The state as if a side held some provinces, with their regions going to a new owner where the rules say so. */
+export function holding(world: World, state: CampaignState, side: string, ...provinces: string[]): CampaignState {
+  const next = { ...state, holders: { ...state.holders, ...Object.fromEntries(provinces.map((id) => [id, side])) } };
+  const owners = Object.fromEntries(Object.entries(state.owners).map(([id, owner]) => [id, heirOf(next, world, id) ?? owner]));
+  return { ...next, owners };
+}
+
+/** The state as if the units of one province stood in another. */
+export function placed(state: CampaignState, from: string, to: string): CampaignState {
+  return { ...state, units: state.units.map((unit) => (unit.province === from ? { ...unit, province: to } : unit)) };
 }
 
 export const idsIn = (state: CampaignState, province: string): string[] => armyIn(state, province).map(({ id }) => id);
