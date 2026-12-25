@@ -69,11 +69,11 @@ export interface ZoomLook {
 }
 
 export const zooms: readonly [world: ZoomLook, ...ZoomLook[]] = [
-  { scale: 0.16, inside: 0.64, edge: 0.92, state: 0.72, pull: 0.28, edgePull: 0.8, band: 14, relief: 9 },
-  { scale: 0.3, inside: 0.52, edge: 0.92, state: 0.76, pull: 0.3, edgePull: 0.8, band: 20, relief: 7 },
-  { scale: 0.5, inside: 0.26, edge: 0.9, state: 0.68, pull: 0.32, edgePull: 0.78, band: 26, relief: 6 },
-  { scale: 0.8, inside: 0.19, edge: 0.88, state: 0.56, pull: 0.32, edgePull: 0.75, band: 30, relief: 5 },
-  { scale: 3, inside: 0.14, edge: 0.84, state: 0.7, pull: 0.25, edgePull: 0.75, band: 40, relief: 3 },
+  { scale: 0.16, inside: 0.64, edge: 0.92, state: 0.68, pull: 0.28, edgePull: 0.8, band: 14, relief: 9 },
+  { scale: 0.3, inside: 0.52, edge: 0.92, state: 0.6, pull: 0.3, edgePull: 0.8, band: 20, relief: 7 },
+  { scale: 0.5, inside: 0.26, edge: 0.9, state: 0.46, pull: 0.32, edgePull: 0.78, band: 26, relief: 6 },
+  { scale: 0.8, inside: 0.19, edge: 0.88, state: 0.38, pull: 0.32, edgePull: 0.75, band: 30, relief: 5 },
+  { scale: 3, inside: 0.14, edge: 0.84, state: 0.36, pull: 0.25, edgePull: 0.75, band: 40, relief: 3 },
 ];
 
 /** What shows at a zoom, in CSS pixels for each map unit. */

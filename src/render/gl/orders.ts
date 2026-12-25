@@ -115,7 +115,7 @@ export function createOrders(bakery: Bakery): Orders {
     update(scene, { resolution, still, passed }) {
       const { state, shapes, player, group, camera } = scene;
       // Seen from far away, lines and arrows would be too thin, and close up too thick.
-      const zoom = Math.max(Math.min(0.85 / camera.scale, 0.55 / camera.scale + 0.35), 0.6);
+      const zoom = Math.max(Math.min(0.85 / camera.scale, 0.55 / camera.scale + 0.35), Math.min(1.32 / camera.scale, 0.6));
       const step = Math.round(Math.log(zoom) / Math.log(1.08));
       const wide = 1.08 ** step;
       const now = [state.groups, state.holders, state.wars, shapes, player, group, step];

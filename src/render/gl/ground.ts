@@ -22,6 +22,8 @@ import { discard, f32, flatOf, meshOf, rgbOf, strokeOf, vec, type Basis, type Ma
 const MOST_SIDES = 255;
 /** How much of the map around the screen the soft edge of a country needs, in pixels: a little more than the widest one reaches. */
 const AROUND = Math.max(...zooms.map(({ band }) => band)) + 6;
+/** From this scale on, lines on the map keep their width on the screen. Before, they grow with the land. */
+const WIDEST = 2.2;
 /** The pictures of owners and edges are smaller than the screen: they are only ever seen blurred. */
 const HALF = 0.5;
 
@@ -154,7 +156,7 @@ export function* createGround(basis: Basis, { old, sea: depth, coast: shore }: P
   lines.addChild(abroad.mesh, innerLine.mesh, stateLine.mesh, countryLine.mesh, sectors, fronts, marked);
   // The coast covers the steps at the rim of the land, so it lies over the ends of the borders.
   const coast = strokeOf(onDrawing, coasts.geometry, '#1f2b2a', 0.75, { width: 0.8, least: 1.1 });
-  drawing.addChild(lines, linesMask, ...basis.offLakes((lakes) => meshOf(lakes, waterProgram(), water)), coast.mesh);
+  drawing.addChild(lines, linesMask, ...basis.offLakes(), coast.mesh);
 
   /* ---------- The pictures of who owns what ---------- */
 
@@ -218,7 +220,7 @@ export function* createGround(basis: Basis, { old, sea: depth, coast: shore }: P
   }
 
   let halos: Stroke[] = [];
-  let dynamic: Stroke[] = [];
+  let dynamic: { readonly stroke: Stroke; readonly width: number }[] = [];
   let bands: Band[] = [];
 
   /**
@@ -275,9 +277,9 @@ export function* createGround(basis: Basis, { old, sea: depth, coast: shore }: P
     for (const [id, color, width] of [[focus, '#fff4d6', 1.6], [selected, '#ffe14d', 2.4]] as const) {
       if (id === null || (id === selected && color === '#fff4d6')) continue;
       const { geometry } = ribbons(shapes.provinces.get(id)!.outline.map((points) => ({ points, closed: true })));
-      const [wide, thin] = [{ width: width * 1.3 + 2, least: width + 2 }, { width: width * 1.3, least: width }];
-      for (const stroke of [strokeOf(onDrawing, geometry, '#1c1206', 0.55, wide), strokeOf(onDrawing, geometry, color, 0.95, thin)]) {
-        dynamic.push(stroke);
+      for (const [ink, alpha, wide] of [['#1c1206', 0.55, width * 1.3 + 2], [color, 0.95, width * 1.3]] as const) {
+        const stroke = strokeOf(onDrawing, geometry, ink, alpha, { width: wide });
+        dynamic.push({ stroke, width: wide });
         marked.addChild(stroke.mesh);
       }
     }
@@ -303,7 +305,7 @@ export function* createGround(basis: Basis, { old, sea: depth, coast: shore }: P
     surface,
     drawing,
     glow,
-    update(scene, { renderer, time, timing, area, pixel }) {
+    update(scene, { renderer, time, timing, area, pixel, graphics }) {
       const { state, camera: { scale }, player, focus, selected } = scene;
       const now = [state.holders, state.owners, state.homes, state.wars, player];
       if (!lanes) drawLanes(scene);
@@ -316,19 +318,26 @@ export function* createGround(basis: Basis, { old, sea: depth, coast: shore }: P
       known = { politics: now, focus, selected, groups: state.groups };
 
       // Lines keep a least width on the screen, and from far away the small ones fade.
-      const leasts: [Stroke, number][] = [[river, 1], [abroad, 0.9], [innerLine, 0.9], [stateLine, 0.9 + 0.5 * smooth(0.12, 0.5, scale)], [countryLine, 1.7], [coastShade, 3], [coast, 1], [lanes!, 1.1]];
-      for (const [{ uniforms }, least] of leasts) uniforms.uLeast = least;
+      // Close up they would be as wide as a town, so there they stop to grow.
+      const slim = Math.min(1, WIDEST / scale);
+      // Without smooth edges on the ground, the line along the coast has to cover the steps of the land below it.
+      const rim = graphics.msaa > 0 ? 1 : 1.6;
+      const widths: [Stroke, width: number, least: number][] = [
+        [river, 0.85, 1], [banks, 1.5, 0], [abroad, 2, 0.9], [innerLine, 0.9, 0.9], [stateLine, 1.9, 0.9 + 0.5 * smooth(0.12, 0.5, scale)], [countryLine, 3, 1.7],
+        [coastShade, 6, 3], [coast, 0.8, rim], [lanes!, 2.4, 1.1],
+        ...frontLines.map((stroke, i): [Stroke, number, number] => (i === 0 ? [stroke, 4.6, 4.2] : [stroke, 2, 1.9])),
+        ...halos.map((stroke, i): [Stroke, number, number] => [stroke, 0, i % 2 === 0 ? 4 : 1.8]),
+        ...bands.map(({ line }): [Stroke, number, number] => [line, 18.2, 12.4]),
+        ...dynamic.map(({ stroke, width }, i): [Stroke, number, number] => [stroke, width, i % 2 === 0 ? 10 : 2.2]),
+      ];
+      for (const [{ uniforms }, width, least] of widths) [uniforms.uWidth, uniforms.uLeast] = [width * slim, least];
       // Provinces come up as they get large enough on the screen, each in its own time. With the whole world to see there are none.
       innerLine.uniforms.uColor4[3] = 0.4 * smooth(0.13, 0.4, scale);
       innerLine.mesh.visible = scale > 0.13;
       stateLine.uniforms.uColor4[3] = 0.3 + 0.38 * smooth(0.1, 0.5, scale);
-      frontLines.forEach(({ uniforms }, i) => { uniforms.uLeast = i === 0 ? 4.2 : 1.9; });
-      halos.forEach(({ uniforms }, i) => { uniforms.uLeast = i % 2 === 0 ? 4 : 1.8; });
       river.uniforms.uFrom = banks.uniforms.uFrom = scale < 0.12 ? 4.6 : scale < 0.3 ? 3.4 : scale < 0.66 ? 2 : 0;
       river.uniforms.uColor4[3] = 0.3 + 0.65 * smooth(0.08, 0.5, scale);
       banks.mesh.visible = scale > 0.6;
-      for (const { line: { uniforms } } of bands) uniforms.uLeast = 12.4;
-      for (const [i, { uniforms }] of dynamic.entries()) uniforms.uLeast = i % 2 === 0 ? 10 : 2.2;
       lanes!.uniforms.uColor4[3] = 0.1 + 0.4 * smooth(0.2, 0.7, scale);
 
       landState.uniforms.uPulse = time === null ? 0 : 1;

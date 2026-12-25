@@ -89,9 +89,9 @@ export interface Basis {
   /**
    * What takes lines off the lakes, to be added to `drawing` right above them. Lakes cannot be holes in the mask: some of them
    * touch, and that breaks the triangles. So plain areas erase what lies below them. The water itself is in `surface`, where it
-   * can move while `drawing` is kept. `painted` is from the time when both had one target, and nobody asks for it any more.
+   * can move while `drawing` is kept.
    */
-  offLakes(painted?: (lakes: Geometry) => MapMesh): MapMesh[];
+  offLakes(): MapMesh[];
   /** Before the layers of this map get their update. */
   update(frame: FrameInfo): void;
   /** After the layers are gone. */

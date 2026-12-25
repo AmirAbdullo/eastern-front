@@ -566,8 +566,11 @@ function drawFactories(ctx: CanvasRenderingContext2D, center: Point, below: numb
   }
 }
 
-/** How much larger pieces are drawn than the map would have them, so that they can still be told apart. */
-export const pieceSize = (scale: number): number => Math.min(Math.max((0.9 / scale) ** 0.65, 1), 1.55);
+/** From this scale on, pieces keep their size on the screen. Larger ones would cover the land, and tell nobody more. */
+const LARGE = 1.9;
+
+/** How much larger pieces are drawn than the map would have them, so that they can still be told apart. Close up they are smaller. */
+export const pieceSize = (scale: number): number => (scale > LARGE ? LARGE / scale : Math.min(Math.max((0.9 / scale) ** 0.65, 1), 1.55));
 
 /** An army as a piece: the model of the type that makes up most of its worth, and how strong all of it is. */
 export function pieceOf({ world, chosen }: Pick<WorldScene, 'world' | 'chosen'>, { units, side, atSea, heading, step }: Stand): Piece {
