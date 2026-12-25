@@ -66,4 +66,15 @@ The map has two levels. **States** (called `region` in the code) have a city, fa
 | `cover.webp` | 2048 wide | Woods in red, steep ground in green, sand in blue, for details close up |
 | `coast.webp` | 4096 wide | How far the coast is, for shallows and surf |
 
+These go once the map is lit live. The pictures for that come from `node scripts/map/paint/world.mjs`, in about 80 seconds, or only some of them with their names behind it. They are grey: each pixel is a number, and [graphics-plan.md](graphics-plan.md) (2.1) says how to read it back. `scripts/map/paint/encode.ts` has the formulas, and `pictures.test.ts` beside it checks the finished files.
+
+| Picture in `src/art/map/` | Pixels | What it holds |
+| --- | --- | --- |
+| `slopes-x-0`, `slopes-x-1`, `slopes-y-0`, `slopes-y-1` | 8192 wide, in two halves | How steeply the land rises to the right and down the map, from ETOPO1 |
+| `coast-0`, `coast-1` | 8192 wide, in two halves | How far the coast is, from the very lines that the game draws (`drawing.json` after `soften`) |
+| `heights` | 4096 wide | Heights of the land. Lakes lie at the height of their banks |
+| `depth` | 2048 wide | Depth of the water. It goes on below the land, so that no pale rim shows at the coast. Lakes have no depth in the source and count as 15 m |
+
+The source of the heights only has every third minute of ETOPO1, about 5 km. The surface through it is rounded a little, because valleys would look like stairs otherwise. So single slopes are gentler than in nature.
+
 `data/map/seas.ts` says where the names of the seas are.
