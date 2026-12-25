@@ -34,6 +34,20 @@ const divided: Readonly<Record<string, string>> = {
   warsaw: 'Suwalki went to Germany in 1939 like the land around Warsaw, and the Soviet Union had Bialystok in between.',
 };
 
+/** Regions with a part that is only reached by ship from the rest: it has neighbors on land, and the way is too long for a strait. */
+const overseas: Readonly<Record<string, string>> = {
+  ambon: 'The Dutch part of Timor borders on the Portuguese one.',
+  halifax: 'The land north of the Gulf of St. Lawrence borders on Quebec.',
+  luanda: 'Cabinda is on the far side of the mouth of the Congo.',
+  quebec: 'The south of Baffin Island borders on the part that Winnipeg has.',
+  salonika: 'The land at the Evros borders on Turkey, with what Bulgaria took in between.',
+  sapporo: 'The south of Sakhalin borders on the Soviet part.',
+  seoul: 'Port Arthur borders on Manchuria.',
+  stjohns: 'Labrador borders on Quebec.',
+  timor: 'Oecusse has the Dutch part of the island around it.',
+  winnipeg: 'The north of Baffin Island borders on the part that Quebec has.',
+};
+
 type Point = Readonly<{ x: number; y: number }>;
 /** Twice the area inside a ring, below zero if it goes the other way around. */
 const turn = (ring: readonly Point[]): number => ring.reduce((sum, { x, y }, i) => sum + x * ring[(i + 1) % ring.length]!.y - ring[(i + 1) % ring.length]!.x * y, 0);
@@ -45,7 +59,7 @@ const isInside = (ring: readonly Point[], { x, y }: Point): boolean => ring.redu
 describe('the provinces of the world', () => {
   it('are neither too few nor too many, with the city of every region in one of them', () => {
     expect(ids.length).toBeGreaterThan(1500);
-    expect(ids.length).toBeLessThan(4000);
+    expect(ids.length).toBeLessThan(2600);
     expect([...inRegion.keys()].toSorted()).toEqual(Object.keys(regionFacts).toSorted());
     for (const [region, own] of inRegion) expect(own, region).toContain(region);
   });
@@ -81,12 +95,33 @@ describe('the provinces of the world', () => {
     expect(ids.filter((id) => !reached.has(id))).toEqual([]);
   });
 
-  it('hang together in every region, over land or a strait', () => {
-    const torn = [...inRegion].filter(([region, own]) => {
-      const reached = reachable(region, ({ to, sea, strait }) => provinceFacts[to]!.region === region && (!sea || strait));
+  it('hang together in every region, over land or a strait, and otherwise by ship', () => {
+    const tornWithout = (isGood: (way: Way) => boolean): string[] => [...inRegion].filter(([region, own]) => {
+      const reached = reachable(region, (way) => provinceFacts[way.to]!.region === region && isGood(way));
       return own.some((id) => !reached.has(id));
-    }).map(([region]) => region);
-    expect(torn.toSorted()).toEqual(Object.keys(divided));
+    }).map(([region]) => region).toSorted();
+    expect(tornWithout(({ sea, strait }) => !sea || strait)).toEqual([...new Set([...Object.keys(divided), ...Object.keys(overseas)])].toSorted());
+    expect(tornWithout(() => true)).toEqual(Object.keys(divided));
+  });
+
+  it('have no long strait to a part of a region with ways of its own over land', () => {
+    const isLong = (id: string, { to, km, strait }: Way): boolean => {
+      const { region } = provinceFacts[id]!;
+      if (!strait || km <= 200 || provinceFacts[to]!.region !== region) return false;
+      const part = reachable(id, (way) => !way.sea && provinceFacts[way.to]!.region === region);
+      const isOnLand = [...part].some((own) => provinceWays[own]!.some((way) => !way.sea && provinceFacts[way.to]!.region !== region));
+      // An island farther out needs its strait to this part.
+      return isOnLand && !part.has(region) && reachable(to, (way) => (!way.sea || way.strait) && provinceFacts[way.to]!.region === region && !part.has(way.to)).has(region);
+    };
+    const long = ids.flatMap((id) => provinceWays[id]!.filter((way) => isLong(id, way)).map(({ to }) => `${id} to ${to}`));
+    expect(long).toEqual([]);
+  });
+
+  it('give islands that lie close together a province, if they are large enough', () => {
+    const osel = inRegion.get('tallinn')!.filter((id) => provinceFacts[id]!.at[0] < 23.4);
+    expect(osel).toHaveLength(1);
+    for (const id of [...osel, named('Labasa')]) expect(provinceWays[id]!.every(({ sea }) => sea), id).toBe(true);
+    expect(provinceFacts[named('Labasa')]!.region).toBe('fiji');
   });
 
   it('count for something where there are towns, and most of all with the city of the region', () => {
@@ -101,7 +136,9 @@ describe('the provinces of the world', () => {
   });
 
   it('have ways over a river where armies stood at it, also at the ones that are small on a map of the world', () => {
-    const banks = [['lublin', 'Brest-Litovsk'], ['Dubno', 'lublin-2'], ['moldavia', 'kishinev'], ['moldavia', 'Beltsy'], ['Focșani', 'kishinev'], ['stalingrad', 'stalingrad-1']] as const;
+    const banks = [['lublin', 'Brest-Litovsk'], ['Dubno', 'lublin-2'], ['moldavia', 'kishinev'], ['moldavia', 'Beltsy'], ['Focșani', 'kishinev'], ['stalingrad', 'stalingrad-1'],
+      // Here the border was drawn beside the river and not on it.
+      ['Pitești', 'Vratsa'], ['Mogilev', 'Roslavl'], ['bern', 'Geneva']] as const;
     for (const [from, to] of banks) expect(wayBetween(from, to)?.river, `${from} to ${to}`).toBe(true);
   });
 
@@ -109,6 +146,37 @@ describe('the provinces of the world', () => {
     const across = provinceWays.stalingrad!.filter(({ to }) => provinceFacts[to]!.at[0] > 44.6 && Math.abs(provinceFacts[to]!.at[1] - 48.8) < 0.3);
     expect(across.length).toBeGreaterThan(0);
     for (const { to, river } of across) expect(river, to).toBe(true);
+  });
+
+  it('have the city of a region on its own bank of a wide river', () => {
+    const cities = [
+      { city: 'belgrade', beside: ['Kragujevac', 'Čačak'], across: ['Zrenjanin'] },
+      { city: 'rzhev', beside: ['Vyazma'], across: ['rzhev-1'] },
+      { city: 'yaroslavl', beside: ['Ivanovo', 'Rybinsk'], across: ['yaroslavl-1'] },
+      { city: 'dnepropetrovsk', beside: ['Krivoi Rog'], across: ['Zaporozhye'] },
+      { city: 'chungking', beside: ['Wanhsien'], across: ['chungking-1'] },
+      { city: 'gorky', beside: ['Kineshma'], across: ['gorky-2'] },
+    ];
+    for (const { city, beside, across } of cities) {
+      for (const other of beside) expect(wayBetween(city, other)?.river, `${city} to ${other}`).toBe(false);
+      for (const other of across) expect(wayBetween(city, other)?.river, `${city} to ${other}`).toBe(true);
+    }
+  });
+
+  it('do not reach over the Yellow River at Sian, nor over the Mekong at Vientiane', () => {
+    for (const [city, regions] of [['sian', ['taiyuan', 'chengchow']], ['Vientiane', ['bangkok']]] as const) {
+      const over = provinceWays[named(city)]!.filter(({ to }) => (regions as readonly string[]).includes(provinceFacts[to]!.region));
+      expect(over.filter(({ river }) => !river), city).toEqual([]);
+    }
+    expect(provinceWays.sian!.some(({ to, river }) => river && provinceFacts[to]!.at[0] > 110.2 && provinceFacts[to]!.at[1] > 34.6)).toBe(true);
+  });
+
+  it('go by a town only on its own bank of a wide river', () => {
+    expect(provinceFacts[named('Ruse')]!.region).toBe('sofia');
+    expect(wayBetween('Engels', 'saratov')?.river).toBe(true);
+    // Both are south of the Yangtze, and Anking is north of it.
+    const north = provinceWays[named('Anking')]!.filter(({ river }) => !river).map(({ to }) => provinceFacts[to]!.name);
+    for (const town of ['Kiukiang', 'Hwangshihkang']) expect(north).not.toContain(town);
   });
 
   it('go by the biggest town with a name, and count only those that were there', () => {
@@ -181,6 +249,13 @@ describe('the drawing of the provinces', () => {
       return !sea && i < other && ![...around[i]!].some((border) => borders[border]!.dry && around[other]!.has(border));
     }).map(({ to }) => `${id} to ${to}`));
     expect(torn).toEqual([]);
+  });
+
+  it('gives a city on a wide river the land around it, and not just a strip of its bank', () => {
+    const areaOf = (id: string): number => Math.abs(rings.get(ids.indexOf(id) + 1)!
+      .reduce((sum, ring) => sum + turn(ring.flatMap((arc) => (arc < 0 ? borders[-1 - arc]!.line.toReversed() : borders[arc]!.line))), 0) / 2);
+    // About 2000 km² around Rzhev, in the units of the map
+    for (const id of ['rzhev', 'yaroslavl', 'belgrade', 'dnepropetrovsk', 'gorky', 'chungking']) expect(areaOf(id), id).toBeGreaterThan(1000);
   });
 
   it('lets armies cross most borders on land: the others are too short, waterless or too high', () => {
