@@ -1,4 +1,132 @@
-# Style: painted miniatures on a staff map
+# Style: a war room
+
+The player sits in a war room. On the table lies a staff map with painted miniatures. Around it stand iron cabinets with brass fittings, and messages arrive on paper. This file has two parts: [the room](#part-1-the-room), which is every screen, panel and button, and [the table](#part-2-the-table), which is the maps and the models.
+
+# Part 1: the room
+
+## Three materials
+
+| Material | Means | Used for |
+| --- | --- | --- |
+| **Iron** | the room itself | bars, panels, dialogs, ordinary buttons |
+| **Brass** | you can use this, or this matters | the main button, what is picked, frames, icons, small headings |
+| **Paper** | somebody is telling you this | orders, questions, dispatches, the manual, the page about the game |
+
+If a new thing fits none of the three, it probably should not be there.
+
+- The textures are made by `node scripts/art/materials.mjs` and lie in `src/art/`. They are only grain. The color comes from CSS and lies under them, so one texture serves for every shade.
+- Iron has a light line on its upper edge and a dark one below. Light comes from above, everywhere.
+- Large dialogs have the riveted frame `frame.svg`. Paper has the torn edge `sheet.svg`.
+- Numbers and gauges are sunk into the iron (`--sunk`). Buttons stand out from it (`--bevel`).
+- Corners are square or 2 pixels round. No pills, no floating cards, no blur, no glow.
+
+## Colors
+
+All of them are in `src/styles/tokens.css`. No other file makes up a new gray or gold. Contrast is measured against the lightest place the pair is used on, and must be at least 4.5.
+
+| Words | On | Contrast |
+| --- | --- | --- |
+| `--text` | iron 900 | 14.1 |
+| `--text` | a lit iron button | 8.2 |
+| `--text-soft` | iron 900 | 8.1 |
+| `--text-soft` | a lit iron plate | 5.2 |
+| `--brass-400` | iron 800 | 6.8 |
+| `--amber` | a lit iron plate | 4.8 |
+| `--green-bright` | a lit iron plate | 6.3 |
+| `--red-text` | a lit iron plate | 6.4 |
+| `--red-bright` | iron 800 | 5.7 |
+| dark words | brass, at its darkest | 5.2 |
+| `--ink` | paper | 11.8 |
+| `--ink-soft` | paper | 6.1 |
+| words of a button that is off | iron 800 | 4.6 |
+
+- Red words on a plate use `--red-text`. `--red-bright` has only 4.0 there.
+- **Yellow `--pencil` is only for what is picked on a map and for keyboard focus.** On paper the focus line is ink.
+- Color never says something alone. There is an icon, a number or a word as well.
+
+## Type
+
+| Font | For | How |
+| --- | --- | --- |
+| League Gothic | the name of the game, titles, big numbers, orders like "Advance" | capitals, 0.03 to 0.05em apart, weight 400 only |
+| Sofia Sans Condensed | everything else | 500 for text, 600 to 700 for names and buttons, figures of equal width |
+| Libre Caslon Text | what is written on paper | text on paper, and italics on the title |
+
+- Sizes: `--size-title` 2.25, `--size-head` 1.75, `--size-sub` 1.31, `--size-text` 1.06, `--size-small` 0.94, `--size-label` 0.81 rem. Labels are bold brass capitals, never sentences.
+- One rem is 16 pixels at 1440 x 900 and grows to 22 on very large screens. Use rem for everything that should grow along, and pixels only for lines.
+
+## Space
+
+- Steps of about 0.3 rem between things that belong together, 0.6 between groups, 0.9 to 1.4 at the edge of a panel. This is a strategy game: dense, but lined up.
+- The side panel is 21 rem wide. Below 900 pixels it lies under the map.
+- What can be pressed is at least `--press` high: 2.25 rem with a mouse, 2.75 rem (44 pixels) for fingers and on narrow screens.
+- A panel keeps its height when its content changes, so that lists do not jump under the mouse.
+
+## Parts
+
+| Part | Class | States |
+| --- | --- | --- |
+| Button | `button` | lighter with a brass edge under the mouse; one pixel down and darker when pressed; flat and gray when off; brass rim when picked |
+| The one that matters | `.main-button` | brass. **One for each screen or question** |
+| Cannot be undone | `.grave-button` | red. The safe answer next to it is the brass one |
+| Switch | `.toggle` with `.state` | a lever: iron at the left, brass at the right, and the word On or Off |
+| Slider | `input[type=range]` | brass knob in a slot |
+| Country | `.side`, `.nation-plate` | flag, name, and a line in the color it has on the map |
+| Calendar | `.window` | numbers seen through brass windows |
+| Gauge | `.gauge`, `.bar` | `--share` from 0 to 1; green, amber or red by `good`, `fair`, `poor` |
+| Fact | `.fact` | icon, number, name |
+| List row | `.unit` | icon, name, status, and a line along the foot only if something is worn |
+| Dialog of iron | `.board` | head with icon and title, body, close button at the right |
+| Question on paper | `.question` | small heading, question, text, answers |
+| Note on paper | `.note-paper` | |
+
+A button that is off but should still explain itself has `aria-disabled`, not `disabled`, so that it keeps the focus and its explanation.
+
+## Icons
+
+- All are in `src/render/icons.ts`, drawn for this game on a grid of 24 with a line of 1.75, square corners, and a light tint for the mass. They take the color of the words next to them.
+- In the page write `data-icon="name"`, in a script `icon('name')`. A test fails if one is missing.
+- 1.25 rem next to text, 1.5 to 1.75 in titles. An icon alone needs a `data-label` and an explanation.
+- No emoji, no icon fonts.
+
+## Explanations (tooltips)
+
+- One system: `src/render/tooltip.ts`. In the page `data-tip="id"`, in a script `setTip(node, content, id)`. The words are `tooltip.id` (title), `tooltip.id.text` and `tooltip.id.key` (the key on the keyboard).
+- They come after a short rest of the mouse, at once when moving on to the next one, with keyboard focus, and when a finger holds.
+- They never cover what they explain, and never hold something that can be pressed.
+- Say what it does or what the number means. If the button already says it all, leave the explanation out.
+- What stands on the map is explained by the same card, next to the mouse.
+
+## News (toasts)
+
+- `src/render/toasts.ts`, at the top right of the map. Icon in a colored field: green for good news, red for bad, brass for politics.
+- Four at most, two on a phone, for 5.5 seconds. They wait while the mouse or the focus is on them.
+- A click goes to the place. The cross puts one away. All of them stay in the list of dispatches.
+- Only what the player would want to know. Everything else goes only into the list.
+
+## Motion
+
+- 150 ms for small things, 220 ms for panels and dialogs. Quick at first, then slower. A fade and a few pixels, never a bounce.
+- Leaving is faster than coming, and nothing waits for it: the next screen is there and takes clicks while the old one fades.
+- Screens and dialogs move with CSS alone, in `src/styles/motion.css`.
+- With reduced motion switched on, nothing moves.
+
+## Words
+
+- Short, plain and friendly. "Pick a focus", not "No national focus has been selected".
+- Buttons say what happens: "Declare war", not "OK". No full stop on buttons.
+- Every word is in `data/textEnglish.json`. Tests check that none is missing.
+
+## Do and don't
+
+| Do | Don't |
+| --- | --- |
+| put a number next to its icon, sunk into the iron | put every number in a card of its own |
+| use brass once and mean it | make everything gold |
+| use a line with a small heading to separate | use empty space the size of a panel |
+| check 390, 820, 1440 and 1920 pixels | check only your own screen |
+
+# Part 2: the table
 
 Everything on the maps should look like it stands on one table: a printed staff map, and on it small painted models that somebody moves by hand. When in doubt, ask what a good miniature painter would do. This file says how to keep new pictures in line with the old ones.
 
@@ -37,7 +165,7 @@ The shape has to be recognized at 40 pixels, so true scale comes second.
 - Paint is muted and a little lighter than in reality. Two or three tones for each model, and patches where the country used them.
 - **A model must stand out from the base of its own side.** That is why German uniforms are lighter than field gray was.
 - The paint shows the country and its equipment. The **base** and the **plate** show the side, in the color from `data/look.ts`. White text on them passes AA.
-- Only selection and the player's pencil use the yellow `#ffe14d`.
+- Only selection, the player's pencil and keyboard focus use the yellow `#ffe14d`.
 
 ## A piece on the map
 
@@ -68,3 +196,4 @@ Equipment stands on a light patch of ground, in the same light and from the same
 - No swastikas or other Nazi symbols, no runes, no emblems of units or parties. This holds for the national flags too, at every size: [docs/flags.md](docs/flags.md) says what is shown instead.
 - No text or numbers on models.
 - No photos, no pictures from elsewhere.
+- No buttons that look as the browser made them.
