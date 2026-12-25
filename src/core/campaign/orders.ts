@@ -4,7 +4,7 @@ import { nextRandom } from '../random';
 import { fallBackFrom } from './advance';
 import { buildBattlefield } from './battlefield';
 import { attackersOf, wingsNear } from './combat';
-import { canGuard, groupOf, makePlan, newGroup, organize } from './groups';
+import { canGuard, givePlan, groupOf, lookAfterFronts, newGroup, organize } from './groups';
 import { boost, pickFocus } from './focus';
 import { needsOf, setLines, take } from './industry';
 import { declareWar, joinFaction, joinProblem, warProblem } from './politics';
@@ -37,12 +37,12 @@ export function applyOrder(state: CampaignState, world: World, side: string, ord
     case 'join': {
       if (joinProblem(state, world, side, order.faction)) throw new IllegalActionError('It cannot join them now');
       const events: CampaignEvent[] = [];
-      return { state: joinFaction(state, world, side, order.faction, events), events };
+      return { state: lookAfterFronts(state, joinFaction(state, world, side, order.faction, events), world, events), events };
     }
     case 'declare': {
       if (warProblem(state, world, side, order.on)) throw new IllegalActionError('It cannot attack them now');
       const events: CampaignEvent[] = [];
-      return { state: declareWar(state, world, side, order.on, events), events };
+      return { state: lookAfterFronts(state, declareWar(state, world, side, order.on, events), world, events), events };
     }
     case 'organize':
       return { state: organize(state, world, side), events: [] };
@@ -183,8 +183,8 @@ function changeGroup(
         : one.side === side ? { ...one, front: one.front.filter((id) => !front.includes(id)) } : one));
     }
     case 'plan': {
-      const plan = order.plan && makePlan(state, world, group, order.plan);
-      return update((one) => (one.id === group.id ? { ...one, plan, running: plan !== null && one.running } : one));
+      if (order.plan) return { ...state, groups: givePlan(state, world, group, order.plan) };
+      return update((one) => (one.id === group.id ? { ...one, plan: null, running: false } : one));
     }
     case 'manage': {
       const { running = group.running, stance = group.stance, recruits = group.recruits } = order;

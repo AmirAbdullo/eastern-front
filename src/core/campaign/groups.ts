@@ -1,7 +1,7 @@
 import { IllegalActionError } from '../actions';
 import { findRoute, stepsTo } from './route';
 import type { ArmyGroup, CampaignEvent, CampaignState, CampaignUnit, GroupPlan, World } from './types';
-import { areEnemies, areFriends, atlasOf, canInvade, contactsOf, neighborsOf } from './world';
+import { areEnemies, areFriends, atlasOf, canInvade, contactsOf, neighborsOf, provinceDef } from './world';
 
 /*
  * Armies of the player: groups of units with a part of the front to look after, and maybe a plan. What they do
@@ -13,6 +13,8 @@ const SECTOR = 10;
 const UNITS = 24;
 /** A new unit rather goes to an army this many steps farther away than to one that is too big by half of that. */
 const CROWD = 8;
+/** How many steps on foot an army takes over a part of the front that nobody looks after. */
+const REACH = 8;
 /** How far to the side of the shortest way an army goes that is to reach a line. */
 const SLACK = 3;
 /** More steps than there are to anywhere. */
@@ -62,10 +64,14 @@ export function groupOf(state: CampaignState, id: string): ArmyGroup {
   return group;
 }
 
-/** Whether a plan has nothing left to do: its line is reached, or the point of its arrow. */
-export function isDone(state: Pick<CampaignState, 'holders' | 'factions'>, side: string, { type, provinces }: GroupPlan): boolean {
-  const ours = (id: string) => areFriends({ ...state, wars: [] }, side, state.holders[id]!);
-  return type === 'arrow' ? ours(provinces.at(-1)!) : provinces.every(ours);
+/**
+ * Whether a plan has nothing left to do: its line is reached, or the point of its arrow. What a country that is no enemy has
+ * taken in the meantime is not waited for, as long as something of it has become ours.
+ */
+export function isDone(state: Pick<CampaignState, 'holders' | 'factions' | 'wars'>, side: string, { type, provinces }: GroupPlan): boolean {
+  const ours = (id: string) => areFriends(state, side, state.holders[id]!);
+  if (type === 'arrow' && ours(provinces.at(-1)!)) return true;
+  return provinces.some(ours) && !provinces.some((id) => areEnemies(state, side, state.holders[id]!));
 }
 
 /** An army of its own for some units, at the part of the front they are closest to. */
@@ -174,24 +180,54 @@ function stretchFrom(world: World, start: string, set: ReadonlySet<string>): str
   return [...found];
 }
 
-/** Turns what was drawn into a plan. An arrow becomes a chain of provinces from the front to its point. */
-export function makePlan(state: CampaignState, world: World, group: ArmyGroup, { type, provinces }: GroupPlan): GroupPlan {
+/**
+ * Turns what was drawn into a plan for an army, and returns all armies. An arrow becomes a chain of provinces from the front to
+ * its point. The way there may first go along our own side of the border: then the army moves over to where it crosses it.
+ */
+export function givePlan(state: CampaignState, world: World, group: ArmyGroup, { type, provinces }: GroupPlan): readonly ArmyGroup[] {
   if (provinces.length === 0 || !provinces.every((id) => state.holders[id])) throw new IllegalActionError('A plan needs provinces');
   const { side } = group;
-  if (isDone(state, side, { type, provinces })) throw new IllegalActionError('That is ours already');
-  if (type === 'line') return { type, provinces: [...new Set(provinces)] };
-  const [first] = provinces.filter((id) => !areFriends(state, side, state.holders[id]!));
+  const ours = (id: string) => areFriends(state, side, state.holders[id]!);
+  const wanted = [...new Set(provinces)].filter((id) => !ours(id));
+  if (type === 'line' ? wanted.length === 0 : ours(provinces.at(-1)!)) throw new IllegalActionError('That is ours already');
+  const withPlan = (groups: readonly ArmyGroup[], plan: GroupPlan) => groups.map((one) => (one.id === group.id ? { ...one, plan } : one));
+  if (type === 'line') return withPlan(state.groups, { type, provinces: wanted });
+  const first = wanted[0]!;
   const starts = group.front.length > 0 ? group.front : frontProvinces(state, world, side);
-  const start = starts.length > 0 ? findRoute(state, world, side, starts, first!) : null;
+  const start = starts.length > 0 ? findRoute(state, world, side, starts, first) : null;
   if (!start) throw new IllegalActionError('There is no way there');
   const chain = [...start];
-  for (const id of provinces.slice(provinces.indexOf(first!) + 1)) {
+  for (const id of provinces.slice(provinces.indexOf(first) + 1)) {
     const way = findRoute(state, world, side, chain.at(-1)!, id);
     if (!way) throw new IllegalActionError('There is no way there');
     chain.push(...way);
   }
+  const crossing = chain.findIndex((id) => !ours(id));
+  const gate = crossing > 0 ? chain[crossing - 1]!
+    : neighborsOf(world, chain[0]!).find((id) => starts.includes(id) && canInvade(state, world, side, id, chain[0]!))!;
   // Going back and forth would only confuse the drawing.
-  return { type, provinces: [...new Set(chain)].filter((id) => !areFriends(state, side, state.holders[id]!) || id === chain.at(-1)) };
+  return withPlan(moveOver(state, world, group, gate), { type, provinces: [...new Set(chain)].filter((id) => !ours(id)) });
+}
+
+/**
+ * An army looks after one more province, in place of the one that did. When its front gets too long that way, the far end of it
+ * goes to the closest other army.
+ */
+function moveOver(state: CampaignState, world: World, { id: mover, side, front }: ArmyGroup, gate: string): readonly ArmyGroup[] {
+  if (front.includes(gate)) return state.groups;
+  const away = stepsTo(world, [gate]);
+  const far = front.toSorted((a, b) => (away.get(b) ?? NEVER) - (away.get(a) ?? NEVER))[0];
+  const stepsFrom = (group: ArmyGroup) => stepsTo(world, group.front).get(far!) ?? NEVER;
+  const heir = front.length < SECTOR ? undefined
+    : state.groups.filter((one) => one.side === side && one.id !== mover && one.front.length > 0 && stepsFrom(one) <= REACH)
+      .toSorted((a, b) => stepsFrom(a) - stepsFrom(b))[0];
+  return state.groups.map((one) => {
+    if (one.id === mover) return { ...one, front: [...front.filter((id) => !heir || id !== far), gate] };
+    if (one.side !== side) return one;
+    // Whoever has nothing else, or a plan that may begin there, looks after it as well.
+    const rest = one.plan || one.front.length === 1 ? one.front : one.front.filter((id) => id !== gate);
+    return { ...one, front: one === heir ? [...new Set([...rest, far!])] : rest };
+  });
 }
 
 /** Provinces the plan wants to take: those on the arrow, or everything between the front and the line. */
@@ -214,38 +250,97 @@ export function planZone(state: CampaignState, world: World, { side, front, plan
   return zone;
 }
 
+/** What an army goes on looking after: those of its provinces at the front, or else at a border, or else the closest part of the front. */
+function stillToGuard(state: CampaignState, world: World, side: string, front: readonly string[]): readonly string[] {
+  if (front.length === 0) return front;
+  for (const matters of [isFront, canGuard]) {
+    const left = front.filter((id) => matters(state, world, side, id));
+    if (left.length > 0) return left;
+  }
+  return closestFront(state, world, side, front);
+}
+
 /** After a province has changed hands, the fronts of the armies on both sides of it move along. */
 export function shiftFronts(
   state: { -readonly [K in keyof CampaignState]: CampaignState[K] },
   world: World,
   province: string,
-  events: CampaignEvent[],
 ): void {
   if (state.groups.length === 0) return;
   const near = neighborsOf(world, province);
   const winner = state.holders[province]!;
-  let given = false;
+  // The army next to it takes it over. Of several, the one that is after it: others would cut it off from the rest of its plan.
+  const beside = state.groups.filter(({ side, front }) =>
+    areFriends(state, side, winner) && !front.includes(province) && front.some((id) => near.includes(id)));
+  const taker = beside.find(({ running, plan }) => running && plan!.provinces.includes(province)) ?? beside[0];
   state.groups = state.groups.map((group) => {
-    const { side, front, plan } = group;
-    let next = [...front];
-    if (areFriends(state, side, winner)) {
-      // The army next to it takes it over.
-      if (!given && !front.includes(province) && front.some((id) => near.includes(id))) {
-        next.push(province);
-        given = true;
-      }
-    } else if (front.includes(province)) {
+    const { side, front } = group;
+    const next = [...front];
+    if (group === taker) next.push(province);
+    else if (!areFriends(state, side, winner) && front.includes(province)) {
       const others = new Set(state.groups.filter((other) => other !== group && other.side === side).flatMap((other) => other.front));
       next.push(...near.filter((id) => !next.includes(id) && !others.has(id)));
     }
-    const atFront = next.filter((id) => isFront(state, world, side, id));
-    next = atFront.length > 0 ? atFront : next.filter((id) => canGuard(state, world, side, id));
-    if (next.length === 0 && front.length > 0) next = closestFront(state as CampaignState, world, side, front);
-    if (plan && isDone(state, side, plan)) {
-      events.push({ type: 'planDone', side, group: group.id, province: plan.provinces.at(-1)! });
-      return { ...group, front: next, plan: null, running: false };
-    }
-    if (next.length === front.length && next.every((id, i) => id === front[i])) return group;
-    return { ...group, front: next };
+    return withFront(group, stillToGuard(state, world, side, next));
   });
+}
+
+function withFront(group: ArmyGroup, front: readonly string[]): ArmyGroup {
+  return front.length === group.front.length && front.every((id, i) => id === group.front[i]) ? group : { ...group, front };
+}
+
+/**
+ * After land, wars or alliances have changed, however that came about: plans with nothing left to do end, the armies leave what
+ * is no front any more, and what has become one without an army goes to the closest that takes recruits.
+ */
+export function lookAfterFronts(before: CampaignState, state: CampaignState, world: World, events: CampaignEvent[]): CampaignState {
+  if (state.groups.length === 0) return state;
+  if (before.holders === state.holders && before.wars === state.wars && before.factions === state.factions) return state;
+  let groups: readonly ArmyGroup[] = state.groups.map((group) => {
+    const { id, side, plan } = group;
+    const next = withFront(group, stillToGuard(state, world, side, group.front));
+    if (!plan || !isDone(state, side, plan)) return next;
+    const last = plan.provinces.findLast((one) => areFriends(state, side, state.holders[one]!))!;
+    events.push({ type: 'planDone', side, group: id, province: last });
+    return { ...next, plan: null, running: false };
+  });
+  for (const side of new Set(groups.map((group) => group.side))) groups = coverFront({ ...state, groups }, world, side);
+  return { ...state, groups };
+}
+
+/** Gives the front provinces of a side that have no army to the closest one that takes recruits, if it can walk there. */
+function coverFront(state: CampaignState, world: World, side: string): readonly ArmyGroup[] {
+  const own = state.groups.filter((group) => group.side === side);
+  const covered = new Set(own.flatMap(({ front }) => front));
+  const open = frontProvinces(state, world, side).filter((id) => state.holders[id] === side && !covered.has(id));
+  if (open.length === 0) return state.groups;
+  const armies = own.filter(({ recruits }) => recruits).map(({ id, front }) => ({
+    id,
+    front: [...front],
+    // Where it is now, so that it does not creep along a coast province by province. One without a front is where its units are.
+    places: new Set(front.length > 0 ? front : state.units.filter(({ group }) => group === id).map(({ province }) => province)),
+  }));
+  for (const place of open) {
+    const steps = stepsOnFoot(state, world, side, place);
+    const far = ({ places }: (typeof armies)[number]) => Math.min(...[...places].map((id) => steps.get(id) ?? NEVER));
+    // An army with a long front only takes it when no other is near.
+    const [closest] = armies.filter((army) => far(army) <= REACH).toSorted((a, b) =>
+      Number(a.front.length >= SECTOR) - Number(b.front.length >= SECTOR) || far(a) - far(b) || a.front.length - b.front.length);
+    closest?.front.push(place);
+  }
+  return state.groups.map((group) => withFront(group, armies.find(({ id }) => id === group.id)?.front ?? group.front));
+}
+
+/** How many steps it is from a province to those that can be reached on foot over friendly land, as far as an army looks. */
+function stepsOnFoot(state: CampaignState, world: World, side: string, from: string): ReadonlyMap<string, number> {
+  const found = new Map([[from, 0]]);
+  for (const [at, steps] of found) {
+    if (steps === REACH) continue;
+    const { sea, strait } = provinceDef(world, at);
+    for (const next of neighborsOf(world, at)) {
+      const dry = !sea?.includes(next) || strait?.includes(next);
+      if (dry && !found.has(next) && areFriends(state, side, state.holders[next]!)) found.set(next, steps + 1);
+    }
+  }
+  return found;
 }

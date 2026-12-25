@@ -1,7 +1,7 @@
 import { nextRandom } from '../random';
 import { hitOn, isSurprised, lineUp } from './combat';
 import { boost, focusADay } from './focus';
-import { groupForNew, shiftFronts } from './groups';
+import { groupForNew, lookAfterFronts, shiftFronts } from './groups';
 import { factoriesOf, needsOf, trimLines, workADay } from './industry';
 import { backHome, capitulate, handTo, mustGiveUp, settleEstates } from './politics';
 import { canEnter, daysTo } from './route';
@@ -39,7 +39,7 @@ export function advance(state: CampaignState, world: World): CampaignResult {
   draft.units = draft.units.filter((unit) => unit.hp > 0);
   if (!draft.winner) checkEnd(draft, world, events);
   const next = newDay && !draft.winner ? dealWithEachOther(draft, world, events) : draft;
-  return { state: next, events };
+  return { state: lookAfterFronts(state, next, world, events), events };
 }
 
 /** What countries do to each other once a day: focuses take effect, and those who have lost too much give up. */
@@ -318,7 +318,7 @@ function takeProvince(draft: Draft, world: World, armies: Armies, by: string, pr
   draft.industry = { ...draft.industry, [owner]: trimLines(draft as CampaignState, world, owner) };
   const left = (armies.get(province) ?? []).filter(({ side: other }) => !areFriends(draft, other, by));
   fallBack(draft, world, armies, province, left, events);
-  shiftFronts(draft, world, province, events);
+  shiftFronts(draft, world, province);
   return draft.holders[province]!;
 }
 
