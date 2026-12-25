@@ -64,7 +64,7 @@ class Heap {
 }
 
 /**
- * The best way for units of a side: over friendly ground, and through the enemy where that is much
+ * The quickest way for units of a side: over friendly ground, and through the enemy where that is much
  * shorter. Without the starting province; from several, it is the way from the closest one. Null when there is no way.
  * Wings only cross friendly ground.
  */
@@ -81,6 +81,7 @@ export function findRoute(
   const { ids, number, links } = atlasOf(world);
   const goal = number.get(to);
   if (goal === undefined) return null;
+  const { ground } = world.rules;
   const best = new Float64Array(ids.length).fill(Infinity);
   const before = new Int32Array(ids.length).fill(-1);
   const open = new Heap();
@@ -97,7 +98,7 @@ export function findRoute(
     const { neighbors, sea } = provinceDef(world, id);
     for (const next of links[here]!) {
       const other = ids[next]!;
-      const far = neighbors[other]! * (sea?.includes(other) ? SEA_DETOUR : 1);
+      const far = neighbors[other]! * (sea?.includes(other) ? SEA_DETOUR : wings ? 1 : 1 / ground[provinceDef(world, other).terrain]!.speed);
       if (cost + far >= best[next]!) continue;
       const friendly = areFriends(state, side, state.holders[other]!);
       if (!friendly && (wings || !canEnter(state, world, side, id, other))) continue;

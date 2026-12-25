@@ -305,9 +305,9 @@ describe('the way through provinces', () => {
     expect(findRoute(neutral, w, 'red', 'redCity-1', 'town')).toEqual(['redCity-2', 'town-2', 'town-3', 'town']);
     expect(findRoute(neutral, w, 'red', 'redCity-1', 'town-1')).toBeNull();
     expect(findRoute(holding(w, neutral, 'green', 'town-2'), w, 'red', 'redCity', 'blueCity')).toBeNull();
-    const route = (guarded: string[]) => findRoute(s, w, 'red', 'redCity-1', 'blueCity-1', { guarded: new Set(guarded) });
+    const route = (guarded: string[]) => findRoute(s, w, 'red', 'redCity-1', 'blueCity-1', { guarded: () => new Set(guarded) });
     expect(route([])).toEqual(['town-1', 'town', 'blueCity-1']);
-    expect(findRoute(s, w, 'red', 'redCity', 'town-3', { guarded: new Set(['town-1']) })).toEqual(['redCity-2', 'town-2', 'town-3']);
+    expect(findRoute(s, w, 'red', 'redCity', 'town-3', { guarded: () => new Set(['town-1']) })).toEqual(['redCity-2', 'town-2', 'town-3']);
   });
 
   it('starts at the closest of several places, and is no way at all to where one is', () => {
@@ -317,7 +317,7 @@ describe('the way through provinces', () => {
     expect(findRoute(s, w, 'red', 'redCity', 'atlantis')).toBeNull();
   });
 
-  it('is the shortest there is, whatever the distances', () => {
+  it('is the quickest there is, whatever the distances and the ground', () => {
     let seed = 3;
     for (let round = 0; round < 100; round++) {
       const w = stateWorld({});
@@ -335,15 +335,16 @@ describe('the way through provinces', () => {
       const uneven = { ...w, scenario: { ...w.scenario, provinces } };
       const s = holding(uneven, createCampaign(uneven), 'red', ...ids);
       // The slow way to work it out: try every step again until nothing gets shorter.
-      const km = new Map([['redCity', 0]]);
+      const far = (id: string, other: string) => neighbors[id]![other]! / w.rules.ground[provinces[other]!.terrain]!.speed;
+      const best = new Map([['redCity', 0]]);
       for (let i = 0; i < ids.length; i++) {
-        for (const [id, far] of [...km]) {
-          for (const other in neighbors[id]) km.set(other, Math.min(km.get(other) ?? Infinity, far + neighbors[id]![other]!));
+        for (const [id, cost] of [...best]) {
+          for (const other in neighbors[id]) best.set(other, Math.min(best.get(other) ?? Infinity, cost + far(id, other)));
         }
       }
       for (const to of ids) {
         const route = ['redCity', ...findRoute(s, uneven, 'red', 'redCity', to)!];
-        expect(route.slice(1).reduce((sum, id, i) => sum + neighbors[route[i]!]![id]!, 0)).toBe(km.get(to));
+        expect(route.slice(1).reduce((sum, id, i) => sum + far(route[i]!, id), 0)).toBeCloseTo(best.get(to)!);
       }
     }
   });

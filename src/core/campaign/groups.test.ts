@@ -81,9 +81,7 @@ describe('plans', () => {
     expect(['middle', 'blueWood', 'blueField'].filter((id) => !zone.has(id))).toEqual([]);
   });
 
-  // A known bug: with a SLACK of 3 in groups.ts, the provinces right behind the line are in the zone as well. When that is
-  // mended this test says so, and `fails` has to go.
-  it.fails('do not take what lies behind the line', () => {
+  it('do not take what lies behind the line', () => {
     const { w, s } = organized({ redField: { foot: 1 } });
     const planned = give(w, s, 'red', { type: 'plan', group: 'red-1', plan: { type: 'line', provinces: ['blueField'] } });
     expect(planZone(planned, w, planned.groups[0]!)).toEqual(new Set(['middle', 'blueWood', 'blueField']));

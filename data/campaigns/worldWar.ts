@@ -60,7 +60,8 @@ const common = {
   // The German army was ahead of the others until they had learned from it. The Red Army had lost its officers.
   skill: {
     germany: [['1936-01-01', 1.3], ['1943-07-01', 1.2], ['1944-06-01', 1.1], ['1945-01-01', 0.9]],
-    france: [['1936-01-01', 0.75], ['1942-06-01', 0.95]],
+    // Nobody had an answer to the tanks of May 1940. Until then the armies sat behind their fortresses.
+    france: [['1936-01-01', 1.05], ['1940-05-01', 0.7], ['1942-06-01', 0.95]],
     uk: [['1936-01-01', 0.85], ['1943-06-01', 1]],
     usa: [['1936-01-01', 0.75], ['1943-06-01', 0.95], ['1944-06-01', 1.2], ['1945-01-01', 1.4]],
     ussr: [['1936-01-01', 0.68], ['1941-12-01', 0.85], ['1942-11-01', 1], ['1944-01-01', 1.1]],

@@ -206,7 +206,9 @@ export function planZone(state: CampaignState, world: World, { side, front, plan
     const toGoal = stepsTo(world, [goal]);
     const shortest = fromFront.get(goal) ?? NEVER;
     for (const id of toGoal.within(shortest + SLACK)) {
-      if (enemy(id) && toGoal.get(id)! + (fromFront.get(id) ?? NEVER) <= shortest + SLACK) zone.add(id);
+      const steps = fromFront.get(id) ?? NEVER;
+      // Detours are fine, but nothing beyond the line.
+      if (enemy(id) && steps <= shortest && toGoal.get(id)! + steps <= shortest + SLACK) zone.add(id);
     }
   }
   return zone;
