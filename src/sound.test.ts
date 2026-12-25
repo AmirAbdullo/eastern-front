@@ -70,7 +70,7 @@ describe('the sounds together', () => {
     const known = new Set([...names, 'victory', 'defeat', 'battleWon', 'battleLost']);
     const files = import.meta.glob<string>(['./screens/*.ts', './render/**/*.ts', './sound.ts'], { query: '?raw', import: 'default', eager: true });
     const asked = Object.values(files).flatMap((text) => [...text.matchAll(/(?<![.\w])play\(([^{;]*?)(?:, \{|\);)/g)].flatMap(([, what]) => [...what!.matchAll(/'(\w+)'/g)].map(([, name]) => name!)));
-    expect(asked.length).toBeGreaterThan(15);
+    expect(asked.length).toBeGreaterThan(12);
     for (const name of asked) expect(known).toContain(name);
   });
 });

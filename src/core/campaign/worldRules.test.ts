@@ -44,6 +44,14 @@ describe('giving up', () => {
     expect(state.units.filter(({ side }) => side === 'blue')).toEqual([]);
   });
 
+  it('comes in the end for whoever loses all of the land in one day, too', () => {
+    const { w, s } = begin({ factions: { blue: 'votes', green: 'votes' } }, { redCity: { foot: 1 } });
+    const { state, events } = pass(w, placed(holding(w, s, 'red', 'blueCity', 'blueField', 'middle'), 'redCity', 'blueCity'), 1);
+    expect(events).toContainEqual({ type: 'capitulated', side: 'blue' });
+    expect(state.fallen).toEqual(['blue']);
+    expect(pass(w, state, 1).events).toEqual([]);
+  });
+
   it('happens once, until friends have brought the country back', () => {
     const { w, s } = begin({ factions: { blue: 'votes', green: 'votes' } }, { redCity: { foot: 1 } });
     const { state } = pass(w, placed(holding(w, s, 'red', 'blueCity'), 'redCity', 'blueCity'), 1);

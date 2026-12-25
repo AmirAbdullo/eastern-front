@@ -26,11 +26,6 @@ const divided: Readonly<Record<string, string>> = {
   sudetenland: 'Germany took the edges of Bohemia and of Moravia, which do not touch.',
 };
 
-/** Towns that share their name with a more famous one. */
-const namesakes: Readonly<Record<string, string>> = {
-  Odessa: 'In Texas', Rostov: 'The old town near Yaroslavl', Birmingham: 'In Alabama', Tripoli: 'In Greece', Hyderabad: 'On the Indus',
-};
-
 describe('the provinces of the world', () => {
   it('are neither too few nor too many, with the city of every region in one of them', () => {
     expect(ids.length).toBeGreaterThan(1500);
@@ -89,13 +84,9 @@ describe('the provinces of the world', () => {
     }
   });
 
-  it('have names, and only share them for a reason', () => {
-    for (const id of ids) expect(placeName(id), id).toMatch(/^\p{L}[^{}]*\p{L}$/u);
-    const shared = [...Map.groupBy(ids, placeName)].filter(([, own]) => own.length > 1);
-    // Empty land in the same direction from the same city goes by one name.
-    const isEmptyLand = (own: readonly string[]) =>
-      own.every((id) => id !== provinceFacts[id]!.region && provinceFacts[id]!.name === null && provinceFacts[id]!.region === provinceFacts[own[0]!]!.region);
-    expect(shared.filter(([, own]) => !isEmptyLand(own)).map(([name]) => name).toSorted()).toEqual(Object.keys(namesakes).toSorted());
+  it('have names of their own', () => {
+    for (const id of ids) expect(placeName(id), id).toMatch(/^\p{L}[^{}]*[\p{L}\d]$/u);
+    expect(new Set(ids.map(placeName)).size).toBe(ids.length);
   });
 });
 

@@ -43,8 +43,9 @@ export function advance(state: CampaignState, world: World): CampaignResult {
   if (next.holders !== draft.holders) next = refit(next, world);
   if (world.scenario.surrender) {
     next = backHome(next, world);
+    // Those who lost their last land today still have to give up. Whoever is off the map for good has no wars.
     for (const side of world.scenario.sides) {
-      if (isThere(next, world, side) && mustGiveUp(next, world, side)) next = refit(capitulate(next, world, side, events), world);
+      if (mustGiveUp(next, world, side)) next = refit(capitulate(next, world, side, events), world);
     }
   }
   return { state: next, events };
