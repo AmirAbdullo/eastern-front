@@ -188,8 +188,17 @@ function hasShips({ focus }: Pick<CampaignState, 'focus'>, world: World, side: s
   return ships;
 }
 
-/** Whether a side can go from one province to its neighbor when an enemy holds that. */
-export function canInvade(state: Pick<CampaignState, 'focus'>, world: World, side: string, from: string, to: string): boolean {
+/**
+ * Whether a side can attack one province from its neighbor. A friend who is at peace with the enemy lets troops pass, but
+ * nobody starts an attack from there.
+ */
+export function canInvade(
+  state: Pick<CampaignState, 'focus' | 'holders' | 'factions' | 'wars'>, world: World, side: string, from: string, to: string,
+): boolean {
+  const enemy = state.holders[to]!;
+  const host = state.holders[from]!;
+  if (!areEnemies(state, side, enemy)) return false;
+  if (host !== side && areFriends(state, side, host) && !areEnemies(state, host, enemy)) return false;
   const { sea, strait } = provinceDef(world, from);
   return !sea?.includes(to) || Boolean(strait?.includes(to)) || hasShips(state, world, side);
 }

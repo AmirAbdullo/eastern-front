@@ -1,6 +1,6 @@
 import type { CampaignState, World } from './types';
 import { boost } from './focus';
-import { areEnemies, areFriends, atlasOf, canInvade, provinceDef } from './world';
+import { areFriends, atlasOf, canInvade, provinceDef } from './world';
 
 /** A province the enemy holds counts as this many times as far, so that armies prefer their own roads. */
 const ENEMY_DETOUR = 2.5;
@@ -12,9 +12,7 @@ type Holdings = Pick<CampaignState, 'holders' | 'factions' | 'wars' | 'focus'>;
 
 /** Whether units of a side can go from a province into the next one, fighting if need be. */
 export function canEnter(state: Holdings, world: World, side: string, from: string, to: string): boolean {
-  const holder = state.holders[to]!;
-  if (areFriends(state, side, holder)) return true;
-  return areEnemies(state, side, holder) && canInvade(state, world, side, from, to);
+  return areFriends(state, side, state.holders[to]!) || canInvade(state, world, side, from, to);
 }
 
 /** Numbers with a cost, the smallest on top. */

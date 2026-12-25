@@ -14,7 +14,7 @@ export const campaignRules: CampaignRules = {
   capturedOutput: 0.5,
   peaceOutput: 0.25,
   giveUp: [0.4, 0.8],
-  mobilized: { democratic: 0.45, neutral: 0.65, communist: 0.75, fascist: 0.9 },
+  mobilized: { democratic: 0.55, neutral: 0.65, communist: 0.65, fascist: 0.55 },
   industry: {
     resources: ['steel', 'oil', 'rubber'],
     equipment: {

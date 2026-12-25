@@ -174,7 +174,7 @@ function lookAround(state: CampaignState, world: World, side: string, weights: S
   const { goals: allGoals } = world.scenario;
   const { armies, bound } = placesOf(state, world);
   const isEnemy = new Map(world.scenario.sides.map((id) => [id, areEnemies(state, side, id)]));
-  const { majors, capitals = {} } = world.scenario;
+  const { majors, capitals = {}, ideologies = {} } = world.scenario;
   let front = frontProvinces(state, world, side);
   let borders: string[] = [];
   const victims = plannedWars(state, world, side);
@@ -188,7 +188,9 @@ function lookAround(state: CampaignState, world: World, side: string, weights: S
       for (const [id, near] of [[a, b], [b, a]] as const) {
         const holder = state.holders[near]!;
         if (state.holders[id] !== side || watched.has(id) || areFriends(state, side, holder) || isEnemy.get(holder)) continue;
-        if (victims.includes(holder) || !provinceDef(world, id).sea?.includes(near)) watched.add(id);
+        // Nobody guards a border against a country of the same kind, and great powers fear no small ones.
+        const harmless = ideologies[side] === ideologies[holder] || (majors.includes(side) && !majors.includes(holder) && !state.factions[holder]);
+        if (victims.includes(holder) || (!harmless && !provinceDef(world, id).sea?.includes(near))) watched.add(id);
       }
     }
     borders = [...watched];
@@ -549,8 +551,9 @@ function deploy(survey: Survey, busy: ReadonlySet<string>): Order[] {
     const coast = harbors.has(id) ? weights.coast : 0;
     const pressed = neighborsOf(world, id).some((near) => victims.includes(state.holders[near]!)) ? weights.mass : 0;
     const need = pressed + coast + line + weights.threat * (facing.get(id) ?? 0) + pull +
-      (vital.includes(id) ? weights.vital / Math.max(toFront.get(id) ?? NEVER, 1) : 0);
-    const away = homes ? 1 + weights.far * Math.max((homes.get(id) ?? 9) - 2, 0) : 1;
+      (vital.includes(id) ? weights.vital / Math.max(front.length > 0 ? toFront.get(id) ?? NEVER : 2, 1) : 0);
+    // Colonies far from any fighting get by with a few guards.
+    const away = homes ? 1 + weights.far * (front.includes(id) ? 1 : QUIET) * Math.max((homes.get(id) ?? 9) - 2, 0) : 1;
     return [id, Math.max((need - power(survey, friends) * 0.7) / away, homes ? 0.05 : 0.2)];
   }));
 
@@ -596,6 +599,8 @@ function deploy(survey: Survey, busy: ReadonlySet<string>): Order[] {
 
 /** How much more an enemy on the move into empty land counts than one who only stands there. */
 const INTERCEPT = 2;
+/** How many times more the way from home counts where there is no front. */
+const QUIET = 5;
 /** Worth of a unit of infantry, about. */
 const UNIT = 3;
 
