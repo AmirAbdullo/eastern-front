@@ -1,3 +1,4 @@
+import { whenMotionChanges } from '../motion';
 import type { Picture } from './bake';
 import { bakeJob, type Job } from './job';
 
@@ -21,8 +22,8 @@ interface Kept extends Sprite {
 export const DIRECTIONS = 16;
 /** Pictures come in sizes this far apart, and are stretched by a little in between. */
 const SIZE_STEP = 1.19;
-/** 80 MB of pictures at most. */
-const MOST_PIXELS = 20_000_000;
+/** 80 MB of pictures at most, until the settings of the graphics allow more. */
+let most = 20_000_000;
 const AT_ONCE = 3;
 
 const kept = new Map<string, Kept>();
@@ -154,7 +155,16 @@ function keep(key: string, { width, height, data, x, y }: Picture): void {
   const family = families.get(familyOf(job)) ?? new Set();
   families.set(familyOf(job), family.add(sprite));
   pixels += sprite.pixels;
-  if (pixels > MOST_PIXELS) forget();
+  if (pixels > most) forget();
+  tell();
+}
+
+/** The most pixels to keep, as the settings say. */
+export function keepSprites(pixelsAtMost: number): void {
+  most = pixelsAtMost;
+}
+
+function tell(): void {
   if (telling) return;
   telling = true;
   requestAnimationFrame(() => {
@@ -162,6 +172,9 @@ function keep(key: string, { width, height, data, x, y }: Picture): void {
     for (const listener of listeners) listener();
   });
 }
+
+// Whoever draws models draws everything, and a map that stood still has to begin to move.
+whenMotionChanges(tell);
 
 /** Drops the third of the pictures that nobody has asked for the longest. */
 function forget(): void {

@@ -241,6 +241,36 @@
         <button type="button" class="close" data-action="close-settings" data-icon="close" data-label="help.close" data-tip="close"></button>
       </header>
       <div class="board-body">
+        <section class="graphics-settings" aria-labelledby="settings-graphics" hidden>
+          <h3 id="settings-graphics" data-text="settings.graphics"></h3>
+          <p class="card-found"></p>
+          <div class="with-card">
+            <div class="picks" role="radiogroup" aria-labelledby="graphics-quality">
+              <span id="graphics-quality" data-text="graphics.quality"></span>
+              <label class="pick"><input type="radio" name="graphics-quality" value="auto" data-action="set-preset" /><span data-text="graphics.preset.auto"></span></label>
+              <label class="pick"><input type="radio" name="graphics-quality" value="low" data-action="set-preset" /><span data-text="graphics.preset.low"></span></label>
+              <label class="pick"><input type="radio" name="graphics-quality" value="medium" data-action="set-preset" /><span data-text="graphics.preset.medium"></span></label>
+              <label class="pick"><input type="radio" name="graphics-quality" value="high" data-action="set-preset" /><span data-text="graphics.preset.high"></span></label>
+              <label class="pick"><input type="radio" name="graphics-quality" value="ultra" data-action="set-preset" /><span data-text="graphics.preset.ultra"></span></label>
+            </div>
+            <div class="preset-about"><p role="status"></p><button type="button" class="undo-graphics" data-action="undo-graphics" data-text="graphics.undo" hidden></button></div>
+            <div class="levers">
+            <button type="button" role="switch" class="toggle" data-action="set-graphics" data-part="shadows"><span data-text="graphics.shadows"></span> <span class="state" aria-hidden="true"></span></button>
+            <button type="button" role="switch" class="toggle" data-action="set-graphics" data-part="water"><span data-text="graphics.water"></span> <span class="state" aria-hidden="true"></span></button>
+            <button type="button" role="switch" class="toggle" data-action="set-graphics" data-part="clouds"><span data-text="graphics.clouds"></span> <span class="state" aria-hidden="true"></span></button>
+            <button type="button" role="switch" class="toggle" data-action="set-graphics" data-part="post"><span data-text="graphics.post"></span> <span class="state" aria-hidden="true"></span></button>
+            </div>
+            <label class="slider"><span><span data-text="graphics.scale"></span></span><input type="range" min="50" max="100" step="5" data-action="set-sharpness" data-part="scale" /><output></output></label>
+            <div class="picks" role="radiogroup" aria-labelledby="graphics-fps" data-part="fps">
+              <span id="graphics-fps"><span data-text="graphics.fps"></span></span>
+              <label class="pick"><input type="radio" name="graphics-fps" value="30" data-action="set-fps" /><span data-text="graphics.fps.30"></span></label>
+              <label class="pick"><input type="radio" name="graphics-fps" value="60" data-action="set-fps" /><span data-text="graphics.fps.60"></span></label>
+              <label class="pick"><input type="radio" name="graphics-fps" value="120" data-action="set-fps" /><span data-text="graphics.fps.120"></span></label>
+              <label class="pick"><input type="radio" name="graphics-fps" value="0" data-action="set-fps" /><span data-text="graphics.fps.0"></span></label>
+            </div>
+            <p class="soon-about" data-text="graphics.soonAbout"></p>
+          </div>
+        </section>
         <section aria-labelledby="settings-sound">
           <h3 id="settings-sound" data-text="settings.sound"></h3>
           <button type="button" role="switch" class="sound toggle" data-action="toggle-sound" data-icon="soundOn"><span data-text="menu.sound"></span> <span class="state" aria-hidden="true"></span></button>
@@ -256,6 +286,14 @@
         <section aria-labelledby="settings-screen">
           <h3 id="settings-screen" data-text="settings.screen"></h3>
           <button type="button" role="switch" class="fullscreen toggle" data-action="toggle-fullscreen" data-icon="fullscreen"><span data-text="settings.fullscreen"></span> <span class="state" aria-hidden="true"></span></button>
+          <button type="button" role="switch" class="toggle" data-action="toggle-edges" data-icon="overview"><span><span data-text="settings.edges"></span> <small data-text="settings.edgesAbout"></small></span> <span class="state" aria-hidden="true"></span></button>
+          <div class="picks" role="radiogroup" aria-labelledby="settings-motion" aria-describedby="motion-about">
+            <span id="settings-motion" data-text="settings.motion"></span>
+              <label class="pick"><input type="radio" name="motion" value="system" data-action="set-motion" /><span data-text="settings.motion.system"></span></label>
+              <label class="pick"><input type="radio" name="motion" value="reduced" data-action="set-motion" /><span data-text="settings.motion.reduced"></span></label>
+              <label class="pick"><input type="radio" name="motion" value="full" data-action="set-motion" /><span data-text="settings.motion.full"></span></label>
+          </div>
+          <p class="motion-about" id="motion-about" data-text="settings.motionAbout"></p>
         </section>
         <section class="statistics-settings" aria-labelledby="settings-statistics" hidden>
           <h3 id="settings-statistics" data-text="settings.statistics"></h3>

@@ -147,6 +147,70 @@ button:is([aria-pressed='true'], [aria-selected='true']) {
   background: var(--brass-face);
 }
 
+/* ---------- One of a few: plates in a row, the picked one with a brass rim ---------- */
+
+.picks {
+  display: grid;
+  grid-template-columns: var(--label-column, auto) minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.3rem;
+  padding: 0 0.8rem;
+}
+
+/* In line with the sliders */
+.picks > :first-child {
+  margin-right: 0.45rem;
+}
+
+.pick {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: var(--press);
+  padding: 0.2rem 0.4rem;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  background: var(--iron-plate);
+  box-shadow: var(--bevel), 0 1px 2px rgb(0 0 0 / 0.45);
+  font-weight: 600;
+  line-height: 1.1;
+  text-align: center;
+  text-shadow: 0 1px 0 rgb(0 0 0 / 0.55);
+  user-select: none;
+}
+
+/* The real one lies over the plate, unseen: the browser and screen readers know what to do with it. */
+.pick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pick:hover {
+  border-color: var(--brass-700);
+  color: var(--brass-200);
+  filter: brightness(1.16);
+}
+
+.pick:has(:checked) {
+  border-color: var(--brass-400);
+  background: var(--iron-grain), linear-gradient(180deg, #4d4426, #3a331d);
+  box-shadow: inset 0 0 0 1px rgb(226 194 124 / 0.35), inset 0 1px 6px rgb(0 0 0 / 0.4);
+  color: var(--brass-200);
+}
+
+.pick:has(:focus-visible) {
+  outline: 2px solid var(--pencil);
+  outline-offset: 2px;
+}
+
 /* ---------- Sliders: a brass knob in a slot ---------- */
 
 input[type='range'] {

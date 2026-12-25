@@ -70,6 +70,7 @@ All of them are in `src/styles/tokens.css`. No other file makes up a new gray or
 | The one that matters | `.main-button` | brass. **One for each screen or question** |
 | Cannot be undone | `.grave-button` | red. The safe answer next to it is the brass one |
 | Switch | `.toggle` with `.state` | a lever: iron at the left, brass at the right, and the word On or Off |
+| One of a few | `.picks` with `.pick` around real radio buttons | iron plates in a row, the picked one with a brass rim |
 | Slider | `input[type=range]` | brass knob in a slot |
 | Country | `.side`, `.nation-plate` | flag, name, and a line in the color it has on the map |
 | Calendar | `.window` | numbers seen through brass windows |
@@ -109,7 +110,7 @@ A button that is off but should still explain itself has `aria-disabled`, not `d
 - 150 ms for small things, 220 ms for panels and dialogs. Quick at first, then slower. A fade and a few pixels, never a bounce.
 - Leaving is faster than coming, and nothing waits for it: the next screen is there and takes clicks while the old one fades.
 - Screens and dialogs move with CSS alone, in `src/styles/motion.css`.
-- With reduced motion switched on, nothing moves.
+- With reduced motion switched on, nothing moves. The settings can say it another way than the computer, so styles look at `[data-motion]` and never at `prefers-reduced-motion`.
 
 ## Words
 

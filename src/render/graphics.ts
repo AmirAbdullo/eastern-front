@@ -3,8 +3,8 @@ import { storage } from '../storage';
 
 /*
  * How much the graphics card is asked to do. Here is what the settings, the menu, the check of the graphics card and the
- * guard over the frame rate have in common. (Package E. So far every graphics card counts as one for "high", and there is no
- * menu.) It loads with the map: nothing on the start screen may import it.
+ * guard over the frame rate have in common. (Package E. So far the preset comes from the name of the graphics card alone.) It
+ * loads with the map or with the open menu: nothing on the start screen may import it.
  */
 
 /** What a preset consists of. The numbers are in data/graphics.json. Section 2.7 of docs/graphics-plan.md says who acts on each. */
@@ -44,7 +44,22 @@ type Own = Partial<Quality>;
 const order = Object.keys(presets) as Preset[];
 const KEY = 'eastern-front.graphics';
 
-let card = '';
+const isOneOf = (...values: readonly unknown[]) => (value: unknown): boolean => values.includes(value);
+const isWithin = (least: number, most: number) => (value: unknown): boolean => typeof value === 'number' && value >= least && value <= most;
+const isSwitch = isOneOf(true, false);
+
+/** What each setting may be. A file could ask for a picture that no graphics card has room for. */
+const allowed: Readonly<Record<keyof Quality, (value: unknown) => boolean>> = {
+  scale: isWithin(0.5, 1), mostPixels: isWithin(500_000, presets.ultra.mostPixels),
+  format: isOneOf('rgba16float', 'rgba8unorm-srgb'), msaa: isOneOf(0, 4), detail: isOneOf(0, 2, 3), pictures: isOneOf('half', 'full'),
+  inset: isSwitch, shadows: isSwitch, water: isSwitch, clouds: isSwitch, post: isSwitch, trees: isOneOf(0, 0.5, 1, 1.5), formations: isSwitch,
+  bakery: isWithin(5_000_000, presets.ultra.bakery), idle: isWithin(5, 60), fps: isOneOf(0, 30, 60, 120),
+};
+
+/** From this many pixels on, a screen asks the best cards for as much as they can do. Between 2560x1440 and 4K. */
+const LARGE = 5_000_000;
+
+let [card, pixels] = ['', 0];
 /** How many presets lower than chosen, because the graphics card could not do it. Forgotten when the page closes. */
 let lowered = 0;
 let [preset, own] = stored();
@@ -56,10 +71,7 @@ function stored(): ['auto' | Preset, Own] {
   try {
     const { v, preset: name, own: parts } = JSON.parse(storage.getItem(KEY) ?? '{}') as { v?: unknown; preset?: unknown; own?: unknown };
     if (v !== 1) return ['auto', {}];
-    const known = Object.entries((parts ?? {}) as object).filter(([key, value]) => {
-      const values = order.map((each) => presets[each][key as keyof Quality] as unknown);
-      return values.includes(value) || (typeof value === 'number' && value > 0 && typeof values[0] === 'number');
-    });
+    const known = Object.entries((parts ?? {}) as object).filter(([key, value]) => Object.hasOwn(allowed, key) && allowed[key as keyof Quality](value));
     return [order.includes(name as Preset) ? (name as Preset) : 'auto', Object.fromEntries(known)];
   } catch {
     return ['auto', {}];
@@ -67,8 +79,7 @@ function stored(): ['auto' | Preset, Own] {
 }
 
 function workOut(): Quality {
-  const from = order.indexOf(preset === 'auto' ? found().preset : preset);
-  return Object.freeze({ ...(presets[order[Math.max(from - lowered, 0)]!] as Quality), ...own });
+  return Object.freeze({ ...(presets[inUse()] as Quality), ...own });
 }
 
 /** Tells whoever listens, if anything is different at all. */
@@ -99,14 +110,47 @@ export function picked(): { readonly preset: 'auto' | Preset; readonly own: Own 
   return { preset, own };
 }
 
-/** The graphics card, and the preset that suits it. No name before the first map loads. */
-export function found(): { readonly card: string; readonly preset: Preset } {
-  return { card, preset: 'high' };
+/**
+ * The preset for a graphics card, by what the browser calls it. Only a first guess: cards that are not known here, new ones or
+ * very old ones, get "medium".
+ */
+export function presetFor(name: string, screenPixels: number): Preset {
+  const radeon = Number(/\bRX\s?(\d{3,4})(?!\d)/i.exec(name)?.[1] ?? 0);
+  // Part of the processor, or made to save power. "RX Vega 11 Graphics" is, too, but "RX Vega" alone was a large card.
+  if (/\bU?HD Graphics\b|\bVega\b(?=.*Graphics)|Radeon(\(TM\)|™)? Graphics\b|\bMX\s?\d{3}\b|Adreno|\bMali\b/i.test(name)) return 'low';
+  if (/\bRTX\b|\bArc(\(TM\)|™)? B\d{3}/i.test(name) || radeon >= 5700) return screenPixels > LARGE ? 'high' : 'ultra';
+  if (/\bGTX\s?(9|10|16)\d0\b|\bIris\b|\bArc(\(TM\)|™)? A\d{3}|\bApple M\d|\bRX Vega\b/i.test(name) || radeon >= 400) return 'high';
+  return 'medium';
 }
 
+/** The part of a card's name that people know. Chrome says "ANGLE (AMD, AMD Radeon RX 6600 (0x000073FF) Direct3D11 vs_5_0 ps_5_0, D3D11)". */
+export function plainName(name: string): string {
+  const inside = /^ANGLE \([^,]*, (.*)\)(, or similar)?$/.exec(name)?.[1] ?? name;
+  return inside.replace(/^ANGLE Metal Renderer: /, '').replace(/ \(0x[\da-f]+\)/i, '').replace(/( Direct3D\d+.*|\/PCIe.*|, .*| OpenGL Engine)$/, '')
+    .replace(/\((R|TM|C)\)/gi, '').replace(/\s+/g, ' ').trim();
+}
+
+/** The graphics card, and the preset that suits it. No name before the first map loads. */
+export function found(): { readonly card: string; readonly preset: Preset } {
+  return { card, preset: presetFor(card, pixels) };
+}
+
+/** What was picked, or what automatic stands for. */
+function chosen(): Preset {
+  return preset === 'auto' ? found().preset : preset;
+}
+
+/** The preset that counts now: the picked one or the one that suits the card, unless the card could not do it. */
+export function inUse(): Preset {
+  return order[Math.max(order.indexOf(chosen()) - lowered, 0)]!;
+}
+
+/** Whether the graphics card could not do what was picked, so that the game went lower. */
+export const isLowered = (): boolean => lowered > 0;
+
 /** The map tells the name of the graphics card, and how many pixels the screen has, before it asks for `graphics()`. */
-export function foundCard(name: string, _pixels: number): void {
-  card = name;
+export function foundCard(name: string, screenPixels: number): void {
+  [card, pixels] = [name, screenPixels];
   refresh();
 }
 
@@ -116,8 +160,24 @@ export function setPreset(next: 'auto' | Preset): void {
 }
 
 export function setPart<K extends keyof Quality>(key: K, value: Quality[K]): void {
-  own = { ...own, [key]: value };
+  setParts({ [key]: value });
+}
+
+function setParts(parts: Own): void {
+  const base = presets[chosen()] as Quality;
+  // Whoever goes back to what the preset says has changed nothing.
+  own = Object.fromEntries(Object.entries({ ...own, ...parts }).filter(([key, value]) => value !== base[key as keyof Quality]));
   keep();
+}
+
+/** How sharp the ground is, from 0 to 1, in a window of so many pixels: a preset may allow fewer than there are. */
+export function sharpness(windowPixels: number): number {
+  return Math.min(now.scale, Math.sqrt(now.mostPixels / windowPixels));
+}
+
+/** The player wants exactly this, also on a large screen. */
+export function setSharpness(share: number): void {
+  setParts({ scale: share, mostPixels: presets.ultra.mostPixels });
 }
 
 /**
@@ -125,7 +185,7 @@ export function setPart<K extends keyof Quality>(key: K, value: Quality[K]): voi
  * picks something, and what they changed themselves stays. Returns false when there is nothing lower.
  */
 export function stepDown(): boolean {
-  if (order.indexOf(preset === 'auto' ? found().preset : preset) - lowered <= 0) return false;
+  if (inUse() === order[0]) return false;
   lowered++;
   refresh();
   return true;
