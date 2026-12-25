@@ -6,31 +6,30 @@ export type Moment =
   | 'march' | 'tracks' | 'wheels'
   | 'opening' | 'turn' | 'enemyTurn' | 'flag' | 'won' | 'lost' | 'count' | 'medal';
 
-/** The sound for each moment. Null stays silent. */
-const SOUNDS: Readonly<Record<Moment, SoundName | null>> = {
-  rifles: 'shot',
-  cannon: 'shot',
-  howitzer: 'shot',
-  impact: null,
-  blast: null,
-  plane: 'strike',
-  flak: null,
-  destroyed: 'battle',
-  march: 'move',
-  tracks: 'move',
-  wheels: 'move',
-  opening: 'battle',
-  turn: 'click',
-  enemyTurn: null,
-  flag: 'click',
-  won: 'won',
-  lost: 'lost',
-  count: null,
-  medal: 'click',
+/** The sound for each moment. */
+const SOUNDS: Readonly<Record<Moment, SoundName>> = {
+  rifles: 'rifle',
+  cannon: 'tankGun',
+  howitzer: 'howitzer',
+  impact: 'impactGround',
+  blast: 'explosion',
+  plane: 'plane',
+  flak: 'flak',
+  destroyed: 'destroyed',
+  march: 'boots',
+  tracks: 'engine',
+  wheels: 'wheels',
+  opening: 'battleStarts',
+  turn: 'turn',
+  enemyTurn: 'turn',
+  flag: 'regionTaken',
+  won: 'battleWon',
+  lost: 'battleLost',
+  count: 'type',
+  medal: 'medal',
 };
 
 /** The one place where the battle makes noise. */
 export function sound(moment: Moment): void {
-  const name = SOUNDS[moment];
-  if (name) play(name);
+  play(SOUNDS[moment]);
 }

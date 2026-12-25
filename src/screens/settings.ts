@@ -1,9 +1,9 @@
 import { closeFromOutside } from '../render/dialogs';
 import { setIcon } from '../render/icons';
 import { part, showSwitch } from '../render/parts';
+import { isMuted, setMuted, setVolume, volumes, type Channel } from '../sound';
 import { t } from '../text';
 import { desktop } from '../desktop';
-import { isMuted, setMuted, setVolume, volumes, type Channel } from './adapters';
 import { pausesForBattles, switchPause } from './campaign';
 import { hintsOn, switchHints } from './teacher';
 

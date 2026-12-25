@@ -33,6 +33,8 @@ import { createTip } from '../render/tip';
 import { reducedMotion } from '../render/motion';
 import { createStage } from '../render/stage';
 import { createViewport } from '../render/viewport';
+import { tensionOf } from '../audio/tension';
+import { setScene } from '../sound';
 import { t } from '../text';
 import { count } from '../analytics';
 import { createPace } from './pace';
@@ -206,7 +208,13 @@ function refresh(): void {
     report,
     touch,
   });
+  if (!screen.hidden) hearBattle();
   redraw();
+}
+
+/** The music of the battle, as tense as the battle is. */
+export function hearBattle(): void {
+  setScene('battle', tensionOf(battle, ruleset, player));
 }
 
 /* ---------- What the player can do ---------- */

@@ -39,7 +39,7 @@ import { standsOf, type Stand } from '../render/stands';
 import { createMapStage } from '../render/mapStage';
 import { createViewport } from '../render/viewport';
 import { battleSpot, pieceSize } from '../render/worldView';
-import { play } from '../sound';
+import { play, setScene } from '../sound';
 import { storage } from '../storage';
 import { t } from '../text';
 import { dropMatch, openMatch, pickedInBattle } from './battle';
@@ -56,8 +56,6 @@ const RIM = 70;
 /** While time runs, the panel and the save follow at most this often. The map follows every frame. */
 const PANEL_MS = 220;
 const SAVE_MS = 6000;
-/** Quiet after the noise of a battle, or a big war would never stop rattling. */
-const BATTLE_SOUND_MS = 4000;
 /** Battles that cost both sides less than this together are not worth a line in the report. */
 const SKIRMISH = 5;
 /** How far the front may be from the capital for the campaign to open there, in map units. */
@@ -98,7 +96,6 @@ let part = 0;
 let panelAt = 0;
 let savedAt = 0;
 let saved: CampaignState | null = null;
-let soundAt = -Infinity;
 
 function newState(): CampaignState {
   const [seed] = crypto.getRandomValues(new Uint32Array(1));
@@ -167,7 +164,7 @@ const panel = createCampaignPanel(screen, campaignRules, {
     }
     tool = null;
     order({ type: 'manage', group: group.id, running: !group.running });
-    play('move');
+    play('march');
     panel.announce(`${groupName(group)}: ${t(group.running ? 'group.waiting' : 'group.running')}`);
   },
   setStance: (stance) => groupId && order({ type: 'manage', group: groupId, stance }),
@@ -183,6 +180,7 @@ const panel = createCampaignPanel(screen, campaignRules, {
   train(unitType) {
     if (selected === null) return;
     order({ type: 'train', region: selected, unitType });
+    play('stamp');
     panel.announce(t('campaignReport.ordered', {
       region: regionName(selected), type: t(`unit.${unitType}`), days: countDays(world.rules.trainDays[unitType]!),
     }));
@@ -224,7 +222,10 @@ const production = createProductionBoard(document.querySelector<HTMLDialogElemen
 });
 
 const focuses = createFocusBoard(document.querySelector<HTMLDialogElement>('#focuses')!, {
-  pick: (focus) => order({ type: 'focus', focus }),
+  pick(focus) {
+    order({ type: 'focus', focus });
+    play('stamp');
+  },
   setStaff: (on) => order({ type: 'staff', focuses: on }),
 });
 
@@ -246,7 +247,7 @@ function togglePause(paused = !clock.paused): void {
 
 function finish(): void {
   const won = player !== null && sharesVictory(campaign, world, player);
-  play(won ? 'won' : 'lost');
+  play(won ? 'victory' : 'defeat');
   if (player !== null) {
     const days = Math.round(campaign.tick / ticksPerDay(world));
     count('campaign_end', { campaign: world.scenario.id, side: player, won, days });
@@ -414,8 +415,14 @@ function refresh(): void {
     focuses.update(world, campaign, player);
   }
   toBattle.hidden = campaign.hexBattle === null;
+  if (!screen.hidden) hearCampaign();
   updateTip();
   redraw();
+}
+
+/** The music of the map. It darkens with the first war of the player. */
+export function hearCampaign(): void {
+  setScene(atWar() ? 'war' : 'campaign');
 }
 
 const tip = createTip(canvas);
@@ -460,6 +467,8 @@ const standsNow = (): Stand[] => standsOf(campaign, world, shapes, part);
 const hungryUnits = memo((state) => new Set(
   state.units.filter((unit) => !suppliedRegions(state, world, unit.side).has(unit.region)).map(({ id }) => id),
 ));
+
+const atWar = memo((state) => player !== null && world.scenario.sides.some((side) => areEnemies(state, player!, side)));
 
 /** How every battle leans, for the attackers. */
 const balances = memo((state) => new Map(Object.keys(state.battles).flatMap((region) => {
@@ -592,7 +601,7 @@ function finishStroke(regions: readonly string[]): void {
         if ((error as Error).name !== 'IllegalActionError') throw error;
         break;
       }
-      play('move');
+      play('order');
       if (!tap || tool === 'arrow') tool = null;
       refresh();
       panel.announce(t('group.planned', { army: groupName(group) }));
@@ -639,7 +648,8 @@ function sendTo(id: string): void {
     return;
   }
   order({ type: 'move', unitIds: units.map((unit) => unit.id), to: id });
-  play('move');
+  play('order');
+  play('march', { delay: 0.16 });
   const attack = areEnemies(campaign, player!, campaign.owners[id]!) && onGround(world, armyIn(campaign, id)).length > 0;
   panel.announce(t(attack ? 'army.sentToAttack' : 'army.sent', { units: countUnits(units.length), region: regionName(id) }));
 }
@@ -648,6 +658,7 @@ function haltChosen(): void {
   const units = chosen();
   if (units.length === 0) return;
   order({ type: 'halt', unitIds: units.map(({ id }) => id) });
+  play('order');
   panel.announce(t('army.halted', { units: countUnits(units.length) }));
 }
 
@@ -771,13 +782,20 @@ function tell(events: readonly CampaignEvent[], before = campaign.owners): void 
     toasts.show(news);
     panel.announce(plain(news.map(({ text }) => text).join(' ')));
   }
+  for (const event of events) playEvent(event);
   const mine = events.some((event) => event.type === 'battleStarted' && isOurs(event.attacker, event.defender));
   if (!mine) return;
-  if (performance.now() - soundAt > BATTLE_SOUND_MS) {
-    soundAt = performance.now();
-    play('battle');
-  }
   if (pausesForBattles() && !clock.paused) togglePause(true);
+}
+
+/** What the player hears of their own war. Each sound waits a while before it comes again, however fast time runs. */
+function playEvent(event: CampaignEvent): void {
+  if (event.type === 'war' && isOurs(event.side, event.on)) play('warDeclared');
+  else if (event.type === 'battleStarted' && isOurs(event.attacker, event.defender)) play('battleStarts');
+  else if (event.type === 'captured' && isOurs(event.side)) play('regionTaken');
+  else if (event.type === 'captured' && isOurs(event.from)) play('regionLost');
+  else if (event.type === 'built' && isOurs(event.side)) play('factoryDone');
+  else if (event.type === 'focusDone' && isOurs(event.side)) play('focusDone');
 }
 
 /** On the map of the world, only capitals matter to those who have nothing to do with it. */
