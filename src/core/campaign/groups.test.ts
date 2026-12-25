@@ -456,6 +456,11 @@ describe('a front that nobody looks after', () => {
     expect(frontOf(give(w, idle, 'red', { type: 'declare', on: 'green' }), 'red-1')).toEqual(['redCity-2']);
   });
 
+  it('goes to the closest army when a country joins the enemy', () => {
+    const { w, s } = begun({ ideologies: { green: 'fascist', blue: 'fascist' }, blocs: { axis: 'fascist' }, factions: { blue: 'axis' } });
+    expect(frontOf(give(w, s, 'green', { type: 'join', faction: 'axis' }), 'red-1')).toEqual(['redCity-1', 'redCity-2']);
+  });
+
   it('stays without an army where the player has left it out', () => {
     const { w, s } = row(7, [[0, 4], [6, 6]], { sides: ['red', 'blue', 'green'], wars: [['red', 'blue'], ['green', 'blue']] });
     const short = give(w, s, 'red', { type: 'front', group: 'red-1', provinces: ['r0'] });
@@ -471,5 +476,18 @@ describe('a front that nobody looks after', () => {
     const friends = { ...short, factions: { red: 'allies', green: 'allies' } };
     const back = lookAfterFronts(holding(w, friends, 'green', 'r3'), friends, w, []);
     expect(back.groups.flatMap(({ front }) => front).toSorted()).toEqual(['r0', 'r3', 'r6']);
+  });
+});
+
+describe('the border', () => {
+  it('is left by an army as soon as it has a real front', () => {
+    const w = stateWorld({ 'redCity-1': { foot: 2 } }, {}, { sides: ['red', 'blue', 'green'] });
+    const s = createCampaign(w);
+    const half = { ...s, holders: { ...s.holders, 'town-2': 'green' } };
+    const both = give(w, half, 'red', { type: 'organize' }, { type: 'front', group: 'red-1', provinces: ['redCity-1', 'redCity-2'] });
+    // Redcity-2 only touches green, who stands aside.
+    expect(frontOf(both, 'red-1')).toEqual(['redCity-1', 'redCity-2']);
+    const after = lookAfterFronts(both, { ...both, holders: { ...both.holders } }, w, []);
+    expect(frontOf(after, 'red-1')).toEqual(['redCity-1']);
   });
 });
