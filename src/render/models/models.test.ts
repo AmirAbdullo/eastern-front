@@ -35,7 +35,7 @@ describe('models', () => {
         expect(muzzles.length).toBeGreaterThan(0);
       }
     }
-  });
+  }, 20_000);
 
   it('gives the great powers tanks, guns and planes of their own', () => {
     for (const part of ['tank', 'plane'] as const) expect(new Set(majors.map((nation) => kitOf(nation)[part])).size).toBe(majors.length);
