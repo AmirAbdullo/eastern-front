@@ -4,10 +4,10 @@ import { areEnemies } from '../../core/campaign/world';
 import { toScreen } from '../camera';
 import { drawFlash } from '../effects';
 import { DIRECTIONS } from '../models/sprites';
-import { DOTS_ONLY, isFar, modelsFor, SMALL } from '../overview';
+import { modelsFor, SMALL } from '../overview';
 import { AT_EASE, drawPiece, drawSmallPiece, drawWings, FONT, muzzlesOf, PIECE, type Piece } from '../pieces';
 import { gather, type Counter } from '../stands';
-import { battleSpot, pieceOf, pieceSize, type WorldScene } from '../worldView';
+import { battleMarks, markSize, pieceOf, pieceSize, wingsOf, type WorldScene } from '../worldView';
 import type { Bakery } from './bakery';
 import { createPool } from './pool';
 
@@ -27,6 +27,7 @@ const smooth = (from: number, to: number, x: number): number => {
 
 /** Pictures of pieces come in sizes this far apart. */
 const STEP = 1.22;
+const sharpnessFor = (pixels: number): number => STEP ** Math.ceil(Math.log(pixels) / Math.log(STEP) - 0.01);
 /** Around the zoom where small models turn into pieces, one fades into the other. */
 const [FADE_FROM, FADE_TO] = [0.43, 0.49];
 
@@ -37,8 +38,9 @@ const colorOfLean = (lean: number): string => (lean > 0.57 ? '#4f8f3a' : lean < 
 
 export function createArmies(bakery: Bakery): Armies {
   const container = new Container();
-  const [glow, pieces, marks] = [createPool(), createPool(), createPool()];
-  container.addChild(glow.container, pieces.container);
+  // The planes lie under all counters, or how many one has would be read as the number of another one.
+  const [glow, planes, pieces, marks] = [createPool(), createPool(), createPool(), createPool()];
+  container.addChild(glow.container, planes.container, pieces.container);
 
   const keyOf = (piece: Piece): string => [
     piece.side, piece.nation, piece.model, piece.pose ?? 0, turned(piece.heading), piece.text, Math.round(piece.health * 16), Math.round((piece.order ?? 0) * 12), piece.selected,
@@ -47,18 +49,23 @@ export function createArmies(bakery: Bakery): Armies {
   function pictureOf(scene: WorldScene, stand: Counter, pixels: number): { texture: Texture; piece: Piece; heading: number } {
     const exact = pieceOf(scene, stand);
     const piece = { ...exact, heading: turned(exact.heading) };
-    const { unitTypes } = scene.world.rules.battle;
-    const wings = stand.units.filter(({ type }) => unitTypes[type]!.air);
-    const over = wings.length > 0 && wings.length < stand.units.length ? wings : [];
     const hungry = stand.parts.some(({ key }) => scene.hungry.has(key));
-    const sharp = STEP ** Math.ceil(Math.log(pixels) / Math.log(STEP) - 0.01);
-    const texture = bakery.get(`piece ${keyOf(piece)} ${over.length} ${hungry} ${sharp.toFixed(2)}`, 78 * sharp, 78 * sharp, (ctx) => {
+    const sharp = sharpnessFor(pixels);
+    const texture = bakery.get(`piece ${keyOf(piece)} ${hungry} ${sharp.toFixed(2)}`, 78 * sharp, 78 * sharp, (ctx) => {
       ctx.scale(sharp, sharp);
       drawPiece(ctx, { x: 0, y: 0 }, piece, sharp);
-      if (over.length > 0) drawWings(ctx, { x: 0, y: 0 }, stand.side, over[0]!.nation, over.length, sharp);
       if (hungry) drawBadge(ctx);
     }, `piece ${stand.key}`);
     return { texture, piece, heading: piece.heading };
+  }
+
+  function planesOf(side: string, wings: ReturnType<typeof wingsOf>, pixels: number): Texture {
+    const [{ nation }] = wings as [(typeof wings)[number]];
+    const sharp = sharpnessFor(pixels);
+    return bakery.get(`planes ${side} ${nation} ${wings.length} ${sharp.toFixed(2)}`, 78 * sharp, 78 * sharp, (ctx) => {
+      ctx.scale(sharp, sharp);
+      drawWings(ctx, { x: 0, y: 0 }, side, nation, wings.length, sharp);
+    });
   }
 
   const dotOf = (side: string, selected: boolean, resolution: number): Texture => bakery.get(`dot ${side} ${selected} ${resolution}`, 34 * resolution, 34 * resolution, (ctx) => {
@@ -145,6 +152,7 @@ export function createArmies(bakery: Bakery): Armies {
       const seen = (x: number, y: number, rim: number) => x > -rim && y > -rim && x < view.width + rim && y < view.height + rim;
       const full = smooth(FADE_FROM, FADE_TO, scale);
       glow.begin();
+      planes.begin();
       pieces.begin();
       marks.begin();
       const picked = ({ units }: Counter) => units.some(({ id }) => chosen.has(id));
@@ -182,6 +190,11 @@ export function createArmies(bakery: Bakery): Armies {
           const { texture, piece, heading } = pictureOf(scene, stand, css * resolution);
           // The picture may be one of another size, as long as the right one is not painted yet.
           pieces.take(texture, x, y, (78 * css) / texture.width, full);
+          const wings = wingsOf(scene, stand);
+          if (wings.length > 0) {
+            const plane = planesOf(stand.side, wings, css * resolution);
+            planes.take(plane, x, y, (78 * css) / plane.width, full);
+          }
           if (stand.fighting && fire != null && !stand.atSea) {
             const beat = 520 + (stand.key.length % 5) * 90;
             const age = (fire + stand.key.charCodeAt(0) * 37) % beat;
@@ -195,7 +208,7 @@ export function createArmies(bakery: Bakery): Armies {
         }
       }
 
-      const far = isFar(camera);
+      const shown = battleMarks(scene);
       for (const province of Object.keys(state.battles)) {
         const { center } = shapes.provinces.get(province)!;
         const middle = toScreen(camera, center);
@@ -210,17 +223,18 @@ export function createArmies(bakery: Bakery): Armies {
           const size = Math.max(scale, 0.32);
           marks.take(puffOf(), middle.x + dx * size, middle.y + dy * size, ((22 + 40 * part) * size) / 64, 0.75 * Math.sin(part * Math.PI));
         }
-        const balance = balances.get(province);
-        if (balance === undefined) continue;
+        const at = shown.get(province);
+        if (!at) continue;
+        const balance = balances.get(province)!;
         const { attacker, defender } = state.battles[province]!;
         const ours = player === attacker || (player !== null && player !== defender && !areEnemies(state, player, attacker));
         const lean = player === null || ours ? balance : 1 - balance;
         const percent = Math.min(Math.max(Math.round(lean * 100), 1), 99);
-        const spot = far ? middle : toScreen(camera, battleSpot(scene, province));
-        const size = far ? (scale < DOTS_ONLY ? 0.42 : 0.62) : Math.min(Math.max(scale, 0.75), 1.5);
-        marks.take(battleOf(percent, resolution), spot.x, spot.y, (size * (1 + beat * 0.04)) / resolution);
+        const spot = toScreen(camera, at);
+        marks.take(battleOf(percent, resolution), spot.x, spot.y, (markSize(scale) * (1 + beat * 0.04)) / resolution);
       }
       glow.end();
+      planes.end();
       pieces.end();
       marks.end();
     },

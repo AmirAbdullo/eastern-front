@@ -1,6 +1,7 @@
 import { sideLook, unitLook } from '../../data/look';
 import { drawFlag } from './flags';
 import type { Point } from '../core/hex';
+import type { Rect } from './camera';
 import { onScreen } from './models/bake';
 import { modelOf } from './models';
 import type { Job } from './models/job';
@@ -93,6 +94,16 @@ export const healthColor = (health: number): string => (health > 0.6 ? '#9bd35f'
 /** Where the middle of the base is, below the middle of the piece. */
 const BASE = 5;
 const [WIDE, HIGH] = [18.5, 10.5];
+
+/**
+ * The room that a counter takes around its middle, from the heads of its soldiers down to its lowest bar. Whatever is written
+ * on a map keeps clear of it.
+ */
+export const outlineOf = ({ x, y }: Point, size: number): Rect => ({ x: x - 20 * size, y: y - 15 * size, width: 40 * size, height: 48 * size });
+/** The same for a counter seen from far away, with its larger plate and only one bar. */
+export const smallOutlineOf = ({ x, y }: Point, size: number): Rect => ({ x: x - 22 * size, y: y - 15 * size, width: 44 * size, height: 45 * size });
+/** The part of either with the flag, the number and the bars: the lower half. */
+export const plateIn = ({ x, y, width, height }: Rect): Rect => ({ x, y: y + height / 2, width, height: height / 2 });
 
 export function drawPiece(ctx: CanvasRenderingContext2D, center: Point, piece: Piece, pixels: number): void {
   const { side, nation = side, model, pose = 0, heading, health, order, selected, spent = false, pile = 1, shift } = piece;

@@ -8,7 +8,7 @@ import { meet } from './layer';
 import { COLOR } from './mapView';
 import type { WorldShapes } from './regionShapes';
 import { gather, type Counter } from './stands';
-import { pieceOf, type WorldScene } from './worldView';
+import { battleMarks, pieceOf, type WorldScene } from './worldView';
 
 /*
  * The map from far away: names of countries in place of provinces, and small models or dots in place of armies. Everything here has
@@ -117,9 +117,20 @@ export const DOTS_ONLY = 0.13;
 /** Width of a small model on the screen. */
 export const SMALL = 28;
 
+const modeled = new WeakMap<readonly Counter[], { readonly from: readonly unknown[]; readonly models: ReadonlySet<Counter> }>();
+
 /** The armies that show as models: the picked ones first, then those that fight, then the largest, as long as there is room. */
-export function modelsFor(
-  { camera: { scale }, chosen, player }: WorldScene, counters: readonly Counter[], taken: readonly Rect[] = [],
+export function modelsFor(scene: WorldScene, counters: readonly Counter[]): ReadonlySet<Counter> {
+  const from = [scene.camera.scale, scene.chosen, scene.player];
+  const known = modeled.get(counters);
+  if (known && from.every((part, i) => part === known.from[i])) return known.models;
+  const models = chooseModels(scene, counters, []);
+  modeled.set(counters, { from, models });
+  return models;
+}
+
+function chooseModels(
+  { camera: { scale }, chosen, player }: WorldScene, counters: readonly Counter[], taken: readonly Rect[],
 ): ReadonlySet<Counter> {
   const found = new Set<Counter>();
   if (scale < DOTS_ONLY) return found;
@@ -138,9 +149,9 @@ export function modelsFor(
 
 /** A small model for the larger armies, a dot for every other one, and a ring where they fight. */
 export function drawDots(ctx: CanvasRenderingContext2D, scene: WorldScene, taken: readonly Rect[], pixelRatio: number): void {
-  const { camera: { scale }, chosen, state, shapes, balances } = scene;
+  const { camera: { scale }, chosen } = scene;
   const stands = gather(scene.stands, scale);
-  const models = modelsFor(scene, stands, taken);
+  const models = chooseModels(scene, stands, taken);
   const circle = (at: Point, pixels: number): void => {
     ctx.beginPath();
     ctx.arc(at.x, at.y, pixels / scale, 0, Math.PI * 2);
@@ -170,9 +181,8 @@ export function drawDots(ctx: CanvasRenderingContext2D, scene: WorldScene, taken
     drawSmallPiece(ctx, { x: 0, y: 0 }, pieceOf(scene, stand), scale * size * pixelRatio);
     ctx.restore();
   }
-  for (const province of Object.keys(state.battles)) {
-    if (!balances.has(province)) continue;
-    circle(shapes.provinces.get(province)!.center, 5);
+  for (const at of battleMarks(scene).values()) {
+    circle(at, 5);
     ctx.strokeStyle = '#a3271c';
     ctx.lineWidth = 1.8 / scale;
     ctx.stroke();

@@ -5,9 +5,10 @@ import type { Rect } from '../camera';
 import { meet } from '../layer';
 import { goalCities, isFar } from '../overview';
 import { gather } from '../stands';
-import { FONT, PIECE } from '../pieces';
+import { FONT, outlineOf, PIECE, plateIn } from '../pieces';
+import { BADGE, badgeSize, badgeSpot } from '../plans';
 import { toScreen } from '../camera';
-import { battleSpot, pieceSize, type WorldScene } from '../worldView';
+import { countersOn, marksOn, pieceSize, type WorldScene } from '../worldView';
 import type { Bakery } from './bakery';
 import { countryLabels, seaLabels, SERIF, type MapLabel } from './labels';
 import { createPool } from './pool';
@@ -19,7 +20,7 @@ export interface Names {
   readonly large: Container;
   /** Names of places, in pixels of the screen. */
   readonly small: Container;
-  /** Returns whether some name is still fading in or out. */
+  /** Returns whether some name is still fading in or out. Comes after the orders: names keep clear of the numbers of armies. */
   update(scene: WorldScene, resolution: number, passed: number): boolean;
 }
 
@@ -36,6 +37,8 @@ const [CLOSE, CLOSER] = [0.95, 1.35];
 const APART = 30;
 /** Width and height of the star of a goal. */
 const STAR = 16;
+/** The same of the ring of every other town. */
+const DOT = 8;
 /** Height of a plate with factories. */
 const PLATE = 14;
 
@@ -177,7 +180,7 @@ export function createNames(bakery: Bakery): Names {
     large,
     small,
     update(scene, resolution, passed) {
-      const { state, shapes, world, camera, view } = scene;
+      const { state, shapes, world, camera, view, player } = scene;
       const { scale } = camera;
       const now = [shapes, state.owners, world];
       if (now[0] !== from[0]) place(seas, seaLabels(shapes));
@@ -198,24 +201,36 @@ export function createNames(bakery: Bakery): Names {
       const crowded = new Set(counters.filter(({ next }) => next === null).map(({ province }) => province));
       const wanted = new Map<string, { texture: Texture; x: number; y: number }>();
       const taken: Rect[] = [];
+      /** The part of it that nothing may ever be written on. */
+      const kept: Rect[] = [];
+      const take = (box: Rect) => {
+        taken.push(box);
+        kept.push(box);
+      };
       const onScreen = ({ x, y }: { x: number; y: number }, rim = 80) => x > -rim && y > -rim && x < view.width + rim && y < view.height + rim;
       /** Whether nothing else is there, apart from the place's own star. */
       const isFree = (box: Rect, own: Rect | null) => !taken.some((other) => other !== own && meet(other, box));
-      const put = (key: string, text: string, style: Style, x: number, y: number, always = false, own: Rect | null = null): boolean => {
+      /** The same, but it may cover the soldiers of a counter, as long as its number can be read. */
+      const isNearlyFree = (box: Rect, own: Rect | null) => !kept.some((other) => other !== own && meet(other, box));
+      const put = (key: string, text: string, style: Style, x: number, y: number, always = false, own: Rect | null = null, free = isFree): boolean => {
         const box = around(x, y, widthOf(text, style) + 4, styles[style].size * 1.05);
-        if (!always && !isFree(box, own)) return false;
-        taken.push(box);
+        if (!always && !free(box, own)) return false;
+        take(box);
         if (onScreen({ x, y })) wanted.set(key, { texture: write(text, style, resolution), x, y });
         return true;
       };
       const size = pieceSize(scale) * scale;
-      if (!far) for (const { at } of counters) {
-        const { x, y } = toScreen(camera, at);
-        if (onScreen({ x, y })) taken.push({ x: x - 20 * size, y: y - 15 * size, width: 40 * size, height: 38 * size });
-      }
-      if (!far) for (const id of Object.keys(state.battles)) {
-        const { x, y } = toScreen(camera, battleSpot(scene, id));
-        taken.push({ x: x - 15, y: y - 15, width: 30, height: 30 });
+      const boxOnScreen = ({ x, y, width, height }: Rect): Rect => ({ ...toScreen(camera, { x, y }), width: width * scale, height: height * scale });
+      const isNear = (box: Rect) => meet(box, { x: -200, y: -200, width: view.width + 400, height: view.height + 400 });
+      const pieces = countersOn(scene).map(boxOnScreen).filter(isNear);
+      taken.push(...pieces);
+      kept.push(...pieces.map(plateIn));
+      for (const box of marksOn(scene).map(boxOnScreen).filter(isNear)) take(box);
+      for (const group of state.groups) {
+        const spot = group.side === player && badgeSpot(state, shapes, group);
+        if (!spot) continue;
+        const { x, y } = toScreen(camera, spot);
+        take(around(x, y, BADGE * badgeSize(scale), BADGE * badgeSize(scale)));
       }
       const weight = (id: string) => (goals.has(id) ? 100 : 0) + (crowded.has(id) ? 50 : 0) + (state.factories[id] ?? 0);
       // With the whole world on the screen there is only room for countries.
@@ -228,19 +243,36 @@ export function createNames(bakery: Bakery): Names {
         const busy = crowded.has(id) && !apart;
         const spot = toScreen(camera, apart ? shape.city : shape.center);
         if (!onScreen(spot, 160)) return [];
+        // The mark would hide how many units a counter has that stands on the place.
+        const mark = around(spot.x, spot.y, goal ? STAR : DOT, goal ? STAR : DOT);
+        const over = busy ? undefined : pieces.find((box) => meet(plateIn(box), mark));
         // No name may cover the star of another place.
-        const star = goal && !busy ? around(spot.x, spot.y, STAR, STAR) : null;
-        if (star) taken.push(star);
-        return [{ id, goal, busy, spot, star, factories: state.factories[id] ?? 0 }];
+        const star = goal && !busy && !over ? mark : null;
+        if (star) take(star);
+        return [{ id, goal, busy, spot, star, over, factories: state.factories[id] ?? 0 }];
       });
       const named = new Set<string>();
-      for (const { id, goal, busy, spot, star, factories } of places) {
+      for (const { id, goal, busy, spot, star, over, factories } of places) {
         const above = busy ? (PIECE / 2 + 1) * size + 8 : goal ? 14 : 12;
         const important = !far && (goal || scene.selected === id);
-        const write = (y: number) => put(`region ${id}`, t(`region.${id}`), goal ? 'goal' : factories > 0 ? 'city' : 'place', spot.x, y, important, star);
-        const written = write(spot.y - above) || (star !== null && write(spot.y + above));
+        const [text, style] = [t(`region.${id}`), goal ? 'goal' : factories > 0 ? 'city' : 'place'] as const;
+        const half = widthOf(text, style) / 2;
+        if (goal && over) {
+          // The star stands beside the name then, and both above or below the counter, whichever is closer and free.
+          const boxAt = (y: number) => around(spot.x, y, 2 * half + STAR + 6, STAR);
+          const ways = [over.y - 9, over.y + over.height + 9].toSorted((a, b) => Math.abs(a - spot.y) - Math.abs(b - spot.y));
+          const y = ways.find((way) => isFree(boxAt(way), null)) ?? ways.find((way) => isNearlyFree(boxAt(way), null)) ?? ways[0]!;
+          put(`region ${id}`, text, style, spot.x + STAR / 2, y, true);
+          const beside = { x: spot.x - half - 2, y: y - 1 };
+          take(around(beside.x, beside.y, STAR, STAR));
+          named.add(id);
+          if (onScreen(beside)) wanted.set(`mark ${id}`, { texture: markOf(true, resolution), ...beside });
+          continue;
+        }
+        const write = (dy: number, free = isFree) => put(`region ${id}`, text, style, spot.x, spot.y + dy, important, star, free);
+        const written = write(-above) || (star !== null && (write(above) || write(-above, isNearlyFree) || write(above, isNearlyFree)));
         if (written) named.add(id);
-        if (!busy && (written || goal) && onScreen(spot)) wanted.set(`mark ${id}`, { texture: markOf(goal, resolution), ...spot });
+        if (!busy && !over && (written || goal) && onScreen(spot)) wanted.set(`mark ${id}`, { texture: markOf(goal, resolution), ...spot });
       }
       for (const { country, at } of shapes.abroad) {
         if (!(country in sideLook)) continue;
@@ -255,21 +287,22 @@ export function createNames(bakery: Bakery): Names {
         if (!named.has(id) && !busy && coming === 0) continue;
         const wide = plateWidth(factories, coming);
         const beside = wide / 2 + 10;
-        const foot = (PIECE / 2 + 12) * size + 6;
+        const { y: top, height } = outlineOf({ x: 0, y: 0 }, size);
+        const foot = top + height + PLATE / 2 + 1;
         // Under the army or a little to the side, under the dot, or next to it just below the name
         const spots: [number, number][] = busy ? [[0, foot], [10, foot], [-10, foot]] : [[0, 15], [beside, 3], [-beside, 3]];
         for (const [dx, dy] of spots) {
           const [x, y] = [spot.x + dx, spot.y + dy];
           const box = around(x, y, wide, PLATE);
           if (!isFree(box, star)) continue;
-          taken.push(box);
+          take(box);
           wanted.set(`plate ${id} ${factories} ${coming}`, { texture: plateOf(factories, coming, resolution), x, y });
           break;
         }
       }
       if (scale > CLOSE) for (const { name, at, important } of shapes.towns) {
         const spot = toScreen(camera, at);
-        if ((important || scale > CLOSER) && onScreen(spot) && put(`town ${name}`, name, 'town', spot.x, spot.y - 9)) {
+        if ((important || scale > CLOSER) && onScreen(spot) && isFree(around(spot.x, spot.y, DOT, DOT), null) && put(`town ${name}`, name, 'town', spot.x, spot.y - 9)) {
           wanted.set(`mark ${name}`, { texture: markOf(false, resolution), ...spot });
         }
       }

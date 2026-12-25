@@ -6,8 +6,8 @@ import { mapEdges, project, UNIT } from '../../../data/map/projection';
 import { colorOf, facedBy } from '../plans';
 import { boxOf, seenFrom, type WorldShapes } from '../regionShapes';
 import type { WorldScene } from '../worldView';
-import { chain, fillSteps, landOf, quad, ribbons, ribbonSteps, showRibbons, soften, someRibbons, type Line, type Ribbons } from './geometry';
-import { fieldProgram, landProgram, maskProgram, ownerProgram, ribbonProgram, waterProgram } from './shaders';
+import { chain, fillSteps, landOf, quad, ribbons, ribbonSteps, showSome, soften, someOf, type Line, type Parts } from './geometry';
+import { fieldProgram, flatProgram, landProgram, ownerProgram, ribbonProgram, waterProgram } from './shaders';
 
 /* The map without anything on it: water, land in the colors of its owners, rivers, borders and fronts. */
 
@@ -65,7 +65,7 @@ const vec = (...value: number[]) => ({ value: new Float32Array(value), type: `ve
 /** How a set of lines looks. */
 interface Stroke {
   readonly mesh: Mesh<Geometry, Shader>;
-  readonly uniforms: { uWidth: number; uLeast: number; uShift: number; uFrom: number; uPixel: number; uSoft: number; uTime: number; uColor4: Float32Array; uDash: Float32Array; uAppear: Float32Array };
+  readonly uniforms: { uWidth: number; uLeast: number; uFrom: number; uPixel: number; uSoft: number; uTime: number; uColor4: Float32Array; uDash: Float32Array; uAppear: Float32Array };
 }
 
 /** `sized` when the lines come with the size of the land beside them, and not with a width. */
@@ -74,11 +74,23 @@ function strokeOf(
 ): Stroke {
   const [r, g, b] = mixOf(color, color, 0);
   const group = new UniformGroup({
-    uWidth: f32(width), uLeast: f32(least), uShift: f32(0), uFrom: f32(0), uPixel: f32(1), uSoft: f32(soft), uTime: f32(0),
+    uWidth: f32(width), uLeast: f32(least), uFrom: f32(0), uPixel: f32(1), uSoft: f32(soft), uTime: f32(0),
     uColor4: vec(r / 255, g / 255, b / 255, alpha), uDash: vec(0, 0, 0), uAppear: vec(0, sized ? 0.001 : 0),
   });
   const mesh = new Mesh({ geometry, shader: new Shader({ glProgram: ribbonProgram(), resources: { stroke: group } }) });
   return { mesh, uniforms: group.uniforms as Stroke['uniforms'] };
+}
+
+/** Areas in one color. */
+function flatOf(geometry: Geometry, color: string, alpha: number): Mesh<Geometry, Shader> {
+  const [r, g, b] = mixOf(color, color, 0);
+  return meshOf(geometry, flatProgram(), { flat: new UniformGroup({ uColor4: vec(r / 255, g / 255, b / 255, alpha) }) });
+}
+
+/** The part of the front that an army of the player holds: the land behind it, seen through the shape of its line. */
+interface Band {
+  readonly line: Stroke;
+  readonly land: Mesh<Geometry, Shader>;
 }
 
 const meshesIn = (spot: Container): Mesh<Geometry, Shader>[] => spot.children.flatMap((child) => (child instanceof Mesh ? [child] : meshesIn(child)));
@@ -99,9 +111,9 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
     ...[...shapes.provinces].map(([id, { outline }]) => ({ rings: outline, value: numberOf.get(id)! })),
   ]);
   yield;
-  const landFill = yield* fillSteps(landOf(land).map((rings) => ({ rings, value: 0 })));
+  const { geometry: landFill } = yield* fillSteps(landOf(land).map((rings) => ({ rings, value: 0 })));
   yield;
-  const lakeFill = yield* fillSteps(lakes.map((ring) => ({ rings: [ring], value: 0 })));
+  const { geometry: lakeFill } = yield* fillSteps(lakes.map((ring) => ({ rings: [ring], value: 0 })));
   yield;
   // Rivers: the bigger, the wider
   const rivers = yield* ribbonSteps(shapes.rivers.map(({ rank, line }): Line => ({ points: line, value: Math.max(5.4 - rank * 0.55, 1) })));
@@ -111,12 +123,12 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
     const { width, height } = boxOf(shapes.provinces.get(id)!);
     return Math.sqrt(width * height);
   };
-  const borderLines: Ribbons = yield* ribbonSteps(edges.map(({ id, to, line }) => ({ points: line, value: Math.min(sizeOf(id), to === null ? Infinity : sizeOf(to)) })));
-  const [inner, states, between] = [someRibbons(borderLines), someRibbons(borderLines), someRibbons(borderLines)];
+  const borderLines: Parts = yield* ribbonSteps(edges.map(({ id, to, line }) => ({ points: line, value: Math.min(sizeOf(id), to === null ? Infinity : sizeOf(to)) })));
+  const [inner, states, between] = [someOf(borderLines), someOf(borderLines), someOf(borderLines)];
   // These two never change: the borders of countries and the fronts lie on top of them.
   const isInner = ({ id, to }: (typeof edges)[number]) => to !== null && shapes.provinces.get(id)!.region === shapes.provinces.get(to)!.region;
-  showRibbons(inner, borderLines, edges.flatMap((edge, i) => (isInner(edge) ? [i] : [])));
-  showRibbons(states, borderLines, edges.flatMap((edge, i) => (isInner(edge) ? [] : [i])));
+  showSome(inner, borderLines, edges.flatMap((edge, i) => (isInner(edge) ? [i] : [])));
+  showSome(states, borderLines, edges.flatMap((edge, i) => (isInner(edge) ? [] : [i])));
   const abroadLines = yield* ribbonSteps(shapes.outsideBorders.map((points) => ({ points })));
   yield;
   const coasts = yield* ribbonSteps([...land, ...lakes].map((points) => ({ points, closed: true })));
@@ -154,9 +166,9 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
   };
   const landShader = new Shader({ glProgram: landProgram(), resources: landLook });
   const dry = new Container();
-  const mask = meshOf(landFill, maskProgram(), {});
+  const mask = flatOf(landFill, '#ffffff', 1);
   dry.mask = mask;
-  dry.addChild(new Mesh({ geometry: landFill, shader: landShader }), new Mesh({ geometry: regionFill, shader: landShader }));
+  dry.addChild(new Mesh({ geometry: landFill, shader: landShader }), new Mesh({ geometry: regionFill.geometry, shader: landShader }));
 
   const banks = strokeOf(rivers.geometry, '#e8dfb8', 0.28, { width: 1.5, least: 0 });
   const river = strokeOf(rivers.geometry, '#3f7186', 0.95, { width: 0.85, least: 1 });
@@ -179,7 +191,7 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
   /* ---------- The pictures of who owns what ---------- */
 
   const ownerStage = new Container();
-  ownerStage.addChild(new Mesh({ geometry: regionFill, shader: new Shader({ glProgram: ownerProgram(), resources: { uRegions: regionTable } }) }));
+  ownerStage.addChild(new Mesh({ geometry: regionFill.geometry, shader: new Shader({ glProgram: ownerProgram(), resources: { uRegions: regionTable } }) }));
   const fieldState = new UniformGroup({ uSize: vec(1, 1), uReach: f32(REACH * HALF) });
   const fieldShader = new Shader({ glProgram: fieldProgram(), resources: { fieldState, uOwner: owners.source, uWars: warTable } });
   const fieldQuad = new Mesh({ geometry: quad(0, 0, 1, 1), shader: fieldShader });
@@ -211,7 +223,7 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
       if (to === null) countries.push(i);
       else if (held[id] !== held[to]) (areEnemies(state, held[id]!, held[to]!) ? enemies : countries).push(i);
     });
-    if (countriesNow !== (countriesNow = countries.join())) showRibbons(between, borderLines, countries);
+    if (countriesNow !== (countriesNow = countries.join())) showSome(between, borderLines, countries);
     if (frontNow !== (frontNow = enemies.join())) drawFronts(chain(enemies.map((i) => edges[i]!.line)));
   }
 
@@ -239,18 +251,37 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
 
   let halos: Stroke[] = [];
   let dynamic: Stroke[] = [];
-  let bands: Stroke[] = [];
+  let bands: Band[] = [];
 
-  /** The stretches of front that the player's armies hold, in their colors, on their own side of the line: every border has the land it belongs to on its left. */
+  /**
+   * The stretches of front that the player's armies hold, in their colors, on their own side of the line. A wide line would cover
+   * itself wherever it bends and be darker there. As a mask it only says where the color goes, and every spot gets it once.
+   */
   function drawSectors({ state, player }: WorldScene): void {
-    clear(sectors);
+    sectors.removeChildren();
+    for (const { line, land: fill } of bands) {
+      const { geometry, geometry: { indexBuffer } } = fill;
+      fill.destroy();
+      // Its corners are those of all land, and stay.
+      geometry.destroy();
+      indexBuffer.destroy();
+      const shape = line.mesh.geometry;
+      line.mesh.destroy();
+      shape.destroy(true);
+    }
     bands = state.groups.filter(({ side }) => side === player).flatMap((group) => {
       const faced = facedBy(state, shapes.provinces, group);
       const lines = chain(group.front.flatMap((id) => shapes.provinces.get(id)!.borders.filter(({ to, dry: onLand }) => onLand && faced(to)).map(({ line }) => line)), false);
       if (lines.length === 0) return [];
-      const stroke = strokeOf(ribbons(lines.map((points) => ({ points }))).geometry, colorOf(group), 0.62, { width: 7, least: 3 });
-      sectors.addChild(stroke.mesh);
-      return [stroke];
+      const line = strokeOf(ribbons(lines.map((points) => ({ points }))).geometry, '#ffffff', 1, { width: 18.2 });
+      // The land it holds and what lies behind, but nothing across the line
+      const behind = new Set(group.front.flatMap((id) => [id, ...shapes.provinces.get(id)!.borders.flatMap(({ to }) => (to === null || faced(to) ? [] : [to]))]));
+      const some = someOf(regionFill);
+      showSome(some, regionFill, [...behind].map((id) => shapes.outside.length + numberOf.get(id)! - 1));
+      const fill = flatOf(some, colorOf(group), 0.62);
+      fill.mask = line.mesh;
+      sectors.addChild(line.mesh, fill);
+      return [{ line, land: fill }];
     });
   }
 
@@ -312,7 +343,7 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
 
       // Lines keep a least width on the screen, and from far away the small ones fade.
       const pixel = 1 / (scale * resolution);
-      for (const { uniforms } of [...still, ...bands, ...frontLines, ...halos, ...dynamic, lanes!]) uniforms.uPixel = pixel;
+      for (const { uniforms } of [...still, ...bands.map(({ line }) => line), ...frontLines, ...halos, ...dynamic, lanes!]) uniforms.uPixel = pixel;
       const leasts: [Stroke, number][] = [[river, 1], [abroad, 0.9], [innerLine, 0.9], [stateLine, 0.9 + 0.5 * smooth(0.12, 0.5, scale)], [countryLine, 1.7], [coastShade, 3], [coast, 1], [lanes!, 1.1]];
       for (const [{ uniforms }, least] of leasts) uniforms.uLeast = least * resolution;
       // Provinces come up as they get large enough on the screen, each in its own time. With the whole world to see there are none.
@@ -325,7 +356,7 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
       river.uniforms.uFrom = banks.uniforms.uFrom = scale < 0.12 ? 4.6 : scale < 0.3 ? 3.4 : scale < 0.66 ? 2 : 0;
       river.uniforms.uColor4[3] = 0.3 + 0.65 * smooth(0.08, 0.5, scale);
       banks.mesh.visible = scale > 0.6;
-      for (const { uniforms } of bands) [uniforms.uShift, uniforms.uLeast] = [-Math.max(5.6, 4.2 / scale), 4 * resolution];
+      for (const { line: { uniforms } } of bands) uniforms.uLeast = 12.4 * resolution;
       for (const [i, { uniforms }] of dynamic.entries()) uniforms.uLeast = (i % 2 === 0 ? 10 : 2.2) * resolution;
       lanes!.uniforms.uDash.set([9 * resolution, 4 * resolution, 0]);
       lanes!.uniforms.uColor4[3] = 0.1 + 0.4 * smooth(0.2, 0.7, scale);
