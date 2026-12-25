@@ -1,17 +1,27 @@
-import { BufferImageSource, ImageSource, type Renderer, type TextureSource } from 'pixi.js';
+import { BufferImageSource, ImageSource, TextureSource, type Renderer, type Texture, type WebGLRenderer } from 'pixi.js';
+import coast0Url from '../../art/map/coast-0.webp?url';
+import coast1Url from '../../art/map/coast-1.webp?url';
 import coastUrl from '../../art/map/coast.webp?url';
 import coverUrl from '../../art/map/cover.webp?url';
+import depthUrl from '../../art/map/depth.webp?url';
+import heightsUrl from '../../art/map/heights.webp?url';
 import landUrl from '../../art/map/land.webp?url';
 import landSmallUrl from '../../art/map/land-small.webp?url';
 import seaUrl from '../../art/map/sea.webp?url';
+import slopesX0Url from '../../art/map/slopes-x-0.webp?url';
+import slopesX1Url from '../../art/map/slopes-x-1.webp?url';
+import slopesY0Url from '../../art/map/slopes-y-0.webp?url';
+import slopesY1Url from '../../art/map/slopes-y-1.webp?url';
 import type { Quality } from '../graphics';
 import type { WorldScene } from '../worldView';
 import type { FrameInfo } from './frame';
+import { cut, type Order, type Picture, type Sheet } from './pictureWorker';
 import { detailTile, SIZE } from './tiles';
 
 /*
- * Everything that the shaders know about the world, as textures. (Package A. So far there are only the old, painted pictures.
- * The new ones are single pixels that say "nothing special here", so shaders can be written against them at once.)
+ * Everything that the shaders know about the world, as textures. (Package A. Slopes, heights, coast and the depth of the sea are
+ * there. The other new ones are still single pixels that say "nothing special here". The old, painted pictures are what the
+ * map shows until the shaders change over.)
  */
 
 /**
@@ -95,25 +105,98 @@ async function tileFrom(): Promise<BufferImageSource> {
 }
 
 /** One pixel for a picture that is not there yet. */
-const plain = (format: 'r8unorm' | 'rg8unorm' | 'rgba8unorm', ...pixel: number[]): BufferImageSource => new BufferImageSource({
+const plain = (format: Format, ...pixel: number[]): BufferImageSource => new BufferImageSource({
   resource: new Uint8Array(pixel), width: 1, height: 1, format, alphaMode: 'no-premultiply-alpha',
+  addressMode: 'clamp-to-edge', scaleMode: 'linear', mipmapFilter: 'linear', autoGenerateMipmaps: true,
 });
+
+type Format = 'r8unorm' | 'rg8unorm' | 'rgba8unorm';
+const one = (url: string): readonly Sheet[] => [{ url, planes: 1 }];
+
+/* What the new pictures are made of. Those with halves have files of 4096 pixels, left and right. */
+const files = {
+  coast: [one(coast0Url), one(coast1Url)],
+  heights: [one(heightsUrl)],
+  sea: [one(depthUrl)],
+  slopes: [[...one(slopesX0Url), ...one(slopesY0Url)], [...one(slopesX1Url), ...one(slopesY1Url)]],
+} satisfies Partial<Record<keyof Pictures, readonly (readonly Sheet[])[]>>;
+type Name = keyof typeof files;
+/** Large enough to be worth it on weak cards. */
+const halved: readonly Name[] = ['coast', 'slopes'];
+
+/** Has a worker read a picture. When there is none, the page has to do it. */
+const readPicture = (order: Order): Promise<Picture> => new Promise<Picture>((done, fail) => {
+  const worker = new Worker(new URL('./pictureWorker.ts', import.meta.url), { type: 'module' });
+  worker.addEventListener('message', ({ data }: MessageEvent<Picture | string>) => {
+    worker.terminate();
+    if (typeof data === 'string') fail(new Error(data));
+    else done(data);
+  });
+  worker.addEventListener('error', fail);
+  worker.postMessage(order);
+}).catch(() => cut(order));
+
+/**
+ * Puts a picture into a texture, which may show already. So it first goes into another one, piece by piece, and then the
+ * graphics card copies all of it at once.
+ */
+function* fill(renderer: WebGLRenderer, source: TextureSource, { width, height, pieces }: Picture): Generator<void> {
+  const { gl, texture: textures } = renderer;
+  const format = { r8unorm: gl.RED, rg8unorm: gl.RG, rgba8unorm: gl.RGBA }[source.format as Format];
+  /** PixiJS leaves another texture active when this one was bound to its place before, so it is taken off first. */
+  const bind = (some: TextureSource): void => {
+    textures.unbind(some);
+    textures.bind(some);
+  };
+  const beside = new TextureSource({ width, height, format: source.format, alphaMode: 'no-premultiply-alpha' });
+  try {
+    for (const piece of pieces) {
+      bind(beside);
+      // PixiJS remembers what it set, so both have to be as before afterward.
+      const before = [gl.UNPACK_ALIGNMENT, gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL].map((name) => [name, gl.getParameter(name) as number] as const);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, piece.x, piece.y, piece.width, piece.height, format, gl.UNSIGNED_BYTE, piece.data);
+      for (const [name, value] of before) gl.pixelStorei(name, value);
+      yield;
+    }
+    // Not the levels for far away yet: there is nothing in it to make them from.
+    source.autoGenerateMipmaps = false;
+    source.mipLevelCount = Math.floor(Math.log2(Math.max(width, height))) + 1;
+    source.resource = null;
+    source.resize(width, height);
+    // Now that it has more than one level, the card has to be told how to use them.
+    source.style.update();
+    textures.unbind(source);
+    renderer.renderTarget.copyToTexture(beside, source as unknown as Texture, { x: 0, y: 0 }, { width, height }, { x: 0, y: 0 });
+    source.autoGenerateMipmaps = true;
+    bind(source);
+    source.updateMipmaps();
+  } finally {
+    beside.destroy();
+  }
+}
+
+/** Milliseconds in which something that came later fades in. */
+const FADE = 400;
+/** The page may be busy for this long before what comes later is asked for all the same. */
+const PATIENCE = 2000;
+const whenIdle = (work: () => void): void => {
+  // Safari does not have it.
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(work, { timeout: PATIENCE });
+  else setTimeout(work, 500);
+};
 
 /** The layers of `detail`: the eight biomes, rock, snow and town. */
 const DETAILS = 11;
 
 /** Ready when the first map can be made. `largest` is the largest texture that the graphics card takes. */
 export async function loadPictures(graphics: Quality, largest: number): Promise<PictureSet> {
-  const { deviceMemory = 8 } = navigator as { deviceMemory?: number };
-  // Weak devices get the smaller picture: the large one takes 160 MB of their memory.
-  const weak = largest < 8192 || deviceMemory < 4 || Math.min(screen.width, screen.height) < 600;
-  const landFor = ({ pictures: size }: Quality): string => (weak || size === 'half' ? landSmallUrl : landUrl);
-  /** Which land is there or on its way, and how much is on its way. */
-  let [wanted, coming] = [landFor(graphics), 0];
-  const [land, cover, sea, coast, tiles] = await Promise.all([
-    pictureFrom(wanted), pictureFrom(coverUrl), pictureFrom(seaUrl), pictureFrom(coastUrl), tileFrom(),
-  ]);
-  const old = { land, cover, sea, coast, tiles };
+  const isHalf = ({ pictures: size }: Quality): boolean => largest < 8192 || size === 'half';
+  let half = isHalf(graphics);
+  const landFor = (small: boolean): string => (small ? landSmallUrl : landUrl);
+  /** Which land is there or on its way, and how many pictures are on their way. */
+  let [wanted, coming, gone] = [landFor(half), 0, false];
   const fresh = {
     // Level land by the sea, all steppe, on a mild day. For the water it is the open sea, far from any coast.
     slopes: plain('rg8unorm', 128, 128),
@@ -130,7 +213,54 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
     noise: plain('rgba8unorm', 128, 128, 128, 128),
     inset: plain('rg8unorm', 128, 128),
   };
-  const pictures: Pictures = { ...fresh, insetArea: [0, 0, 1, 1], ready: { slopes: 0, detail: 0, inset: 0 }, old };
+  const ready = { slopes: 0, detail: 0, inset: 0 };
+  /** How large each of the new pictures was asked for last. */
+  const asked = new Map<Name, boolean>();
+  /** Those that wait for the graphics card, and the work on the first of them. */
+  const waiting: { readonly name: Name; readonly picture: Picture }[] = [];
+  let work: Generator<void> | null = null;
+  let fading = false;
+
+  async function bring(name: Name): Promise<void> {
+    const small = half && halved.includes(name);
+    if (asked.get(name) === small) return;
+    asked.set(name, small);
+    coming++;
+    try {
+      const picture = await readPicture({ parts: files[name], half: small });
+      // Changed again meanwhile, or the graphics card is gone
+      if (asked.get(name) === small && !gone) waiting.push({ name, picture });
+    } catch (error) {
+      // Then other settings may ask again.
+      if (asked.get(name) === small) asked.delete(name);
+      throw error;
+    } finally {
+      coming--;
+    }
+  }
+  /** For what is not needed at once: the map does without, or keeps the one it has. */
+  const bringLater = (name: Name): void => void bring(name).catch((error: unknown) => console.warn(`The picture "${name}" did not come.`, error));
+
+  /** Hands one piece to the graphics card. Returns whether there are more. */
+  function step(renderer: Renderer): boolean {
+    const [next] = waiting;
+    if (!next) return false;
+    work ??= fill(renderer as WebGLRenderer, fresh[next.name], next.picture);
+    if (work.next().done) {
+      work = null;
+      waiting.shift();
+      if (next.name === 'slopes' && ready.slopes < 1) fading = true;
+    }
+    return waiting.length > 0;
+  }
+
+  const [land, cover, sea, coast, tiles] = await Promise.all([
+    pictureFrom(wanted), pictureFrom(coverUrl), pictureFrom(seaUrl), pictureFrom(coastUrl), tileFrom(),
+    bring('coast'), bring('heights'), bring('sea'),
+  ]);
+  const old = { land, cover, sea, coast, tiles };
+  const pictures: Pictures = { ...fresh, insetArea: [0, 0, 1, 1], ready, old };
+  let [begun, shown] = [false, 0];
   return {
     pictures,
     * steps(renderer) {
@@ -138,9 +268,12 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
         renderer.texture.initSource(picture);
         yield;
       }
+      while (step(renderer)) yield;
     },
     change(next) {
-      const url = landFor(next);
+      half = isHalf(next);
+      for (const name of halved) if (name !== 'slopes' || begun) bringLater(name);
+      const url = landFor(half);
       if (url === wanted) return;
       wanted = url;
       coming++;
@@ -153,8 +286,27 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
         before.close();
       }).catch((error: unknown) => console.warn('The other picture of the land did not come.', error)).finally(() => { coming--; });
     },
-    later: () => coming > 0,
+    later(_, { renderer, passed, still }) {
+      if (!begun) {
+        begun = true;
+        coming++;
+        whenIdle(() => {
+          coming--;
+          if (!gone) bringLater('slopes');
+        });
+      }
+      const more = step(renderer);
+      if (fading) {
+        shown = still ? 1 : Math.min(shown + passed / FADE, 1);
+        ready.slopes = shown * shown * (3 - 2 * shown);
+        fading = shown < 1;
+      }
+      return more || fading || coming > 0;
+    },
     destroy() {
+      gone = true;
+      work?.return(undefined);
+      waiting.length = 0;
       for (const picture of [...Object.values(old), ...Object.values(fresh)]) picture.destroy();
     },
   };
