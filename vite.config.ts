@@ -19,7 +19,8 @@ export default defineConfig({
       injectRegister: false,
       includeManifestIcons: false,
       workbox: {
-        globPatterns: ['**/*.{html,js,css,woff2,svg,png,ico,webp}'],
+        // The licenses have to come along: without them a link to the file would open the game instead.
+        globPatterns: ['**/*.{html,js,css,woff2,svg,png,ico,webp}', 'THIRD_PARTY_NOTICES.txt'],
         // The painted land of the map is 1.7 MB. It is fetched once and then works offline.
         maximumFileSizeToCacheInBytes: 4_000_000,
         // The game has no text in these scripts.

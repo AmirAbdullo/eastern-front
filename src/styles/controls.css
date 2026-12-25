@@ -28,7 +28,8 @@ button,
   transition: border-color var(--quick), color var(--quick), filter var(--quick), box-shadow var(--quick), translate 60ms;
 }
 
-:is(button, .finish, .switch, .title-menu a, .menu-list a):not(:disabled, [aria-disabled='true']) {
+/* Weighs as little as a class, so that brass, red and paper buttons can say something else. */
+:where(button, .finish, .switch, .title-menu a, .menu-list a):not(:disabled, [aria-disabled='true']) {
   &:hover {
     border-color: var(--brass-700);
     color: var(--brass-200);

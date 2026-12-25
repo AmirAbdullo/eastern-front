@@ -126,6 +126,17 @@ describe('a world of alliances', () => {
     expect([sharesVictory(state, w, 'blue'), sharesVictory(state, w, 'green'), sharesVictory(state, w, 'red')]).toEqual([true, true, false]);
   });
 
+  it('names the country that took the last city, not a friend with the same goal', () => {
+    const { w, s } = begin(
+      { sides: ['red', 'green', 'blue'], factions: { red: 'fists', green: 'fists' }, wars: [['red', 'blue'], ['green', 'blue']], goals: { red: ['middle'], green: ['middle'] } },
+      { blueWood: { foot: 3 } },
+    );
+    const marching = give(w, s, 'green', { type: 'move', unitIds: idsIn(s, 'blueWood'), to: 'middle' });
+    const { state, events } = pass(w, marching, 20);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'captured', side: 'green', region: 'middle' }));
+    expect(state.winner).toBe('green');
+  });
+
   it('counts helpers on their way to a battle as helpers', () => {
     const { w, s } = begin(
       { factions: { blue: 'votes', green: 'votes' }, wars: [['red', 'blue'], ['red', 'green']] },

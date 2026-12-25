@@ -221,7 +221,7 @@ Dates in 8 games from each start (the middle one, and the range):
 - In a hex battle the computer plays its side one step at a time with pauses; the End turn button turns into Skip ahead meanwhile.
 - **On the campaign map a tap picks, the next tap sends.** An army on the march is a piece of its own between two regions. A right click or a long press sends the picked army also to a region where another army of yours stands.
 - The number on a battle is how it leans for the player, in percent, green or red.
-- "Pause for battles" is in the menu, off at first.
+- "Pause for battles" is in Settings, off at first.
 
 - With a mouse or keyboard the forecast shows before the click. A finger cannot hover, so the first tap on an enemy shows the forecast and the second attacks.
 - On phones the battle report lies over the top of the map and lets taps through, so the map never changes size.
@@ -245,7 +245,7 @@ Dates in 8 games from each start (the middle one, and the range):
 - **One menu button at the top left of every screen** (`screens/menu.ts`). It replaced the "Main menu" links on the maps. On phones the report and the result banner keep clear of it.
 - **How to play is one dialog outside the screens,** because a dialog inside a hidden screen cannot show.
 - **Statistics are off** until `data/settings.json` has an ID and `enableAnalytics: true`. They never run in `npm run dev`. Even then nothing from Google loads before the player says yes, because Google Analytics sets cookies. The answer can be changed on the About page.
-- `src/analytics.ts` lists everything that is counted: screens, campaign start and end, battles fought by hand, practice battles and installs. Never saves or file names.
+- `src/analytics.ts` lists everything that is counted: screens, campaign start and end, tutorial start and end, battles fought by hand, practice battles and installs. Never saves or file names.
 - **Updates wait for the player.** The service worker only shows a dot on the menu button; the reload is the player's choice. When the browser cannot keep the campaign, the update is not offered during one.
 - The offline package leaves out the Cyrillic, Greek and Vietnamese font files, since the game has no text in them.
 - **The security policy allows no inline code and no `data:` fonts,** so `assetsInlineLimit` is 0. `npm run preview` sends the headers from `firebase.json`, so a violation shows up locally. Firebase's emulator (CLI 15.37 on Node 26) did not send them; do not test them there.
@@ -256,6 +256,7 @@ Dates in 8 games from each start (the middle one, and the range):
 - Service workers do not register in Claude's preview pane. Offline and updates were tested in Chrome.
 - Lighthouse on the production build: phone 98, 100, 100, 100 and desktop 100 in all four (performance, accessibility, best practices, SEO).
 - `npm audit` lists 4 moderate findings in build tools below `vite-plugin-pwa` (glob, minimatch). None of that code reaches the site.
+- **Licenses of others** are collected into `public/THIRD_PARTY_NOTICES.txt` by `node scripts/notices.mjs`. Run it after changing a package that ships; a test compares the versions. The website links the file from About, and the app has it next to the program.
 - All icons come from `public/logo.svg` through `npm run icons` (`scripts/icons.mjs`). For 16, 24 and 32 pixels there are drawings of their own in `desktop/icon/`, because the logo turns to mush there. The page links the 32 pixel drawing as its SVG icon for the same reason.
 
 ## Tutorial and hints

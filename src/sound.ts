@@ -15,11 +15,7 @@ export { isMuted, volumes, type Channel, type Volumes } from './audio/volumes';
 
 type StingName = keyof typeof stings;
 const STINGS: Readonly<Record<StingName, true>> = { victory: true, defeat: true, battleWon: true, battleLost: true };
-/** What some sounds were called before. */
-const OLD_NAMES = {
-  move: 'march', shot: 'tankGun', battle: 'battleStarts', strike: 'plane', won: 'victory', lost: 'defeat',
-} as const satisfies Readonly<Record<string, EffectName | StingName>>;
-export type SoundName = EffectName | StingName | keyof typeof OLD_NAMES;
+export type SoundName = EffectName | StingName;
 
 export interface PlayOptions {
   /** From -1, left, to 1, right. */
@@ -179,9 +175,8 @@ export function play(name: SoundName, { pan = 0, strength = 1, delay = 0 }: Play
   if (!ready) return;
   // Screen readers click without a pointer, so this may be the first sign of the player.
   wake();
-  const real = Object.hasOwn(OLD_NAMES, name) ? OLD_NAMES[name as keyof typeof OLD_NAMES] : (name as EffectName | StingName);
-  if (Object.hasOwn(STINGS, real)) startSting(ready, real as StingName, delay);
-  else if (Object.hasOwn(sounds, real)) startEffect(ready, real as EffectName, pan, strength, delay);
+  if (Object.hasOwn(STINGS, name)) startSting(ready, name as StingName, delay);
+  else if (Object.hasOwn(sounds, name)) startEffect(ready, name as EffectName, pan, strength, delay);
 }
 
 /** Keeps the audio awake for as long as something can be heard. */
@@ -248,13 +243,4 @@ export function listenForClicks(): void {
     // Not again for the picture inside the button.
     if (over && !over.contains(relatedTarget as Node | null)) play('hover');
   });
-}
-
-/* ---------- The switch in the menu ---------- */
-
-export const soundOn = (): boolean => !isMuted();
-
-export function switchSound(on: boolean): void {
-  setMuted(!on);
-  if (on) play('click');
 }

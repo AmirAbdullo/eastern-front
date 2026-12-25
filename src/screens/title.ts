@@ -231,10 +231,11 @@ go.addEventListener('click', () => {
   else if (unfinished) void opened(loadCampaign(unfinished));
 });
 
-part(screen, 'tutorial').addEventListener('click', () => {
+part(screen, 'tutorial').addEventListener('click', async () => {
   // Whoever only had a look at the start screen goes on with the lesson they were in.
   if (inLessons() && onTheTable()) location.hash = matchOpen() ? 'battle' : 'campaign';
-  else void opened(startTutorial());
+  // The campaign is safe in the browser, unless the browser keeps nothing.
+  else if (savesWork() || (await mayReplace())) await opened(startTutorial());
 });
 
 saveFile.addEventListener('click', () => {

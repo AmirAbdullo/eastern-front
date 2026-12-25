@@ -26,6 +26,11 @@ files:
       - "!deploy/**/*-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*"
       - "!**/*.map"
 
+# Licenses have to be readable without starting the game.
+extraFiles:
+  - from: ../public/THIRD_PARTY_NOTICES.txt
+    to: THIRD_PARTY_NOTICES.txt
+
 asar: true
 compression: normal
 electronLanguages: [en-US]

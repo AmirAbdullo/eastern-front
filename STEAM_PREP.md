@@ -251,7 +251,7 @@ The game may be sold with everything that is in it now, if these names are shown
 | Electron | [MIT](https://github.com/electron/electron/blob/main/LICENSE) | Ship its `LICENSE` file |
 | Chromium and the other parts inside Electron | Many | Ship `LICENSES.chromium.html` next to the program. Do not delete it to save space |
 
-- [ ] **CLAUDE:** Make a file `THIRD_PARTY_NOTICES` with all license texts, put it into the desktop build and link it on the About page. Check that the 31 lines without an author are mentioned; today the About page names only the three offices.
+- [x] **CLAUDE:** `THIRD_PARTY_NOTICES.txt` with all license texts is in the desktop build, next to the program, and the website links it on the About page. About also mentions the border lines without a named author.
 - [ ] **CLAUDE:** Check every package again when one is added.
 - [ ] **YOU:** Paste the legal lines into the store page. The credits in the game are the important part, but screenshots show the map too, so the store page should name the sources as well.
 - [ ] **YOU:** Do not switch on **Steam DRM**, the copy protection. CC BY forbids technical locks that stop others from using that data. Valve itself says its DRM is [easy to remove](https://partner.steamgames.com/doc/features/drm), so you lose nothing.

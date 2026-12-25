@@ -172,6 +172,3 @@ function forget(): void {
     pixels -= sprite.pixels;
   }
 }
-
-/** Nothing is waiting to be baked. For tests and measurements. */
-export const allBaked = (): boolean => queue.size === 0 && busy.size === 0;

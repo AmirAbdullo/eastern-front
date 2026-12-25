@@ -41,8 +41,6 @@ setMuted(true);
 | Battle | `rifle` `machineGun` `tankGun` `howitzer` `flak` `whistle` (one second, so start it one second before the shell lands) `impactGround` `impactArmor` `explosion` `explosionFar` `plane` (passes after 0.8 seconds) `engine` `wheels` `boots` `destroyed` `turn` `medal` |
 | Music for a moment | `victory` `defeat` `battleWon` `battleLost` |
 
-`move`, `shot`, `battle`, `strike`, `won` and `lost` are older names for some of these. They still work.
-
 ## The music
 
 The home key is D minor. The **main theme** begins with a held first step, two short steps up and a leap to the fifth: D, E, F, A. That is the signature of the game. It is also in the victory fanfare (in major), in the defeat (slower, over a bell) and in the brass of the battles.

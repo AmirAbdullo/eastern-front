@@ -41,7 +41,7 @@ Everything is in `desktop\dist\`:
 | `Eastern-Front-0.1.0-windows.zip` | 136 MB | The same without installing. Unpack it anywhere and start `Eastern Front.exe`. |
 | `win-unpacked\Eastern Front.exe` | 311 MB for the folder | The app as it is before it is packed. Starts right here, unless Windows blocks it (see below). |
 
-Most of the size is Electron, which brings its own browser engine. The game itself is 1.3 MB of it.
+Most of the size is Electron, which brings its own browser engine. The game itself is about 5 MB of it.
 
 The number in the names is the version. Change it in `package.json` and in `desktop/package.json`; a test makes sure that the two are the same. After that, run `npm install` and `npm --prefix desktop install`, which write it into the lock files.
 

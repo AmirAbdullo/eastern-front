@@ -303,7 +303,9 @@ function capture(
   fallBack(draft, world, armies, region, left, events);
   shiftFronts(draft, world, region, events);
   if (world.scenario.victory) return;
-  for (const [winner] of Object.entries(world.scenario.goals)) {
+  // Of several friends with the same goal, the one that has just marched in is named.
+  const { goals } = world.scenario;
+  for (const winner of [...(goals[side] ? [side] : []), ...Object.keys(goals)]) {
     if (draft.winner || !areFriends(draft, winner, side) || !hasWon(draft, world, winner)) continue;
     draft.winner = winner;
     events.push({ type: 'won', side: winner });
