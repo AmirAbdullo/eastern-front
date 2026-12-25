@@ -108,7 +108,8 @@ export async function createGlMap(): Promise<GlMap | null> {
   forgetLabels();
   const bakery = createBakery();
   const [names, armies, orders] = [createNames(bakery), createArmies(bakery), createOrders(bakery)];
-  const stage = new Container();
+  // Nothing on it can be clicked: the canvas of the screen listens. Without this, PixiJS looks for it at every move of the mouse.
+  const stage = new Container({ eventMode: 'none' });
   const world = new Container();
   const groundSpot = new Container();
   world.addChild(groundSpot, names.large, orders.container);

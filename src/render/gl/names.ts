@@ -30,8 +30,8 @@ const smooth = (from: number, to: number, x: number): number => {
 
 /** A name fades in or out over this many milliseconds. */
 const FADE = 180;
-/** From this zoom on there is room for more than the cities of the regions. */
-const CLOSE = 0.95;
+/** From these zooms on there is room for the towns that matter, and for all of them. */
+const [CLOSE, CLOSER] = [0.95, 1.35];
 /** Farther than this from where the armies stand, a city has its name for itself. */
 const APART = 30;
 /** Width and height of the star of a goal. */
@@ -220,7 +220,8 @@ export function createNames(bakery: Bakery): Names {
       const weight = (id: string) => (goals.has(id) ? 100 : 0) + (crowded.has(id) ? 50 : 0) + (state.factories[id] ?? 0);
       // With the whole world on the screen there is only room for countries.
       const list = far ? (scale > 0.1 ? [...goals] : []) : [...shapes.regions.keys()];
-      const places = list.toSorted((a, b) => weight(b) - weight(a)).flatMap((id) => {
+      const near = list.filter((id) => onScreen(toScreen(camera, shapes.regions.get(id)!.city), 160 + 200 * scale));
+      const places = near.toSorted((a, b) => weight(b) - weight(a)).flatMap((id) => {
         const shape = shapes.regions.get(id)!;
         const goal = goals.has(id);
         const apart = far || Math.hypot(shape.city.x - shape.center.x, shape.city.y - shape.center.y) > APART;
@@ -266,10 +267,10 @@ export function createNames(bakery: Bakery): Names {
           break;
         }
       }
-      if (scale > CLOSE) for (const { id, at } of shapes.towns) {
+      if (scale > CLOSE) for (const { name, at, important } of shapes.towns) {
         const spot = toScreen(camera, at);
-        if (onScreen(spot) && put(`town ${id}`, t(`town.${id}`), 'town', spot.x, spot.y - 9)) {
-          wanted.set(`mark ${id}`, { texture: markOf(false, resolution), ...spot });
+        if ((important || scale > CLOSER) && onScreen(spot) && put(`town ${name}`, name, 'town', spot.x, spot.y - 9)) {
+          wanted.set(`mark ${name}`, { texture: markOf(false, resolution), ...spot });
         }
       }
 

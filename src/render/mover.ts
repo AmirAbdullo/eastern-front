@@ -31,11 +31,14 @@ export function createMover(): Mover {
   /** Where every unit was seen last. */
   let seen = new Map<string, Seen>();
   let last = 0;
+  /** What came in and went out when everything was in its place. */
+  let still: { from: readonly Stand[]; stands: Stand[] } | null = null;
 
   return {
     update(stands, shapes, now) {
       const passed = Math.min(Math.max(now - last, 0), 100);
       last = now;
+      if (still?.from === stands) return { stands: still.stands, settled: true };
       const share = 1 - Math.exp(-passed / EASE_MS);
       let settled = true;
       const next = new Map<string, Seen>();
@@ -67,10 +70,12 @@ export function createMover(): Mover {
         return { ...stand, at, heading, step: marching ? 1 + (Math.floor(walked / STRIDE) % 2) : 0 };
       });
       seen = next;
+      still = settled && moved.every(({ step }) => step === 0) ? { from: stands, stands: moved } : null;
       return { stands: moved, settled };
     },
     reset() {
       seen = new Map();
+      still = null;
     },
   };
 }

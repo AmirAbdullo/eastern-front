@@ -4,6 +4,7 @@ import { GROUND_SIZE, grounds, map, type Drawing, type Ground } from '../../data
 import { decodeArcs, decodeLine, decodeRuns, decodeSteps, ringsOf, type Arc } from '../../data/map/lines';
 import { locate, mapEdges, project } from '../../data/map/projection';
 import { towns } from '../../data/map/towns';
+import { t } from '../text';
 import type { Point } from '../core/hex';
 
 /** The part of the world that a campaign shows, in degrees. */
@@ -55,6 +56,13 @@ export interface River {
   readonly line: readonly Point[];
 }
 
+export interface Town {
+  readonly name: string;
+  readonly at: Point;
+  /** Whether it counts for something in the war, or for people who look for it on the map. */
+  readonly important: boolean;
+}
+
 export interface WorldShapes {
   /** Where its top left corner is on the map of the whole world. */
   readonly origin: Point;
@@ -68,7 +76,8 @@ export interface WorldShapes {
   readonly outsideBorders: readonly (readonly Point[])[];
   /** Where to write the names of these countries, and of places without a region. */
   readonly abroad: readonly { readonly country: string; readonly at: Point }[];
-  readonly towns: readonly { readonly id: string; readonly at: Point }[];
+  /** Everything smaller than the cities of the regions: the towns that provinces are called after, and others that are known. The important ones first. */
+  readonly towns: readonly Town[];
   /** From the bottom up. Below them all is water. */
   readonly layers: readonly Layer[];
   readonly rivers: readonly River[];
@@ -113,6 +122,12 @@ interface Whole {
 
 const GROUND_COLS = (mapEdges.east - mapEdges.west) / GROUND_SIZE;
 const GROUND_ROWS = (mapEdges.north - mapEdges.south) / GROUND_SIZE;
+
+const inProvinces = Object.values(provinceFacts).flatMap(({ name, at, points }) => (name === null ? [] : [{ name, at, important: points > 0 }]));
+const townsOfTheWorld = [
+  ...inProvinces,
+  ...Object.entries(towns).map(([id, at]) => ({ name: t(`town.${id}`), at, important: true })).filter(({ name }) => inProvinces.every((town) => town.name !== name)),
+].toSorted((a, b) => Number(b.important) - Number(a.important));
 
 let whole: Whole | null = null;
 /** The world as points, read once. */
@@ -207,7 +222,7 @@ export function buildShapes(view: Edges = mapEdges, played: (id: string) => bool
     abroad: namesAbroad(regionIds.filter((id) => !played(id)).map((id) => (
       { country: regionFacts[id]!.owners.split(' ').at(-1)!, at: move(middleOf(ids.indexOf(id))) }
     )).filter(({ at }) => shows(at))),
-    towns: Object.entries(towns).map(([id, [lon, lat]]) => ({ id, at: place(lon, lat) })).filter(({ at }) => shows(at)),
+    towns: townsOfTheWorld.map(({ at: [lon, lat], ...town }) => ({ ...town, at: place(lon, lat) })).filter(({ at }) => shows(at)),
     outside: [...[...world.regionRings].filter(([number]) => number < 0).map(([, rings]) => rings), ...regionIds.filter((id) => !played(id)).map(ringsAround)]
       .map((rings) => rings.map(ringOf)).filter((rings) => rings.some(isNear)),
     outsideBorders: borders.filter((line, i) => {

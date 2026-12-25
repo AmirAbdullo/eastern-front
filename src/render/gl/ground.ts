@@ -113,6 +113,10 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
   };
   const borderLines: Ribbons = yield* ribbonSteps(edges.map(({ id, to, line }) => ({ points: line, value: Math.min(sizeOf(id), to === null ? Infinity : sizeOf(to)) })));
   const [inner, states, between] = [someRibbons(borderLines), someRibbons(borderLines), someRibbons(borderLines)];
+  // These two never change: the borders of countries and the fronts lie on top of them.
+  const isInner = ({ id, to }: (typeof edges)[number]) => to !== null && shapes.provinces.get(id)!.region === shapes.provinces.get(to)!.region;
+  showRibbons(inner, borderLines, edges.flatMap((edge, i) => (isInner(edge) ? [i] : [])));
+  showRibbons(states, borderLines, edges.flatMap((edge, i) => (isInner(edge) ? [] : [i])));
   const abroadLines = yield* ribbonSteps(shapes.outsideBorders.map((points) => ({ points })));
   yield;
   const coasts = yield* ribbonSteps([...land, ...lakes].map((points) => ({ points, closed: true })));
@@ -181,7 +185,7 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
   const fieldQuad = new Mesh({ geometry: quad(0, 0, 1, 1), shader: fieldShader });
 
   let known: { politics: readonly unknown[]; focus: string | null; selected: string | null; groups: unknown } | null = null;
-  let [seen, frontNow] = ['', ''];
+  let [seen, countriesNow, frontNow] = ['', '', ''];
 
   /** Who owns what and who fights whom has changed. */
   function politics({ state, player }: WorldScene): void {
@@ -202,14 +206,13 @@ export function* createGround(shapes: WorldShapes, pictures: Pictures): Generato
       wars[(k * (MOST_SIDES + 1) + i) * 4] = !areEnemies(state, a, b) ? 0 : a === player || b === player ? 255 : 128;
     }));
     warTable.update();
-    const sorted: [inner: number[], states: number[], countries: number[], fronts: number[]] = [[], [], [], []];
+    const [countries, enemies]: [number[], number[]] = [[], []];
     edges.forEach(({ id, to }, i) => {
-      if (to === null) sorted[2].push(i);
-      else if (held[id] !== held[to]) sorted[areEnemies(state, held[id]!, held[to]!) ? 3 : 2].push(i);
-      else sorted[shapes.provinces.get(id)!.region === shapes.provinces.get(to)!.region ? 0 : 1].push(i);
+      if (to === null) countries.push(i);
+      else if (held[id] !== held[to]) (areEnemies(state, held[id]!, held[to]!) ? enemies : countries).push(i);
     });
-    [inner, states, between].forEach((geometry, i) => showRibbons(geometry, borderLines, sorted[i]!));
-    if (frontNow !== (frontNow = sorted[3].join())) drawFronts(chain(sorted[3].map((i) => edges[i]!.line)));
+    if (countriesNow !== (countriesNow = countries.join())) showRibbons(between, borderLines, countries);
+    if (frontNow !== (frontNow = enemies.join())) drawFronts(chain(enemies.map((i) => edges[i]!.line)));
   }
 
   let frontLines: Stroke[] = [];
