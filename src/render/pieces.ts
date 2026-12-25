@@ -41,6 +41,8 @@ export interface Piece {
   readonly pile?: number;
   /** Where the model is, away from the middle of its base: a kick, or a shiver. */
   readonly shift?: Point;
+  /** From 0 to 1: how brightly a hit lights it up. */
+  readonly glow?: number;
 }
 
 const symbols = new Map<string, Path2D>();
@@ -132,7 +134,16 @@ export function drawPiece(ctx: CanvasRenderingContext2D, center: Point, piece: P
   ctx.stroke();
 
   const spot = { x: x + (shift?.x ?? 0), y: y + (shift?.y ?? 0) };
-  if (!drawModel(ctx, spot, model, nation, pose, heading ?? AT_EASE, pixels, 1, spent)) {
+  const there = drawModel(ctx, spot, model, nation, pose, heading ?? AT_EASE, pixels, 1, spent);
+  if (there && piece.glow) {
+    // The same picture again as light, which leaves its shadow dark
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha *= Math.min(piece.glow * 1.2, 1);
+    for (let twice = 0; twice < 2; twice++) drawModel(ctx, spot, model, nation, pose, heading ?? AT_EASE, pixels);
+    ctx.restore();
+  }
+  if (!there) {
     // Its picture is still being made.
     ctx.save();
     ctx.translate(x - 13, y - 13);
@@ -162,14 +173,15 @@ function drawPlate(ctx: CanvasRenderingContext2D, x: number, top: number, { side
   ctx.strokeStyle = DARK;
   ctx.lineWidth = 1;
   ctx.stroke();
-  if (spent) ctx.globalAlpha = 0.6;
+  const seen = ctx.globalAlpha;
+  if (spent) ctx.globalAlpha = 0.6 * seen;
   drawFlag(ctx, nation, x - 16, top + 0.8, 12, 7.8);
   ctx.fillStyle = '#ffffff';
   ctx.font = `800 11.5px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   ctx.fillText(text, x + 7, top + 8.9);
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = seen;
 }
 
 /** Armies seen from far away: the model, larger than the map would have it, on its base with only the bar. */
