@@ -18,7 +18,7 @@ import { liesInSnow } from '../render/battle/season';
 import type { Point } from '../core/hex';
 import { createCampaignPanel, type News, type Tool } from '../render/campaignPanel';
 import { countDays, countFront, countUnits, dateOf, groupName, leanPercent, meanOrg, shortDate, splitText, totalHp } from '../render/campaignText';
-import { listenToMap } from '../render/input';
+import { listenForSteering, listenToMap } from '../render/input';
 import { useFlagsOf, whenFlagLoads } from '../render/flags';
 import { whenBaked } from '../render/models/sprites';
 import { named, plain } from '../render/named';
@@ -55,9 +55,12 @@ import { opening } from './lessons';
 import { beginLessons, inLessons, regionToMark, stopLessons, teach } from './teacher';
 import { inSight } from './inSight';
 import { shapesOf } from './shapes';
+import { scrollsAtEdge } from './steering';
 import { tutorialWorld, worldOf, worlds } from './worlds';
 
 const ZOOM_STEP = 1.3;
+/** The largest scale of the map: a small province fills a good part of the screen then. */
+const CLOSEST = 5;
 /** Keeps what the camera shows this far from the rim, in map units. */
 const RIM = 70;
 /** While time runs, the panel and the save follow at most this often. The map follows every frame. */
@@ -286,11 +289,30 @@ document.addEventListener('visibilitychange', () => document.hidden && save());
 /* ---------- Drawing ---------- */
 
 let frame = 0;
+/** What the panel was last told about the zoom. */
+let far = false;
+const steering = listenForSteering({
+  ready: () => !screen.hidden && player !== null && !document.querySelector('dialog[open]'),
+  atEdge: scrollsAtEdge,
+  wake: () => viewport.wake(),
+});
 const viewport = createViewport(
   canvas,
-  () => ({ x: 0, y: 0, width: shapes.width, height: shapes.height, cover: true }),
+  () => ({ x: 0, y: 0, width: shapes.width, height: shapes.height, cover: true, most: CLOSEST }),
   middleOfInterest,
   redraw,
+  {
+    steering() {
+      const toward = steering();
+      if (toward.x !== 0 || toward.y !== 0) moveByHand();
+      return toward;
+    },
+    rested() {
+      // From far away the panel is about states, and close up about provinces.
+      if (far !== isFar(viewport.camera)) refresh();
+      pointer.again();
+    },
+  },
 );
 
 const stage = createMapStage(canvas, redraw, (waiting) => {
@@ -307,6 +329,8 @@ function redraw(): void {
   frame ||= requestAnimationFrame((now) => {
     frame = 0;
     if (!viewport.open) return;
+    // First of all, so that this very frame shows where the camera is by now.
+    const moving = viewport.step(now);
     if (reducedMotion()) mover.reset();
     const { stands, settled } = mover.update(standsNow(), shapes, now);
     seenStands = stands;
@@ -335,7 +359,7 @@ function redraw(): void {
       now,
     );
     placeMark();
-    if (!settled || more) redraw();
+    if (moving || !settled || more) redraw();
   });
 }
 
@@ -348,9 +372,8 @@ function placeMark(): void {
   const id = regionToMark();
   mark.hidden = id === null;
   if (id === null) return;
-  const { scale, x, y } = viewport.camera;
-  const { center } = shapes.provinces.get(id)!;
-  mark.style.setProperty('transform', `translate(${center.x * scale + x}px, ${center.y * scale + y}px)`);
+  const { x, y } = viewport.toScreen(centerOf(id));
+  mark.style.setProperty('transform', `translate(${x}px, ${y}px)`);
 }
 
 /* ---------- Lessons and hints ---------- */
@@ -400,14 +423,12 @@ export async function startTutorial(): Promise<void> {
 }
 
 function reveal(region: string, card: DOMRect): void {
-  const { scale, x, y } = viewport.camera;
   const { width, height } = viewport.size;
   const box = canvas.getBoundingClientRect();
-  const { x: mapX, y: mapY } = centerOf(region);
-  const at = { x: mapX * scale + x, y: mapY * scale + y };
+  const at = viewport.toScreen(centerOf(region));
   const onMap = ({ x: left, y: top, width: wide, height: high }: DOMRect) => ({ x: left - box.x, y: top - box.y, width: wide, height: high });
-  const to = inSight(at, viewport.size, RIM * scale, onMap(card), onMap(screen.querySelector('.zoom')!.getBoundingClientRect()));
-  if (to.x !== at.x || to.y !== at.y) viewport.center({ x: mapX + (width / 2 - to.x) / scale, y: mapY + (height / 2 - to.y) / scale });
+  const to = inSight(at, viewport.size, RIM * viewport.camera.scale, onMap(card), onMap(screen.querySelector('.zoom')!.getBoundingClientRect()));
+  if (to.x !== at.x || to.y !== at.y) viewport.center(viewport.toMap({ x: at.x + width / 2 - to.x, y: at.y + height / 2 - to.y }));
 }
 
 /** Takes the campaign off the table. The one that this browser keeps stays where it is. */
@@ -419,6 +440,7 @@ function closeCampaign(): void {
 
 function refresh(): void {
   panelAt = performance.now();
+  far = isFar(viewport.camera);
   // Units can be lost or move on while they are picked.
   if (chosenIds.size > 0) {
     const units = chosen();
@@ -439,7 +461,7 @@ function refresh(): void {
     ways: waysNow(),
     hungry: hungryUnits(),
     focus,
-    far: isFar(viewport.camera),
+    far,
     report,
     paused: clock.paused,
     speed: clock.speed,
@@ -902,6 +924,7 @@ function selectNext(): void {
   )];
   const next = idle[(idle.indexOf(selected ?? '') + 1) % idle.length];
   if (next === undefined) return;
+  pointer.forget();
   select(next);
   viewport.show(centerOf(next), RIM);
 }
@@ -916,7 +939,7 @@ function centerOf(id: string): Point {
   return shapes.provinces.get(id)!.center;
 }
 
-/** What a small screen shows first: the middle of the player's armies that face the enemy. */
+/** What the map opens with: the middle of the player's armies that face the enemy. */
 function middleOfInterest(): Point {
   const side = player ?? world.scenario.sides[0]!;
   const front = campaign.units.filter((unit) =>
@@ -968,13 +991,12 @@ function provinceUnder(at: Point): string | null {
 
 /** From far away the names of the cities that decide the war are bigger than their provinces, so they count as well. */
 function cityUnder(at: Point): string | null {
-  const { scale, x, y } = viewport.camera;
   if (!isFar(viewport.camera)) return null;
   // The name is above the star, or below it where that is crowded.
   let closest: { id: string | null; away: number } = { id: null, away: 23 };
   for (const id of goalCities(world)) {
-    const { city } = shapes.regions.get(id)!;
-    const [dx, dy] = [at.x - (city.x * scale + x), at.y - (city.y * scale + y)];
+    const { x, y } = viewport.toScreen(shapes.regions.get(id)!.city);
+    const [dx, dy] = [at.x - x, at.y - y];
     if (Math.abs(dx) < Math.max(4 * placeName(id).length, 10) && Math.abs(dy) < closest.away) closest = { id, away: Math.abs(dy) };
   }
   return closest.id;
@@ -994,6 +1016,13 @@ function groupUnder(at: Point): string | null {
   return found?.id ?? null;
 }
 
+/** The player moves the map, so the card about an army makes way until the mouse rests again. */
+function moveByHand(): void {
+  mouse = null;
+  looked = true;
+  tip.hide();
+}
+
 function zoom(...how: Parameters<typeof viewport.zoom>): void {
   looked = true;
   viewport.zoom(...how);
@@ -1004,7 +1033,7 @@ function overview(): void {
   viewport.overview(centerOf(cursor));
 }
 
-listenToMap(canvas, {
+const pointer = listenToMap(canvas, {
   drawing: () => tool !== null,
   stroke,
   tap(at) {
@@ -1047,9 +1076,7 @@ listenToMap(canvas, {
     refresh();
   },
   pan(dx, dy) {
-    mouse = null;
-    looked = true;
-    tip.hide();
+    moveByHand();
     viewport.pan(dx, dy);
   },
   zoom,
@@ -1087,6 +1114,7 @@ canvas.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const arrow = ARROWS[event.key];
   if (arrow) {
+    pointer.forget();
     focus = cursor = provinceToward(cursor, arrow);
     viewport.show(centerOf(cursor), RIM);
     refresh();
@@ -1104,7 +1132,7 @@ canvas.addEventListener('keydown', (event) => {
   else if (event.key === '-') zoom(1 / ZOOM_STEP);
   else if (event.key.toLowerCase() === 'o') overview();
   else if (event.key.toLowerCase() === 'n') selectNext();
-  else if (event.key.toLowerCase() === 'a') selectNextGroup();
+  else if (event.key.toLowerCase() === 'g') selectNextGroup();
   else if (event.key.toLowerCase() === 'm') sendTo(cursor);
   else if (event.key.toLowerCase() === 'f') screen.querySelector<HTMLElement>('.focus-button')!.click();
   else if (event.key.toLowerCase() === 'p') screen.querySelector<HTMLElement>('.purse')!.click();

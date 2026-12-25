@@ -4,9 +4,10 @@ import type { GridSize, Point } from '../core/hex';
 export const HEX_SIZE = 32;
 export const HEX_WIDTH = Math.sqrt(3) * HEX_SIZE;
 
-const MAX_SCALE = 2.5;
-/** A hex never gets narrower than this on the opening view, so a finger can hit it. */
-const TOUCH_WIDTH = 44;
+/** The largest scale of a map that names none: that of a battle, whose pictures are not made for more. */
+const MOST = 2.5;
+/** A map opens at this scale or larger, because below it there is little to read. Whoever zooms out may still go there. */
+const OPENING_SCALE = 0.8;
 const MARGIN = 24;
 
 export interface Camera {
@@ -23,6 +24,8 @@ export interface Size {
 export interface Rect extends Point, Size {
   /** Whether the map always fills the view, so that nobody sees where it ends. */
   readonly cover?: boolean;
+  /** The largest scale. */
+  readonly most?: number;
 }
 
 /** The rectangle around the whole grid. Hex (0, 0) is centered on the origin. */
@@ -35,28 +38,29 @@ export function mapBounds(grid: GridSize): Rect {
   };
 }
 
-function fitScale(bounds: Rect, view: Size): number {
-  if (bounds.cover) return Math.min(Math.max(view.width / bounds.width, view.height / bounds.height), MAX_SCALE);
-  return Math.min(
-    (view.width - 2 * MARGIN) / bounds.width,
-    (view.height - 2 * MARGIN) / bounds.height,
-    MAX_SCALE,
-  );
+function fitScale({ cover, width, height, most = MOST }: Rect, view: Size): number {
+  if (cover) return Math.min(Math.max(view.width / width, view.height / height), most);
+  return Math.min((view.width - 2 * MARGIN) / width, (view.height - 2 * MARGIN) / height, most);
 }
 
-/** Shows the whole map, or on a small screen as much as fits around `focus`. */
+/** The scale that is asked for, or the closest one that this map has. */
+export function allowedScale(scale: number, bounds: Rect, view: Size): number {
+  const least = Math.min(fitScale(bounds, view), OPENING_SCALE);
+  return Math.min(Math.max(scale, least), bounds.most ?? MOST);
+}
+
+/** Shows the whole map, or of a large one as much as fits around `focus`. */
 export function openingCamera(bounds: Rect, view: Size, focus: Point): Camera {
-  const scale = Math.max(fitScale(bounds, view), TOUCH_WIDTH / HEX_WIDTH);
-  return centerOn(focus, scale, bounds, view);
+  return centerOn(focus, Math.max(fitScale(bounds, view), OPENING_SCALE), bounds, view);
+}
+
+/** Shows a point of the map at a spot of the screen, as far as the edge of the map allows. */
+export function holdAt(point: Point, at: Point, scale: number, bounds: Rect, view: Size): Camera {
+  return keepOnMap({ scale, x: at.x - point.x * scale, y: at.y - point.y * scale }, bounds, view);
 }
 
 export function centerOn(point: Point, scale: number, bounds: Rect, view: Size): Camera {
-  const camera = {
-    scale,
-    x: view.width / 2 - point.x * scale,
-    y: view.height / 2 - point.y * scale,
-  };
-  return keepOnMap(camera, bounds, view);
+  return holdAt(point, { x: view.width / 2, y: view.height / 2 }, scale, bounds, view);
 }
 
 export function pan(camera: Camera, dx: number, dy: number, bounds: Rect, view: Size): Camera {
@@ -71,10 +75,7 @@ export function zoomAt(
   bounds: Rect,
   view: Size,
 ): Camera {
-  const min = Math.min(fitScale(bounds, view), TOUCH_WIDTH / HEX_WIDTH);
-  const scale = Math.min(Math.max(camera.scale * factor, min), MAX_SCALE);
-  const point = toMap(camera, at);
-  return keepOnMap({ scale, x: at.x - point.x * scale, y: at.y - point.y * scale }, bounds, view);
+  return holdAt(toMap(camera, at), at, allowedScale(camera.scale * factor, bounds, view), bounds, view);
 }
 
 export function toMap(camera: Camera, screen: Point): Point {
@@ -99,4 +100,29 @@ function keepOnMap(camera: Camera, bounds: Rect, view: Size): Camera {
     x: axis(camera.x, bounds.x, bounds.width, view.width),
     y: axis(camera.y, bounds.y, bounds.height, view.height),
   };
+}
+
+/** How far something still has to go, and how much that changes in a second. */
+export interface Spring {
+  readonly left: number;
+  readonly speed: number;
+}
+
+/**
+ * Where a spring is some seconds later. It comes to rest as soon as it can without swinging past. This is the exact answer and
+ * not a small step toward it, so the way is the same however many frames a screen shows. After 6.6 / `force` seconds, 1% is left.
+ */
+export function relax({ left, speed }: Spring, force: number, seconds: number): Spring {
+  const fade = Math.exp(-force * seconds);
+  const push = speed + force * left;
+  return { left: (left + push * seconds) * fade, speed: (speed - force * push * seconds) * fade };
+}
+
+/**
+ * How far something runs in some seconds while its speed goes over to another one. After `ease` seconds, a third of the
+ * difference is left. Exact as well.
+ */
+export function runOn(speed: number, wanted: number, ease: number, seconds: number): { readonly way: number; readonly speed: number } {
+  const fade = Math.exp(-seconds / ease);
+  return { way: wanted * seconds + (speed - wanted) * ease * (1 - fade), speed: wanted + (speed - wanted) * fade };
 }
