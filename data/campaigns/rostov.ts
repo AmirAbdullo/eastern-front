@@ -39,6 +39,6 @@ export const rostov: CampaignScenario = {
     'voronezh-6': { infantry: 4 },
     'rostov-1': { infantry: 4, tank: 2 },
     'stalino-2': { infantry: 3, artillery: 1 },
-    'dnepropetrovsk-1': { infantry: 2 },
+    'dnepropetrovsk-2': { infantry: 2 },
   },
 };

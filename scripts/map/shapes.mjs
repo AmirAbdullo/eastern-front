@@ -7,9 +7,9 @@ const LINE = COLS + 1;
 const cornerAt = (corner) => project([-170 + (corner % LINE) * SIZE, TOP - Math.floor(corner / LINE) * SIZE]);
 
 /** Every border as one line from one meeting point of three to the next, with the numbers on its left and right, how many
- * kilometers of it are dry, how many of those an army can cross, how many run along a river, and whether any of it is
- * between the mainland of both and not on an island. */
-export function traceBorders(label, land, { isEasy, isRiver, isMainland }) {
+ * kilometers of it are dry, how many of those an army can cross, how many run along a river, how many of them on it or right
+ * beside it, and whether any of it is between the mainland of both and not on an island. */
+export function traceBorders(label, land, { isEasy, isRiver, isBeside, isMainland }) {
   const at = (col, row) => (col < 0 || row < 0 || col >= COLS || row >= ROWS ? 0 : label[row * COLS + col]);
   const dry = (col, row) => col >= 0 && row >= 0 && col < COLS && row < ROWS && land[row * COLS + col] === 1;
   // For each corner, a bit for each direction in which a border leaves it: east, south, west, north
@@ -43,6 +43,7 @@ export function traceBorders(label, land, { isEasy, isRiver, isMainland }) {
     let length = 0;
     let easy = 0;
     let wet = 0;
+    let beside = 0;
     let isMain = false;
     for (;;) {
       used[corner] |= 1 << way;
@@ -54,6 +55,7 @@ export function traceBorders(label, land, { isEasy, isRiver, isMainland }) {
         length += km;
         if (isEasy(one) || isEasy(other)) easy += km;
         if (isRiver(one) || isRiver(other)) wet += km;
+        if (isBeside(one) || isBeside(other)) beside += km;
         isMain ||= isMainland(one) && isMainland(other);
       }
       corner += STEP[way];
@@ -62,7 +64,7 @@ export function traceBorders(label, land, { isEasy, isRiver, isMainland }) {
       if (corner === start || isNode(corner)) break;
       way = [0, 1, 2, 3].find((next) => next !== (way + 2) % 4 && ways[corner] & (1 << next));
     }
-    arcs.push({ left, right, corners, length, easy, wet, isMain });
+    arcs.push({ left, right, corners, length, easy, wet, beside, isMain });
   };
   for (const nodes of [true, false]) {
     for (let corner = 0; corner < ways.length; corner++) {

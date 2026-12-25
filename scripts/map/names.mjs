@@ -1,5 +1,5 @@
 // What provinces are called: after the most important town in them, by the name it had then.
-import { cellAt, read, unwrap } from './grid.mjs';
+import { read, unwrap } from './grid.mjs';
 import { notThen, thenCalled } from './thenCalled.ts';
 import textEnglish from '../../data/textEnglish.json' with { type: 'json' };
 
@@ -7,25 +7,26 @@ import textEnglish from '../../data/textEnglish.json' with { type: 'json' };
 const TOWN = 150_000;
 
 /** Gives each province its `name`, null without a town, `points` for what is there, and moves its place to the town. */
-export function nameProvinces(facts, { province, regions, towns }) {
+export function nameProvinces(facts, { province, regions, towns, townCell }) {
   const found = [];
   // A town on the coast may be a cell out at sea, which belongs to its province as well.
-  const numberAt = (at) => province[cellAt(at)] - 1;
-  const add = (at, name, weight, people, known) => {
-    const number = numberAt(at);
+  const numberAt = (called, at) => province[townCell(called, at)] - 1;
+  const add = (number, at, name, weight, people, known) => {
     if (number >= 0) found.push({ number, at: [unwrap(at[0]), at[1]], name, weight, people, known });
   };
-  for (const [id, at] of Object.entries(towns)) add(at, textEnglish[`town.${id}`], 0, 0, true);
+  for (const [id, at] of Object.entries(towns)) add(numberAt(id, at), at, textEnglish[`town.${id}`], 0, 0, true);
   for (const { geometry, properties } of read('ne_10m_populated_places_simple.json').features) {
-    const own = regions[facts[numberAt(geometry.coordinates)]?.region]?.id;
     const { name, nameascii, pop_max: people } = properties;
+    const { coordinates: at } = geometry;
+    const number = numberAt(name, at);
+    const own = regions[facts[number]?.region]?.id;
     const keys = [`${own} ${nameascii ?? name}`, name, nameascii];
     const later = keys.find((key) => key in notThen);
     if (later !== undefined) {
-      if (notThen[later]) add(geometry.coordinates, notThen[later], people, 0, false);
+      if (notThen[later]) add(number, at, notThen[later], people, 0, false);
       continue;
     }
-    add(geometry.coordinates, thenCalled[keys.find((key) => key in thenCalled)] ?? name, people, people, false);
+    add(number, at, thenCalled[keys.find((key) => key in thenCalled)] ?? name, people, people, false);
   }
 
   // Of two towns with the same name, the one that is known has it, and else the bigger one.

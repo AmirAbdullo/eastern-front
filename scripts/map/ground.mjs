@@ -146,9 +146,13 @@ const notable = new RegExp('^(Oka|Donets|Pripyat|Prypiat|Berezina|Desna|Sozh|Bug
   'Maritsa|Somme|Marne|Maas|Mosel|Main|Weser|Inn|Vltava|Tiber|Arno|Yalu|Han|Sepik|Kura|Severn)$');
 
 /** Other rivers have to be crossed under fire from this strength on. */
-const WIDE = 4;
+const CROSSED = 4;
+/** Rivers of this strength, such as the Volga, are an edge of provinces wherever the war was fought. */
+const WIDE = 7;
+/** The Dnieper from Kiev down is as wide, though the data counts it among the smaller ones: the armies stood at it for months in 1943. */
+const isLowerDnieper = (english, line) => english === 'Dnieper' && line.every(([, lat]) => lat < 51.3);
 
-/** The lines of the rivers, how much of an obstacle there is in each cell, 0 without a river, and which rivers count in a battle. */
+/** The lines of the rivers, how much of an obstacle there is in each cell, 0 without a river, and which rivers count in a battle or are an edge of provinces. */
 export function readRivers() {
   const lines = [];
   for (const [file, most] of [['ne_10m_rivers_lake_centerlines.json', 7], ['ne_10m_rivers_europe.json', 7]]) {
@@ -156,18 +160,71 @@ export function readRivers() {
       const { scalerank, name, name_en: english } = properties;
       const isKnown = notable.test(english ?? '') || notable.test(name ?? '');
       if (!geometry || (scalerank > most && !(isKnown && scalerank < 11))) continue;
-      for (const line of linesOf(geometry)) lines.push({ rank: isKnown ? Math.min(scalerank, 6) : scalerank, line, size: scalerank <= most ? 10 - scalerank : 0, isKnown });
+      for (const line of linesOf(geometry)) {
+        const size = scalerank <= most ? 10 - scalerank : 0;
+        lines.push({ rank: isKnown ? Math.min(scalerank, 6) : scalerank, line, size, isCrossed: isKnown || size >= CROSSED, isWide: size >= WIDE || isLowerDnieper(english, line) });
+      }
     }
   }
   const strength = new Uint8Array(CELLS);
   /** 1 where an army has to cross under fire. */
   const crossed = new Uint8Array(CELLS);
-  for (const { line, size, isKnown } of lines) {
+  /** 1 where no province reaches over the river. */
+  const wide = new Uint8Array(CELLS);
+  for (const { line, size, isCrossed, isWide } of lines) {
     // Only the ones that are big everywhere are the edges of regions.
     if (size > 0) walk(line, (cell) => { strength[cell] = Math.max(strength[cell], size); });
-    if (isKnown || size >= WIDE) walk(line, (cell) => { crossed[cell] = 1; });
+    if (isCrossed) walk(line, (cell) => { crossed[cell] = 1; });
+    if (isWide) walk(line, (cell) => { wide[cell] = 1; });
   }
-  return { lines, strength, crossed };
+  return { lines, strength, crossed, wide };
+}
+
+/** How many cells from a river the land on its side is looked for. */
+const BESIDE = 4;
+
+/**
+ * Tells on which side of the rivers a place is, where its cell is on both: gives the closest good cell that is reached without
+ * crossing one of the lines, or null.
+ */
+export function sideFinder(lines) {
+  /** The stretches of the rivers by the square degrees that they touch */
+  const squares = new Map();
+  for (const { line } of lines) {
+    for (let i = 1; i < line.length; i++) {
+      const [[ax, ay], [bx, by]] = [line[i - 1], line[i]];
+      if (Math.abs(bx - ax) > 180) continue;
+      for (let x = Math.floor(Math.min(ax, bx)); x <= Math.floor(Math.max(ax, bx)); x++) {
+        for (let y = Math.floor(Math.min(ay, by)); y <= Math.floor(Math.max(ay, by)); y++) {
+          const key = `${x} ${y}`;
+          if (!squares.has(key)) squares.set(key, []);
+          squares.get(key).push([[ax, ay], [bx, by]]);
+        }
+      }
+    }
+  }
+  return ([lon, lat], isGood) => {
+    const near = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].flatMap((dy) => squares.get(`${Math.floor(lon) + dx} ${Math.floor(lat) + dy}`) ?? []));
+    const cell = cellAt([lon, lat]);
+    const found = [];
+    for (let dy = -BESIDE; dy <= BESIDE; dy++) {
+      for (let dx = -BESIDE; dx <= BESIDE; dx++) {
+        const other = cell + dy * COLS + dx;
+        if (!isGood(other)) continue;
+        const [x, y] = placeOf(other);
+        // As the source has it, where the map goes on past 180°
+        const to = [x - unwrap(lon) + lon, y];
+        found.push({ other, to, far: Math.hypot((to[0] - lon) * Math.cos((lat * Math.PI) / 180), y - lat) });
+      }
+    }
+    return found.toSorted((a, b) => a.far - b.far).find(({ to }) => !near.some(([a, b]) => meet([lon, lat], to, a, b)))?.other ?? null;
+  };
+}
+
+/** Whether two straight lines cross. */
+function meet(a, b, c, d) {
+  const turn = ([px, py], [qx, qy], [rx, ry]) => (qx - px) * (ry - py) - (qy - py) * (rx - px) > 0;
+  return turn(a, b, c) !== turn(a, b, d) && turn(c, d, a) !== turn(c, d, b);
 }
 
 /** For each day, the number of the country of every cell of land, and the countries' names by number. */

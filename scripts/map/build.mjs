@@ -7,13 +7,13 @@ import { lanes, straits } from '../../data/map/lanes.ts';
 import { wayOf } from '../../data/map/battleground.ts';
 import { mapEdges, project } from '../../data/map/projection.ts';
 import { towns } from '../../data/map/towns.ts';
-import { CELLS, COLS, SIZE, TOP, areaOf, placeOf, spreadFrom } from './grid.mjs';
+import { CELLS, COLS, SIZE, TOP, areaOf, cellAt, placeOf, spreadFrom } from './grid.mjs';
 import { share, shared as sharedArray } from './crew.mjs';
-import { readCountries, readGround, readLand, readRivers, readShores } from './ground.mjs';
+import { readCountries, readGround, readLand, readRivers, readShores, sideFinder } from './ground.mjs';
 import { growRegions, kilometers } from './grow.mjs';
 import { nameProvinces } from './names.mjs';
 import { linkUp } from './links.mjs';
-import { bigCities, roads, steepSpecks, swamps } from './places.ts';
+import { bigCities, ownBanks, roads, steepSpecks, swamps } from './places.ts';
 import { joinUp } from './provinces.mjs';
 import { lineOf, spotIn, riverSnapper, roomInside, simplify, traceBorders } from './shapes.mjs';
 
@@ -26,8 +26,12 @@ const rivers = readRivers();
 const { ground, heights, wooded } = readGround(land);
 const { days, ids: names } = readCountries(land);
 const { label, regions } = growRegions({ land, rivers: rivers.strength, heights, ground, days, names });
+// A city on a wide river has the bank that it really stands on.
+const sideOf = sideFinder(rivers.lines.filter(({ isWide }) => isWide));
+const bankOf = (name, at, isGood) => sideOf(ownBanks[name] ?? at, (cell) => land[cell] === 1 && !rivers.wide[cell] && isGood(cell));
 const grid = {
-  label: sharedArray(label), land: sharedArray(land), rivers: sharedArray(rivers.strength), heights: sharedArray(heights), ground: sharedArray(ground), regions,
+  label: sharedArray(label), land: sharedArray(land), rivers: sharedArray(rivers.strength), wide: sharedArray(rivers.wide), heights: sharedArray(heights), ground: sharedArray(ground),
+  regions: regions.map((region, i) => ({ ...region, side: rivers.wide[region.start] ? bankOf(region.id, region.city, (cell) => label[cell] === i + 1) : null })),
 };
 const { province, provinces } = joinUp(grid, await share('divide', { grid }, regions.map((_, i) => i + 1)));
 
@@ -69,7 +73,8 @@ const isEasy = (cell) => (ground[cell] !== WATERLESS || nearWater[cell] === 1) &
 
 const mainland = new Uint8Array(CELLS);
 for (const { mainland: own } of provinces) for (const cell of own) mainland[cell] = 1;
-const arcs = traceBorders(province, land, { isEasy, isRiver: (cell) => rivers.crossed[cell] === 1, isMainland: (cell) => mainland[cell] === 1 });
+const besideRiver = spreadFrom((cell) => rivers.crossed[cell] === 1, 1);
+const arcs = traceBorders(province, land, { isEasy, isRiver: (cell) => rivers.crossed[cell] === 1, isBeside: (cell) => besideRiver[cell] === 1, isMainland: (cell) => mainland[cell] === 1 });
 const snap = riverSnapper(drawnRivers.map(({ line }) => line));
 const lines = arcs.map((arc) => lineOf(arc, snap));
 
@@ -97,6 +102,8 @@ const onLand = (x, y) => boxed.some(({ ring, left, right, top, bottom }) => x > 
 const isDry = ([x, y]) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => onLand(x + dx, y + dy));
 const isSwamp = ([lon, lat]) => swamps.some(([west, south, east, north]) => lon > west && lon < east && lat > south && lat < north);
 const isCoast = (cell) => [cell - 1, cell + 1, cell - COLS, cell + COLS].some((next) => land[next] === 0);
+/** The cell whose province a town is in: for one on a wide river, on the side where it really stands. */
+const townCell = (name, at) => (rivers.wide[cellAt(at)] ? bankOf(name, at, () => true) : null) ?? cellAt(at);
 const facts = nameProvinces(provinces.map(({ id, region, seed, cells, mainland: main }) => {
   const share = [0, 0, 0, 0, 0, 0, 0];
   let [size, green] = [0, 0];
@@ -112,7 +119,7 @@ const facts = nameProvinces(provinces.map(({ id, region, seed, cells, mainland: 
     id, region, isMain, at, size, cells, main, coast: cells.filter(isCoast),
     terrain: isMain && bigCities.includes(of) ? 'city' : steepSpecks.includes(of) ? 'hills' : isSwamp(at) ? 'marsh' : groundOf(share.map((part) => part / size), green / size, Math.abs(at[1]) < 24),
   };
-}), { province, regions, towns });
+}), { province, regions, towns, townCell });
 
 const { links, crossings } = linkUp({ arcs, facts, regions, roads, lanes, straits, least: MIN_BORDER });
 const spots = facts.map(({ main, at }) => spotIn(main, room, at, isDry));

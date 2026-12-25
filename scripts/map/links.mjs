@@ -5,19 +5,28 @@ import { kilometers } from './grow.mjs';
 /** How many stretches of coast a lane has on each side, and how much longer than the shortest way they may be. */
 const LANDINGS = 3;
 const LONGER = 1.6;
+/**
+ * A part of a region with ways over land to others needs no strait to its own country. It has one only where the water is really
+ * narrow, in kilometers, and the way from town to town is short.
+ */
+const [NARROW, SHORT] = [40, 200];
 /** Farther than this it is an ocean, and ships leave from one port for another. In kilometers. */
 const OCEAN = 1000;
 
+/** How much of a border has to run on a river to make it a crossing, or right beside one: borders of countries are often drawn a cell off. */
+const [ON_RIVER, BESIDE_RIVER] = [0.5, 0.75];
+
 export function linkUp({ arcs, facts, regions, roads, lanes, straits, least }) {
   const pairs = new Map();
-  for (const { left, right, length, easy, wet, isMain } of arcs) {
+  for (const { left, right, length, easy, wet, beside, isMain } of arcs) {
     // Nobody walks from an island of one province to the mainland of another.
     if (left <= 0 || right <= 0 || left === right || length === 0 || !isMain) continue;
     const key = left < right ? `${left} ${right}` : `${right} ${left}`;
-    const pair = pairs.get(key) ?? { a: Math.min(left, right) - 1, b: Math.max(left, right) - 1, length: 0, easy: 0, wet: 0 };
+    const pair = pairs.get(key) ?? { a: Math.min(left, right) - 1, b: Math.max(left, right) - 1, length: 0, easy: 0, wet: 0, beside: 0 };
     pair.length += length;
     pair.easy += easy;
     pair.wet += wet;
+    pair.beside += beside;
     pairs.set(key, pair);
   }
   const all = [...pairs.values()];
@@ -30,7 +39,12 @@ export function linkUp({ arcs, facts, regions, roads, lanes, straits, least }) {
     while (parent[i] !== i) i = parent[i] = parent[parent[i]];
     return i;
   };
+  const km = (a, b) => Math.max(Math.round(kilometers(facts[a].at, facts[b].at)), 30);
   const widest = (list) => list.reduce((best, pair) => (!best || pair.easy > best.easy || (pair.easy === best.easy && pair.length > best.length) ? pair : best), null);
+
+  /** Whether the part of its region that a province hangs together with has a way over land to another region. */
+  const hasWaysOut = (i) => [...open].some(({ a, b }) => facts[a].region !== facts[b].region &&
+    [a, b].some((end) => facts[end].region === facts[i].region && root(end) === root(i)));
 
   /* Inside of a region there is a way to every province, over a border that is short or in the desert if need be, or by boat. */
   regions.forEach((_, region) => {
@@ -49,7 +63,8 @@ export function linkUp({ arcs, facts, regions, roads, lanes, straits, least }) {
         .reduce((one, other) => (!one || other.far < one.far ? other : one), null);
       // Without a coast it is a country in two parts, with another one in between.
       if (!best) break;
-      straitPairs.push(best);
+      const isNarrow = best.far <= NARROW && km(best.a, best.b) <= SHORT;
+      straitPairs.push({ ...best, strait: isNarrow || ![best.a, best.b].some((i) => root(i) !== root(own[0]) && hasWaysOut(i)) });
       parent[root(best.a)] = root(best.b);
     }
   });
@@ -67,12 +82,11 @@ export function linkUp({ arcs, facts, regions, roads, lanes, straits, least }) {
     open.add(own.toSorted((x, y) => alike(y) - alike(x) || y.length - x.length)[0]);
   });
 
-  const km = (a, b) => Math.max(Math.round(kilometers(facts[a].at, facts[b].at)), 30);
-  const links = [...open].map(({ a, b, length, wet }) => ({ a: facts[a].id, b: facts[b].id, km: km(a, b), wet: wet > length * 0.5 }));
+  const links = [...open].map(({ a, b, length, wet, beside }) => ({ a: facts[a].id, b: facts[b].id, km: km(a, b), wet: wet > length * ON_RIVER || beside > length * BESIDE_RIVER }));
 
   /* The stretches of coast on both sides of a lane that are closest to each other */
   const byRegion = new Map(regions.map(({ id }, i) => [id, facts.flatMap((fact, j) => (fact.region === i && fact.coast.length > 0 ? [j] : []))]));
-  const crossings = straitPairs.map(({ a, b }) => ({ a: facts[a].id, b: facts[b].id, km: km(a, b), strait: true }));
+  const crossings = straitPairs.map(({ a, b, strait }) => ({ a: facts[a].id, b: facts[b].id, km: km(a, b), strait }));
   const isStrait = new Set(straits.map((pair) => pair.toSorted().join()));
   for (const lane of new Map([...straits, ...lanes].map((pair) => [pair.toSorted().join(), pair])).values()) {
     const [from, to] = lane.map((id) => byRegion.get(id));
