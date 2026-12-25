@@ -1132,7 +1132,7 @@ canvas.addEventListener('keydown', (event) => {
   else if (event.key === '-') zoom(1 / ZOOM_STEP);
   else if (event.key.toLowerCase() === 'o') overview();
   else if (event.key.toLowerCase() === 'n') selectNext();
-  else if (event.key.toLowerCase() === 'a') selectNextGroup();
+  else if (event.key.toLowerCase() === 'g') selectNextGroup();
   else if (event.key.toLowerCase() === 'm') sendTo(cursor);
   else if (event.key.toLowerCase() === 'f') screen.querySelector<HTMLElement>('.focus-button')!.click();
   else if (event.key.toLowerCase() === 'p') screen.querySelector<HTMLElement>('.purse')!.click();
