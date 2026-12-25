@@ -39,7 +39,7 @@ Everything is in `desktop\dist\`:
 |---|---|---|
 | `Eastern-Front-Setup-0.1.0.exe` | 99 MB | The installer. Asks for a folder, makes shortcuts on the desktop and in the Start menu, and can be removed under Installed apps in Windows. |
 | `Eastern-Front-0.1.0-windows.zip` | 136 MB | The same without installing. Unpack it anywhere and start `Eastern Front.exe`. |
-| `win-unpacked\Eastern Front.exe` | 311 MB for the folder | The app as it is before it is packed. Starts right here. |
+| `win-unpacked\Eastern Front.exe` | 311 MB for the folder | The app as it is before it is packed. Starts right here, unless Windows blocks it (see below). |
 
 Most of the size is Electron, which brings its own browser engine. The game itself is 1.3 MB of it.
 
@@ -78,27 +78,59 @@ In `%APPDATA%\Eastern Front\`. Paste that into the address bar of the Explorer.
 
 Removing the app leaves this folder alone, so a new version goes on from your campaign. To go on with a campaign from the website, use "Save to a file" there and "Load a file" in the app.
 
-## "Windows protected your PC"
+## When Windows blocks the app
 
-The app is not signed, so Windows does not know who made it. On a computer that downloaded the file, SmartScreen shows a blue window: click **More info**, then **Run anyway**. Files that you built yourself usually start without it. The very first start after a build can take some seconds, because Windows scans the new file.
+The app is not signed, so Windows does not know who made it. Two different protections react to that.
 
-To get rid of the warning you would need one of these. Each needs an account and proof of who you are, so it is your decision:
+### Smart App Control: "part of this app has been blocked"
 
-- **Azure Artifact Signing** (it used to be called Trusted Signing), about $10 a month. It needs a paid Azure subscription, and takes individuals only from the United States and Canada. [Microsoft's guide](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) has the current rules; look at the price there before you sign up.
-- **A code signing certificate** from a certificate authority, paid by the year, usually more than $100, on a hardware key or in the cloud.
+Newer Windows 11 computers can have Smart App Control, and **it is on on the computer where this was built.** It asks Microsoft about every new program, and blocks unsigned ones that Microsoft cannot judge. Each build is a new program, so one build may start and the next may not: here several builds started and were tested, and then one was blocked. There is no "Run anyway", and no exception for a single app.
 
-Even signed, a new app may warn until enough people have run it. electron-builder can use either: set `win.azureSignOptions` or `win.signtoolOptions` in `desktop/electron-builder.yml`. Never put a certificate or a password into the repository.
+What you can do:
 
-On Steam this matters less: the Steam client installs the files itself, so players normally do not see the warning.
+1. **Start the game with the Electron that everybody uses.** Microsoft knew that file here, so it started. It is the same game with the same saves, only without its own icon in the taskbar:
+
+   ```powershell
+   npm --prefix desktop start
+   ```
+
+2. **Play in the browser,** at https://amirabdullo.github.io/eastern-front/.
+3. **Sign the app** (below). This is the only real solution, and the one that players need too.
+
+Smart App Control can be switched off in Windows Security under App & browser control. That takes the protection away for every program on the computer, so it is not the advice here. [Microsoft's questions and answers](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions) explain what it does.
+
+To see whether it is on:
+
+```powershell
+(Get-MpComputerStatus).SmartAppControlState
+```
+
+### SmartScreen: "Windows protected your PC"
+
+This is what players without Smart App Control see after downloading the file. They click **More info**, then **Run anyway**. The very first start of a new build can also take some seconds, because Windows checks it.
+
+### What signing takes
+
+Each way needs an account and proof of who you are, so it is your decision. Prices are from [Microsoft's comparison](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options) in December 2026:
+
+- **Azure Artifact Signing** (it used to be called Trusted Signing): about $10 a month, with a paid Azure subscription. For individuals only in the United States and Canada.
+- **An OV certificate** from a certificate authority: about $150 to $300 a year, on a hardware key or in the cloud.
+- **SignPath Foundation:** free for open source projects that they accept. The project needs an open source license first.
+
+A certificate that you make yourself does not help. SmartScreen can still warn about a signed app until enough people have run it.
+
+electron-builder signs everything that belongs to the app: set `win.azureSignOptions` or `win.signtoolOptions` in `desktop/electron-builder.yml`. Never put a certificate or a password into the repository.
 
 ## If something goes wrong
 
 | What you see | What to do |
 |---|---|
 | `There is no built game in ...` | Run `npm run build` in the project folder first. |
+| A test fails with "expected ... to be less than 150" | It measures speed, and the computer was busy. Close other programs and try again. |
 | Packing stops with `EBUSY`, `EPERM` or "being used by another process" | The game still runs from `desktop\dist`. Quit it and try again. |
 | A download fails | Try again; what has arrived is kept. To start over, delete `%LOCALAPPDATA%\electron-builder\Cache` and `%LOCALAPPDATA%\electron\Cache`. |
 | PowerShell refuses to run `npm` ("running scripts is disabled") | Write `npm.cmd` instead of `npm`. |
+| "Part of this app has been blocked", or "An Application Control policy has blocked this file" | See "When Windows blocks the app" above. |
 | The map is black or the picture flickers | Update the graphics driver. To check whether that is the cause, start with `--disable-gpu`. |
 | Nothing happens on a second start | The app runs only once, and the running window comes to the front. Look in the taskbar. |
 | You want to test without touching your own saves | Start with `--user-data-dir="C:\some\empty\folder"`. |

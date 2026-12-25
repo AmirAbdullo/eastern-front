@@ -255,7 +255,8 @@ Dates in 8 games from each start (the middle one, and the range):
 - **`data-only="desktop"` and `data-only="browser"`** in `index.html` show things in one of the two only. A text under `<key>.desktop` replaces `<key>` in the app.
 - **`app://game/` instead of `file://`,** so the page has the rights of a website, module scripts and workers run, and the security policy of the website applies. The app also blocks every request to the internet, so statistics are off there for good.
 - **A zip instead of a "portable" exe.** That kind unpacks 300 MB at every start, with nothing on the screen meanwhile, and brings along a helper program from 2019 that virus scanners dislike.
-- No automatic updates, no signing, no Steam SDK.
+- **Not signed, and that matters on this computer:** Smart App Control is on here and judges every build anew. Several builds started, a later one was blocked (event 3077 in the CodeIntegrity log). `npm --prefix desktop start` uses the stock Electron program, which it let through. Do not switch the protection off or work around it; signing is the solution, and the owner's decision.
+- No automatic updates, no Steam SDK.
 - `npm audit` in `desktop/` lists findings in the packing tools (tar, minimatch, semver) with no newer electron-builder that fixes them. None of that code is in the app. The offered "fix" is an older electron-builder.
 
 ## Art
