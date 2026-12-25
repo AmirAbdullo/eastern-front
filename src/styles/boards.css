@@ -95,7 +95,7 @@
 
 .staff button {
   flex: 1 1 14rem;
-  min-height: 2.5rem;
+  min-height: max(2.5rem, var(--press));
 }
 
 .resources {
@@ -231,8 +231,8 @@
 }
 
 .steps button {
-  width: 2.5rem;
-  min-height: 2.5rem;
+  width: max(2.5rem, var(--press));
+  min-height: max(2.5rem, var(--press));
   padding: 0;
 }
 
@@ -575,6 +575,11 @@
     flex-wrap: wrap;
     gap: 0.4rem 0.75rem;
     padding: 0.4rem 0.6rem 0.4rem 0.9rem;
+  }
+
+  /* The title gives way, so that the cross stays next to it. */
+  .board-head h2 {
+    flex: 1 1 0;
   }
 
   .board-head .close,

@@ -348,7 +348,7 @@ aside {
   z-index: 1;
   top: 1.25rem;
   left: calc((100% - var(--side-panel)) / 2);
-  width: min(32rem, calc(100% - 1.5rem));
+  width: min(32rem, calc(100% - var(--side-panel) - 1.5rem));
   max-height: calc(100dvh - 2rem);
   padding: 0.75rem 1rem 1rem;
   overflow-y: auto;
@@ -359,6 +359,12 @@ aside {
   filter: drop-shadow(0 12px 24px rgb(0 0 0 / 0.6));
   text-align: center;
   transform: translateX(-50%);
+}
+
+/* Below the bar with the clock */
+#campaign .banner {
+  top: calc(var(--bar, 4rem) + 1rem);
+  max-height: calc(100dvh - var(--bar, 4rem) - 2rem);
 }
 
 .banner h2 {
@@ -380,7 +386,7 @@ aside {
   flex: 1 1 7.5rem;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 900px) and (max-aspect-ratio: 4/3) {
   aside {
     border-top: 1px solid var(--edge);
     border-left: 0;

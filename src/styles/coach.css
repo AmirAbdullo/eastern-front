@@ -54,12 +54,12 @@
 }
 
 .coach-answers .main-button {
-  min-height: 2.5rem;
+  min-height: max(2.5rem, var(--press));
   padding: 0 1rem;
 }
 
 .coach .plain-button {
-  min-height: 2.5rem;
+  min-height: max(2.5rem, var(--press));
   padding: 0 0.25rem;
   border: 0;
   background: none;
@@ -156,7 +156,7 @@ dialog .coach {
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-height: 560px) {
   /* The map is small, so the step and the way out share a line. */
   .coach:not([hidden]) {
     display: grid;

@@ -81,8 +81,8 @@
 }
 
 .speed button {
-  width: 2.5rem;
-  min-height: 2.5rem;
+  width: max(2.5rem, var(--press));
+  min-height: max(2.5rem, var(--press));
   padding: 0;
 }
 
@@ -236,7 +236,14 @@
   }
 }
 
-@media (max-width: 900px) {
+/* One row has no room for all of it: the board has the rest. In the bar of two rows it fits again. */
+@media (min-width: 901px) and (max-width: 1160px), (max-width: 900px) and (aspect-ratio > 4/3) {
+  .purse > span:not(:first-child) {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) and (max-aspect-ratio: 4/3) {
   #campaign {
     grid-template-rows: auto minmax(0, 1fr) auto;
   }
@@ -262,7 +269,7 @@
 }
 
 /* No room for one row on a phone: the clock first, then who and when, then the focus and the factories. */
-@media (max-width: 600px) {
+@media (max-width: 600px) and (max-aspect-ratio: 4/3) {
   .topbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

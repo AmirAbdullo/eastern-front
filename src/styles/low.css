@@ -1,0 +1,214 @@
+/*
+ * Low windows: a phone on its side, or a page that is zoomed in. The panel stays at the side of the map and scrolls as a
+ * whole, because its lists would shrink to nothing. It comes late, so that it wins over the screens it changes.
+ */
+
+@media (max-height: 640px) and (aspect-ratio > 4/3) {
+  .screen > aside {
+    overflow-y: auto;
+  }
+
+  :is(#campaign, #battle) aside > * {
+    flex: none;
+  }
+
+  :is(#campaign, #battle) :is(.details, .units) {
+    flex: none;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* What ends the turn is always at hand. */
+  .end-turn {
+    position: sticky;
+    z-index: 1;
+    bottom: 0;
+  }
+
+  /* So is what can be done with what is picked. */
+  #campaign .actions {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+  }
+
+  /* What gets the focus does not stop below those. */
+  #campaign aside {
+    scroll-padding-top: 4rem;
+  }
+
+  #battle aside {
+    scroll-padding-bottom: 4rem;
+  }
+}
+
+@media (max-height: 560px) and (aspect-ratio > 4/3) {
+  .topbar {
+    min-height: 3.5rem;
+    padding-block: 0.2rem 0.35rem;
+  }
+
+  .screen > aside {
+    gap: 0.45rem;
+    padding: 0.6rem 0.65rem;
+  }
+
+  /* Next to each other, so that the teacher's card has room above them. */
+  #campaign .zoom {
+    grid-auto-flow: column;
+  }
+
+  .flags {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .flags li {
+    gap: 0.25rem 0.35rem;
+    padding: 0.3rem 0.45rem 0.4rem;
+    font-size: var(--size-small);
+  }
+
+  /* The flags and the bar say it. */
+  .army-name {
+    font-size: 0;
+  }
+
+  .army-hp {
+    display: none;
+  }
+
+  .flags .flag-pair .flag {
+    width: auto;
+    height: 0.9rem;
+  }
+
+  /* An attack forecast needs the room more than the unit's basic numbers do. */
+  #battle .details:has(.strong) :is(.stats, .facts, .equipment) {
+    display: none;
+  }
+
+  .end-turn {
+    min-height: 2.75rem;
+    font-size: 1.375rem;
+  }
+
+  /* ---------- Boards: one row at the top, and the rest for what it is about ---------- */
+
+  .board-head {
+    flex-wrap: nowrap;
+    gap: 0.75rem;
+    padding-block: 0.2rem;
+  }
+
+  .board-head h2 {
+    flex: none;
+    font-size: var(--size-head);
+  }
+
+  .board-head :is(.summary, .staff, .tabs, .close, .staff + .close) {
+    order: 0;
+  }
+
+  .board-head .summary {
+    flex: 1 1 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .board-head :is(.staff, .tabs) {
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+    margin-left: auto;
+  }
+
+  .tabs button {
+    white-space: nowrap;
+  }
+
+  #focuses footer {
+    min-height: 0;
+    padding-block: 0.4rem;
+  }
+
+  .question {
+    max-height: calc(100dvh - 1.5rem);
+    overflow-y: auto;
+  }
+
+  /* ---------- The title and the teacher ---------- */
+
+  .game-name {
+    font-size: clamp(3.5rem, 17vh, 6rem);
+  }
+
+  .coach:not([hidden]) {
+    width: min(22rem, calc(100vw - var(--side-panel) - 0.8rem));
+  }
+
+  /* Next to the menu button */
+  .coach[data-screen='battle']:not([hidden]) {
+    left: 4rem;
+    width: min(22rem, calc(100vw - var(--side-panel) - 4.4rem));
+  }
+
+  dialog .coach:not([hidden]) {
+    width: auto;
+  }
+}
+
+@media (max-width: 900px) and (aspect-ratio > 4/3) {
+  .topbar {
+    gap: 0.4rem;
+    padding-right: 0.5rem;
+    padding-left: 3.9rem;
+  }
+
+  .topbar .side {
+    padding: 0 0.6rem;
+    font-size: 1.25rem;
+  }
+
+  .focus-button {
+    flex: 1 1 7rem;
+    min-width: 0;
+  }
+}
+
+/* The flag says enough, and so does the line below the focus. */
+@media (max-width: 760px) and (aspect-ratio > 4/3) {
+  :is(.topbar, #battle aside) .side {
+    gap: 0;
+    font-size: 0;
+  }
+
+  #battle .side {
+    gap: 0.3rem;
+    padding: 0.4rem;
+  }
+
+  .topbar .pips {
+    display: none;
+  }
+
+  .focus-button {
+    flex: 0 0 auto;
+    gap: 0;
+    font-size: 0;
+  }
+
+  .focus-button .days {
+    font-size: 0;
+  }
+
+  .flags .flag + .flag,
+  .force .gauge .icon {
+    display: none;
+  }
+
+  .line {
+    grid-template-columns: 4.5rem minmax(0, 1fr) 3.5rem 7.5rem auto;
+    gap: 0.25rem 0.6rem;
+  }
+}

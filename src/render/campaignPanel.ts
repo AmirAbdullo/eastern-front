@@ -800,7 +800,7 @@ export function createCampaignPanel(
       return item;
     }));
     list.scrollTop = scroll;
-    if (key !== undefined) (buttons.find((button) => button.dataset.key === key) ?? buttons[0])?.focus();
+    if (key !== undefined) (buttons.find((button) => button.dataset.key === key) ?? buttons[0])?.focus({ preventScroll: true });
   }
 
   /* ---------- Report ---------- */
