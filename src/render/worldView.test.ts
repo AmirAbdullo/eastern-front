@@ -6,7 +6,7 @@ import { shapesOf } from '../screens/shapes';
 import { worldOf } from '../screens/worlds';
 import { drawPiece, numberIn, outlineOf } from './pieces';
 import { standsOf, type Stand } from './stands';
-import { battleAt, battleMarks, marksOn, type WorldScene } from './worldView';
+import { battleAt, battleMarks, drawBattle, marksOn, type WorldScene } from './worldView';
 
 vi.mock('./models/sprites', () => ({ spriteOf: () => null }));
 vi.mock('./flags', () => ({ drawFlag: () => {} }));
@@ -72,6 +72,16 @@ describe('the marks of battles', () => {
       expect(least, `zoom ${scale}`).toBeGreaterThan(boxes[0]!.width * 0.999);
     }
     expect(before.length).toBeGreaterThan(places.length / 2);
+  });
+
+  it.each([0.3, 0.6, 1, 2.5])('are drawn as large as the room that is kept for them, at zoom %d', (scale) => {
+    const scene = sceneAt(scale);
+    let radius = 0;
+    const known: Record<string, unknown> = { lineWidth: 0, arc: (_x: number, _y: number, r: number) => (radius = r) };
+    const ctx = new Proxy(known, { get: (all, key: string) => all[key] ?? (() => {}) }) as unknown as CanvasRenderingContext2D;
+    const [[id, at]] = [...battleMarks(scene)] as [[string, { x: number; y: number }]];
+    drawBattle(ctx, scene, id, at);
+    expect(radius * 2 + (known.lineWidth as number)).toBeCloseTo(marksOn(scene)[0]!.width);
   });
 
   it.each([0.5, 1, 2.5])('are the only ones that a tap finds, at zoom %d', (scale) => {

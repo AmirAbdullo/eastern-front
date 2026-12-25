@@ -736,7 +736,7 @@ export function marksOn(scene: WorldScene): Rect[] {
 }
 
 /** Green when it goes well for the player, red when it goes badly, with the odds in it. */
-function drawBattle(ctx: CanvasRenderingContext2D, scene: WorldScene, province: string, at: Point): void {
+export function drawBattle(ctx: CanvasRenderingContext2D, scene: WorldScene, province: string, at: Point): void {
   const { state, player, balances } = scene;
   const balance = balances.get(province);
   if (balance === undefined) return;
