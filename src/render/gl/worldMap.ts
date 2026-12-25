@@ -16,6 +16,8 @@ import { createOrders } from './orders';
 import { loadPictures } from './pictures';
 import { createRelief } from './relief';
 import { createScenery } from './scenery';
+import { askForLess, ranOut } from './targets';
+import type { Pass } from './timing';
 import { createBasis, type Basis } from './view';
 
 /** The map drawn by the graphics card. There is one for all screens, because a page can only have a few of these. */
@@ -30,6 +32,8 @@ export interface GlMap {
   draw(scene: WorldScene, now: number, still: boolean): boolean;
   /** Other settings. Everything that depends on them follows by itself, some of it over the next frames, so the map has to be drawn again. */
   setQuality(next: Quality): void;
+  /** Milliseconds of the graphics card for each part of a frame. Empty when it does not say. */
+  times(): ReadonlyMap<Pass, number>;
   /** New pictures of models are there, or of flags. */
   renew(all: boolean): void;
   /** Something went wrong with the graphics card, and nothing will show any more. */
@@ -38,11 +42,28 @@ export interface GlMap {
 
 /** As long as steps are shorter than this many milliseconds, several of them share a frame. */
 const STEP = 8;
+/** What a step says after which nothing more can be done before the next frame. */
+type Step = void | 'wait';
+/** Nobody waits longer than this for the graphics card to be done with its work. */
+const PATIENCE = 4000;
 
 /** What the graphics card is called, or nothing in browsers that keep that to themselves. */
 function nameOf(gl: WebGL2RenderingContext): string {
   const more = gl.getExtension('WEBGL_debug_renderer_info');
   return String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
+}
+
+/**
+ * Until the graphics card has done everything it was told, with all the pictures and programs that this takes. Whoever asks
+ * for an error before that makes the page stand still for as long.
+ */
+function* untilDone(gl: WebGL2RenderingContext): Generator<Step> {
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  gl.flush();
+  const end = performance.now() + PATIENCE;
+  // The browser only tells between two frames.
+  do yield 'wait'; while (fence && !gl.isContextLost() && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() < end);
+  gl.deleteSync(fence);
 }
 
 /** What each map has for itself. `layers` are in their order from the bottom up. */
@@ -111,7 +132,7 @@ export async function createGlMap(): Promise<GlMap | null> {
     return true;
   }
 
-  function* steps(scene: WorldScene): Generator<void> {
+  function* steps(scene: WorldScene): Generator<Step> {
     const { state, shapes, world: rules } = scene;
     yield* world.steps(renderer);
     const { sky } = frame.look(scene, 0, true);
@@ -136,6 +157,9 @@ export async function createGlMap(): Promise<GlMap | null> {
     yield;
     yield* prepareLabels(state, shapes, rules);
     if (!warm) yield* warmUp(scene, layers);
+    // The first frame that shows would have to wait for all of this.
+    yield* untilDone(gl!);
+    if (ranOut(gl!)) askForLess(gl!);
   }
 
   let warm = false;
@@ -143,7 +167,8 @@ export async function createGlMap(): Promise<GlMap | null> {
    * The first picture makes the graphics card learn all of its programs, which takes longer than a frame. So before anybody
    * sees the map, its parts are drawn one after the other.
    */
-  function* warmUp(scene: WorldScene, layers: readonly MapLayer[]): Generator<void> {
+  function* warmUp(scene: WorldScene, layers: readonly MapLayer[]): Generator<Step> {
+    yield* untilDone(gl!);
     frame.fit(scene.view);
     show(layers);
     for (const part of [orders, names, armies]) {
@@ -155,7 +180,9 @@ export async function createGlMap(): Promise<GlMap | null> {
     warm = true;
   }
 
-  let work: { readonly shapes: WorldShapes; readonly steps: Generator<void> } | null = null;
+  /** Pictures were still on their way in the last frame. */
+  let wasLoading = false;
+  let work: { readonly shapes: WorldShapes; readonly steps: Generator<Step> } | null = null;
 
   /** Names come after the orders, because they keep clear of the numbers of armies. */
   function update(layers: readonly MapLayer[], scene: WorldScene, info: FrameInfo): { more: boolean; drawing: boolean } {
@@ -173,7 +200,11 @@ export async function createGlMap(): Promise<GlMap | null> {
         work = { shapes, steps: steps(scene) };
       }
       const until = performance.now() + STEP;
-      while (!work.steps.next().done) if (performance.now() > until) return false;
+      for (;;) {
+        const { done, value } = work.steps.next();
+        if (done) break;
+        if (value === 'wait' || performance.now() > until) return false;
+      }
       work = null;
       return true;
     },
@@ -185,6 +216,9 @@ export async function createGlMap(): Promise<GlMap | null> {
       basis.update(info);
       // All of them, also when the first one says that there is more.
       const loading = [world.later(scene, info), relief.step(info)].includes(true);
+      // The large pictures come last, so this is where a small card has no room any more.
+      if (wasLoading && !loading && ranOut(gl)) askForLess(gl);
+      wasLoading = loading;
       const changed = update(layers, scene, info);
       frame.end(scene, info, { ...changed, drawing: changed.drawing || isOther });
       const behind = bakery.sweep();
@@ -197,6 +231,7 @@ export async function createGlMap(): Promise<GlMap | null> {
       world.change(next);
       bakery.setMost(next.bakery);
     },
+    times: frame.times,
     renew: bakery.renew,
     whenLost(callback) {
       onLost = callback;

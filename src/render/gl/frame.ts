@@ -1,12 +1,12 @@
 import { Container, Mesh, RenderTexture, Shader, Texture, UniformGroup, type Renderer, type WebGLRenderer } from 'pixi.js';
 import type { Camera, Size } from '../camera';
-import type { Quality } from '../graphics';
+import { graphics, type Quality } from '../graphics';
 import type { WorldScene } from '../worldView';
 import { quad } from './geometry';
 import type { Target } from './shaders/common';
 import { compositeProgram, lampProgram } from './shaders/post';
 import { createSky, type Sky } from './sky';
-import { createTarget, GLOW_SHARE } from './targets';
+import { askForLess, createTarget, GLOW_SHARE, ranOut } from './targets';
 import { createTiming, type Pass, type Timing } from './timing';
 import { f32, rgbOf } from './view';
 
@@ -85,7 +85,7 @@ export interface Frame {
   look(scene: WorldScene, now: number, still: boolean): FrameInfo;
   /** Other settings. What depends on them is made anew by the next `fit`, and layers find them in `FrameInfo`. */
   setQuality(next: Quality): void;
-  /** Makes the targets as large as the view. */
+  /** Makes the targets as large as the view. If the graphics card has no room for them, the settings go down until it has. */
   fit(view: Size): void;
   /** Starts a frame that will show: size, time and light. Then the layers get their update. */
   begin(scene: WorldScene, now: number, still: boolean): FrameInfo;
@@ -93,6 +93,8 @@ export interface Frame {
   end(scene: WorldScene, frame: FrameInfo, changed: Change): void;
   /** Draws everything once, part by part, so that the graphics card learns its programs before anybody looks. */
   warmUp(): Generator<void>;
+  /** Milliseconds of the graphics card for each part, as in `Timing`. */
+  times(): ReadonlyMap<Pass, number>;
   destroy(): void;
 }
 
@@ -125,10 +127,11 @@ function sizesFor(view: Size, { scale, mostPixels }: Quality): Sizes {
 const isSame = (a: Size, b: Size): boolean => a.width === b.width && a.height === b.height;
 
 export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
+  const { gl } = renderer;
   const sky = createSky();
-  const timing = createTiming(renderer.gl);
+  const timing = createTiming(gl);
   // Without this one there are no targets with room above white. Every computer that runs the game has it, but nobody promises it.
-  const hasFloats = renderer.gl.getExtension('EXT_color_buffer_float') !== null;
+  const hasFloats = gl.getExtension('EXT_color_buffer_float') !== null;
   const usable = (next: Quality): Quality => (hasFloats ? next : { ...next, format: 'rgba8unorm-srgb' });
 
   // Nothing on it can be clicked: the canvas of the screen listens. Without this, PixiJS looks for it at every move of the mouse.
@@ -145,7 +148,7 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
 
   let targets: Record<Target, RenderTexture> | null = null;
   /** What the targets were made for. */
-  let [made, madeFor]: [Sizes | null, Quality | null] = [null, null];
+  let [made, madeFor]: [Sizes, Quality] = [sizesFor({ width: 8, height: 8 }, quality), usable(quality)];
   let last = 0;
   /** Where the camera was when `drawing` was painted, or null when it has to be painted again in any case. */
   let kept: Camera | null = null;
@@ -155,7 +158,7 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
     const before = targets;
     const make = (target: Target): RenderTexture => {
       const old = before?.[target];
-      const asBefore = old !== undefined && isSame(made!.targets[target], sizes.targets[target]) && (target === 'drawing' || (now.format === madeFor!.format && now.msaa === madeFor!.msaa));
+      const asBefore = old !== undefined && isSame(made.targets[target], sizes.targets[target]) && (target === 'drawing' || (now.format === madeFor.format && now.msaa === madeFor.msaa));
       if (asBefore) return old;
       if (target === 'drawing') kept = null;
       const next = createTarget(target, sizes.targets[target], now);
@@ -169,10 +172,29 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
     [made, madeFor] = [sizes, now];
   }
 
+  /** Makes the graphics card take the memory for all of them now, and returns whether it could. */
+  function fill(): boolean {
+    let isWhole = true;
+    for (const target of ['surface', 'drawing', 'glow'] as const) {
+      renderer.renderTarget.bind({ target: targets![target], clear: true, clearColor: [0, 0, 0, 0] });
+      // The masks of the land need it, and it is as large as the rest.
+      if (target !== 'glow') renderer.renderTarget.ensureDepthStencil();
+      isWhole &&= gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    }
+    kept = null;
+    return !ranOut(gl) && isWhole;
+  }
+
+  function dropTargets(): void {
+    for (const target of ['surface', 'drawing', 'glow'] as const) composite.shader!.resources[nameOf[target]] = EMPTY;
+    for (const target of Object.values(targets ?? {})) target.destroy(true);
+    targets = null;
+  }
+
   /** Lays the map on its targets, whose pixels are not always those of the screen. */
   function place({ scale, x, y }: Camera): void {
     for (const target of ['surface', 'drawing', 'glow'] as const) {
-      const [across, down] = [made!.targets[target].width / made!.canvas.width, made!.targets[target].height / made!.canvas.height].map((share) => share * made!.resolution) as [number, number];
+      const [across, down] = [made.targets[target].width / made.canvas.width, made.targets[target].height / made.canvas.height].map((share) => share * made.resolution) as [number, number];
       roots[target].scale.set(scale * across, scale * down);
       roots[target].position.set(x * across, y * down);
     }
@@ -209,13 +231,22 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
     },
     fit(view) {
       const sizes = sizesFor(view, quality);
-      if (!made || !isSame(sizes.canvas, made.canvas) || sizes.resolution !== made.resolution) {
+      const now = usable(quality);
+      if (!targets || !isSame(sizes.canvas, made.canvas) || sizes.resolution !== made.resolution) {
         renderer.resize(view.width, view.height, sizes.resolution);
         for (const { scale } of [lamp, composite]) scale.set(view.width, view.height);
-      } else if (quality === madeFor || (usable(quality).format === madeFor!.format && quality.msaa === madeFor!.msaa && isSame(sizes.targets.surface, made.targets.surface))) return;
-      makeTargets(sizes);
+      } else if (now.format === madeFor.format && now.msaa === madeFor.msaa && isSame(sizes.targets.surface, made.targets.surface)) return;
+      // A picture that came before these found no room, so there is even less for them.
+      if (ranOut(gl) && askForLess(gl)) quality = graphics();
+      makeTargets(sizesFor(view, quality));
+      while (!fill() && !gl.isContextLost() && askForLess(gl)) {
+        dropTargets();
+        quality = graphics();
+        makeTargets(sizesFor(view, quality));
+      }
     },
     begin(scene, now, still) {
+      timing.begin();
       frame.fit(scene.view);
       const info = frame.look(scene, now, still);
       last = now;
@@ -232,6 +263,7 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
       kept = camera;
       paint('composite');
       paint('screen');
+      timing.end();
     },
     * warmUp() {
       const partsOf = (spot: Container): Container[] => spot.children.flatMap((layer) => layer.children);
@@ -254,6 +286,7 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
         }
       }
     },
+    times: timing.read,
     destroy() {
       for (const mesh of [lamp, composite]) {
         const { geometry, shader } = mesh;
@@ -262,6 +295,7 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
         geometry.destroy(true);
       }
       for (const target of Object.values(targets ?? {})) target.destroy(true);
+      targets = null;
       timing.destroy();
     },
   };
