@@ -68,8 +68,10 @@ describe('the lessons', () => {
     const moved = hexBattle!.state.units.map((one) => (one === unit ? { ...one, movesLeft: one.movesLeft - 1 } : one));
     desk = { ...desk, campaign: { ...desk.campaign, hexBattle: { ...hexBattle!, state: { ...hexBattle!.state, units: moved } } } };
     expect(lessonNow(desk, at('battle.act'))).toBe(at('battle.end'));
-    desk = { ...desk, campaign: { ...desk.campaign, hexBattle: { ...hexBattle!, state: { ...hexBattle!.state, turn: 2 } } } };
+    // While the enemy moves, there is no turn to end.
+    desk = { ...desk, campaign: { ...desk.campaign, hexBattle: { ...hexBattle!, state: { ...hexBattle!.state, activeSide: 'germany' } } } };
     expect(lessonNow(desk, at('battle.end'))).toBe(at('battle.win'));
+    expect(lessonNow(desk, at('battle.pick'))).toBe(at('battle.win'));
     desk = { ...desk, screen: 'campaign', campaign: { ...desk.campaign, hexBattle: null } };
     expect(lessonNow(desk, at('battle.win'))).toBe(at('production'));
     desk = { ...desk, board: 'production' };
@@ -114,6 +116,11 @@ describe('the lessons', () => {
     // The army of the lesson has gone somewhere else.
     const units = start().campaign.units.map((unit) => (unit.region === 'krasnodar' ? { ...unit, region: 'stalingrad' } : unit));
     expect(lessonNow({ ...start(), campaign: { ...start().campaign, units } }, at('pick'))).toBe(at('pincer'));
+  });
+
+  it('come to an end with the campaign, whatever is left', () => {
+    const over = { ...start(), campaign: { ...start().campaign, winner: 'ussr' } };
+    for (const { id } of lessons) expect(lessonNow(over, at(id))).toBe(at('over'));
   });
 
   it('point back to an army that is no longer picked', () => {

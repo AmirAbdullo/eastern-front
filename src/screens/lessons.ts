@@ -78,7 +78,7 @@ export const lessons: readonly Lesson[] = [
   },
   { id: 'battle.pick', done: (desk) => !inBattle(desk) || desk.pickedInBattle !== null || acted(desk) },
   { id: 'battle.act', done: (desk) => !inBattle(desk) || acted(desk) },
-  { id: 'battle.end', show: '[data-action=end-turn]', done: (desk) => (inBattle(desk)?.turn ?? 9) > 1 },
+  { id: 'battle.end', show: '[data-action=end-turn]', done: (desk) => !inBattle(desk) || endedTurn(desk) },
   { id: 'battle.win', done: (desk) => !inBattle(desk) },
   { id: 'production', show: '[data-action=open-production]', holds: true, done: (desk) => desk.board === 'production' },
   { id: 'lines', holds: true, done: (desk) => desk.board !== 'production' },
@@ -94,19 +94,28 @@ function sent(desk: Desk, from: string): boolean {
   return marching(desk, from, 'rostov') || mine(desk, from).length === 0 || underWay(desk);
 }
 
+/** In a battle of the campaign, whether the player's first turn is over. The one who attacks moves first. */
+function endedTurn(desk: Desk): boolean {
+  const state = inBattle(desk);
+  return !!state && (state.turn > 1 || (state.sides[0] === desk.player && state.activeSide !== desk.player));
+}
+
 /** In a battle of the campaign, whether the player has moved or attacked. */
 function acted(desk: Desk): boolean {
   const state = inBattle(desk);
   if (!state) return false;
   const { unitTypes } = desk.world.rules.battle;
-  return state.turn > 1 || state.victory !== null || state.units.some(({ side, attacked, movesLeft, type }) =>
+  return endedTurn(desk) || state.victory !== null || state.units.some(({ side, attacked, movesLeft, type }) =>
     side === desk.player && (attacked || movesLeft < unitTypes[type]!.movement));
 }
 
-/** Where the class stands: `from` is the first lesson that may still be open. Lessons only ever go forward. */
+/**
+ * Where the class stands: `from` is the first lesson that may still be open. Lessons only ever go forward. When the campaign
+ * is over, nothing else can be done in it, so only the last one is left.
+ */
 export function lessonNow(desk: Desk, from: number): number {
   let at = from;
-  while (at < lessons.length - 1 && lessons[at]!.done?.(desk)) at++;
+  while (at < lessons.length - 1 && (desk.campaign.winner !== null || lessons[at]!.done?.(desk))) at++;
   return at;
 }
 
