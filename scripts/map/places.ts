@@ -103,6 +103,14 @@ export const places: Readonly<Record<string, Place>> = {
   nancy: ['Nancy', 5.8, 48.4], liege: ['Liège', 5.4, 50.2], luxembourg: ['Luxembourg', 6.1, 49.7], belfast: ['Belfast', -6.8, 54.6],
 };
 
+/**
+ * Cities at a wide river that stand on the other bank than the source says, by the name of their region or their own name in it: the
+ * rivers there are a kilometer or two off. Each with a spot on its own bank.
+ */
+export const ownBanks: Readonly<Record<string, readonly [lon: number, lat: number]>> = {
+  dnepropetrovsk: [34.95, 48.35], gorky: [44, 56.2], chungking: [106.45, 29.65], 'Novi Sad': [19.8, 45.35], Linz: [14.3, 48.2], Ingolstadt: [11.4, 48.85], Louangphrabang: [102.25, 19.85],
+};
+
 /** Ways through the desert that armies did take, though nothing on the map shows them. */
 export const roads: readonly (readonly [string, string])[] = [['baghdad', 'jerusalem'], ['fezzan', 'tripoli']];
 
