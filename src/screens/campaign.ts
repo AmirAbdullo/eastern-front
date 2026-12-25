@@ -7,7 +7,7 @@ import { playTick } from '../ai/strategic';
 import { count } from '../analytics';
 import { attackersOf, forecast } from '../core/campaign/combat';
 import { applyOrder, canFight } from '../core/campaign/orders';
-import type { SavedCampaign } from '../core/campaign/save';
+import { BadSaveError, type SavedCampaign } from '../core/campaign/save';
 import { canGuard, frontProvinces } from '../core/campaign/groups';
 import type { ArmyGroup, CampaignEvent, CampaignState, CampaignUnit, Order, World } from '../core/campaign/types';
 import {
@@ -267,7 +267,11 @@ function finish(): void {
   clock.setPaused(true);
 }
 
+/** A campaign from a file has to open first, before it may take the place of the one that is kept. */
+let onTrial = false;
+
 function save(): void {
+  if (onTrial) return;
   savedAt = performance.now();
   // On the title, the campaign that this browser keeps is still waiting to go on.
   if (player === null || saved === campaign || world === tutorialWorld) return;
@@ -778,10 +782,11 @@ function fight(province: string): void {
   count('battle_fought', { campaign: world.scenario.id });
   clock.setPaused(true);
   order({ type: 'fight', province });
-  playMatch();
+  prepareMatch();
+  location.hash = 'battle';
 }
 
-function playMatch(): void {
+function prepareMatch(): void {
   const { province, attacker, defender } = campaign.hexBattle!;
   const side = areFriends(campaign, player!, attacker) ? attacker : defender;
   select(null);
@@ -809,7 +814,6 @@ function playMatch(): void {
       save();
     },
   });
-  location.hash = 'battle';
 }
 
 /* ---------- News ---------- */
@@ -849,12 +853,30 @@ export async function newCampaign(id: string, side: string): Promise<void> {
   panel.announce(t('campaign.started', { date: dateOf(campaign.tick, world), side: t(`side.${side}`) }));
 }
 
-/** Goes on with a campaign exactly where it was left, but paused, or in the battle that was being fought. */
-export async function loadCampaign(save: SavedCampaign): Promise<void> {
+/**
+ * Goes on with a campaign exactly where it was left, but paused, or in the battle that was being fought. One that does not
+ * open throws a BadSaveError, and what was on the table before is there again.
+ */
+export async function loadCampaign(next: SavedCampaign): Promise<void> {
   await loadMap();
-  open(save);
+  const before = { player, campaign };
+  onTrial = true;
+  const show = (one: typeof before): void => {
+    open(one);
+    if (campaign.hexBattle) prepareMatch();
+  };
+  try {
+    show(next);
+  } catch (error) {
+    console.warn('This campaign does not open.', error);
+    show(before);
+    throw new BadSaveError('The campaign does not open');
+  } finally {
+    onTrial = false;
+  }
+  save();
   location.hash = 'campaign';
-  if (campaign.hexBattle) playMatch();
+  if (campaign.hexBattle) location.hash = 'battle';
 }
 
 /** Puts a campaign on the map in place of the one before. */

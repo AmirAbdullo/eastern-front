@@ -21,7 +21,7 @@ const note = part(screen, 'note');
 const question = part<HTMLDialogElement>(screen, 'question');
 
 /** Says it under the name of the game. What was pressed can be far below that. */
-function tell(text: string): void {
+export function tell(text: string): void {
   note.textContent = text;
   if (text) note.scrollIntoView({ block: 'nearest' });
 }
@@ -194,13 +194,17 @@ async function mayReplace(): Promise<boolean> {
   return answer === 'replace';
 }
 
+/** Why a campaign did not open: `broken` if that is its own fault, or else the map did not arrive. */
+export const whyNot = (error: unknown, broken = t('title.damaged')): string => (error instanceof BadSaveError ? broken : t('title.noMap'));
+
 /** The first campaign waits for the map, which may not arrive. */
-async function opened(campaign: Promise<void>): Promise<void> {
+async function opened(campaign: Promise<void>, broken?: string): Promise<void> {
   try {
     await campaign;
   } catch (error) {
-    tell(t('title.noMap'));
-    throw error;
+    tell(whyNot(error, broken));
+    // What this screen can say something about needs no more than that.
+    if (!(error instanceof BadSaveError)) throw error;
   }
 }
 
@@ -245,5 +249,5 @@ async function openFile(): Promise<void> {
     return;
   }
   if (save.campaign.winner) tell(t('title.finishedFile', { file: file.name }));
-  else if (await mayReplace()) await opened(loadCampaign(save));
+  else if (await mayReplace()) await opened(loadCampaign(save), t('title.badFile', { file: file.name }));
 }
