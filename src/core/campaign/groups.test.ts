@@ -203,6 +203,22 @@ describe('an arrow that first goes along our own side of the border', () => {
     expect(lost('b4', 'r4', 'r4')[1]).toEqual(['r3', 'r5']);
   });
 
+  it('gives the crossing back when it is reached, or when it goes on from somewhere else', () => {
+    const { w, s } = two(4, 1);
+    // Blue has r6, so that r5 stays a front whatever becomes of the arrow. Nobody looks after it.
+    const open = give(w, holding(w, s, 'blue', 'r6'), 'red', { type: 'front', group: 'red-2', provinces: ['r3'] });
+    const begun = give(w, open, 'red', arrow('b5'), start());
+    expect(frontOf(begun, 'red-1')).toEqual(['r0', 'r1', 'r2', 'r5']);
+    const done = lookAfterFronts(begun, holding(w, begun, 'red', 'b5'), w, []);
+    expect(done.groups[0]!.plan).toBeNull();
+    expect(done.groups.flatMap(({ front }) => front)).not.toContain('r5');
+
+    const long = give(w, open, 'red', { type: 'plan', group: 'red-1', plan: { type: 'arrow', provinces: ['b5', 'b4', 'b3'] } }, start());
+    expect(frontOf(long, 'red-1')).toEqual(['r0', 'r1', 'r2', 'r5']);
+    const world = { ...w, scenario: { ...w.scenario, sides: ['red', 'blue', 'green'] } };
+    expect(frontOf(lookAfterFronts(long, holding(world, long, 'green', 'b5'), world, []), 'red-1')).toEqual(['r0', 'r1', 'r2', 'r4']);
+  });
+
   it('leaves the other army its last province, and the one its own plan begins in', () => {
     const last = row(5, [[0, 2], [4, 4]]);
     const begun = give(last.w, last.s, 'red', arrow('b4'), start());
@@ -440,4 +456,20 @@ describe('a front that nobody looks after', () => {
     expect(frontOf(give(w, idle, 'red', { type: 'declare', on: 'green' }), 'red-1')).toEqual(['redCity-2']);
   });
 
+  it('stays without an army where the player has left it out', () => {
+    const { w, s } = row(7, [[0, 4], [6, 6]], { sides: ['red', 'blue', 'green'], wars: [['red', 'blue'], ['green', 'blue']] });
+    const short = give(w, s, 'red', { type: 'front', group: 'red-1', provinces: ['r0'] });
+    // Something changes hands elsewhere: whoever has lost r6 falls back, and nobody else moves.
+    const lost = lookAfterFronts(short, holding(w, short, 'blue', 'r6'), w, []);
+    expect(frontOf(lost, 'red-1')).toEqual(['r0']);
+    // What is front only since then does get an army, and nothing but that.
+    const won = lookAfterFronts(short, holding(w, short, 'red', 'b3'), w, []);
+    expect(won.groups.flatMap(({ front }) => front).toSorted()).toEqual(['b3', 'r0', 'r6']);
+    // So does what has lost its army in the meantime, and what a friend has looked after until now.
+    const gone = lookAfterFronts(s, { ...holding(w, s, 'red', 'b6'), groups: s.groups.filter(({ id }) => id === 'red-2') }, w, []);
+    expect(frontOf(gone, 'red-2')).toEqual(expect.arrayContaining(['r0', 'r1', 'r2', 'r3', 'r4']));
+    const friends = { ...short, factions: { red: 'allies', green: 'allies' } };
+    const back = lookAfterFronts(holding(w, friends, 'green', 'r3'), friends, w, []);
+    expect(back.groups.flatMap(({ front }) => front).toSorted()).toEqual(['r0', 'r3', 'r6']);
+  });
 });

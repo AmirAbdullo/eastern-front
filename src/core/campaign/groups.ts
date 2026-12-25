@@ -387,16 +387,22 @@ export function lookAfterFronts(before: CampaignState, state: CampaignState, wor
     events.push({ type: 'planDone', side, group: id, province: last });
     return { ...withoutLoan(next), plan: null, running: false };
   });
-  for (const side of new Set(groups.map((group) => group.side))) groups = coverFront({ ...state, groups }, world, side);
+  for (const side of new Set(groups.map((group) => group.side))) groups = coverFront(before, { ...state, groups }, world, side);
   return { ...state, groups };
 }
 
-/** Gives the front provinces of a side that have no army to the closest one that takes recruits, if it can walk there. */
-function coverFront(state: CampaignState, world: World, side: string): readonly ArmyGroup[] {
+/**
+ * Gives the front provinces of a side that have lost their army or become front just now to the closest one that takes recruits, if
+ * it can walk there. What had no army before was left out on purpose, so that others are stronger.
+ */
+function coverFront(before: CampaignState, state: CampaignState, world: World, side: string): readonly ArmyGroup[] {
   const own = state.groups.filter((group) => group.side === side);
   const covered = new Set(own.flatMap(({ front }) => front));
-  const open = frontProvinces(state, world, side).filter((id) => state.holders[id] === side && !covered.has(id));
+  let open = frontProvinces(state, world, side).filter((id) => state.holders[id] === side && !covered.has(id));
   if (open.length === 0) return state.groups;
+  const guarded = new Set(before.groups.filter((group) => group.side === side).flatMap(ownFront));
+  const leftOut = new Set(frontProvinces(before, world, side).filter((id) => before.holders[id] === side && !guarded.has(id)));
+  open = open.filter((id) => !leftOut.has(id));
   const armies = own.filter(({ recruits }) => recruits).map(({ id, front }) => ({
     id,
     front: [...front],
