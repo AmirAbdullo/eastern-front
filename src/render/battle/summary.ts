@@ -1,4 +1,3 @@
-import { armyHp } from '../../core/battle';
 import type { BattleState, Ruleset } from '../../core/types';
 import { sideLook } from '../../../data/look';
 import { t } from '../../text';
@@ -81,7 +80,7 @@ export function createSummary(screen: HTMLElement, ruleset: Ruleset): Summary {
     const head = element('h3', '');
     head.append(...flagIcons(army.side, 26), element('span', '', t(`side.${army.side}`)));
     const bar = element('div', 'after-bar');
-    const lost = element('i', '');
+    const lost = element('i', army.hpLost === 0 ? 'none' : '');
     lost.style.setProperty('--lost', String(army.hpBefore > 0 ? army.hpLost / army.hpBefore : 0));
     bar.append(lost);
     const hp = element('p', 'after-hp', t('after.hpLost', { lost: army.hpLost, total: army.hpBefore }));
@@ -139,7 +138,7 @@ export function createSummary(screen: HTMLElement, ruleset: Ruleset): Summary {
     if (report.best) {
       const { dealt, kills } = report.best;
       const words = element('div', '');
-      words.append(element('strong', '', fullName(report.best)), element('p', '', t(kills > 0 ? 'after.bestKills' : 'after.bestDeed', { dealt, kills })));
+      words.append(element('strong', '', fullName(report.best)), element('p', '', t(kills === 0 ? 'after.bestDeed' : kills === 1 ? 'after.bestKills.one' : 'after.bestKills.other', { dealt, kills })));
       best.append(equipmentRow([report.best], 104, true), words);
     } else best.append(element('p', '', t('after.noBest')));
 
@@ -218,6 +217,4 @@ export function createSummary(screen: HTMLElement, ruleset: Ruleset): Summary {
   };
 }
 
-/** Units and HP of a side, for the opening. */
-export const strengthOf = (state: BattleState, side: string): { units: number; hp: number } =>
-  ({ units: state.units.filter((unit) => unit.side === side).length, hp: armyHp(state.units, side) });
+

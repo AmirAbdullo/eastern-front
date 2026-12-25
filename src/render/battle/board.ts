@@ -166,7 +166,7 @@ function drawActors(ctx: CanvasRenderingContext2D, scene: BoardScene, time: numb
     ctx.scale(BIG, BIG);
     drawPiece(ctx, { x: 0, y: -2 }, {
       side: unit.side, nation: unit.nation, model: unit.type, pose, heading, shift, glow,
-      text: String(hp), health, selected: unit.id === selectedId, spent: scene.spent.has(unit.id),
+      text: String(hp), health, selected: unit.id === selectedId, spent: !stage.acting && scene.spent.has(unit.id),
     }, pixels * BIG);
     ctx.restore();
     // Machines that are nearly done for smoke.

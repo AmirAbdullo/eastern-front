@@ -188,7 +188,7 @@ function refresh(): void {
     hex: target.hex,
     forecast: wing ? forecastStrike(battle, ruleset, wing, target) : forecast(battle, ruleset, unit!, target),
   }));
-  spent = spentUnits();
+  spent = battle.victory ? new Set() : spentUnits();
   toCampaign.hidden = match === null;
   finishButton.hidden = match === null || autopilot || battle.victory !== null;
   panel.update({
@@ -416,6 +416,7 @@ function newBattle(side: string): void {
 /** Shows the title of the battle, and then lets it start. */
 function begin(again: boolean): void {
   board.prepare(battle);
+  hud.cover();
   opening = {
     again,
     then() {

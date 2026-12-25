@@ -5,6 +5,7 @@ import type { GroundJob } from './groundWorker';
 import { groundArea, layoutOf, RIVER, trayArea, type Layout } from './layout';
 import { hash } from './random';
 import { paintScenery } from './scenery';
+import { sprites } from './sprites';
 import { drawFrame } from './tray';
 
 /*
@@ -112,6 +113,9 @@ export function createDiorama(state: BattleState, changed: () => void): Diorama 
       done = band.top + band.height;
       yield;
     }
+    // Smoke and fire are needed soon, and take a moment to make.
+    sprites();
+    yield;
     inUnits();
     ctx.save();
     ctx.beginPath();
