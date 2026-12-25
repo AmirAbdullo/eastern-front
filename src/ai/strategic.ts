@@ -1,15 +1,15 @@
 import { forecast } from '../core/campaign/combat';
 import { advance } from '../core/campaign/advance';
 import { applyOrder } from '../core/campaign/orders';
-import { nextFocus, plannedWars } from '../core/campaign/focus';
+import { nextFocus, plannedWars, treeOf } from '../core/campaign/focus';
 import { joinProblem, warProblem } from '../core/campaign/politics';
 import { frontProvinces, planZone } from '../core/campaign/groups';
 import {
   BUILDING, factoriesOf, hasFor, missingOf, needsOf, resourcesOf, splitFactories, take, wearOf,
 } from '../core/campaign/industry';
-import { canEnter, findRoute, stepsTo } from '../core/campaign/route';
+import { canEnter, findRoute, journeyTo, stepsTo } from '../core/campaign/route';
 import type {
-  ArmyGroup, CampaignResult, CampaignState, CampaignUnit, Order, Stance, World,
+  ArmyGroup, CampaignEvent, CampaignResult, CampaignState, CampaignUnit, Order, Stance, World,
 } from '../core/campaign/types';
 import {
   areEnemies, areFriends, atlasOf, canInvade, contactsOf, dayOf, homeOf, isAtWar, isThere, isWing, menFor, neighborsOf, provinceDef, provincesOf,
@@ -35,6 +35,11 @@ export interface StrategicWeights {
   readonly advance: number;
   /** Enemy units cut off from supply, per point of power. */
   readonly cutOff: number;
+  /** Pull of a big or fortified city of our own close behind the front, and how many steps away the front may be for that. */
+  readonly hold: number;
+  readonly close: number;
+  /** Nobody is sent on a journey of more days than this. */
+  readonly journey: number;
   /** How far a battle must lean our way, from 0 to 1, before we start it, and before we give up on it. */
   readonly attackAt: number;
   readonly stopAt: number;
@@ -80,16 +85,22 @@ export function playTick(
   weights: StrategicWeights,
   isComputer: (side: string) => boolean = () => true,
 ): CampaignResult {
+  const news: CampaignEvent[] = [];
   if (!state.winner && !state.hexBattle) {
     world.scenario.sides.forEach((side, i) => {
       if ((state.tick + i * 3) % weights.every !== 0) return;
       const orders = isComputer(side)
         ? planOrders(state, world, side, weights)
         : state.groups.filter((group) => group.side === side).flatMap((group) => planGroup(state, world, group, weights)).concat(staffOrders(state, world, side, weights));
-      for (const order of orders) state = applyOrder(state, world, side, order).state;
+      for (const order of orders) {
+        const result = applyOrder(state, world, side, order);
+        state = result.state;
+        news.push(...result.events);
+      }
     });
   }
-  return advance(state, world);
+  const { state: next, events } = advance(state, world);
+  return { state: next, events: [...news, ...events] };
 }
 
 /* ---------- Looking around ---------- */
@@ -107,6 +118,8 @@ interface Survey {
   /** What we want to take, and what we must not lose. */
   readonly goals: readonly string[];
   readonly vital: readonly string[];
+  /** Our own big or fortified cities that the front has come close to. */
+  readonly strongholds: readonly string[];
   /** Provinces next to a neutral country that we watch in peace, and countries we are about to attack. */
   readonly borders: readonly string[];
   readonly victims: readonly string[];
@@ -125,6 +138,7 @@ export function planGroup(state: CampaignState, world: World, group: ArmyGroup, 
     front,
     goals: running ? plan.provinces.filter((province) => !areFriends(state, side, state.holders[province]!)) : [],
     vital: [],
+    strongholds: [],
     borders: [],
     mine: (unit) => unit.group === id && !(unit.byHand && unit.path.length > 0),
     zone: running ? planZone(state, world, group) : new Set(),
@@ -210,7 +224,11 @@ function lookAround(state: CampaignState, world: World, side: string, weights: S
   const vital = [...new Set(feared)].filter((id) => areFriends(state, side, state.holders[id]!) && homeOf(state, world, id) === side);
   const capital = capitals[side];
   if (majors && capital !== undefined && state.holders[capital] === side && !vital.includes(capital)) vital.push(capital);
-  return { state, world, weights, side, armies, bound, front, goals, vital, borders, victims, mine: (unit) => unit.side === side, zone: null };
+  const toFront = stepsTo(world, front);
+  const strongholds = front.length === 0 ? [] : Object.keys(world.scenario.regions).filter((id) =>
+    state.holders[id] === side && !vital.includes(id) && homeOf(state, world, id) === side &&
+    ((provinceDef(world, id).fort ?? 0) >= 1 || (state.factories[id] ?? 0) >= BIG) && (toFront.get(id) ?? NEVER) <= weights.close);
+  return { state, world, weights, side, armies, bound, front, goals, vital, strongholds, borders, victims, mine: (unit) => unit.side === side, zone: null };
 }
 
 /** What units are worth in a fight, tired and hurt ones less. */
@@ -232,7 +250,11 @@ function negotiate({ state, world, weights, side, armies }: Survey): Order[] {
   if (!ideologies) return [];
   const fighting = isAtWar(state, world, side);
   if (fighting) {
-    const faction = Object.keys(blocs).find((id) => joinProblem(state, world, side, id) === null);
+    // Whoever has a focus for that waits for it: Japan's war in China is not yet one against half of the world.
+    const done = state.focus[side]?.done ?? [];
+    const later = Object.entries(treeOf(world, side)).flatMap(([id, { ai, effects }]) =>
+      ai === 'never' || done.includes(id) ? [] : effects.flatMap((effect) => (effect.type === 'join' ? [effect.faction] : [])));
+    const faction = Object.keys(blocs).find((id) => !later.includes(id) && joinProblem(state, world, side, id) === null);
     return faction === undefined ? [] : [{ type: 'join', faction }];
   }
   const own = ideologies[side];
@@ -437,7 +459,7 @@ function planAttack(survey: Survey, province: string, busy: ReadonlySet<string>)
       (id) => id !== province && areEnemies(state, side, state.holders[id]!) &&
         canInvade(state, world, state.holders[id]!, id, from) && ground(survey, id).length > 0,
     );
-    const stay = survey.vital.includes(from) ? 2 : others ? 1 : 0;
+    const stay = survey.vital.includes(from) ? 2 : others || survey.strongholds.includes(from) ? 1 : 0;
     const free = here.length - here.filter((unit) => busy.has(unit.id)).length - stay;
     units.push(...ready.slice(0, Math.max(free, 0)));
   }
@@ -511,12 +533,12 @@ function cutOff(survey: Survey, province: string): number {
 
 /** Spreads the army over the front: more where the enemy is strong, and where the way to a goal is short. */
 function deploy(survey: Survey, busy: ReadonlySet<string>): Order[] {
-  const { state, world, weights, side, front, goals, vital, borders, victims } = survey;
+  const { state, world, weights, side, front, goals, vital, strongholds, borders, victims } = survey;
   const own = state.units.filter((unit) => survey.mine(unit) && !busy.has(unit.id));
   const units = own.filter((unit) => !isWing(world, unit));
   if (units.length === 0) return [];
 
-  const places = [...new Set([...front, ...vital, ...borders])];
+  const places = [...new Set([...front, ...vital, ...strongholds, ...borders])];
   const facing = new Map<string, number>();
   for (const [id, army] of survey.armies) {
     const enemies = army.filter((unit) => areEnemies(state, side, unit.side) && !isWing(world, unit));
@@ -574,7 +596,8 @@ function deploy(survey: Survey, busy: ReadonlySet<string>): Order[] {
     const line = !homes || (front.includes(id) && !shore) ? weights.line : weights.line * (shore ? weights.shore : 0.4) * guard;
     const coast = harbors.has(id) ? weights.coast * guard : 0;
     const pressed = neighborsOf(world, id).some((near) => victims.includes(state.holders[near]!)) ? weights.mass : 0;
-    const need = pressed + coast + line + weights.threat * (facing.get(id) ?? 0) + pull +
+    const hold = strongholds.includes(id) ? weights.hold : 0;
+    const need = pressed + coast + hold + line + weights.threat * (facing.get(id) ?? 0) + pull +
       (vital.includes(id) ? weights.vital / Math.max(front.length > 0 ? toFront.get(id) ?? NEVER : 2, 1) : 0);
     // Colonies far from any fighting get by with a few guards.
     const away = homes
@@ -620,6 +643,7 @@ function deploy(survey: Survey, busy: ReadonlySet<string>): Order[] {
     if (missing(to) < 1.5) continue;
     // Whoever can be spared, the closest first
     const away = stepsTo(world, [to]);
+    const daysFrom = journeyTo(world, to);
     const others = [...held.keys()]
       .filter((id) => id !== to && piece.get(id) === piece.get(to) && -missing(id) >= 1)
       .toSorted((a, b) => (away.get(a) ?? NEVER) - (away.get(b) ?? NEVER));
@@ -628,7 +652,7 @@ function deploy(survey: Survey, busy: ReadonlySet<string>): Order[] {
         const worthy = full(survey, unit);
         if (missing(to) < worthy * 0.6) break search;
         if (-missing(id) < worthy * 0.6 || unit.province in state.battles || isBound(id, to)) continue;
-        if (unit.org < 30) continue;
+        if (unit.org < 30 || daysFrom(unit.province) > weights.journey) continue;
         // Who is still on the way may have been cut off from where it was going.
         if (unit.province !== id && !findRoute(state, world, side, unit.province, to)) continue;
         orders.push({ type: 'move', unitIds: [unit.id], to, byPlan: true });
@@ -650,6 +674,8 @@ const INTERCEPT = 2;
 const QUIET = 5;
 /** Worth of a unit of infantry, about. */
 const UNIT = 3;
+/** Factories that make a city worth a garrison. */
+const BIG = 4;
 
 /** Fronts and coasts that hang together, with a gap of a province at most, by number. A coast is another theater than the front beside it. */
 function theatersOf(world: World, places: readonly string[], isShore: (id: string) => boolean): ReadonlyMap<string, number> {

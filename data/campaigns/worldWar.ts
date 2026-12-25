@@ -54,20 +54,20 @@ const common = {
     ...Object.fromEntries(Object.entries(minors).map(([id, [, capital]]) => [id, capital])),
   },
   men: {
-    germany: 240, ussr: 300, uk: 140, usa: 200, france: 150, italy: 90, japan: 160,
+    germany: 240, ussr: 300, uk: 140, usa: 200, france: 118, italy: 90, japan: 160,
     ...Object.fromEntries(Object.entries(minors).map(([id, [, , men]]) => [id, men])),
   },
   // The German army was ahead of the others until they had learned from it. The Red Army had lost its officers.
   skill: {
     // After Poland the army had to be refitted, and waited for spring.
-    germany: [['1936-01-01', 1.3], ['1939-10-01', 0.95], ['1940-04-09', 1.35], ['1941-12-01', 1.3], ['1943-07-01', 1.2], ['1944-06-01', 1.1], ['1945-01-01', 0.9]],
+    germany: [['1936-01-01', 1.6], ['1939-10-25', 0.95], ['1940-04-09', 1.35], ['1941-12-01', 1.3], ['1943-07-01', 1.2], ['1944-06-01', 1.1], ['1945-01-01', 0.9]],
     // Nobody had an answer to the tanks of May 1940. Until then the armies sat behind their fortresses.
     france: [['1936-01-01', 1], ['1940-05-01', 0.7], ['1942-06-01', 0.95]],
-    uk: [['1936-01-01', 0.85], ['1942-01-01', 0.72], ['1944-01-01', 1]],
-    usa: [['1936-01-01', 0.7], ['1944-01-01', 0.95], ['1944-06-01', 1.2], ['1945-01-01', 1.4]],
+    uk: [['1936-01-01', 0.85], ['1942-01-01', 0.65], ['1944-01-01', 1]],
+    usa: [['1936-01-01', 0.65], ['1944-01-01', 0.95], ['1944-06-01', 1.2], ['1945-01-01', 1.4]],
     ussr: [['1936-01-01', 0.66], ['1941-12-01', 0.9], ['1942-11-01', 0.92], ['1944-01-01', 1.1]],
-    italy: [['1936-01-01', 0.75], ['1943-06-01', 0.6]],
-    japan: [['1936-01-01', 1.15], ['1941-12-01', 1.3], ['1943-07-01', 1.1], ['1944-07-01', 0.8], ['1945-01-01', 0.55]],
+    italy: [['1936-01-01', 0.9], ['1943-06-01', 0.6]],
+    japan: [['1936-01-01', 0.95], ['1941-12-01', 1.3], ['1943-07-01', 1.1], ['1944-07-01', 0.8], ['1945-01-01', 0.55]],
     china: [['1936-01-01', 0.85], ['1938-04-01', 1.05]],
   },
   surrender: { exiles: ['france', 'netherlands', 'belgium', 'luxembourg', 'uk'], limits: { ussr: 0.6, china: 0.95, usa: 0.6, japan: 0.35, italy: 0.3 } },

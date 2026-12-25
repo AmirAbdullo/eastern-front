@@ -173,3 +173,41 @@ export function daysTo(state: Holdings, world: World, side: string, type: string
   const loading = sea?.includes(to) && !strait?.includes(to) && !air ? (scenario.loading ?? 0) / boost(state, world, side, 'landing') : 0;
   return neighbors[to]! / (speed * rules.enemyGround) + loading;
 }
+
+const journeys = new WeakMap<object, Map<string, Float32Array>>();
+/** How many of these are remembered. */
+const JOURNEYS = 400;
+
+/** About how many days an army on foot needs from one province to another, with ships where it takes them, whoever holds what. */
+export function journeyTo(world: World, to: string): (from: string) => number {
+  const { provinces } = world.scenario;
+  const { ids, number, links } = atlasOf(world);
+  let known = journeys.get(provinces);
+  if (!known) journeys.set(provinces, (known = new Map()));
+  let days = known.get(to);
+  if (!days) {
+    const { speed, ground, seaSpeed } = world.rules;
+    const pace = Math.min(...Object.values(speed));
+    days = new Float32Array(ids.length).fill(Infinity);
+    const start = number.get(to)!;
+    const open = new Heap();
+    days[start] = 0;
+    open.push(start, 0);
+    while (open.size > 0) {
+      const [here, cost] = open.pop();
+      if (cost > days[here]!) continue;
+      const { neighbors, sea, terrain } = provinceDef(world, ids[here]!);
+      for (const next of links[here]!) {
+        const other = ids[next]!;
+        const total = Math.fround(cost + neighbors[other]! / (sea?.includes(other) ? seaSpeed : pace * ground[terrain]!.speed));
+        if (total >= days[next]!) continue;
+        days[next] = total;
+        open.push(next, total);
+      }
+    }
+    if (known.size >= JOURNEYS) known.clear();
+    known.set(to, days);
+  }
+  const found = days;
+  return (from) => found[number.get(from)!]!;
+}
