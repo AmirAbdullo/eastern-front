@@ -1,7 +1,7 @@
 import { createCoach, type Advice } from '../render/coach';
 import { storage } from '../storage';
 import { t } from '../text';
-import { hintNow, hints, lessonNow, lessons, type Desk } from './lessons';
+import { cardOf, hintNow, hints, lessonNow, lessons, regionOf, type Desk } from './lessons';
 
 /* ---------- Whether hints are wanted, and which ones the player has seen ---------- */
 
@@ -60,7 +60,6 @@ const coach = createCoach((id) => {
   else if (id === 'leave') end(false);
   else if (id === 'off') switchHints(false);
   hint = null;
-  shown = null;
   if (last) teach(last);
 });
 let shown: string | null = null;
@@ -93,20 +92,21 @@ export const inLessons = (): boolean => at !== null;
 
 /** The region the lesson is about, for the map to mark. */
 export function regionToMark(): string | null {
-  if (at === null) return null;
-  const { region, then } = lessons[at]!;
-  return (then && last?.selected === region ? then : region) ?? null;
+  return at === null ? null : regionOf(last ?? { selected: null, chosen: 0 }, at);
 }
 
-function lessonCard(index: number): Advice {
-  const { id, show, read } = lessons[index]!;
+function lessonCard(index: number, card: string): Advice {
+  const away = card !== lessons[index]!.id;
+  const { show, read } = away ? { show: '[data-action=open-battle]', read: false } : lessons[index]!;
   const over = index === lessons.length - 1;
+  const leave = { id: 'leave', text: t('coach.leave') };
   return {
-    title: t(`lesson.${id}`), text: t(`lesson.${id}.text`),
+    title: t(`lesson.${card}`), text: t(`lesson.${card}.text`),
     step: { at: index + 1, count: lessons.length },
     ...(show ? { show } : {}),
     answers: over ? [{ id: 'done', text: t('coach.done'), main: true }]
-      : [{ id: 'next', text: t(read ? 'coach.next' : 'coach.skip'), ...(read ? { main: true } : {}) }, { id: 'leave', text: t('coach.leave') }],
+      : away ? [leave]
+      : [{ id: 'next', text: t(read ? 'coach.next' : 'coach.skip'), ...(read ? { main: true } : {}) }, leave],
   };
 }
 
@@ -122,22 +122,23 @@ export function teach(desk: Desk | null): void {
   coach.sit(document.querySelector<HTMLElement>('#production[open] .board-body, #focuses[open] .board-body') ?? document.body, desk.screen);
   if (at !== null) {
     at = lessonNow(desk, at);
-    const { id, holds, clears } = lessons[at]!;
-    if (shown !== id) {
-      if (holds) room?.pause();
-      if (clears) room?.clear();
-      coach.show(lessonCard(at));
-      shown = id;
+    const card = cardOf(desk, at);
+    if (shown !== card) {
+      const { holds, clears } = lessons[at]!;
+      if (card !== null && holds) room?.pause();
+      if (card !== null && clears) room?.clear();
+      coach.show(card === null ? null : lessonCard(at, card));
+      shown = card;
       revealed = null;
     }
-    const [region, card] = [regionToMark(), coach.place()];
-    if (region !== null && region !== revealed && card && desk.screen === 'campaign') {
+    const [region, place] = [regionToMark(), coach.place()];
+    if (region !== null && region !== revealed && place && desk.screen === 'campaign') {
       revealed = region;
-      room?.reveal(region, card);
+      room?.reveal(region, place);
     }
   } else {
-    if (!wanted) hint = null;
-    else if (hint !== null && hints.find(({ id }) => id === hint)?.screen !== desk.screen) hint = null;
+    const now = hints.find(({ id }) => id === hint);
+    if (!wanted || now?.screen !== desk.screen || now.over?.(desk)) hint = null;
     if (hint === null && wanted) {
       const next = hintNow(desk, seen);
       if (next) {

@@ -44,7 +44,7 @@ import { battleSpot, pieceSize } from '../render/worldView';
 import { play, setScene } from '../sound';
 import { storage } from '../storage';
 import { t } from '../text';
-import { dropMatch, openMatch, pickedInBattle } from './battle';
+import { battleOpens, dropMatch, openMatch, pickedInBattle } from './battle';
 import { createClock } from './clock';
 import { store } from './saves';
 import { loadBattlegrounds } from './battlegrounds';
@@ -342,7 +342,8 @@ let marked: string | null = null;
 // Often enough for a lesson to follow what the player does, and rare enough to cost nothing.
 setInterval(() => {
   const inBattle = location.hash === '#battle' && campaign.hexBattle !== null;
-  const playing = player !== null && (inBattle || !screen.hidden) && (inLessons() || currentCampaign() !== null);
+  // The title of a battle has the screen for itself.
+  const playing = player !== null && (inBattle ? !battleOpens() : !screen.hidden) && (inLessons() || currentCampaign() !== null);
   teach(!playing ? null : {
     world, campaign, player: player!, screen: inBattle ? 'battle' : 'campaign', selected, chosen: chosenIds.size, looked,
     paused: clock.paused,
@@ -383,15 +384,21 @@ const PIECE_ROOM = 60;
 
 function reveal(region: string, card: DOMRect): void {
   const { scale, x, y } = viewport.camera;
+  const { width, height } = viewport.size;
   const box = canvas.getBoundingClientRect();
-  const at = { x: centerOf(region).x * scale + x + box.x, y: centerOf(region).y * scale + y + box.y };
-  const covered = at.x < card.right + PIECE_ROOM && at.y < card.bottom + PIECE_ROOM && at.y > card.top - PIECE_ROOM;
-  // On a phone the card is as wide as the map, so there is only room below it.
-  const narrow = card.width > box.width / 2;
-  if (covered && narrow) viewport.pan(0, (card.bottom + box.bottom) / 2 - at.y);
-  else if (covered) viewport.pan(card.right + PIECE_ROOM - at.x, 0);
-  else viewport.show(centerOf(region), RIM);
-  redraw();
+  const { x: mapX, y: mapY } = centerOf(region);
+  const at = { x: mapX * scale + x, y: mapY * scale + y };
+  const rim = RIM * scale;
+  const seen = at.x > rim && at.x < width - rim && at.y > rim && at.y < height - rim;
+  // Where it should be: where it is, or in the middle, but in both cases not under the card.
+  const to = seen ? { ...at } : { x: width / 2, y: height / 2 };
+  const [right, top, bottom] = [card.right - box.x, card.top - box.y, card.bottom - box.y];
+  if (to.x < right + PIECE_ROOM && to.y < bottom + PIECE_ROOM && to.y > top - PIECE_ROOM) {
+    // On a phone the card is as wide as the map, so there is only room below it.
+    if (card.width > width / 2) to.y = (bottom + height) / 2;
+    else to.x = right + PIECE_ROOM;
+  }
+  if (to.x !== at.x || to.y !== at.y) viewport.center({ x: mapX + (width / 2 - to.x) / scale, y: mapY + (height / 2 - to.y) / scale });
 }
 
 /** Takes the campaign off the table. The one that this browser keeps stays where it is. */

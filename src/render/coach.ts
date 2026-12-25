@@ -25,8 +25,8 @@ export interface Coach {
 }
 
 /**
- * The card that teaches: a slip of paper on top of the map. It never takes the focus or covers a question; a screen
- * reader hears it when it changes.
+ * The card that teaches: a slip of paper on top of the map. It never takes the focus or covers a question, and hands on
+ * the focus that it had when its buttons change; a screen reader hears it when it changes.
  */
 export function createCoach(answer: (id: string) => void): Coach {
   const card = element('aside', 'coach');
@@ -50,13 +50,25 @@ export function createCoach(answer: (id: string) => void): Coach {
     ringed = found;
   }
 
+  /** The button that was pressed is gone. What comes next is the new main button, or else what the card is about. */
+  function handOn(): void {
+    const board = card.closest('dialog');
+    const next = (now && buttons.querySelector<HTMLElement>('.main-button')) ??
+      (board ? board.querySelector<HTMLElement>('[data-action^=close-]') : [...document.querySelectorAll<HTMLElement>('.map')].find((map) => map.offsetParent !== null));
+    next?.focus({ preventScroll: true });
+  }
+
   return {
     show(advice) {
       if (advice?.title === now?.title && advice?.text === now?.text) return;
+      const focused = card.contains(document.activeElement);
       now = advice;
       ring();
       card.hidden = advice === null;
-      if (!advice) return;
+      if (!advice) {
+        if (focused) handOn();
+        return;
+      }
       const { title, text, step, answers } = advice;
       const kicker = element('p', 'kicker', step ? t('coach.step', { step: step.at, count: step.count }) : t('coach.hint'));
       const parts: HTMLElement[] = [kicker, element('h2', '', title), element('p', 'coach-text', text)];
@@ -74,6 +86,7 @@ export function createCoach(answer: (id: string) => void): Coach {
         button.addEventListener('click', () => answer(id));
         return button;
       }));
+      if (focused) handOn();
       // Starts the entrance again.
       card.classList.remove('arrives');
       void card.offsetWidth;
