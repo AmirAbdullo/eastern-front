@@ -19,7 +19,8 @@ function findChrome() {
 /** Runs in every page before the game: remembers where the camera is, by what the game tells the graphics card. */
 const watchCamera = `(() => {
   const proto = WebGL2RenderingContext.prototype;
-  const names = new WeakMap(), values = new Map();
+  // Weak, or this script would keep everything of a lost graphics card in memory, and it would look like a leak of the game.
+  const names = new WeakMap(), values = new WeakMap();
   let latest = null;
   const { getUniformLocation } = proto;
   proto.getUniformLocation = function (program, name) {
@@ -91,19 +92,32 @@ export async function withChrome(work, seconds = 300) {
     socket.send(JSON.stringify({ id: count, method, params, sessionId }));
   });
 
-  /** `storage` is what the game finds from its last visit. `calm` is for people who want no motion: nothing moves by itself, so pictures can be compared. */
-  async function open(url, { size: [width, height] = [1920, 1080], density = 1, calm = true, storage = {} } = {}) {
+  /** `storage` is what the game finds from its last visit. `calm` is for people who want no motion: nothing moves by itself, so pictures can be compared. With `workers`, `fromWorkers` lists what they loaded. */
+  async function open(url, { size: [width, height] = [1920, 1080], density = 1, calm = true, storage = {}, workers = false } = {}) {
     const { browserContextId } = await send('Target.createBrowserContext');
     const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId, newWindow: true });
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
     const cmd = (method, params) => send(method, params, sessionId);
     const errors = [];
+    const fromWorkers = [];
+    /** The page does not know what its workers load, so they are asked. Each waits until somebody listens. */
+    const listenTo = async (worker) => {
+      const names = new Map();
+      listeners.set(worker, (method, params) => {
+        if (method === 'Network.requestWillBeSent') names.set(params.requestId, { name: params.request.url, at: Date.now() });
+        if (method === 'Network.loadingFinished' && names.has(params.requestId)) fromWorkers.push({ ...names.get(params.requestId), bytes: params.encodedDataLength });
+      });
+      await send('Network.enable', {}, worker).catch(() => {});
+      await send('Runtime.runIfWaitingForDebugger', {}, worker).catch(() => {});
+    };
     listeners.set(sessionId, (method, params) => {
+      if (method === 'Target.attachedToTarget') void listenTo(params.sessionId);
       if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
       if (method === 'Runtime.consoleAPICalled') errors.push(params.args.map(({ value, description }) => value ?? description).join(' ').slice(0, 600));
       if (method === 'Log.entryAdded') errors.push(`${params.entry.text} ${params.entry.url ?? ''}`);
     });
     for (const domain of ['Runtime', 'Log', 'Network', 'Page']) await cmd(`${domain}.enable`);
+    if (workers) await cmd('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
     await cmd('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: density, mobile: false });
     await cmd('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: calm ? 'reduce' : 'no-preference' }] });
     await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
@@ -113,6 +127,7 @@ export async function withChrome(work, seconds = 300) {
     });
     const page = {
       errors,
+      fromWorkers,
       cmd,
       async js(expression) {
         const { result, exceptionDetails } = await cmd('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
