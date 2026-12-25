@@ -2,7 +2,7 @@
 // It writes data/map/regions.ts and provinces.json, for the rules, and drawing.json and battles.json, for the screen. docs/map.md says
 // how it works.
 import { writeFileSync } from 'node:fs';
-import { encodeLine, encodeRuns } from '../../data/map/lines.ts';
+import { encodeArcs, encodeLine, encodeRuns, encodeSteps } from '../../data/map/lines.ts';
 import { lanes, straits } from '../../data/map/lanes.ts';
 import { wayOf } from '../../data/map/battleground.ts';
 import { mapEdges, project } from '../../data/map/projection.ts';
@@ -15,7 +15,7 @@ import { nameProvinces } from './names.mjs';
 import { linkUp } from './links.mjs';
 import { bigCities, roads, steepSpecks, swamps } from './places.ts';
 import { joinUp } from './provinces.mjs';
-import { lineOf, spotIn, ringsAround, riverSnapper, roomInside, simplify, traceBorders } from './shapes.mjs';
+import { lineOf, spotIn, riverSnapper, roomInside, simplify, traceBorders } from './shapes.mjs';
 
 /** Shorter borders look like corners on the map, and nobody marches across them. In kilometers. */
 const MIN_BORDER = 10;
@@ -27,7 +27,7 @@ const land = readLand(shores);
 const rivers = readRivers();
 const { ground, heights, wooded } = readGround(land);
 const { days, ids: names } = readCountries(land);
-const { label, regions, others } = growRegions({ land, rivers: rivers.strength, heights, ground, days, names });
+const { label, regions } = growRegions({ land, rivers: rivers.strength, heights, ground, days, names });
 const grid = {
   label: sharedArray(label), land: sharedArray(land), rivers: sharedArray(rivers.strength), heights: sharedArray(heights), ground: sharedArray(ground), regions,
 };
@@ -72,9 +72,6 @@ const isEasy = (cell) => (ground[cell] !== WATERLESS || nearWater[cell] === 1) &
 const arcs = traceBorders(province, land, isEasy, (cell) => rivers.strength[cell] >= WIDE_RIVER);
 const snap = riverSnapper(drawnRivers.map(({ line }) => line));
 const lines = arcs.map((arc) => lineOf(arc, snap));
-const regionOf = (number) => (number > 0 ? provinces[number - 1].region + 1 : number);
-/** The same lines, by the regions on both sides */
-const regionArcs = arcs.map((arc) => ({ ...arc, left: regionOf(arc.left), right: regionOf(arc.right) }));
 
 /** What a battle there is mostly about. In the tropics, hills are under trees as well. */
 const groundOf = (share, green, tropical) => {
@@ -138,15 +135,16 @@ for (let row = firstRow; row < lastRow; row += COARSE) {
 
 /* ---------- What comes out ---------- */
 
-const round = ([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
 const short = ([lon, lat]) => [Number(lon.toFixed(2)), Number(lat.toFixed(2))];
-const onDrawing = (at) => round(project([at[0] < mapEdges.west ? at[0] + 360 : at[0], at[1]]));
+/** Where a town is on the map, as the screen works it out from what the rules know. */
+const townAt = (at) => {
+  const [lon, lat] = short(at);
+  return project([lon < mapEdges.west ? lon + 360 : lon, lat]);
+};
+const borders = encodeArcs(arcs.map(({ left, right, length }, i) => ({ left, right, dry: length > 0, line: lines[i] })));
 writeFileSync('data/map/drawing.json', JSON.stringify({
-  others,
-  regions: Object.fromEntries(regions.map(({ id }, i) => [id, ringsAround(i + 1, regionArcs)])),
-  provinces: Object.fromEntries(facts.map(({ id, at }, i) => [id, { middle: round(spots[i]), at: onDrawing(at), rings: ringsAround(i + 1, arcs) }])),
-  rest: others.map((_, i) => ringsAround(-1 - i, arcs)),
-  borders: arcs.map(({ left, right, length }, i) => [left, right, Number(length > 0), encodeLine(lines[i])]),
+  middles: encodeSteps(facts.map(({ at }, i) => spots[i].map((value, k) => value - townAt(at)[k]))),
+  borders,
   land: coasts.map(encodeLine),
   lakes: lakes.map(encodeLine),
   rivers: drawnRivers.map(({ rank, line }) => [rank, encodeLine(line)]),
@@ -192,6 +190,6 @@ const battles = await share('battles', { source: { ground: grid.ground, rivers: 
 writeFileSync('data/map/battles.json', JSON.stringify(Object.fromEntries(facts.map(({ id }, i) =>
   [id, Object.fromEntries(Object.entries(battles[i]).map(([way, map]) => [way, encodeRuns(map)]))]))));
 
-console.log(`${regions.length} regions, ${provinces.length} provinces, ${links.length} links, ${crossings.length} crossings, ${arcs.length} borders ${kb(lines.map(encodeLine))}, ` +
+console.log(`${regions.length} regions, ${provinces.length} provinces, ${links.length} links, ${crossings.length} crossings, ${arcs.length} borders ${kb(borders)}, ` +
   `${coasts.length} coasts ${kb(coasts.map(encodeLine))}, ${lakes.length} lakes ${kb(lakes.map(encodeLine))}, ${drawnRivers.length} rivers ` +
   `${kb(drawnRivers.map(({ line }) => encodeLine(line)))}, ground ${kb(encodeRuns(squares))}, ${battles.reduce((sum, maps) => sum + Object.keys(maps).length, 0)} battle maps`);
