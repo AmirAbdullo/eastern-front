@@ -1,5 +1,5 @@
-import type { ArmyGroup, CampaignRules, CampaignState, CampaignUnit, World } from '../core/campaign/types';
-import { dayOf } from '../core/campaign/world';
+import type { ArmyGroup, CampaignRules, CampaignState, CampaignUnit, TrainingOrder, World } from '../core/campaign/types';
+import { dayOf, regionOf, sharesOf, ticksPerDay } from '../core/campaign/world';
 import { t } from '../text';
 
 /* Words and numbers of the campaign. They are apart from the panel, because the start screen needs them right away. */
@@ -21,6 +21,23 @@ export function countDays(days: number): string {
   return t(count === 1 ? 'count.days.one' : 'count.days.other', { count });
 }
 
+export function countFront(count: number): string {
+  return t(count === 1 ? 'count.front.one' : 'count.front.other', { count });
+}
+
+/** When the units in training are ready. Those of a type that are ready on the same day share a line. */
+export function comingUnits(orders: readonly TrainingOrder[], { tick }: Pick<CampaignState, 'tick'>, world: World): string[] {
+  const alike = new Map<string, { name: string; days: string; count: number }>();
+  for (const { unitType, ready } of orders) {
+    const [name, days] = [t(`unit.${unitType}`), countDays((ready - tick) / ticksPerDay(world))];
+    const same = alike.get(name + days);
+    if (same) same.count++;
+    else alike.set(name + days, { name, days, count: 1 });
+  }
+  return [...alike.values()].map(({ name, days, count }) =>
+    t('train.coming', { type: count === 1 ? name : t('equipment.count', { count, name }), days }));
+}
+
 /** Strength in whole points. A unit that is still there never shows as 0. */
 export function totalHp(units: readonly CampaignUnit[]): number {
   return Math.ceil(units.reduce((sum, unit) => sum + unit.hp, 0) - 1e-6);
@@ -40,6 +57,24 @@ export function sharePercents(shares: readonly (readonly [side: string, share: n
   const small = shares.slice(1).map(([side, share]) => [side, Math.max(Math.round(share * 100), 1)] as const);
   const rest = small.reduce((sum, [, percent]) => sum - percent, 100);
   return shares[0] ? [[shares[0][0], rest], ...small] : [];
+}
+
+/**
+ * The country that a look at a province is about: from far away the owner of its state, close up whoever holds it.
+ * The panel and the buttons under it both ask here, or the player could declare war on somebody else than the panel shows.
+ */
+export function countryAt({ owners, holders }: Pick<CampaignState, 'owners' | 'holders'>, world: World, province: string, far: boolean): string {
+  return far ? owners[regionOf(world, province)]! : holders[province]!;
+}
+
+/** Whose the state around a province is and who holds how much of it, for those who cannot see the bar. Empty while its owner holds all of it. */
+export function splitText(state: Pick<CampaignState, 'owners' | 'holders'>, world: World, province: string): string[] {
+  const region = regionOf(world, province);
+  const owner = state.owners[region]!;
+  const shares = sharePercents(sharesOf(state, world, region));
+  if (shares.length === 1 && shares[0]![0] === owner) return [];
+  const parts = shares.map(([side, percent]) => t('state.share', { side: t(`side.${side}`), percent }));
+  return [t('cursor.split', { side: t(`side.${owner}`), shares: new Intl.ListFormat('en-GB').format(parts) })];
 }
 
 /** What a kind of ground does to infantry, as changes from open ground: how fast it marches in, and how well it holds out there. */

@@ -25,10 +25,17 @@ describe('the news', () => {
     expect(follow(fields.slice(0, 3).map(captured), later(1, fields.slice(0, 3)))).toEqual([]);
     const [sum, ...more] = follow([], later(week, fields.slice(0, 3)));
     expect(sum).toMatchObject({ kind: 'advance', quiet: true });
-    expect(sum!.text).toContain('3');
+    expect(sum!.text).toMatch(/Soviet Union.*: you took 3 provinces this week\.$/);
     expect(more).toEqual([]);
     // The next week starts from there.
     expect(follow([], later(2 * week, fields.slice(0, 3)))).toEqual([]);
+  });
+
+  it('say who lost the land, whosever it is', () => {
+    const held = { ...start, holders: { ...start.holders, ...Object.fromEntries(fields.slice(0, 3).map((id) => [id, 'germany'])) } };
+    const [sum] = createNewsroom(world, 'germany', held).follow([], later(week));
+    expect(sum).toMatchObject({ kind: 'retreat' });
+    expect(sum!.text).toMatch(/Soviet Union.*: you lost 3 provinces this week\.$/);
   });
 
   it('tell of a city that falls while the rest of its state holds out', () => {

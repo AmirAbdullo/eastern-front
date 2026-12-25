@@ -1,25 +1,24 @@
 import { sideLook } from '../../data/look';
-import { attackersOf, forecast, isSurprised, skillOf } from '../core/campaign/combat';
+import { attackersOf, forecast, skillOf } from '../core/campaign/combat';
 import { daysLeft, treeOf } from '../core/campaign/focus';
 import { factoriesFor, factoriesOf, needsOf, resourcesOf, supplyOf } from '../core/campaign/industry';
 import { canFight } from '../core/campaign/orders';
 import { joinProblem, warProblem } from '../core/campaign/politics';
-import { daysTo } from '../core/campaign/route';
 import type { ArmyGroup, CampaignRules, CampaignState, CampaignUnit, Stance, World } from '../core/campaign/types';
 import {
   areEnemies, areFriends, armyIn, dayOf, hasWon, homeOf, hourOf, isAtWar, isThere, isWing, onGround, provinceDef, regionDef, regionOf, sharesOf, sharesVictory,
-  ticksPerDay,
   trainingProblem,
 } from '../core/campaign/world';
 import type { SoundName } from '../sound';
 import { hasText, t } from '../text';
 import {
-  regionName, countUnits, groupName, countDays, groundEffect, totalHp, meanOrg, leanPercent, regionList, dateOf, longDate, sharePercents, shortDate,
-  taskText, worldTask,
+  regionName, comingUnits, countFront, countryAt, countUnits, groupName, countDays, groundEffect, totalHp, meanOrg, leanPercent, regionList, dateOf,
+  sharePercents, shortDate, taskText, worldTask,
 } from './campaignText';
 import { fill, flagged, flagIcons } from './flags';
 import { icon, setIcon, type IconName } from './icons';
 import { named } from './named';
+import { orderLines, type Way } from './orderText';
 import { colorOf } from './plans';
 import {
   element, fact, flaggedLine, gauge, nationChips, part, setLabel, showSide, sideButton, symbolIcon, unitName,
@@ -58,11 +57,13 @@ export interface CampaignView {
   readonly selected: string | null;
   /** The units that will follow the next order. */
   readonly chosen: readonly CampaignUnit[];
+  /** The provinces whose units the list offers, also when some of them were left behind. */
+  readonly places: readonly string[];
   /** The picked army, and what is about to be drawn for it. */
   readonly group: ArmyGroup | null;
   readonly tool: Tool | null;
-  /** The way they would take to the region in focus, or null when they cannot get there. */
-  readonly path: readonly string[] | null;
+  /** The ways they would take to the province in focus, or null when they cannot get there. */
+  readonly ways: readonly Way[] | null;
   /** Ids of units without supply. */
   readonly hungry: ReadonlySet<string>;
   readonly focus: string | null;
@@ -101,6 +102,8 @@ export interface CampaignPanelActions {
 
 export interface CampaignPanel {
   update(view: CampaignView): void;
+  /** Something else was picked, and its name is at the top. */
+  scrollUp(): void;
   announce(message: string): void;
 }
 
@@ -118,6 +121,7 @@ export function createCampaignPanel(
 ): CampaignPanel {
   const { unitTypes } = rules.battle;
   const maxHp = (units: readonly CampaignUnit[]): number => units.reduce((sum, { type }) => sum + unitTypes[type]!.hp, 0);
+  const aside = screen.querySelector('aside')!;
   const details = part(screen, 'details');
   const list = part(screen, 'units');
   const train = part(screen, 'train');
@@ -249,8 +253,8 @@ export function createCampaignPanel(
   join.addEventListener('click', () => actions.joinFaction(join.dataset.faction!));
 
   /** What the player can have with the country they have picked a region of. */
-  function updateTalks({ world, state, player, selected, chosen, group }: CampaignView): void {
-    const owner = selected === null || chosen.length > 0 || group ? undefined : state.holders[selected];
+  function updateTalks({ world, state, player, selected, chosen, group, far }: CampaignView): void {
+    const owner = selected === null || chosen.length > 0 || group ? undefined : countryAt(state, world, selected, far);
     const other = world.scenario.ideologies && player !== null && !state.winner && owner !== player ? owner : undefined;
     const faction = other && state.factions[other];
     declare.hidden = !other || warProblem(state, world, player!, other) !== null;
@@ -312,7 +316,7 @@ export function createCampaignPanel(
       ...(march !== 0 ? [fact('moves', t('province.march'), CHANGE.format(march), `terrain.${terrain}`)] : []),
       ...(defense !== 0 ? [fact('shield', t('province.defense'), CHANGE.format(defense), `terrain.${terrain}`)] : []),
       ...(fort && areFriends(state, homeOf(state, world, id), state.holders[id]!) ? [fact('fortress', t('province.fort'), CHANGE.format(fort), 'fort')] : []),
-      ...(rivers.length > 0 ? [fact('river', t('province.rivers'), String(rivers.length), 'riverHere')] : []),
+      ...(rivers.length > 0 ? [fact('river', t(rivers.length === 1 ? 'province.river' : 'province.rivers'), String(rivers.length), 'riverHere')] : []),
     ];
     return [line, ...factRow(facts)];
   }
@@ -361,9 +365,7 @@ export function createCampaignPanel(
   function describeProvince({ world, state, hungry, player, far }: CampaignView, id: string): HTMLElement[] {
     const region = regionOf(world, id);
     const { nation, home } = regionDef(world, region);
-    const holder = state.holders[id]!;
-    // From far away the state comes first, and its owner is who the player would deal with.
-    const side = far ? state.owners[region]! : holder;
+    const side = countryAt(state, world, id, far);
     const capital = Object.values(world.scenario.capitals ?? {}).includes(far ? region : id);
     const land = t(`nation.${nation ?? home}`);
     const country = world.scenario.ideologies && player !== null && side !== player ? describeCountry(world, state, player, side) : [];
@@ -441,44 +443,7 @@ export function createCampaignPanel(
     ];
   }
 
-  /** What picking the focused region would do with the chosen units. */
-  function describeOrder({ world, state, chosen, path }: CampaignView, focus: string): HTMLElement[] {
-    const { side, province: from } = chosen[0]!;
-    const region = placeName(focus);
-    const owner = state.holders[focus]!;
-    const units = countUnits(chosen.length);
-    if (path === null || path.length === 0) {
-      const why = !areFriends(state, side, owner) && !areEnemies(state, side, owner) ? 'neutral'
-        : onGround(world, chosen).length === 0 ? 'wings' : 'noWay';
-      return [element('p', 'order strong', t(`march.${why}`, { region, side: t(`side.${owner}`) }))];
-    }
-    const walkers = onGround(world, chosen);
-    const pace = (unit: CampaignUnit) =>
-      path.reduce((sum, step, i) => sum + daysTo(state, world, side, unit.type, path[i - 1] ?? from, step), 0);
-    const days = countDays(Math.max(...(walkers.length > 0 ? walkers : chosen).map(pace)));
-    const defenders = onGround(world, armyIn(state, focus)).filter((unit) => areEnemies(state, unit.side, side));
-    if (defenders.length === 0) {
-      const taking = areEnemies(state, side, owner);
-      return [element('p', 'order strong', t(taking ? 'march.take' : 'march.here', { region, units, days }))];
-    }
-    const lines = [element('p', 'order strong', t('attack.target', {
-      region, units: countUnits(defenders.length), hp: totalHp(defenders), org: meanOrg(defenders),
-    }))];
-    if (walkers.length > 0 && provinceDef(world, focus).rivers?.includes(path.at(-2) ?? from)) {
-      lines.push(element('p', 'order', t('attack.river', { percent: Math.round((1 - world.rules.combat.river) * 100) })));
-    }
-    if (isSurprised(state, world, side)) {
-      lines.push(element('p', 'order', t('attack.surprised', { date: longDate(state.caught[side]!) })));
-    } else {
-      const { balance, days: long } = forecast(state, world, chosen, defenders, focus);
-      lines.push(element('p', 'order', t(path.length > 1 ? 'attack.oddsLater' : 'attack.odds', {
-        percent: leanPercent(balance), days: countDays(long), march: days,
-      })));
-    }
-    return lines;
-  }
-
-  function describeChosen({ world, state, chosen, hungry, focus }: CampaignView): HTMLElement[] {
+  function describeChosen({ world, state, chosen, hungry, focus, ways }: CampaignView): HTMLElement[] {
     const lines = [...health(chosen), equipmentRow(chosen, 52, true)];
     const goals = new Set(chosen.map((unit) => unit.path.at(-1)).filter((id) => id !== undefined));
     if (goals.size > 0) {
@@ -490,16 +455,22 @@ export function createCampaignPanel(
     if (chosen.some((unit) => isWing(world, unit)) && onGround(world, chosen).length === 0) {
       lines.push(element('p', 'stats', t('army.wings')));
     }
-    // Where they stand, as long as the player is not looking at where they could go.
-    const { province } = chosen[0]!;
-    if (focus === null || focus === province) lines.push(...describeGround(world, state, province), describeState(world, state, regionOf(world, province), true));
+    // Where they stand, unless the player is looking at where they could go.
+    const here = chosen.some(({ province }) => province === focus);
+    if (focus !== null && !here) {
+      lines.push(...orderLines(state, world, chosen, ways, focus).map(({ text, strong }) => element('p', strong ? 'order strong' : 'order', text)));
+      return lines;
+    }
+    const province = here ? focus! : chosen[0]!.province;
+    if (chosen.some((unit) => unit.province !== province)) lines.push(element('h3', 'kicker', t('province.title', { province: placeName(province) })));
+    lines.push(...describeGround(world, state, province), describeState(world, state, regionOf(world, province), true));
     return lines;
   }
 
   function describeGroup({ world, state, group, tool, hungry }: CampaignView): HTMLElement[] {
     const { id, plan, running, front } = group!;
     const units = state.units.filter((unit) => unit.group === id);
-    const head = dossierHead(t('group.kicker', { units: countUnits(units.length), front: front.length }), groupName(group!), null);
+    const head = dossierHead(t('group.kicker', { units: countUnits(units.length), front: countFront(front.length) }), groupName(group!), null);
     head.style.setProperty('--army', colorOf(group!));
     head.classList.add('army-head');
     const lines = [head, ...(units.length > 0 ? health(units) : [])];
@@ -521,9 +492,10 @@ export function createCampaignPanel(
     const { world, state, selected, focus, chosen, player } = view;
     if (view.group) return describeGroup(view);
     if (chosen.length > 0) {
-      const lines = [dossierHead(t('army.picked', { units: countUnits(chosen.length) }), placeName(chosen[0]!.province), chosen[0]!.side), ...describeChosen(view)];
-      if (focus !== null && focus !== chosen[0]!.province) lines.push(...describeOrder(view, focus));
-      return lines;
+      const from = new Set(chosen.map(({ province }) => province));
+      const head = dossierHead(t('army.picked', { units: countUnits(chosen.length) }), placeList([...from], 2), chosen[0]!.side);
+      head.classList.toggle('several', from.size > 1);
+      return [head, ...describeChosen(view)];
     }
     for (const id of [focus, selected]) {
       if (id === null) continue;
@@ -664,9 +636,7 @@ export function createCampaignPanel(
       trains && nation ? t('train.minor', {
         nation: t(`nation.${nation}`), types: new Intl.ListFormat('en-GB').format(trains.map((type) => t(`unit.${type}`).toLowerCase())),
       }) : '',
-      ...coming.map(({ unitType, ready }) => t('train.coming', {
-        type: t(`unit.${unitType}`), days: countDays((ready - state.tick) / ticksPerDay(world)),
-      })),
+      ...comingUnits(coming, state, world),
       problem ? t(`train.problem.${problem}`, { limit: rules.trainLimit }) : '',
     ].filter(Boolean).join(' ');
     if (trainNote.textContent !== note) trainNote.textContent = note;
@@ -770,12 +740,20 @@ export function createCampaignPanel(
     });
   }
 
-  /** The units in a province to pick from: one by one, or by type when there are many. */
-  function unitButtons({ chosen }: CampaignView, army: readonly CampaignUnit[]): HTMLButtonElement[] {
+  /** The units to pick from, under the names of their provinces when they are from several. */
+  function unitRows(view: CampaignView, armies: readonly (readonly [province: string, army: readonly CampaignUnit[]])[]): HTMLElement[] {
+    const single = armies.reduce((sum, [, army]) => sum + army.length, 0) <= MOST_SINGLE;
+    return armies.flatMap(([province, army]) => [
+      ...(armies.length > 1 ? [element('h3', 'kicker', placeName(province))] : []), ...unitButtons(view, province, army, single),
+    ]);
+  }
+
+  /** The units of a province: one by one, or by type when there are many. */
+  function unitButtons({ chosen }: CampaignView, province: string, army: readonly CampaignUnit[], single: boolean): HTMLButtonElement[] {
     const order = Object.keys(unitTypes);
     const byType = Object.groupBy(army, ({ type }) => type);
-    const rows = army.length > MOST_SINGLE
-      ? order.flatMap((type) => (byType[type] ? [{ units: byType[type], key: type, name: t('equipment.count', { count: byType[type].length, name: t(`unit.${type}`) }) }] : []))
+    const rows = !single
+      ? order.flatMap((type) => (byType[type] ? [{ units: byType[type], key: `${province} ${type}`, name: t('equipment.count', { count: byType[type].length, name: t(`unit.${type}`) }) }] : []))
       : army.toSorted((a, b) => order.indexOf(a.type) - order.indexOf(b.type) || b.org - a.org).map((unit) => ({ units: [unit], key: unit.id, name: unitName(unit) }));
     return rows.map(({ units, key, name }) => {
       const button = listButton(name, t('list.unitRow', { hp: totalHp(units), org: meanOrg(units) }), symbolIcon(units[0]!.type), meanOrg(units) / 100);
@@ -789,16 +767,23 @@ export function createCampaignPanel(
   }
 
   function updateList(view: CampaignView): void {
-    const { state, player, selected, group } = view;
-    const army = selected === null || player === null ? [] : armyIn(state, selected).filter((unit) => unit.side === player);
+    const { state, player, places, group } = view;
+    const armies = places.map((id) => [id, armyIn(state, id).filter(({ side }) => side === player)] as const).filter(([, army]) => army.length > 0);
+    const leading = group !== null || armies.length > 0;
+    if (aside.classList.contains('leading') !== leading) {
+      aside.classList.toggle('leading', leading);
+      // Training goes right below the state that was picked, but not between an army and the list of who is in it.
+      if (leading) assign.after(train);
+      else part(screen, 'list-title').before(train);
+    }
     const title = part(screen, 'list-title');
     const buttons: HTMLElement[] = [];
     if (group) {
       title.textContent = t('list.group', { army: groupName(group) });
       buttons.push(...standButtons(view, state.units.filter((unit) => unit.group === group.id)));
-    } else if (army.length > 0) {
-      title.textContent = t('list.army', { region: placeName(selected!) });
-      buttons.push(...unitButtons(view, army));
+    } else if (armies.length > 0) {
+      title.textContent = armies.length > 1 ? t('list.several') : t('list.army', { region: placeName(armies[0]![0]) });
+      buttons.push(...unitRows(view, armies));
     } else if (player !== null) {
       title.textContent = t('list.armies');
       buttons.push(...battleRows(view), ...groupButtons(view));
@@ -885,6 +870,9 @@ export function createCampaignPanel(
       updateReport(view.report);
       updateList(view);
       updateBanner(view);
+    },
+    scrollUp() {
+      aside.scrollTop = details.scrollTop = 0;
     },
     announce(message) {
       part(screen, 'live').textContent = message;

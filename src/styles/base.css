@@ -45,6 +45,16 @@ main {
   content: '';
 }
 
+/* Says what the empty place is for, until the first picture of the map is there. */
+.map-wait {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  color: var(--text-soft);
+  pointer-events: none;
+  translate: -50% -50%;
+}
+
 /* The picture of the graphics card lies right behind the canvas that listens to the mouse. */
 .gl-map {
   position: absolute;

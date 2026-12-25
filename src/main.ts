@@ -26,7 +26,7 @@ settleIn();
 // After the texts are in place, because the screens fill in the rest right away.
 // All at once: one after the other, each would cost a slow phone a round trip.
 const [
-  { loadCampaign, loadedGame, loadGame, matchOpen, onTheTable }, { stored }, { countScreen }, { showStatistics }, { showPlace }, { showTitle }, { setScene },
+  { loadCampaign, loadedGame, loadGame, matchOpen, onTheTable }, { stored }, { countScreen }, { showStatistics }, { showPlace }, { showTitle, tell, whyNot }, { setScene },
 ] = await Promise.all([
   import('./screens/game'), import('./screens/saves'), import('./analytics'), import('./screens/about'), import('./screens/menu'),
   import('./screens/title'), import('./sound'),
@@ -86,9 +86,17 @@ function focusScreen(): void {
 
 // Reloading the page in the middle of a campaign goes right on with it.
 const kept = ['#campaign', '#battle'].includes(location.hash) ? stored() : null;
-if (kept) await loadCampaign(kept);
+/** Why that did not work, for the title to say. */
+let problem = '';
+if (kept) {
+  await loadCampaign(kept).catch((error: unknown) => {
+    problem = whyNot(error);
+    history.replaceState(null, '', '#title');
+  });
+}
 await needed();
 route();
+if (problem) tell(problem);
 addEventListener('hashchange', async () => {
   await needed();
   route();

@@ -132,7 +132,7 @@ export function teach(desk: Desk | null): void {
       revealed = null;
     }
     const [province, place] = [regionToMark(), coach.place()];
-    // On a phone the panel grows with what is picked, and pushes the map up under the card. Without a pause the player is left to look around.
+    // On a phone the card covers much of the map, also what was just picked. Without a pause the player is left to look around.
     const view = `${province} ${lessons[at]!.holds ? desk.selected : ''}`;
     if (province !== null && view !== revealed && place && desk.screen === 'campaign') {
       revealed = view;

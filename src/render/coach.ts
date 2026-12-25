@@ -47,6 +47,8 @@ export function createCoach(answer: (id: string) => void): Coach {
     if (found === ringed) return;
     ringed?.classList.remove('coached');
     found?.classList.add('coached');
+    // On a phone it can be further down in the panel.
+    found?.scrollIntoView({ block: 'nearest' });
     ringed = found;
   }
 
