@@ -46,7 +46,7 @@ export const opening: Order = { type: 'staff', training: false };
 
 /** Where the two armies of the lessons stand at the start: the infantry south of the city, and the tanks behind the enemy. */
 export const INFANTRY = 'krasnodar-4';
-export const TANKS = 'stalingrad-8';
+export const TANKS = 'stalingrad-9';
 
 const mine = ({ campaign, player }: Desk, province: string) => armyIn(campaign, province).filter(({ side }) => side === player);
 const holds = ({ campaign, player }: Desk, province: string) => campaign.holders[province] === player;

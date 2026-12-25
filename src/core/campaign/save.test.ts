@@ -14,12 +14,12 @@ const start = createCampaign(world, 5);
 const attacking = give(
   world, start, 'germany',
   { type: 'train', region: 'breslau', unitType: 'infantry' },
-  { type: 'move', unitIds: idsIn(start, 'warsaw-2'), to: 'bialystok' },
+  { type: 'move', unitIds: idsIn(start, 'warsaw-2'), to: 'bialystok-1' },
 );
 // One tick: against a surprised enemy, the battle is over the next day.
 const days = pass(world, attacking, 0.25).state;
 const fighting = give(
-  world, days, 'germany', { type: 'fight', province: 'bialystok' }, { type: 'battle', action: { type: 'endTurn' } },
+  world, days, 'germany', { type: 'fight', province: 'bialystok-1' }, { type: 'battle', action: { type: 'endTurn' } },
 );
 
 describe('saves', () => {
@@ -88,7 +88,7 @@ describe('saves', () => {
     ['campaign.raised.germany infantry', 1],
     ['campaign.training.0.unitType', 'ship'],
     ['campaign.training.0.ready', 1.5],
-    ['campaign.battles.bialystok.attacker', 'nobody'],
+    ['campaign.battles.bialystok-1.attacker', 'nobody'],
     ['campaign.hexBattle.province', 'warsaw'],
     ['campaign.hexBattle.attackerIds', []],
     ['campaign.hexBattle.state.map.cols', 5],

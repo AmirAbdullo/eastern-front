@@ -190,12 +190,13 @@ const kb = (part) => `${Math.round(JSON.stringify(part).length / 1024)} KB`;
 const neighbors = new Map(facts.map(({ id }) => [id, []]));
 // Rounded as in the file, or the game would sometimes look for the map of another side.
 const place = new Map(facts.map(({ id, at }) => [id, short(at)]));
-for (const { a, b } of [...links, ...crossings]) {
-  neighbors.get(a).push(b);
-  neighbors.get(b).push(a);
+for (const { a, b, wet } of [...links, ...crossings]) {
+  neighbors.get(a).push({ to: b, isRiver: wet, isSea: wet === undefined });
+  neighbors.get(b).push({ to: a, isRiver: wet, isSea: wet === undefined });
 }
-const fields = facts.map(({ id, at, size, isMain, region, points, terrain }) => ({
-  at, ways: [...new Set(neighbors.get(id).map((other) => wayOf(place.get(other), place.get(id))))],
+const waysTo = (id, isIn = () => true) => [...new Set(neighbors.get(id).filter(isIn).map(({ to }) => wayOf(place.get(to), place.get(id))))];
+const fields = facts.map(({ id, at, size, isMain, region, points, terrain, coast }) => ({
+  at, ways: waysTo(id), crossings: waysTo(id, ({ isRiver }) => isRiver), landings: waysTo(id, ({ isSea }) => isSea), isCoast: coast.length > 0,
   // About as much ground as the province has
   across: Math.min(Math.max(Math.round(Math.sqrt(size) / 19), 3), 10), isBig: isMain && bigCities.includes(regions[region].id), hasTown: points > 0, terrain,
 }));

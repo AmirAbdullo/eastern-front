@@ -6,7 +6,7 @@
 export const thenCalled: Readonly<Record<string, string>> = {
   Gliwice: 'Gleiwitz', 'Zielona Góra': 'Grünberg', Ełk: 'Lyck', Elbląg: 'Elbing', Olsztyn: 'Allenstein', Łódź: 'Lodz', Liberec: 'Reichenberg',
   Pizen: 'Pilsen', Brno: 'Brünn', Ostrava: 'Moravian Ostrava', Koszalin: 'Köslin', Niš: 'Nish', Timișoara: 'Timisoara', Galați: 'Galati',
-  Constanța: 'Constanta', 'Drobeta-Turnu Severin': 'Turnu Severin', 'Tirgu Mures': 'Targu Mures', 'Sfintu-Gheorghe': 'Sfantu Gheorghe',
+  Constanța: 'Constanta', 'Drobeta-Turnu Severin': 'Turnu Severin', 'Tirgu Mures': 'Targu Mures', 'Alba Lulia': 'Alba Iulia', 'Sfintu-Gheorghe': 'Sfantu Gheorghe',
   Šiauliai: 'Siauliai', Klaipėda: 'Memel', Daugavpils: 'Dvinsk', Liepaga: 'Libau', Rēzekne: 'Rezekne', Tartu: 'Dorpat', Hrodna: 'Grodno',
   Baranavichy: 'Baranovichi', Rivne: 'Rovno', Barysaw: 'Borisov', Babruysk: 'Bobruisk', Polatsk: 'Polotsk', Drohobych: 'Drogobych',
   'Ivano-Frankivsk': 'Stanislav', Ternopil: 'Tarnopol', Mazyr: 'Mozyr', Khmelnytskyy: 'Proskurov', 'Kamyanets-Podilskyy': 'Kamenets-Podolsk',
@@ -68,7 +68,7 @@ export const thenCalled: Readonly<Record<string, string>> = {
   Kismaayo: 'Kismayu', Baydhabo: 'Baidoa', Gaalkacyo: 'Galkayo', Beledweyne: 'Belet Uen', Boosaaso: 'Bender Cassim', Caluula: 'Alula', Burco: 'Burao',
   Ceerigaabo: 'Erigavo', Tajarhi: 'Tegerhi', Utqiaġvik: 'Barrow', Unalaska: 'Dutch Harbor', Kugluktuk: 'Coppermine', Iqaluit: 'Frobisher Bay',
   Kuujjuaq: 'Fort Chimo', Inukjuak: 'Port Harrison', Kuujjuarapik: 'Great Whale River', Taloyoak: 'Spence Bay',
-  'Happy Valley - Goose Bay': 'Goose Bay', Brasília: 'Planaltina', Neryungri: 'Chulman', Severobaykalsk: 'Nizhneangarsk', 'Ust-Ilimsk': 'Nevon',
+  'Happy Valley - Goose Bay': 'Goose Bay', Neryungri: 'Chulman', Severobaykalsk: 'Nizhneangarsk', 'Ust-Ilimsk': 'Nevon',
   'Novyy Uoyin': 'Uoyan', Taksimo: 'Muya', Akhtubinsk: 'Vladimirovka', Zheleznogorsk: 'Dmitriyev',
   Novoshakhtinsk: 'Shakhty', Oktyabrskiy: 'Belebey', 'Khanty Mansiysk': 'Samarovo',
   Strezhevoy: 'Aleksandrovskoye', Nyagan: 'Kondinskoye', Sayanogorsk: 'Minusinsk', Teeli: 'Barum-Khemchik', Slantsy: 'Gdov',
@@ -77,11 +77,11 @@ export const thenCalled: Readonly<Record<string, string>> = {
   'Bayan Obo': 'Pailingmiao', Xilinhot: 'Beidzemiao', Koktokay: 'Fuyün', 'Hassi Messaoud': 'Fort Lallemand',
   'As Sidr': 'Sidra', Timika: 'Kokonao', 'Mt.  Hagen': 'Mount Hagen',
   Kimbe: 'Talasea', Arawa: 'Kieta', Lata: 'Santa Cruz', Gurupi: 'Peixe', 'Ji-Paraná': 'Presidente Pena',
-  // Towns that got provinces of their own along the wide rivers
-  'Alba Lulia': 'Alba Iulia', Tver: 'Kalinin', Baotou: 'Paotow', Langzhong: 'Langchung', Xichang: 'Sichang', Yueyang: 'Yochow',
+  // More of all of these, for provinces that came later
+  Tver: 'Kalinin', Baotou: 'Paotow', Langzhong: 'Langchung', Xichang: 'Sichang', Yueyang: 'Yochow',
   Huangshi: 'Hwangshihkang', Jingdezhen: 'Kingtehchen', Jiaozuo: 'Tsiaotso', Houma: 'Kuwo', Sunchon: 'Junsen', Kracheh: 'Kratie',
   'Louang Namtha': 'Luang Namtha', 'Mbanza-Congo': 'São Salvador', Lensk: 'Mukhtuya', Suchboatar: 'Altanbulag', Tazovsky: 'Khalmer-Sede',
-  Sparti: 'Sparta',
+  Sparti: 'Sparta', Quanzhou: 'Chuanchow', Quzhou: 'Chuhsien', Serdar: 'Kizyl-Arvat', 'Matočkin Šar': 'Matochkin Shar',
   // Big towns whose name a bigger one has
   'neworleans Birmingham': 'Birmingham, Alabama', 'karachi Hyderabad': 'Hyderabad, Sindh', 'newyork Portland': 'Portland, Maine', 'bilbao Leon': 'León, Spain',
   'harbin Yichun': 'Tangwangho', 'nanning Yulin': 'Watlam', 'khovd Altay': 'Altai',
@@ -94,15 +94,16 @@ export const thenCalled: Readonly<Record<string, string>> = {
  */
 export const notThen: Readonly<Record<string, string | null>> = {
   Volgodonsk: 'Tsimlyanskaya', Liupanshui: 'Shuicheng', Shiyan: 'Fanghsien', Panzhihua: 'Hweili', Wuhai: 'Tengkow', Zhuhai: 'Chungshan',
-  Naypyidaw: 'Pyinmana', 'bahia Palmas': 'Porto Nacional', 'manaus Crato': 'Humaitá', 'krasnoyarsk Noginsk': 'Noginsk-on-Tunguska',
+  Naypyidaw: 'Pyinmana', 'bahia Palmas': 'Porto Nacional', Brasília: 'Planaltina', 'manaus Crato': 'Humaitá', 'krasnoyarsk Noginsk': 'Noginsk-on-Tunguska',
   // The Soviet Union
   Volzhskiy: null, Nizhnekamsk: null, Mirny: null, Udachny: null, 'Put Lenina': null, Bilibino: null, Tynda: null, Krasnokamensk: null,
   Almetyevsk: null, Neftekamsk: null, Zhangaozen: null, Ekibastuz: null, Arqalyq: null, Nefteyugansk: null, 'Novy Urengoy': null, Yamburg: null,
   Kodinskiy: null, Inta: null, Nadym: null, 'omsk Nakhodka': null,
   // Asia, Africa and Australia. Macau was Portuguese, and the province around it is Chinese.
-  'canton Macau': null, Itanagar: null, Darkhan: null, Erdenet: null, Palangkaraya: null, Bontang: null, Bhilai: null, 'oran Arak': null,
+  'canton Macau': null, Daqing: null, Itanagar: null, Darkhan: null, Erdenet: null, Palangkaraya: null, Bontang: null, Bhilai: null, 'oran Arak': null,
   'I-n-Amenas': null, Abuja: null, Kariba: null, Karoi: null, Welkom: null, Newman: null, Exmouth: null, Kununurra: null,
   // America
   'Labrador City': null, 'Churchill Falls': null, Schefferville: null, 'winnipeg Thompson': null, 'Guerrero Negro': null, 'Alta Floresta': null,
   Colíder: null, Sinop: null, Goianésia: null, Juina: null, 'belem Vila Velha': null, 'manaus Natal': null,
+  'Laranjal do Jari': null, Araguaína: null,
 };

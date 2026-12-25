@@ -5,6 +5,8 @@ import { COLS, HIGH, SIZE, cellAt, unwrap } from './grid.mjs';
 const [SEA, PLAINS, FOREST, HILLS, CITY, RIVER] = battleTerrain.keys();
 /** Kilometers from one hex to the next, if there is enough land for it. On a small island they are closer together. */
 const ACROSS = [5, 2.5, 1.2, 0.6];
+/** Farther apart than usual, to get a river onto the map that is farther from the town. */
+const WIDER = [7, 10];
 const DOWN = Math.sqrt(3) / 2;
 /** Where the city is when the attack comes from the left, which is what the fight is about. */
 const FRONT = [13, 6];
@@ -14,6 +16,8 @@ const [LEAST, MOST] = [0.1, 0.44];
 const KNOWN_FOR = { forest: FOREST, marsh: FOREST, hills: HILLS, mountains: HILLS };
 const KNOWN_SHARE = 0.25;
 const MOST_RIVER = 0.15;
+/** Hexes of water in front of the town that make an attack one over a river or a landing. */
+const ENOUGH_WATER = 7;
 
 const indexOf = (col, row) => row * COLUMNS + col;
 const all = Array.from({ length: COLUMNS * LINES }, (_, i) => [i % COLUMNS, Math.floor(i / COLUMNS)]);
@@ -160,7 +164,24 @@ function isFit(map, isLeft) {
   return true;
 }
 
-/** Around the city, moved along or drawn closer until there is land for a battle. The city itself always stays on the map. */
+/** How many hexes of water are between where the attackers start and where the town usually is. */
+const waterAhead = (map, isLeft, kinds) => all.filter(([col, row]) => {
+  const far = isLeft ? col : COLUMNS - 1 - col;
+  return far > 1 && far < FRONT[0] && kinds.includes(map[indexOf(col, row)]);
+}).length;
+
+/** Kilometers to the closest river. */
+function riverFrom(city, near) {
+  const wide = 111.2 * Math.cos((city[1] * Math.PI) / 180);
+  let closest = Infinity;
+  for (const { line } of near) for (const [lon, lat] of line) closest = Math.min(closest, Math.hypot((unwrap(lon) - unwrap(city[0])) * wide, (lat - city[1]) * 111.2));
+  return closest;
+}
+
+/**
+ * Around the city, moved along or drawn closer until there is land for a battle. The city itself always stays on the map. Where the
+ * attack comes over water, that is on it as well if there is any such map, and best of all in front of the city.
+ */
 function find(source, near, place, way) {
   const isLeft = way === 'west' || way === 'north';
   const isSide = way === 'north' || way === 'south';
@@ -169,7 +190,8 @@ function find(source, near, place, way) {
   // Rather further inland than along the coast
   const far = ([back, aside]) => Math.abs(back) + 1.6 * Math.abs(aside);
   moves.sort((a, b) => far(a) - far(b));
-  for (const across of [place.across, ...ACROSS.filter((one) => one < place.across)]) {
+  const scales = [place.across, ...ACROSS.filter((one) => one < place.across)];
+  const search = (across, isGood) => {
     for (const [back, aside] of moves) {
       const column = FRONT[0] - back;
       const draw = (coastOnly) => survey(source, near, place, isSide, across, isLeft ? column : COLUMNS - 1 - column, FRONT[1] + aside, coastOnly);
@@ -179,8 +201,25 @@ function find(source, near, place, way) {
       const suits = (map) => isFit(map, isLeft) && map[indexOf(...spot)] !== SEA;
       if (!suits(draw(true))) continue;
       const map = draw(false);
-      if (suits(map)) return map;
+      if (suits(map) && isGood(map)) return map;
     }
+    return null;
+  };
+  const isLanding = place.landings.includes(way);
+  if (isLanding || place.crossings.includes(way)) {
+    const far = isLanding ? 0 : riverFrom(place.city, near);
+    const kinds = isLanding ? [SEA] : [SEA, RIVER];
+    for (const least of [ENOUGH_WATER, 1]) {
+      for (const across of [place.across, ...WIDER.filter((one) => one > place.across), ...scales.slice(1)]) {
+        if (!place.isCoast && far > across * COLUMNS) continue;
+        const map = search(across, (one) => waterAhead(one, isLeft, kinds) >= least);
+        if (map) return map;
+      }
+    }
+  }
+  for (const across of scales) {
+    const map = search(across, () => true);
+    if (map) return map;
   }
   // Some atolls are too small for any battle. There the reef around the middle counts as land, as wide as it has to be.
   const column = isLeft ? FRONT[0] : COLUMNS - 1 - FRONT[0];
@@ -194,13 +233,14 @@ function find(source, near, place, way) {
 
 /**
  * The maps of some provinces, given by their place in the list, by the way that the attack comes. `at` is what the fight is about:
- * the town, or the middle of a province without one. `across` is how many kilometers there should be from one hex to the next.
+ * the town, or the middle of a province without one. `crossings` and `landings` are the ways that lead over a river and
+ * over the sea, and `across` is how many kilometers there should be from one hex to the next.
  */
 export function drawBattles(source, facts, chosen) {
   const near = sortRivers(source.rivers);
   return chosen.map((i) => {
-    const { at, ways, across, isBig, hasTown, terrain } = facts[i];
+    const { at, ways, ...place } = facts[i];
     const rivers = near(at);
-    return Object.fromEntries(ways.map((way) => [way, find(source, rivers, { city: at, across, isBig, hasTown, terrain }, way)]));
+    return Object.fromEntries(ways.map((way) => [way, find(source, rivers, { city: at, ...place }, way)]));
   });
 }

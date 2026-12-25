@@ -95,7 +95,7 @@ export function divide({ label, land, rivers, heights, ground, regions }, number
     const count = countFor(size, region.city);
     const normal = size / count;
 
-    /* Pieces of land that hang together. Every one that is large enough gets provinces of its own. */
+    /* Pieces of land that hang together, by more than a corner. Every one that is large enough gets provinces of its own. */
     const hasWalls = theaterOf(region.city) !== undefined;
     const least = Math.max(normal * PIECE, 900);
     const pieces = [];
@@ -106,8 +106,8 @@ export function divide({ label, land, rivers, heights, ground, regions }, number
       for (const cell of piece.cells) {
         piece.area += areaOf(cell);
         around(cell, (other, side) => {
-          if (land[other] !== 1) return;
-          if (label[other] !== number) piece.border += side === 0 ? HIGH : side === 1 ? WIDE[Math.floor(cell / COLS)] : 0;
+          if (side === 2 || land[other] !== 1) return;
+          if (label[other] !== number) piece.border += side === 0 ? HIGH : WIDE[Math.floor(cell / COLS)];
           else if (!pieceAt[other]) {
             pieceAt[other] = 1;
             piece.cells.push(other);
@@ -153,7 +153,7 @@ export function divide({ label, land, rivers, heights, ground, regions }, number
       seeds.push(...mine);
     }
 
-    if (hasWalls) dealOut(seeds, (cell) => label[cell] === number && pieceAt[cell], (cell) => rivers[cell] >= WALL, root);
+    dealOut(seeds, (cell) => (label[cell] === number ? pieceAt[cell] : 0), (cell) => hasWalls && rivers[cell] >= WALL, root);
     let groups = new Map(seeds.map((seed) => [seed, []]));
     for (const cell of cells) if (groups.has(root[cell]) && cost[cell] < Infinity) groups.get(root[cell]).push(cell);
     // Small ones go to the neighbor they share the longest border with.
@@ -185,15 +185,15 @@ export function divide({ label, land, rivers, heights, ground, regions }, number
 }
 
 /**
- * It is easy to go down a river, so the first province there has a strip of it along all the others. Here a wide river goes to the land
- * beside it, and so does what was only reached on it. `pieceOf` is 0 outside of the region, `root` the seed that each cell belongs to.
+ * What a province only reached around a corner, or on a wide river, goes to the land beside it. It is easy to go down a river, so the
+ * first one there would have a strip of it along all the others. `pieceOf` is 0 outside of the region, `root` the seed of each cell.
  */
 function dealOut(seeds, pieceOf, isWide, root) {
   const reached = new Set(seeds);
-  for (const cell of reached) around(cell, (other) => { if (pieceOf(other) === pieceOf(cell) && root[other] === root[cell] && !isWide(other)) reached.add(other); });
+  for (const cell of reached) around(cell, (other, side) => { if (side < 2 && pieceOf(other) === pieceOf(cell) && root[other] === root[cell] && !isWide(other)) reached.add(other); });
   for (const cell of reached) {
-    around(cell, (other) => {
-      if (pieceOf(other) !== pieceOf(cell) || reached.has(other)) return;
+    around(cell, (other, side) => {
+      if (side === 2 || pieceOf(other) !== pieceOf(cell) || reached.has(other)) return;
       root[other] = root[cell];
       reached.add(other);
     });
