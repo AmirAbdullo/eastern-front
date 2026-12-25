@@ -1,7 +1,5 @@
-import { BufferImageSource } from 'pixi.js';
-
 /** Pixels on a side of the tile, and of the squares of its noise. */
-const SIZE = 512;
+export const SIZE = 512;
 
 const random = (seed: number) => (): number => {
   seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -88,7 +86,7 @@ function rocks(): Float32Array {
 }
 
 /** One picture that repeats: woods in red, rocks in green, fields in blue and soft clouds of noise in alpha. */
-export function detailTile(): BufferImageSource {
+export function detailTile(): Uint8Array<ArrayBuffer> {
   const [wood, rock, field, cloud] = [woods(), rocks(), fields(), layered(5, 5, 5)];
   const resource = new Uint8Array(SIZE * SIZE * 4);
   for (let i = 0; i < SIZE * SIZE; i++) {
@@ -97,8 +95,5 @@ export function detailTile(): BufferImageSource {
     resource[i * 4 + 2] = field[i]! * 255;
     resource[i * 4 + 3] = cloud(i % SIZE, Math.floor(i / SIZE)) * 255;
   }
-  return new BufferImageSource({
-    resource, width: SIZE, height: SIZE, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha',
-    addressMode: 'repeat', scaleMode: 'linear', mipmapFilter: 'linear', autoGenerateMipmaps: true, maxAnisotropy: 1,
-  });
+  return resource;
 }

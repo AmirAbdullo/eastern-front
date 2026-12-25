@@ -1,7 +1,7 @@
 import 'pixi.js/unsafe-eval';
 import '@fontsource/libre-caslon-text/latin-400.css';
 import '@fontsource/libre-caslon-text/latin-400-italic.css';
-import { Container, ImageSource, Mesh, Shader, WebGLRenderer } from 'pixi.js';
+import { BufferImageSource, Container, ImageSource, Mesh, Shader, WebGLRenderer, type TextureSource } from 'pixi.js';
 import coastUrl from '../../art/map/coast.webp?url';
 import coverUrl from '../../art/map/cover.webp?url';
 import landUrl from '../../art/map/land.webp?url';
@@ -15,16 +15,21 @@ import { createArmies } from './armies';
 import { createBakery } from './bakery';
 import { quad } from './geometry';
 import { createGround, type Ground, type Pictures } from './ground';
-import { forgetLabels, SERIF } from './labels';
+import { forgetLabels, prepareLabels, SERIF } from './labels';
 import { createNames } from './names';
 import { createOrders } from './orders';
 import { lampProgram } from './shaders';
-import { detailTile } from './tiles';
+import { detailTile, SIZE } from './tiles';
 
 /** The map drawn by the graphics card. There is one for all screens, because a page can only have a few of these. */
 export interface GlMap {
   readonly canvas: HTMLCanvasElement;
-  /** Draws a frame. `time` is in seconds, or null when nothing should move by itself. Returns whether something is still changing. */
+  /**
+   * Does a part of what a map needs before it can show, and returns whether everything is there. Called once a frame,
+   * so that the page answers in between.
+   */
+  prepare(scene: WorldScene): boolean;
+  /** Draws a frame of a map that is prepared. `time` is in seconds, or null when nothing should move by itself. Returns whether something is still changing. */
   draw(scene: WorldScene, now: number, still: boolean): boolean;
   /** New pictures of models are there, or of flags. */
   renew(all: boolean): void;
@@ -34,6 +39,10 @@ export interface GlMap {
 
 /** Sharper than this costs a lot and nobody sees it. */
 const SHARPEST = 2;
+/** As long as steps are shorter than this many milliseconds, several of them share a frame. */
+const STEP = 8;
+
+const resolutionNow = (): number => Math.min(devicePixelRatio, SHARPEST);
 
 async function pictureFrom(url: string): Promise<ImageSource> {
   const answer = await fetch(url);
@@ -42,6 +51,22 @@ async function pictureFrom(url: string): Promise<ImageSource> {
   return new ImageSource({
     resource, alphaMode: 'no-premultiply-alpha', autoGenerateMipmaps: true, scaleMode: 'linear', mipmapFilter: 'linear', maxAnisotropy: 4,
     addressMode: 'clamp-to-edge',
+  });
+}
+
+/** What the land looks like close up, made by a worker. When there is none, the page has to do it. */
+async function tileFrom(): Promise<BufferImageSource> {
+  const resource = await new Promise<Uint8Array>((done, fail) => {
+    const worker = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' });
+    worker.addEventListener('message', ({ data }: MessageEvent<Uint8Array>) => {
+      done(data);
+      worker.terminate();
+    });
+    worker.addEventListener('error', fail);
+  }).catch(detailTile);
+  return new BufferImageSource({
+    resource, width: SIZE, height: SIZE, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha',
+    addressMode: 'repeat', scaleMode: 'linear', mipmapFilter: 'linear', autoGenerateMipmaps: true, maxAnisotropy: 1,
   });
 }
 
@@ -61,11 +86,11 @@ export async function createGlMap(): Promise<GlMap | null> {
   const small = largest < 8192 || deviceMemory < 4 || Math.min(screen.width, screen.height) < 600;
   // A name in the wrong letters is better than no map.
   const fonts = Promise.allSettled([`400 20px ${SERIF}`, `italic 400 20px ${SERIF}`, `700 13px ${FONT}`].map((font) => document.fonts.load(font)));
-  const [land, cover, sea, coast] = await Promise.all([
-    pictureFrom(small ? landSmallUrl : landUrl), pictureFrom(coverUrl), pictureFrom(seaUrl), pictureFrom(coastUrl),
+  const [land, cover, sea, coast, tiles] = await Promise.all([
+    pictureFrom(small ? landSmallUrl : landUrl), pictureFrom(coverUrl), pictureFrom(seaUrl), pictureFrom(coastUrl), tileFrom(),
   ]);
   await fonts;
-  const pictures: Pictures = { land, cover, sea, coast, tiles: detailTile() };
+  const pictures: Pictures = { land, cover, sea, coast, tiles };
 
   const renderer = new WebGLRenderer();
   await renderer.init({ canvas, context: gl, width: 8, height: 8, antialias: true, backgroundColor: '#1c3440', clearBeforeRender: true });
@@ -74,6 +99,10 @@ export async function createGlMap(): Promise<GlMap | null> {
   canvas.addEventListener('webglcontextlost', () => {
     lost = true;
     onLost();
+    // Nothing of it is needed any more, and it would hold on to hundreds of megabytes.
+    for (const ground of grounds.values()) ground.destroy();
+    renderer.destroy();
+    for (const picture of Object.values(pictures)) (picture as TextureSource).destroy();
   });
 
   forgetLabels();
@@ -90,18 +119,31 @@ export async function createGlMap(): Promise<GlMap | null> {
   let size: Size & { resolution: number } = { width: 0, height: 0, resolution: 1 };
   let last = 0;
 
-  function groundOf(shapes: WorldShapes): Ground {
-    let ground = grounds.get(shapes);
-    if (!ground) {
-      // Two at most: the campaign that is open, and the one on the title
-      if (grounds.size > 1) {
-        const [oldest, old] = [...grounds][0]!;
-        groundSpot.removeChild(old.container);
-        old.destroy();
-        grounds.delete(oldest);
-      }
-      grounds.set(shapes, (ground = createGround(shapes, pictures)));
+  function* steps(scene: WorldScene): Generator<void> {
+    const { state, shapes, world: rules } = scene;
+    for (const picture of Object.values(pictures)) {
+      renderer.texture.initSource(picture);
+      yield;
     }
+    const ground = yield* createGround(shapes, pictures);
+    // Two at most: the campaign that is open, and the one on the title
+    if (grounds.size > 1) {
+      const [oldest, old] = [...grounds][0]!;
+      groundSpot.removeChild(old.container);
+      old.destroy();
+      grounds.delete(oldest);
+    }
+    // Kept from here on, also when somebody looks at another map before the rest is done.
+    grounds.set(shapes, ground);
+    yield;
+    ground.update(renderer, scene, resolutionNow(), null);
+    yield;
+    yield* prepareLabels(state, shapes, rules);
+  }
+  let work: { readonly shapes: WorldShapes; readonly steps: Generator<void> } | null = null;
+
+  function groundOf(shapes: WorldShapes): Ground {
+    const ground = grounds.get(shapes)!;
     if (ground.container.parent !== groundSpot) {
       groundSpot.removeChildren();
       groundSpot.addChild(ground.container);
@@ -111,10 +153,22 @@ export async function createGlMap(): Promise<GlMap | null> {
 
   return {
     canvas,
+    prepare(scene) {
+      const { shapes } = scene;
+      if (lost) return true;
+      if (work?.shapes !== shapes) {
+        if (grounds.has(shapes)) return true;
+        work = { shapes, steps: steps(scene) };
+      }
+      const until = performance.now() + STEP;
+      while (!work.steps.next().done) if (performance.now() > until) return false;
+      work = null;
+      return true;
+    },
     draw(scene, now, still) {
       if (lost) return false;
       const { view, camera, shapes } = scene;
-      const resolution = Math.min(devicePixelRatio, SHARPEST);
+      const resolution = resolutionNow();
       if (view.width !== size.width || view.height !== size.height || resolution !== size.resolution) {
         size = { width: view.width, height: view.height, resolution };
         renderer.resize(view.width, view.height, resolution);

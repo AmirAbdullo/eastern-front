@@ -79,12 +79,38 @@ function strokeOf(geometry: Geometry, color: string, alpha: number, { width, lea
   return { mesh, uniforms: group.uniforms as Stroke['uniforms'] };
 }
 
+const meshesIn = (spot: Container): Mesh<Geometry, Shader>[] => spot.children.flatMap((child) => (child instanceof Mesh ? [child] : meshesIn(child)));
+
 const meshOf = (geometry: Geometry, glProgram: GlProgram, resources: Record<string, unknown>) => new Mesh({ geometry, shader: new Shader({ glProgram, resources }) });
 
-export function createGround(shapes: WorldShapes, pictures: Pictures): Ground {
+/** Takes a moment, so it is made in steps, with room for others in between. */
+export function* createGround(shapes: WorldShapes, pictures: Pictures): Generator<void, Ground> {
   const ids = [...shapes.regions.keys()];
   const numberOf = new Map(ids.map((id, i) => [id, i + 1]));
   const [land, lakes] = ['land', 'water'].map((is) => shapes.layers.filter((layer) => layer.is === is).flatMap((layer) => layer.shapes.map(soften))) as [Point[][], Point[][]];
+
+  /* ---------- Shapes and lines ---------- */
+
+  yield;
+  const regionFill = fillGeometry([
+    ...shapes.outside.map((rings) => ({ rings, value: 0 })),
+    ...[...shapes.regions].map(([id, { outline }]) => ({ rings: outline, value: numberOf.get(id)! })),
+  ]);
+  yield;
+  const landFill = fillGeometry(landOf(land).map((rings) => ({ rings, value: 0 })));
+  yield;
+  const lakeFill = fillGeometry(lakes.map((ring) => ({ rings: [ring], value: 0 })));
+  yield;
+  // Rivers: the bigger, the wider
+  const rivers = ribbons(shapes.rivers.map(({ rank, line }): Line => ({ points: line, value: Math.max(5.4 - rank * 0.55, 1) })));
+  yield;
+  const edges = [...shapes.regions].flatMap(([id, { borders }]) => borders.filter(({ to, dry: onLand }) => onLand && (to === null || id < to)).map(({ to, line }) => ({ id, to, line })));
+  const borderLines: Ribbons = ribbons(edges.map(({ line }) => ({ points: line })));
+  const [inner, between, front] = [someRibbons(borderLines), someRibbons(borderLines), someRibbons(borderLines)];
+  const abroadLines = ribbons(shapes.outsideBorders.map((points) => ({ points })));
+  yield;
+  const coasts = ribbons([...land, ...lakes].map((points) => ({ points, closed: true })));
+  yield;
 
   /* ---------- Tables that the shaders look things up in ---------- */
 
@@ -110,12 +136,6 @@ export function createGround(shapes: WorldShapes, pictures: Pictures): Ground {
   const water = { view, seaState, uSea: pictures.sea, uCoast: pictures.coast, uTiles: pictures.tiles };
   const sea = meshOf(quad(-200, -200, shapes.width + 400, shapes.height + 400), waterProgram(), water);
 
-  const regionFill = fillGeometry([
-    ...shapes.outside.map((rings) => ({ rings, value: 0 })),
-    ...[...shapes.regions].map(([id, { outline }]) => ({ rings: outline, value: numberOf.get(id)! })),
-  ]);
-  const landFill = fillGeometry(landOf(land).map((rings) => ({ rings, value: 0 })));
-
   let owners = RenderTexture.create({ width: 8, height: 8, scaleMode: 'nearest' });
   let field = RenderTexture.create({ width: 8, height: 8, scaleMode: 'linear' });
   const landState = new UniformGroup({ uFieldArea: vec(0, 0, 1, 1), uPolitics: f32(0.6), uPulse: f32(1) });
@@ -128,15 +148,9 @@ export function createGround(shapes: WorldShapes, pictures: Pictures): Ground {
   dry.mask = mask;
   dry.addChild(new Mesh({ geometry: landFill, shader: landShader }), new Mesh({ geometry: regionFill, shader: landShader }));
 
-  // Rivers: the bigger, the wider
-  const rivers = ribbons(shapes.rivers.map(({ rank, line }): Line => ({ points: line, value: Math.max(5.4 - rank * 0.55, 1) })));
   const banks = strokeOf(rivers.geometry, '#e8dfb8', 0.28, { width: 1.5, least: 0 });
   const river = strokeOf(rivers.geometry, '#3f7186', 0.95, { width: 0.85, least: 1 });
 
-  const edges = [...shapes.regions].flatMap(([id, { borders }]) => borders.filter(({ to, dry: onLand }) => onLand && (to === null || id < to)).map(({ to, line }) => ({ id, to, line })));
-  const borderLines: Ribbons = ribbons(edges.map(({ line }) => ({ points: line })));
-  const [inner, between, front] = [someRibbons(borderLines), someRibbons(borderLines), someRibbons(borderLines)];
-  const abroadLines = ribbons(shapes.outsideBorders.map((points) => ({ points })));
   const abroad = strokeOf(abroadLines.geometry, '#3a3222', 0.42, { width: 2, least: 0.9 });
   const innerLine = strokeOf(inner, '#2a2010', 0.4, { width: 1.5, least: 0.8 });
   const countryLine = strokeOf(between, '#1c140a', 0.85, { width: 3, least: 1.5 });
@@ -146,14 +160,13 @@ export function createGround(shapes: WorldShapes, pictures: Pictures): Ground {
   const marked = new Container();
   dry.addChild(banks.mesh, river.mesh, abroad.mesh, innerLine.mesh, countryLine.mesh, sectors, frontDark.mesh, frontLine.mesh, marked);
 
-  const coasts = ribbons([...land, ...lakes].map((points) => ({ points, closed: true })));
   const coastShade = strokeOf(coasts.geometry, '#0c2230', 0.3, { width: 6, least: 3.4, soft: 1.4 });
   const coast = strokeOf(coasts.geometry, '#1f2b2a', 0.75, { width: 0.8, least: 1.1 });
-  const lake = meshOf(fillGeometry(lakes.map((ring) => ({ rings: [ring], value: 0 }))), waterProgram(), water);
+  const lake = lakes.length > 0 ? [meshOf(lakeFill, waterProgram(), water)] : [];
   // Sea lanes under the land, from one region's middle to the other's
   let lanes: Stroke | null = null;
   const laneSpot = new Container();
-  container.addChild(sea, laneSpot, coastShade.mesh, dry, mask, ...(lakes.length > 0 ? [lake] : []), coast.mesh);
+  container.addChild(sea, laneSpot, coastShade.mesh, dry, mask, ...lake, coast.mesh);
 
   /* ---------- The pictures of who owns what ---------- */
 
@@ -306,12 +319,18 @@ export function createGround(shapes: WorldShapes, pictures: Pictures): Ground {
       landState.uniforms.uFieldArea.set([(-x - AROUND) / scale, (-y - AROUND) / scale, wide / HALF / scale, high / HALF / scale]);
     },
     destroy() {
-      clear(sectors);
-      clear(marked);
-      for (const geometry of [regionFill, landFill, rivers.geometry, inner, between, front, borderLines.geometry, abroadLines.geometry, coasts.geometry]) geometry.destroy();
+      const meshes = [...meshesIn(container), ...meshesIn(ownerStage), fieldQuad];
+      const shaders = new Set(meshes.map(({ shader }) => shader!));
+      const geometries = new Set([borderLines.geometry, ...meshes.map(({ geometry }) => geometry)]);
+      // Some shapes share their corners, and the graphics card keeps all of it until the buffers go too.
+      const buffers = new Set([...geometries].flatMap((geometry) => geometry.buffers));
       container.destroy({ children: true });
       ownerStage.destroy({ children: true });
       fieldQuad.destroy();
+      // Before the pictures they look at
+      for (const shader of shaders) shader.destroy();
+      for (const geometry of geometries) geometry.destroy();
+      for (const buffer of buffers) buffer.destroy();
       owners.destroy(true);
       field.destroy(true);
       for (const source of [regionTable, countryTable, warTable]) source.destroy();

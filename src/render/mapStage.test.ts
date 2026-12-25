@@ -1,0 +1,92 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { WorldScene } from './worldView';
+
+const createGlMap = vi.fn();
+const drawWorld = vi.fn();
+vi.mock('./gl/worldMap', () => ({ createGlMap }));
+vi.mock('./worldView', () => ({ drawWorld }));
+vi.mock('./flags', () => ({ whenFlagLoads: () => {} }));
+vi.mock('./models/sprites', () => ({ whenBaked: () => {} }));
+vi.mock('./motion', () => ({ reducedMotion: () => true }));
+
+/** The canvas of a screen, as far as the map needs one. */
+const canvas = {
+  offsetParent: {}, width: 100, height: 100, classList: { add: () => {}, remove: () => {} }, before: () => {},
+  getContext: () => ({ setTransform: () => {}, clearRect: () => {} }),
+} as unknown as HTMLCanvasElement;
+const scene = { view: { width: 100, height: 100 } } as WorldScene;
+
+/** A map that needs some steps before it can show. */
+function glMap(steps = 0) {
+  let lose = (): void => {};
+  return {
+    canvas: { style: {}, remove: () => {}, nextElementSibling: null },
+    prepare: () => steps-- <= 0,
+    draw: vi.fn(() => false),
+    renew: () => {},
+    whenLost: (callback: () => void) => { lose = callback; },
+    lose: () => lose(),
+  };
+}
+
+/** Draws whenever it is asked to, as a screen does. */
+async function open() {
+  vi.resetModules();
+  const { createMapStage } = await import('./mapStage');
+  const stage = createMapStage(canvas, () => queueMicrotask(() => stage.draw(scene, 0)));
+  stage.draw(scene, 0);
+  await vi.advanceTimersByTimeAsync(10);
+}
+
+describe('the map on the graphics card', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', globalThis);
+    createGlMap.mockReset();
+    drawWorld.mockReset();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows once all steps are done, without the plain one before it', async () => {
+    const map = glMap(5);
+    createGlMap.mockResolvedValue(map);
+    await open();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(map.draw).toHaveBeenCalled();
+    expect(drawWorld).not.toHaveBeenCalled();
+  });
+
+  it('comes back after it was lost, and the plain one shows until then', async () => {
+    const [first, second] = [glMap(), glMap()];
+    createGlMap.mockResolvedValueOnce(first).mockResolvedValueOnce(null).mockResolvedValue(second);
+    await open();
+    first.lose();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(drawWorld).toHaveBeenCalled();
+    // The first try comes too early for the driver.
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(createGlMap).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(5100);
+    expect(second.draw).toHaveBeenCalled();
+  });
+
+  it('stops asking a graphics card that never comes back', async () => {
+    const map = glMap();
+    createGlMap.mockResolvedValueOnce(map).mockResolvedValue(null);
+    await open();
+    map.lose();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(createGlMap).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not ask again when there never was one', async () => {
+    createGlMap.mockResolvedValue(null);
+    await open();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(createGlMap).toHaveBeenCalledTimes(1);
+    expect(drawWorld).toHaveBeenCalled();
+  });
+});

@@ -23,6 +23,17 @@ const DRAG_START = 7;
 /** A finger that rests this long, in milliseconds, means the same as a right click. */
 const HOLD_MS = 450;
 
+/** Fingers on a touchpad come as a wheel with Ctrl held down, in steps smaller than those of a real wheel. */
+const PINCH_STEP = 50;
+
+/** What a turn of the wheel means for the zoom. The map follows fingers one to one, and glides after a wheel. */
+export function wheelZoom({ deltaY, deltaMode, ctrlKey }: Pick<WheelEvent, 'deltaY' | 'deltaMode' | 'ctrlKey'>): { factor: number; direct: boolean } {
+  // Firefox reports lines instead of pixels, and 1 stands for them.
+  const pixels = deltaY * (deltaMode === 1 ? 30 : 1);
+  const direct = ctrlKey && deltaMode === 0 && Math.abs(pixels) < PINCH_STEP;
+  return { factor: Math.exp(-pixels * (direct ? 0.01 : 0.0015)), direct };
+}
+
 /** Turns mouse, pen and touch events on the canvas into taps, drags and zooms. */
 export function listenToMap(canvas: HTMLCanvasElement, input: MapInput): void {
   const down = new Map<number, Point>();
@@ -122,9 +133,8 @@ export function listenToMap(canvas: HTMLCanvasElement, input: MapInput): void {
     'wheel',
     (event) => {
       event.preventDefault();
-      // Firefox reports lines instead of pixels.
-      const pixels = event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 30 : 1);
-      input.zoom(Math.exp(-pixels * 0.0015), position(event));
+      const { factor, direct } = wheelZoom(event);
+      input.zoom(factor, position(event), direct);
     },
     { passive: false },
   );
