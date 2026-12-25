@@ -1,6 +1,7 @@
-import { factorySymbol, lineLook, sideLook, unitLook } from '../../data/look';
+import { sideLook } from '../../data/look';
 import { t } from '../text';
 import { fill, flagged, flagIcons } from './flags';
+import { icon, kindIcon, setIcon, type IconName } from './icons';
 import { named } from './named';
 
 /** What to call a unit: "Infantry 3", with its country in front when it is not its side's own. */
@@ -54,34 +55,74 @@ export function nationChips(side: string, units: readonly { readonly nation: str
 }
 
 /** Shows whose turn or country it is: the name with its flag, on the color of the side. */
-export function showSide(badge: HTMLElement, side: string): void {
-  fill(badge, [...flagIcons(side, 18), t(`side.${side}`)]);
+export function showSide(badge: HTMLElement, side: string, height = 18): void {
+  fill(badge, [...flagIcons(side, height), t(`side.${side}`)]);
   badge.style.setProperty('--side', sideLook[side]!.color);
 }
 
 /** The symbol of a unit type, or of what a production line makes. */
 export function symbolIcon(id: string): SVGSVGElement {
-  const symbol = unitLook[lineLook[id] ?? id]?.symbol ?? factorySymbol;
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 32 20');
-  svg.setAttribute('class', 'symbol');
-  svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', symbol);
-  path.setAttribute('fill', 'currentColor');
-  svg.append(path);
-  return svg;
+  return icon(kindIcon(id), 'symbol');
 }
 
-export function sideButton(side: string, choose: (side: string) => void): HTMLButtonElement {
+/** Changes what a button says without losing the picture in front of it. */
+export function setLabel(button: HTMLElement, text: string, picture?: IconName): void {
+  const label = button.querySelector('.label') ?? button.appendChild(element('span', 'label'));
+  if (label.textContent !== text) label.textContent = text;
+  if (picture) setIcon(button, picture);
+}
+
+/** A lever with two positions, and the word for the one it is in. */
+export function showSwitch(button: HTMLElement, on: boolean): void {
+  button.setAttribute('aria-checked', String(on));
+  button.querySelector('.state')!.textContent = t(on ? 'menu.on' : 'menu.off');
+}
+
+export interface GaugeLook {
+  readonly icon?: IconName;
+  /** The text in the tooltips that explains it. */
+  readonly tip?: string;
+  /** Good things turn red when they run out. The others keep one color. */
+  readonly level?: boolean;
+}
+
+/** A small instrument: what it measures, the number, and a bar for a share from 0 to 1. */
+export function gauge(name: string, value: string, share: number, { icon: picture, tip, level = true }: GaugeLook = {}): HTMLElement {
+  const node = element('p', 'gauge');
+  if (level) node.classList.add(share > 0.6 ? 'good' : share > 0.3 ? 'fair' : 'poor');
+  if (picture) node.append(icon(picture));
+  const bar = element('i', 'bar');
+  bar.style.setProperty('--share', String(Math.min(Math.max(share, 0), 1)));
+  node.append(element('span', 'gauge-name', name), ' ', element('strong', '', value), bar);
+  if (tip) node.dataset.tip = tip;
+  return node;
+}
+
+/** A number with its picture, for rows of facts. */
+export function fact(picture: IconName, name: string, value: string, tip?: string): HTMLElement {
+  const node = element('li', 'fact');
+  node.append(icon(picture), element('strong', '', value), ' ', element('span', '', name));
+  if (tip) node.dataset.tip = tip;
+  return node;
+}
+
+/** Text with its numbers in the little windows of a counter. */
+export function counter(text: string): (HTMLElement | string)[] {
+  return text.split(/(\d+)/).filter(Boolean).map((part) =>
+    (/\d/.test(part) ? element('span', 'window', part) : part));
+}
+
+/** A plate with the flag of a country. A click starts the game with it. */
+export function sideButton(side: string, choose: (side: string) => void, note = ''): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.action = 'play-side';
   button.dataset.side = side;
+  button.className = 'nation-plate';
   const flags = element('span', 'flag-pair');
-  flags.append(...flagIcons(side, 30));
-  button.append(flags, element('span', '', t('choice.play', { side: t(`side.${side}`) })));
+  flags.append(...flagIcons(side, 34));
+  button.setAttribute('aria-label', t('choice.play', { side: t(`side.${side}`) }));
+  button.append(flags, element('span', 'nation-name', t(`side.${side}`)), ...(note ? [element('small', '', note)] : []));
   button.style.setProperty('--side', sideLook[side]!.color);
   button.addEventListener('click', () => choose(side));
   return button;

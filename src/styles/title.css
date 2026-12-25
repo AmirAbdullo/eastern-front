@@ -1,0 +1,530 @@
+#title {
+  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+/* The map on the table, with one lamp over it */
+.backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: sepia(0.35) saturate(0.85) brightness(0.8);
+}
+
+#title::before {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 60% 42% at 22% 8%, rgb(10 12 11 / 0.75), transparent),
+    linear-gradient(90deg, rgb(10 12 11 / 0.72), transparent 55%),
+    linear-gradient(0deg, rgb(10 12 11 / 0.82), rgb(10 12 11 / 0.4) 45%, transparent 75%),
+    radial-gradient(ellipse 62% 70% at 66% 20%, rgb(255 214 138 / 0.2), transparent 60%, rgb(8 10 9 / 0.72) 130%);
+  content: '';
+}
+
+.title-box {
+  z-index: 1;
+  display: grid;
+  grid-template:
+    'masthead masthead' auto
+    'space space' minmax(1rem, 1fr)
+    'menu campaigns' auto
+    'menu briefing' auto
+    'note note' auto
+    'consent consent' auto / 16rem minmax(0, 1fr);
+  gap: 0 1.75rem;
+  padding: clamp(1rem, 3.2vh, 3rem) clamp(1.5rem, 4vw, 6rem);
+  overflow-y: auto;
+  outline: none;
+}
+
+.masthead {
+  grid-area: masthead;
+}
+
+.game-name {
+  width: fit-content;
+  background: var(--brass-grain), linear-gradient(180deg, #fbeec6 8%, var(--brass-300) 38%, #b58f49 60%, #8a6a30 88%);
+  background-clip: text;
+  color: transparent;
+  font: 400 clamp(5rem, 17vh, 11rem) / 0.9 var(--display);
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+  filter: drop-shadow(0 2px 0 rgb(20 15 5 / 0.9)) drop-shadow(0 8px 18px rgb(0 0 0 / 0.55));
+}
+
+.tagline {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin-top: 0.4rem;
+  color: var(--paper-100);
+  font: italic 400 1.1875rem / 1.3 var(--print);
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.9);
+}
+
+.tagline::before {
+  flex: none;
+  width: 3rem;
+  height: 2px;
+  background: var(--brass-400);
+  content: '';
+}
+
+/* ---------- What to do ---------- */
+
+.title-menu {
+  display: grid;
+  grid-area: menu;
+  align-self: end;
+  gap: 0.35rem;
+}
+
+.title-menu :is(a, button) {
+  justify-content: flex-start;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.9rem;
+  font: 400 1.375rem / 1.1 var(--display);
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.title-menu :is(a, button):not(.main-button) .icon {
+  color: var(--brass-400);
+}
+
+.title-menu .continue {
+  min-height: 4.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.continue .icon {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.continue strong {
+  display: block;
+  font-size: 1.875rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.unfinished {
+  display: block;
+  margin-top: 0.15rem;
+  font: 600 var(--size-small) / 1.15 var(--type);
+  letter-spacing: 0;
+  text-transform: none;
+  text-wrap: balance;
+}
+
+/* ---------- The dossiers on the table ---------- */
+
+.campaigns {
+  display: grid;
+  grid-area: campaigns;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.campaigns legend,
+.nations-title {
+  margin-bottom: 0.6rem;
+  padding: 0;
+  color: var(--brass-300);
+  font: 400 1.5rem / 1.1 var(--display);
+  letter-spacing: 0.05em;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.8);
+  text-transform: uppercase;
+}
+
+.campaign-choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-top: 0.6rem;
+  padding: 0.55rem 0.7rem 0.7rem;
+  background: var(--paper-grain), linear-gradient(180deg, #d8c79d, #c9b688);
+  box-shadow: inset 0 1px 0 rgb(255 252 240 / 0.7), inset 0 -2px 6px rgb(90 66 24 / 0.3), 0 3px 8px rgb(0 0 0 / 0.55);
+  color: var(--ink);
+  cursor: pointer;
+  filter: brightness(0.74) saturate(0.8);
+  transition: translate var(--calm) var(--out), filter var(--quick), box-shadow var(--quick);
+}
+
+/* The tab of the folder */
+.campaign-choice::before {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  width: 46%;
+  height: 0.6rem;
+  background: var(--paper-grain), #d8c79d;
+  box-shadow: inset 0 1px 0 rgb(255 252 240 / 0.7);
+  clip-path: polygon(0 0, calc(100% - 0.6rem) 0, 100% 100%, 0 100%);
+  content: '';
+}
+
+.campaign-choice:hover {
+  filter: brightness(0.92);
+  translate: 0 -0.2rem;
+}
+
+.campaign-choice:has(:checked) {
+  background: var(--paper-grain), linear-gradient(180deg, var(--paper-100), var(--paper-200));
+  box-shadow: inset 0 1px 0 #fffdf4, 0 0 0 2px var(--brass-400), 0 0 0 3px rgb(20 15 5 / 0.8), 0 10px 22px rgb(0 0 0 / 0.6);
+  filter: none;
+  translate: 0 -0.35rem;
+}
+
+.campaign-choice:has(:checked)::before {
+  bottom: calc(100% + 2px);
+  background: var(--brass-face);
+}
+
+.campaign-choice:has(:focus-visible) {
+  outline: 2px solid var(--pencil);
+  outline-offset: 5px;
+}
+
+.campaign-choice input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.dossier-words {
+  flex: 1;
+}
+
+.dossier-year {
+  display: block;
+  font: 400 3.25rem / 0.9 var(--display);
+  letter-spacing: 0.02em;
+}
+
+.dossier-name {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: var(--size-text);
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.dossier-line {
+  display: block;
+  min-height: 2.7em;
+  margin-top: 0.3rem;
+  color: #3d3322;
+  font: italic 400 0.8125rem / 1.35 var(--print);
+}
+
+/* A photograph with a white border, held by a clip */
+.photo {
+  position: relative;
+  display: block;
+  align-self: center;
+  width: 100%;
+  margin-top: 0.6rem;
+  padding: 0.25rem;
+  background: #f4efe0;
+  box-shadow: 0 1px 4px rgb(60 44 16 / 0.6);
+  rotate: -1.6deg;
+}
+
+.campaign-choice:nth-of-type(even) .photo {
+  rotate: 1.3deg;
+}
+
+.photo .picture {
+  display: block;
+  width: 100%;
+  border: 0;
+  box-shadow: none;
+  filter: sepia(0.35) contrast(1.05);
+}
+
+.photo::before {
+  position: absolute;
+  top: -0.5rem;
+  left: 58%;
+  width: 0.55rem;
+  height: 1.3rem;
+  border: 2px solid #8b9490;
+  border-radius: 0.3rem;
+  box-shadow: 0 1px 1px rgb(0 0 0 / 0.45);
+  rotate: 8deg;
+  content: '';
+}
+
+/* ---------- The briefing, and who to play ---------- */
+
+.briefing {
+  display: grid;
+  grid-area: briefing;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  gap: 1.5rem;
+  margin-top: 1rem;
+  padding: 0.6rem 0.9rem 0.8rem;
+  border: 12px solid transparent;
+  border-image: url('../art/frame.svg') 40 / 36px;
+  background: var(--iron-face);
+  background-clip: padding-box;
+  filter: drop-shadow(0 8px 18px rgb(0 0 0 / 0.5));
+}
+
+.orders {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.orders h2 {
+  color: var(--brass-300);
+  font-size: 1.5rem;
+  letter-spacing: 0.05em;
+}
+
+.tasks {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.tasks li {
+  padding-left: 0.9rem;
+  background: linear-gradient(var(--brass-400), var(--brass-400)) 0 0.45em / 0.35rem 0.35rem no-repeat;
+  font-weight: 700;
+}
+
+.rules,
+.countries {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-weight: 500;
+}
+
+.countries {
+  display: block;
+}
+
+/* Two or three to choose from need less room than what they have to do. */
+.briefing:has(.few) {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+.briefing .sides {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.briefing .sides.few {
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+}
+
+.briefing .nation-plate {
+  min-height: 5.25rem;
+}
+
+.briefing .few .nation-plate {
+  min-height: 9rem;
+}
+
+.briefing .few .nation-name {
+  margin-top: 0.5rem;
+  font-size: 1.75rem;
+}
+
+.briefing .few .flag-pair {
+  scale: 1.2;
+}
+
+.note {
+  grid-area: note;
+}
+
+#title .note {
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.9rem;
+  border-left: 3px solid var(--amber);
+  background: var(--iron-face);
+  box-shadow: 0 3px 10px rgb(0 0 0 / 0.5);
+}
+
+#title .note:empty {
+  display: none;
+}
+
+.consent {
+  display: flex;
+  grid-area: consent;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  margin-top: 0.75rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--edge);
+  background: var(--iron-face);
+  box-shadow: var(--bevel);
+}
+
+.consent p {
+  flex: 1 1 20rem;
+}
+
+.consent .more {
+  display: flex;
+  gap: 0.4rem;
+}
+
+/* ---------- Narrower, or lower ---------- */
+
+@media (max-width: 1240px) {
+  /* One column. What the game is opened for comes first, the rest of the menu last. */
+  .title-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 0.4rem;
+  }
+
+  .title-menu {
+    display: contents;
+  }
+
+  .masthead,
+  .campaigns,
+  .briefing,
+  .title-menu .continue,
+  #title :is(.note, .consent) {
+    flex: 1 0 100%;
+  }
+
+  .title-menu .continue {
+    margin: 1rem 0 0;
+  }
+
+  .campaigns {
+    order: 1;
+    margin-top: 1rem;
+  }
+
+  .briefing {
+    order: 1;
+  }
+
+  .title-menu > :not(.continue) {
+    flex: 1 1 11rem;
+    order: 2;
+  }
+
+  #title :is(.note, .consent) {
+    order: 3;
+  }
+}
+
+@media (max-width: 900px) {
+  .game-name {
+    font-size: clamp(3.75rem, 19vw, 9rem);
+  }
+
+  .briefing:has(.few) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .campaigns {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem 0.6rem;
+  }
+
+  /* The photo next to the words, so that the countries are in sight as well. */
+  .campaign-choice {
+    flex-direction: row;
+    gap: 0.5rem;
+  }
+
+  .photo {
+    flex: none;
+    align-self: end;
+    width: 44%;
+    margin: 0;
+  }
+
+  .briefing {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .title-box {
+    padding: 0.75rem 0.75rem 1.25rem;
+  }
+
+  .title-menu > :not(.continue) {
+    flex-basis: 100%;
+  }
+
+  .game-name {
+    /* The menu button is next to it. */
+    font-size: min(17vw, 5rem);
+  }
+
+  .tagline {
+    font-size: 0.8125rem;
+  }
+
+  .tagline::before {
+    display: none;
+  }
+
+  .campaign-choice {
+    padding: 0.4rem 0.5rem 0.5rem;
+  }
+
+  .campaign-choice .photo,
+  .dossier-line {
+    display: none;
+  }
+
+  .dossier-year {
+    font-size: 2.5rem;
+  }
+
+  .dossier-name {
+    font-size: 0.9375rem;
+    letter-spacing: 0.01em;
+  }
+
+  .briefing {
+    padding: 0.5rem 0.75rem 0.75rem;
+  }
+
+  .briefing .sides {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .briefing .few .nation-plate {
+    min-height: 6.5rem;
+  }
+
+  .briefing .few .flag-pair {
+    scale: 1;
+  }
+}

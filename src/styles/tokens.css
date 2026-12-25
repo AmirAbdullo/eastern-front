@@ -1,0 +1,79 @@
+:root {
+  /* Iron is what everything is built from. */
+  --iron-950: #0f1211;
+  --iron-900: #161a19;
+  --iron-800: #1e2322;
+  --iron-700: #2a302e;
+  --iron-600: #3a4240;
+  --iron-500: #525c58;
+
+  /* Brass is for what can be used and what matters. */
+  --brass-200: #f3dfae;
+  --brass-300: #e2c27c;
+  --brass-400: #c9a45c;
+  --brass-500: #a8843f;
+  --brass-700: #6d5425;
+  --brass-900: #3a2d14;
+
+  /* Paper is for what somebody tells you. */
+  --paper-100: #efe6cf;
+  --paper-200: #e0d3b4;
+  --paper-400: #b9a981;
+  --paper-sheet: #e6dbc0;
+  --ink: #23201a;
+  --ink-soft: #5a4c33;
+
+  --text: #ece6d6;
+  --text-soft: #b3b1a2;
+  --red: #b8432f;
+  --red-bright: #ec7a5f;
+  /* Red words on a lit plate, where the bright red is too dark to read */
+  --red-text: #ffb29e;
+  --green: #6f8f3f;
+  --green-bright: #a9cf62;
+  --amber: #dd9f33;
+  /* Only for what is picked on a map, and for the keyboard. */
+  --pencil: #ffe14d;
+
+  --display: 'League Gothic Variable', 'Sofia Sans Condensed Variable', Impact, sans-serif;
+  --type: 'Sofia Sans Condensed Variable', 'Arial Narrow', sans-serif;
+  --print: 'Libre Caslon Text', Georgia, serif;
+
+  --size-title: 2.25rem;
+  --size-head: 1.75rem;
+  --size-sub: 1.3125rem;
+  --size-text: 1.0625rem;
+  --size-small: 0.9375rem;
+  --size-label: 0.8125rem;
+
+  /* Surfaces: the grain goes over a color. */
+  --iron-grain: url('../art/iron.png');
+  --brass-grain: url('../art/brass.png');
+  --paper-grain: url('../art/paper.png');
+  --iron-face: var(--iron-grain), linear-gradient(180deg, var(--iron-800), var(--iron-900));
+  --iron-plate: var(--iron-grain), linear-gradient(180deg, #353d3a, var(--iron-700) 45%, #242a28);
+  --brass-face: var(--brass-grain), linear-gradient(180deg, #edd394, var(--brass-400) 48%, #b38f49 52%, var(--brass-500));
+
+  /* A bevel is one light line above and one dark line below, never a glow. */
+  --bevel: inset 0 1px 0 rgb(255 255 255 / 0.13), inset 0 -1px 0 rgb(0 0 0 / 0.45);
+  --sunk: inset 0 2px 4px rgb(0 0 0 / 0.6), inset 0 0 0 1px rgb(0 0 0 / 0.5), 0 1px 0 rgb(255 255 255 / 0.07);
+  --edge: #080a09;
+  --brass-line: rgb(168 132 63 / 0.55);
+
+  --quick: 150ms;
+  --calm: 220ms;
+  --out: cubic-bezier(0.2, 0.7, 0.3, 1);
+
+  /* The least height of what can be pressed. A finger needs 44 pixels, a mouse does not. */
+  --press: 2.25rem;
+
+  color-scheme: dark;
+  /* Grows with the window, but not past what fits in its height. */
+  font-size: clamp(100%, calc(50% + min(0.55vw, 0.98vh)), 137.5%);
+}
+
+@media (any-pointer: coarse), (max-width: 900px) {
+  :root {
+    --press: 2.75rem;
+  }
+}

@@ -1,0 +1,411 @@
+/* The panel of the campaign: a dossier of what is picked, orders for it, and the lists */
+
+#campaign .details {
+  flex: 0 1 auto;
+  min-height: 15.5rem;
+  max-height: 27rem;
+}
+
+/* ---------- What a country is to the player ---------- */
+
+.relation {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.25rem 0.55rem;
+  border-left: 3px solid var(--iron-500);
+  background: rgb(0 0 0 / 0.25);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.relation.war {
+  border-color: var(--red);
+  background: linear-gradient(90deg, rgb(184 67 47 / 0.32), rgb(184 67 47 / 0.06));
+  color: var(--red-text);
+}
+
+.relation.friend {
+  border-color: var(--green);
+  background: linear-gradient(90deg, rgb(111 143 63 / 0.32), rgb(111 143 63 / 0.06));
+  color: #cfe79f;
+}
+
+/* ---------- An army in a region, or one side of a battle ---------- */
+
+.force {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem 0.75rem;
+  padding: 0.5rem 0.6rem 0.55rem;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  background: var(--iron-plate);
+  box-shadow: var(--bevel);
+}
+
+.force > :not(.gauge) {
+  grid-column: 1 / -1;
+}
+
+.force-head {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.force-head strong {
+  margin-left: auto;
+}
+
+.losses {
+  font-size: var(--size-small);
+}
+
+/* A tug of war between two colors */
+.versus {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.18), transparent 50%), linear-gradient(90deg, var(--one) calc(var(--share) * 100%), var(--other) 0);
+  box-shadow: 0 0 0 1px var(--brass-700);
+  color: #fff;
+  font: 400 1.25rem / 1.2 var(--display);
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 2px #000;
+}
+
+.versus::after {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  left: calc(var(--share) * 100%);
+  width: 3px;
+  background: var(--brass-200);
+  box-shadow: 0 0 3px #000;
+  translate: -50% 0;
+  content: '';
+}
+
+.versus strong {
+  font-weight: 400;
+}
+
+/* ---------- Orders ---------- */
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.3rem;
+}
+
+.actions:not(:has(button:not([hidden]))) {
+  display: none;
+}
+
+.actions .fight {
+  grid-column: 1 / -1;
+  min-height: 3rem;
+  font: 400 1.5rem / 1 var(--display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.declare {
+  color: var(--red-text);
+}
+
+/* ---------- An army and its plan ---------- */
+
+.army-head {
+  position: relative;
+  padding-left: 0.9rem;
+}
+
+.army-head::before {
+  position: absolute;
+  inset: 0.1rem auto 0.55rem 0;
+  width: 0.35rem;
+  background: var(--army);
+  box-shadow: 0 0 0 1px var(--edge);
+  content: '';
+}
+
+.army:not([hidden]) {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.tools,
+.stances,
+.assign:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.tools button {
+  flex: 1 1 40%;
+  justify-content: flex-start;
+}
+
+.tools .run {
+  flex-basis: 100%;
+  justify-content: center;
+  min-height: 2.75rem;
+  font: 400 1.5rem / 1 var(--display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.tools button:not(.run) .icon {
+  color: var(--brass-400);
+}
+
+/* Three positions of one lever */
+.stances {
+  gap: 0;
+  padding: 0.2rem;
+  border-radius: 2px;
+  background: rgb(0 0 0 / 0.35);
+  box-shadow: var(--sunk);
+}
+
+.stances button {
+  flex: 1 1 25%;
+  padding-inline: 0.4rem;
+}
+
+.stances button:not([aria-pressed='true'], :hover) {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  color: var(--text-soft);
+}
+
+.assign button {
+  flex: 1 1 5.5rem;
+}
+
+.assign .chip {
+  flex: 0 0 var(--press);
+  padding: 0;
+  border-bottom: 0.25rem solid var(--army);
+  font-size: 1.125rem;
+}
+
+/* ---------- Training ---------- */
+
+.train:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.train button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.1rem;
+  min-height: 4.25rem;
+  padding: 0.3rem 0.1rem;
+  font-size: var(--size-small);
+}
+
+.train .symbol {
+  width: 1.6rem;
+  height: 1.6rem;
+  color: var(--brass-400);
+}
+
+.train [aria-disabled='true'] .symbol {
+  color: inherit;
+}
+
+.train .ready {
+  font-size: var(--size-label);
+}
+
+.train p {
+  grid-column: 1 / -1;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.train p:empty {
+  display: none;
+}
+
+/* ---------- Lists ---------- */
+
+/* Leaves the room to the unit list. */
+.dispatches:has(.report:empty) {
+  display: none;
+}
+
+.battle-row .symbol {
+  color: var(--text);
+}
+
+.battle-row.good .unit-status {
+  color: var(--green-bright);
+}
+
+.battle-row.bad .unit-status {
+  color: var(--red-text);
+}
+
+.battle-row .unit-status {
+  font: 400 1.25rem / 1 var(--display);
+  letter-spacing: 0.03em;
+}
+
+.badge {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.22), transparent 50%), var(--army);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25);
+  color: #fff;
+  font: 400 1.125rem / 1 var(--display);
+  text-shadow: 0 0 2px #000, 0 1px 1px #000;
+}
+
+/* ---------- Dispatches ---------- */
+
+.news {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding-left: 2rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: var(--size-small);
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: left;
+  text-shadow: none;
+}
+
+.news .icon {
+  float: left;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0.05rem 0 0 -1.5rem;
+  color: var(--ink-soft);
+}
+
+.news:is(.war, .battleLost, .regionLost) .icon {
+  color: #9c2f1c;
+}
+
+.news:is(.battleWon, .regionTaken, .unit, .factory) .icon {
+  color: #47611f;
+}
+
+button.news:not(:disabled):hover {
+  background: rgb(109 84 37 / 0.16);
+  color: #000;
+  filter: none;
+}
+
+button.news:not(:disabled):active {
+  box-shadow: none;
+  filter: none;
+}
+
+.news-day {
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+
+@media (max-width: 900px) {
+  #campaign aside {
+    gap: 0.45rem;
+    max-height: 48dvh;
+    padding: 0.6rem 0.75rem;
+  }
+
+  #campaign .details {
+    min-height: 0;
+    max-height: 12rem;
+  }
+
+  #campaign .list-title {
+    display: none;
+  }
+
+  /* One row that moves sideways */
+  #campaign .units {
+    flex: none;
+    grid-auto-columns: max-content;
+    grid-auto-flow: column;
+    margin: 0;
+    padding: 1px 1px 0.3rem;
+    overflow: auto hidden;
+  }
+
+  #campaign .units:empty {
+    display: none;
+  }
+
+  .tools button:not(.run, .recruits, .disband) {
+    flex: 1 1 22%;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.15rem;
+    padding: 0.3rem 0.2rem;
+    font-size: var(--size-small);
+  }
+
+  .tools .run {
+    min-height: 2.75rem;
+  }
+
+  /* While something is drawn, the map gets the room. */
+  .army.drawing .stances,
+  .army.drawing button:not([data-tool][aria-pressed='true']) {
+    display: none;
+  }
+
+  /* The slips at the top of the map say what is new. The list is here while nothing is picked. */
+  #campaign aside:not(:has(.note-paper)) .dispatches {
+    display: none;
+  }
+
+  #campaign .dispatches > h2 {
+    display: none;
+  }
+
+  #campaign .report {
+    height: 4.25rem;
+  }
+
+  .train button {
+    min-height: 3.25rem;
+  }
+
+  .train .symbol {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  #campaign .details {
+    max-height: 10rem;
+  }
+
+  .dossier-head h2 {
+    font-size: 1.75rem;
+  }
+}

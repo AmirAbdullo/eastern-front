@@ -31,8 +31,8 @@ export default defineConfig({
         description: texts['app.description'],
         lang: 'en',
         categories: ['games'],
-        theme_color: '#232a22',
-        background_color: '#232a22',
+        theme_color: '#161a19',
+        background_color: '#161a19',
         icons: [
           { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
