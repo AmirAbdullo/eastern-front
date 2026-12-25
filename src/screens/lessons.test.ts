@@ -40,6 +40,10 @@ describe('the lessons', () => {
     }
   });
 
+  it('let go of the region when the button is only there without one', () => {
+    for (const { show, clears } of lessons) if (show === '[data-action=organize]') expect(clears).toBe(true);
+  });
+
   it('go on one by one as the player does what they ask', () => {
     let desk = start();
     expect(lessonNow(desk, 0)).toBe(at('welcome'));

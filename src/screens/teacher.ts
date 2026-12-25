@@ -41,6 +41,8 @@ export function switchHints(on: boolean): void {
 /** What the teacher can do to the game. */
 export interface Class {
   pause(): void;
+  /** Lets go of whatever is picked. */
+  clear(): void;
   /** Moves the map so that a region can be seen next to the card. */
   reveal(region: string, card: DOMRect): void;
   /** The tutorial is over, or the player has had enough. */
@@ -120,9 +122,10 @@ export function teach(desk: Desk | null): void {
   coach.sit(document.querySelector<HTMLElement>('#production[open] .board-body, #focuses[open] .board-body') ?? document.body, desk.screen);
   if (at !== null) {
     at = lessonNow(desk, at);
-    const { id, holds } = lessons[at]!;
+    const { id, holds, clears } = lessons[at]!;
     if (shown !== id) {
       if (holds) room?.pause();
+      if (clears) room?.clear();
       coach.show(lessonCard(at));
       shown = id;
       revealed = null;

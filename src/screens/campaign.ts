@@ -364,6 +364,7 @@ export async function startTutorial(): Promise<void> {
   looked = false;
   beginLessons({
     pause: () => clock.paused || clock.setPaused(true),
+    clear: () => select(null),
     reveal,
     leave(finished) {
       count('tutorial_end', { finished });
@@ -394,11 +395,8 @@ function reveal(region: string, card: DOMRect): void {
 /** Takes the campaign off the table. The one that this browser keeps stays where it is. */
 function closeCampaign(): void {
   for (const dialog of document.querySelectorAll('dialog[open]')) (dialog as HTMLDialogElement).close();
-  clock.setPaused(true);
-  dropMatch();
-  player = null;
   world = worlds[0]!;
-  campaign = newState();
+  open({ player: null, campaign: newState() });
 }
 
 function refresh(): void {
@@ -934,7 +932,7 @@ export async function loadCampaign(save: SavedCampaign): Promise<void> {
 }
 
 /** Puts a campaign on the map in place of the one before. */
-function open(next: SavedCampaign): void {
+function open(next: Pick<SavedCampaign, 'campaign'> & { readonly player: string | null }): void {
   dropMatch();
   stopLessons();
   ({ campaign, player } = next);

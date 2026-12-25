@@ -33,6 +33,8 @@ export interface Lesson {
   readonly then?: string;
   /** Time stops when the lesson begins. The player can start it again. */
   readonly holds?: boolean;
+  /** Nothing is picked when the lesson begins, because its button is in the panel for the whole front. */
+  readonly clears?: boolean;
   /** Only reading: a button leads on. */
   readonly read?: boolean;
   /** The player has done what it asks for, or it no longer matters. */
@@ -76,7 +78,7 @@ export const lessons: readonly Lesson[] = [
   { id: 'lines', holds: true, done: (desk) => desk.board !== 'production' },
   { id: 'train', region: 'stalingrad', holds: true, show: '[data-action=train]', done: ({ campaign, player }) => campaign.training.some(({ side }) => side === player) },
   { id: 'take', region: 'rostov', done: (desk) => holds(desk, 'rostov') },
-  { id: 'plan', show: '[data-action=organize]', holds: true, done: ({ campaign, player }) => campaign.groups.some(({ side }) => side === player) },
+  { id: 'plan', show: '[data-action=organize]', holds: true, clears: true, done: ({ campaign, player }) => campaign.groups.some(({ side }) => side === player) },
   { id: 'finish', region: 'stalino', done: ({ campaign }) => campaign.winner !== null },
   { id: 'over', read: true },
 ];

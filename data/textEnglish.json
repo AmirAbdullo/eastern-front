@@ -1291,7 +1291,7 @@
   "lesson.take": "Take Rostov",
   "lesson.take.text": "Let the clock run until the city is yours. If an attack breaks off, let the units rest for a few days and send them again.",
   "lesson.plan": "Let your armies think",
-  "lesson.plan.text": "Rostov is yours! In a long war you do not lead every unit yourself. Click “Set up armies” and your generals hold the front for you.",
+  "lesson.plan.text": "Rostov is yours! In a long war you do not lead every unit yourself. Click “Set up armies along the front” and your generals hold it for you. If a region is picked, click the sea first.",
   "lesson.finish": "Go on to Stalino",
   "lesson.finish.text": "Pick an army, choose the arrow and draw it from Rostov to Stalino. Then let it advance. Or send the units yourself, as before.",
   "lesson.over": "You are ready",
