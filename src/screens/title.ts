@@ -26,6 +26,12 @@ const picker = part<HTMLInputElement>(screen, 'file-picker');
 const note = part(screen, 'note');
 const question = part<HTMLDialogElement>(screen, 'question');
 
+/** Says it under the name of the game. What was pressed can be far below that. */
+function tell(text: string): void {
+  note.textContent = text;
+  if (text) note.scrollIntoView({ block: 'nearest' });
+}
+
 /** The campaign to go on with: the open one, or the one this browser has kept. */
 let unfinished: SavedCampaign | null = null;
 /** The campaign the player is looking at. */
@@ -45,7 +51,7 @@ export function showTitle(): void {
   if (unfinished) {
     part(go, 'unfinished').textContent = t('title.continue', aboutUnfinished(unfinished));
   }
-  note.textContent = !savesWork() ? t('title.noStorage') : saveUnreadable() ? t(`title.${saveUnreadable()!}`) : '';
+  tell(!savesWork() ? t('title.noStorage') : saveUnreadable() ? t(`title.${saveUnreadable()!}`) : '');
   askForMap();
   draw();
 }
@@ -83,7 +89,7 @@ const choices = worlds.map(({ scenario: { id } }) => {
     element('span', 'dossier-line', t(`campaign.${id}.line`)),
   );
   const photo = element('span', 'photo');
-  photo.append(productPicture(line, nation, 128));
+  photo.append(productPicture(line, nation, 300));
   label.append(input, words, photo);
   return { id, label, input };
 });
@@ -216,7 +222,7 @@ async function opened(campaign: Promise<void>): Promise<void> {
   try {
     await campaign;
   } catch (error) {
-    note.textContent = t('title.noMap');
+    tell(t('title.noMap'));
     throw error;
   }
 }
@@ -241,7 +247,7 @@ saveFile.addEventListener('click', () => {
   if (!unfinished) return;
   const { scenarioId, tick } = unfinished.campaign;
   download(unfinished, `eastern-front-${dayOf(worldOf(scenarioId), tick)}.json`);
-  note.textContent = t('title.saved');
+  tell(t('title.saved'));
 });
 
 part(screen, 'load-file').addEventListener('click', () => picker.click());
@@ -257,9 +263,9 @@ async function openFile(): Promise<void> {
     save = readSave(await file.text(), worlds);
   } catch (error) {
     if (!(error instanceof BadSaveError || error instanceof DOMException)) throw error;
-    note.textContent = t(error instanceof BadSaveError && error.outdated ? 'title.oldFile' : 'title.badFile', { file: file.name });
+    tell(t(error instanceof BadSaveError && error.outdated ? 'title.oldFile' : 'title.badFile', { file: file.name }));
     return;
   }
-  if (save.campaign.winner) note.textContent = t('title.finishedFile', { file: file.name });
+  if (save.campaign.winner) tell(t('title.finishedFile', { file: file.name }));
   else if (await mayReplace()) await opened(loadCampaign(save));
 }
