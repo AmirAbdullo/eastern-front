@@ -70,7 +70,7 @@ export interface StageFrame {
   readonly wrecks: readonly Wreck[];
   readonly marks: readonly Mark[];
   readonly effects: readonly Effect[];
-  /** What has come up since the last frame. */
+  /** What has come up since the last frame, without what nobody was there to see. */
   readonly cues: readonly Cue[];
   /** Whether the next moment looks different. */
   readonly busy: boolean;
@@ -96,6 +96,8 @@ const FLOAT_MS = 1350;
 const KICK_MS = 260;
 const SHAKE_MS = 260;
 const FLASH_MS = 130;
+/** Sounds and shakes that are later than this belong to something that was missed: no frame ran in a hidden tab. */
+const STALE_MS = 300;
 const GLOW_MS = 150;
 /** The moment between the hit that destroys a unit and the blast. */
 const HOLD_MS = 130;
@@ -462,7 +464,7 @@ export function createStage(ruleset: Ruleset): Stage {
         wrecks: [...wrecks.values()].filter(({ from }) => now >= from),
         marks: marks.filter(({ from }) => now >= from),
         effects: effects.filter(({ start }) => now >= start).map(({ start, end, make }) => make((now - start) / (end - start))),
-        cues: due.map(({ cue: what }) => what),
+        cues: due.filter(({ at }) => at > now - STALE_MS).map(({ cue: what }) => what),
         busy: effects.length > 0 || kicks.length > 0 || losses.size > 0 || tracks.size > 0 || glows.length > 0 || cues.length > 0,
         acting: now < until,
       };

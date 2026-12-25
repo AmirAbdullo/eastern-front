@@ -29,7 +29,9 @@ const SOUNDS: Readonly<Record<Moment, SoundName>> = {
   medal: 'medal',
 };
 
-/** The one place where the battle makes noise. */
+const screen = document.querySelector<HTMLElement>('#battle')!;
+
+/** The one place where the battle makes noise. It goes on while the player looks at another screen, but nobody hears it there. */
 export function sound(moment: Moment): void {
-  play(SOUNDS[moment]);
+  if (!screen.hidden) play(SOUNDS[moment]);
 }
