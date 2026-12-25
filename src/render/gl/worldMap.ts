@@ -126,9 +126,6 @@ export async function createGlMap(): Promise<GlMap | null> {
       yield;
     }
     const ground = yield* createGround(shapes, pictures);
-    ground.update(renderer, scene, resolutionNow(), null);
-    yield;
-    yield* prepareLabels(state, shapes, rules);
     // Two at most: the campaign that is open, and the one on the title
     if (grounds.size > 1) {
       const [oldest, old] = [...grounds][0]!;
@@ -136,7 +133,12 @@ export async function createGlMap(): Promise<GlMap | null> {
       old.destroy();
       grounds.delete(oldest);
     }
+    // Kept from here on, also when somebody looks at another map before the rest is done.
     grounds.set(shapes, ground);
+    yield;
+    ground.update(renderer, scene, resolutionNow(), null);
+    yield;
+    yield* prepareLabels(state, shapes, rules);
   }
   let work: { readonly shapes: WorldShapes; readonly steps: Generator<void> } | null = null;
 
@@ -153,8 +155,11 @@ export async function createGlMap(): Promise<GlMap | null> {
     canvas,
     prepare(scene) {
       const { shapes } = scene;
-      if (lost || grounds.has(shapes)) return true;
-      if (work?.shapes !== shapes) work = { shapes, steps: steps(scene) };
+      if (lost) return true;
+      if (work?.shapes !== shapes) {
+        if (grounds.has(shapes)) return true;
+        work = { shapes, steps: steps(scene) };
+      }
       const until = performance.now() + STEP;
       while (!work.steps.next().done) if (performance.now() > until) return false;
       work = null;
