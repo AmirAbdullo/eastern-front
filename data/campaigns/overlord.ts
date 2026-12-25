@@ -20,7 +20,7 @@ export const overlord: CampaignScenario = {
   // America, and what is left of Germany's east
   imports: {
     allies: { steel: 12, oil: 14, rubber: 10 },
-    germany: { steel: 12, oil: 8, rubber: 4 },
+    germany: { steel: 7, oil: 4, rubber: 2 },
   },
   stock: { germany: { guns: 31, artillery: 10, tanks: 16, planes: 8 } },
   ...takePart({

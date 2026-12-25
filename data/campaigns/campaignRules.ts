@@ -54,7 +54,7 @@ export const campaignRules: CampaignRules = {
   },
   combat: {
     pace: 3.6,
-    bite: 0.028,
+    bite: 0.025,
     width: 5,
     flank: 2,
     guns: 3,

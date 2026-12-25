@@ -12,6 +12,8 @@ export const grandCampaign: CampaignScenario = {
   startDate: '1941-06-22',
   // Alexandria stands for the Suez Canal.
   goals: { germany: ['moscow', 'alexandria'], ussr: ['berlin'], allies: ['berlin'] },
+  landing: 0.4,
+  loading: 12,
   landings: ['allies'],
   deadline: { date: '1945-05-08', winner: 'germany' },
   surprised: { ...barbarossa.surprised!, until: '1941-10-01' },
@@ -20,9 +22,9 @@ export const grandCampaign: CampaignScenario = {
     ...barbarossa.focuses,
     allies: { tree: 'uk', done: doneBy('uk', 'eng.standards', 'eng.desert', 'eng.combined', 'eng.guns', 'eng.steel') },
   },
-  // Swedish ore; the Urals and Baku; America and the Empire
+  // Swedish ore and Romanian oil; the Urals and Baku; America and the Empire
   imports: {
-    germany: { steel: 5 },
+    germany: { steel: 14, oil: 3, rubber: 3 },
     ussr: { steel: 14, oil: 8, rubber: 2 },
     allies: { steel: 6, oil: 6, rubber: 8 },
   },
