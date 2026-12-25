@@ -394,7 +394,7 @@ Every file has exactly one owner. Wishes go to the owner, as a patch if you like
 | 5 | everyone | score, fix, repeat |
 
 - Whoever comes later in a stage merges what is there first and proves again.
-- In every stage, the results of the automatic campaigns are identical to those before, and `src/core`, `src/ai` and `data/campaigns` do not change.
+- In every stage, the results of the automatic campaigns are identical to those before (`outcomes.mjs`), and `src/core`, `src/ai` and `data/campaigns` do not change.
 - At the end: `npm run check`, `npm test`, desktop Lighthouse 95+, a new `title-map.webp`.
 
 **The start screen stays light.** `src/render/{graphics,lod}.ts`, `data/mapLook.ts` and everything in `gl/` load only with the map. Nothing that the start screen loads may import them. E: the menu needs `graphics.ts` on the title, so load that section when it opens. `steering.ts` and `motion.ts` may load at once.
@@ -465,6 +465,8 @@ Vite allows one preview for each project, so the second one needs `--bypass-lock
 | `maps.mjs <url> <outdir>` | five campaigns one after the other in one page |
 | `bytes.mjs <url>` | what the start screen loads |
 | `save.mjs` | makes the late war anew, in the east and in the world |
+| `sheet.mjs <url> <outdir> [words]` | all pictures of section 5 in 2560x1440, always with the same cameras. About four minutes |
+| `outcomes.mjs` | whether the rules and the computer player still do exactly what they did: plays seven campaigns for 400 days and compares the end with `outcomes.json`. Under a minute, no Chrome |
 
 - **The late war** is played by the computer on first use (about 15 s) and kept in `node_modules/.cache/look`. It always comes out the same. It changes when the rules or the computer player change, so take both sets of pictures with the same one.
 - **`--date`** changes only the tick: the armies stay where they are. That is meant for looking at seasons.
@@ -481,7 +483,7 @@ Vite allows one preview for each project, so the second one needs `--bypass-lock
 | D | tests of the camera; the tour; `speed.mjs` at 1.8 with trees |
 | E | the pictures of section 5; `--armies` at .8 and 2.5; `bytes.mjs` after the menu |
 
-Everyone, before every merge: `npx tsc --noEmit`, `npx tsc -p tsconfig.core.json`, `npm run -s check`, `npx vite build`, and the tests, in four parts if the computer is busy (`npx vitest run --shard=1/4`).
+Everyone, before every merge: `node scripts/look/outcomes.mjs`, `npx tsc --noEmit`, `npx tsc -p tsconfig.core.json`, `npm run -s check`, `npx vite build`, and the tests, in four parts if the computer is busy (`npx vitest run --shard=1/4`).
 
 ## 7. Risks and what to do then
 
