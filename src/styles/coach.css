@@ -85,15 +85,19 @@
   outline-color: var(--ink);
 }
 
-/* No bar on top there */
+/* Where a battle map has the least to show */
 .coach[data-screen='battle'] {
-  top: 4.75rem;
-}
-
-/* Inside a board it lies over the board's lower corner, away from what is being explained. */
-dialog .coach {
   top: auto;
   bottom: 0.9rem;
+  left: 5rem;
+}
+
+/* Inside a board it is the first thing to read, not something on top of the rest. */
+dialog .coach {
+  position: static;
+  width: auto;
+  margin-bottom: 0.6rem;
+  filter: none;
 }
 
 .coached {
@@ -158,6 +162,16 @@ dialog .coach {
     left: 0.4rem;
     width: calc(100vw - 0.8rem);
     padding: 0.3rem 0.6rem 0.4rem;
+  }
+
+  .coach[data-screen='battle'] {
+    top: 0.4rem;
+    bottom: auto;
+    left: 0.4rem;
+  }
+
+  dialog .coach {
+    width: auto;
   }
 
   .coach h2 {

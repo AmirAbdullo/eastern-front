@@ -69,14 +69,13 @@ interface Stroke {
   readonly uniforms: { uWidth: number; uLeast: number; uShift: number; uFrom: number; uPixel: number; uSoft: number; uTime: number; uColor4: Float32Array; uDash: Float32Array };
 }
 
-function strokeOf(geometry: Geometry, color: string, alpha: number, { width, least = 1, soft = 0, add = false }: { width: number; least?: number; soft?: number; add?: boolean }): Stroke {
+function strokeOf(geometry: Geometry, color: string, alpha: number, { width, least = 1, soft = 0 }: { width: number; least?: number; soft?: number }): Stroke {
   const [r, g, b] = mixOf(color, color, 0);
   const group = new UniformGroup({
     uWidth: f32(width), uLeast: f32(least), uShift: f32(0), uFrom: f32(0), uPixel: f32(1), uSoft: f32(soft), uTime: f32(0),
     uColor4: vec(r / 255, g / 255, b / 255, alpha), uDash: vec(0, 0, 0),
   });
   const mesh = new Mesh({ geometry, shader: new Shader({ glProgram: ribbonProgram(), resources: { stroke: group } }) });
-  if (add) mesh.blendMode = 'add';
   return { mesh, uniforms: group.uniforms as Stroke['uniforms'] };
 }
 
@@ -188,11 +187,11 @@ export function createGround(shapes: WorldShapes, pictures: Pictures): Ground {
   }
 
   function clear(spot: Container): void {
-    for (const child of spot.removeChildren() as Mesh<Geometry, Shader>[]) {
-      const { geometry } = child;
-      child.destroy();
-      geometry.destroy(true);
-    }
+    const old = spot.removeChildren() as Mesh<Geometry, Shader>[];
+    // A line and its dark edge share their shape.
+    const outlines = new Set(old.map(({ geometry }) => geometry));
+    for (const child of old) child.destroy();
+    for (const geometry of outlines) geometry.destroy(true);
   }
 
   let dynamic: Stroke[] = [];
@@ -230,7 +229,7 @@ export function createGround(shapes: WorldShapes, pictures: Pictures): Ground {
     for (const [id, color, width] of [[focus, '#fff4d6', 1.6], [selected, '#ffe14d', 2.4]] as const) {
       if (id === null || (id === selected && color === '#fff4d6')) continue;
       const { geometry } = ribbons(shapes.regions.get(id)!.outline.map((points) => ({ points, closed: true })));
-      for (const stroke of [strokeOf(geometry, color, 0.5, { width: 16, least: 9, soft: 1.8, add: true }), strokeOf(geometry, color, 0.95, { width: width * 1.3, least: width })]) {
+      for (const stroke of [strokeOf(geometry, '#1c1206', 0.55, { width: width * 1.3 + 2, least: width + 2 }), strokeOf(geometry, color, 0.95, { width: width * 1.3, least: width })]) {
         dynamic.push(stroke);
         marked.addChild(stroke.mesh);
       }

@@ -108,8 +108,8 @@ export function teach(desk: Desk | null): void {
     shown = null;
     return;
   }
-  // What is on top of the map would cover the card, or could not be used while it shows.
-  coach.sit(document.querySelector<HTMLElement>('dialog[open]:not(.question)') ?? document.body, desk.screen);
+  // Nothing outside of an open board can be used, so the card moves in with it.
+  coach.sit(document.querySelector<HTMLElement>('#production[open] .board-body, #focuses[open] .board-body') ?? document.body, desk.screen);
   if (at !== null) {
     at = lessonNow(desk, at);
     const { id, holds } = lessons[at]!;

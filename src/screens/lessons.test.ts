@@ -5,6 +5,8 @@ import { playTick } from '../ai/strategic';
 import { applyOrder } from '../core/campaign/orders';
 import type { Order } from '../core/campaign/types';
 import { armyIn, createCampaign } from '../core/campaign/world';
+import page from '../../index.html?raw';
+import panel from '../render/campaignPanel.ts?raw';
 import { hasText } from '../text';
 import { hintNow, hints, lessonNow, lessons, opening, type Desk } from './lessons';
 
@@ -27,6 +29,14 @@ describe('the lessons', () => {
     for (const { id, region } of lessons) {
       expect(hasText(`lesson.${id}`) && hasText(`lesson.${id}.text`), id).toBe(true);
       if (region) expect(world.scenario.regions[region], region).toBeDefined();
+    }
+  });
+
+  it('point to buttons that are there', () => {
+    for (const { show } of [...lessons, ...hints]) {
+      if (!show) continue;
+      const action = /^\[data-action=([a-z-]+)\]$/.exec(show)![1]!;
+      expect(page.includes(`data-action="${action}"`) || panel.includes(`dataset.action = '${action}'`), action).toBe(true);
     }
   });
 

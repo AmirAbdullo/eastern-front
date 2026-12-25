@@ -5,6 +5,10 @@
 }
 
 /* The map on the table, with one lamp over it */
+#title .gl-map {
+  filter: sepia(0.35) saturate(0.85) brightness(0.8);
+}
+
 .backdrop {
   position: absolute;
   inset: 0;

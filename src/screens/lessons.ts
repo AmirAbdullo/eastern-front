@@ -63,7 +63,7 @@ export const lessons: readonly Lesson[] = [
   { id: 'pincer', region: 'stavropol', holds: true, done: (desk) => marching(desk, 'stavropol', 'rostov') || started(desk) },
   { id: 'time', show: '[data-action=toggle-pause]', done: started },
   {
-    id: 'zoomIn', region: 'rostov', holds: true, show: '[data-action=fight]',
+    id: 'zoomIn', region: 'rostov', holds: true, show: '[data-action=fight-battle]',
     done: fought,
   },
   { id: 'battle.pick', done: (desk) => !inBattle(desk) || desk.pickedInBattle !== null || acted(desk) },

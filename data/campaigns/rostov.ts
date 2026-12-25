@@ -6,6 +6,13 @@ import { takePart } from './europe';
  * war that a German army had to give up a large city. It is small, and it is meant to be won. src/screens/lessons.ts
  * has the lessons that go with it.
  */
+const part = takePart({
+  nations: { ussr: 'ussr', germany: 'germany' },
+  only: { germany: [], ussr: ['rostov', 'stalino', 'melitopol', 'dnepropetrovsk', 'voronezh', 'stalingrad', 'stavropol', 'krasnodar'] },
+  heldBy: { rostov: 'germany', stalino: 'germany', melitopol: 'germany', dnepropetrovsk: 'germany' },
+  factories: { voronezh: 3, stalingrad: 5 },
+});
+
 export const rostov: CampaignScenario = {
   id: 'rostov',
   sides: ['ussr', 'germany'],
@@ -19,12 +26,9 @@ export const rostov: CampaignScenario = {
   imports: { ussr: { steel: 10, oil: 6, rubber: 4 }, germany: { steel: 2, oil: 1 } },
   // Enough to train the first units at once
   stock: { ussr: { guns: 40, artillery: 12, tanks: 22, planes: 6 }, germany: { guns: 6, artillery: 2, tanks: 4 } },
-  ...takePart({
-    nations: { ussr: 'ussr', germany: 'germany' },
-    only: { germany: [], ussr: ['rostov', 'stalino', 'melitopol', 'dnepropetrovsk', 'voronezh', 'stalingrad', 'stavropol', 'krasnodar'] },
-    heldBy: { rostov: 'germany', stalino: 'germany', melitopol: 'germany', dnepropetrovsk: 'germany' },
-    factories: { voronezh: 3, stalingrad: 5 },
-  }),
+  ...part,
+  // The German supplies come from the west, over the bridges of the Dnieper. Nothing is trained there.
+  regions: { ...part.regions, dnepropetrovsk: { ...part.regions.dnepropetrovsk!, home: 'germany', trains: [] } },
   armies: {
     krasnodar: { infantry: 3, tank: 1 },
     stavropol: { infantry: 3, artillery: 1 },

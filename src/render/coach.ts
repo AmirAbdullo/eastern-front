@@ -79,7 +79,7 @@ export function createCoach(answer: (id: string) => void): Coach {
     },
     sit(host, screen) {
       card.dataset.screen = screen;
-      if (card.parentElement !== host) host.append(card);
+      if (card.parentElement !== host) host.prepend(card);
     },
     follow: ring,
   };
