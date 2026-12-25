@@ -1,7 +1,7 @@
 import { createCoach, type Advice } from '../render/coach';
 import { storage } from '../storage';
 import { t } from '../text';
-import { cardOf, hintNow, hints, lessonNow, lessons, regionOf, type Desk } from './lessons';
+import { cardOf, hintNow, hints, lessonNow, lessons, markOf, type Desk } from './lessons';
 
 /* ---------- Whether hints are wanted, and which ones the player has seen ---------- */
 
@@ -43,8 +43,8 @@ export interface Class {
   pause(): void;
   /** Lets go of whatever is picked. */
   clear(): void;
-  /** Moves the map so that a region can be seen next to the card. */
-  reveal(region: string, card: DOMRect): void;
+  /** Moves the map so that a province can be seen next to the card. */
+  reveal(province: string, card: DOMRect): void;
   /** The tutorial is over, or the player has had enough. */
   leave(finished: boolean): void;
 }
@@ -64,7 +64,7 @@ const coach = createCoach((id) => {
 });
 let shown: string | null = null;
 let last: Desk | null = null;
-/** The region that the map has been moved for. */
+/** What the map has been moved for: the province, and what was picked then. */
 let revealed: string | null = null;
 
 export function beginLessons(next: Class): void {
@@ -90,9 +90,9 @@ export function stopLessons(): void {
 
 export const inLessons = (): boolean => at !== null;
 
-/** The region the lesson is about, for the map to mark. */
+/** The province the lesson is about, for the map to mark. */
 export function regionToMark(): string | null {
-  return at === null ? null : regionOf(last ?? { selected: null, chosen: 0 }, at);
+  return at === null || last === null ? null : markOf(last, at);
 }
 
 function lessonCard(index: number, card: string): Advice {
@@ -131,10 +131,12 @@ export function teach(desk: Desk | null): void {
       shown = card;
       revealed = null;
     }
-    const [region, place] = [regionToMark(), coach.place()];
-    if (region !== null && region !== revealed && place && desk.screen === 'campaign') {
-      revealed = region;
-      room?.reveal(region, place);
+    const [province, place] = [regionToMark(), coach.place()];
+    // On a phone the panel grows with what is picked, and pushes the map up under the card. Without a pause the player is left to look around.
+    const view = `${province} ${lessons[at]!.holds ? desk.selected : ''}`;
+    if (province !== null && view !== revealed && place && desk.screen === 'campaign') {
+      revealed = view;
+      room?.reveal(province, place);
     }
   } else {
     const now = hints.find(({ id }) => id === hint);

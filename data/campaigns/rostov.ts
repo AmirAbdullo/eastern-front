@@ -29,13 +29,15 @@ export const rostov: CampaignScenario = {
   ...part,
   // The German supplies come from the west, over the bridges of the Dnieper. Nothing is trained there.
   regions: { ...part.regions, dnepropetrovsk: { ...part.regions.dnepropetrovsk!, home: 'germany', trains: [] } },
+  // The Germans hold the bank of the Don south of the city, so the first battle begins as soon as time runs. The Soviet tanks have
+  // a longer way around the back, and reach the city about when the infantry has crossed the river.
   armies: {
-    krasnodar: { infantry: 6, tank: 2 },
-    stavropol: { infantry: 6, artillery: 2 },
-    stalingrad: { infantry: 2, tank: 2 },
-    voronezh: { infantry: 4, tank: 2 },
-    rostov: { infantry: 6, tank: 2 },
-    stalino: { infantry: 4, artillery: 2 },
-    dnepropetrovsk: { infantry: 2 },
+    'krasnodar-4': { infantry: 6, artillery: 2 },
+    'stalingrad-8': { tank: 4 },
+    'stalingrad-7': { infantry: 2 },
+    'voronezh-6': { infantry: 4 },
+    'rostov-1': { infantry: 4, tank: 2 },
+    'stalino-2': { infantry: 3, artillery: 1 },
+    'dnepropetrovsk-1': { infantry: 2 },
   },
 };

@@ -1,6 +1,6 @@
-import type { CampaignState, Order, World } from '../core/campaign/types';
+import type { CampaignState, CampaignUnit, Order, World } from '../core/campaign/types';
 import { frontProvinces } from '../core/campaign/groups';
-import { armyIn, isAtWar } from '../core/campaign/world';
+import { armyIn, isAtWar, provincesOf, regionOf } from '../core/campaign/world';
 
 /** What a teacher sees of a game: the state, and where the player is looking. */
 export interface Desk {
@@ -27,9 +27,9 @@ export interface Lesson {
   readonly id: string;
   /** What the lesson is about, as a selector: it gets a brass ring. */
   readonly show?: string;
-  /** The same for a region on the map. */
-  readonly region?: string;
-  /** The region to go on with, once that one is picked. */
+  /** The same for a province on the map, or for whichever one it is about right now. */
+  readonly province?: string | ((desk: Desk) => string | undefined);
+  /** The province to go on with, once that one is picked. */
   readonly then?: string;
   /** Time stops when the lesson begins. The player can start it again. */
   readonly holds?: boolean;
@@ -44,13 +44,20 @@ export interface Lesson {
 /** Before the first lesson: the player trains the first unit, not the staff. */
 export const opening: Order = { type: 'staff', training: false };
 
-const mine = ({ campaign, player }: Desk, region: string) => armyIn(campaign, region).filter(({ side }) => side === player);
-const marching = (desk: Desk, from: string, to: string) => mine(desk, from).some(({ path }) => path.includes(to));
-const holds = ({ campaign, player }: Desk, region: string) => campaign.holders[region] === player;
-/** The first battle for the city is on or behind them, or the city has fallen without one. */
+/** Where the two armies of the lessons stand at the start: the infantry south of the city, and the tanks behind the enemy. */
+export const INFANTRY = 'krasnodar-4';
+export const TANKS = 'stalingrad-8';
+
+const mine = ({ campaign, player }: Desk, province: string) => armyIn(campaign, province).filter(({ side }) => side === player);
+const holds = ({ campaign, player }: Desk, province: string) => campaign.holders[province] === player;
+/** Whether a province is part of the state of Rostov. The fight for the city can begin in any of them. */
+const atRostov = ({ world }: Desk, province: string) => regionOf(world, province) === 'rostov';
+const marching = (desk: Desk, units: readonly CampaignUnit[]) => units.some(({ path }) => path.some((id) => atRostov(desk, id)));
+const battle = (desk: Desk) => Object.keys(desk.campaign.battles).find((id) => atRostov(desk, id));
+/** The first battle on the way to the city is on or behind them, or the city has fallen without one. */
 const fought = (desk: Desk) => desk.campaign.hexBattle !== null || holds(desk, 'rostov');
-/** The attack on the city is on, or over. Time that passes without it teaches nothing. */
-const underWay = (desk: Desk) => desk.campaign.battles.rostov !== undefined || fought(desk);
+/** The attack is on, or over. Time that passes without it teaches nothing. */
+const underWay = (desk: Desk) => battle(desk) !== undefined || fought(desk);
 const inBattle = ({ campaign }: Desk) => campaign.hexBattle?.state;
 
 /**
@@ -61,20 +68,20 @@ export const lessons: readonly Lesson[] = [
   { id: 'welcome', read: true, holds: true },
   { id: 'look', holds: true, done: (desk) => desk.looked || underWay(desk) },
   {
-    id: 'pick', region: 'krasnodar', holds: true,
-    done: (desk) => (desk.selected === 'krasnodar' && desk.chosen > 0) || sent(desk, 'krasnodar'),
+    id: 'pick', province: INFANTRY, holds: true,
+    done: (desk) => (desk.selected === INFANTRY && desk.chosen > 0) || sent(desk, INFANTRY),
   },
-  { id: 'attack', region: 'krasnodar', then: 'rostov', holds: true, done: (desk) => sent(desk, 'krasnodar') },
-  { id: 'pincer', region: 'stavropol', then: 'rostov', holds: true, done: (desk) => sent(desk, 'stavropol') },
+  { id: 'attack', province: INFANTRY, then: 'rostov', holds: true, done: (desk) => sent(desk, INFANTRY) },
+  { id: 'pincer', province: TANKS, then: 'rostov', holds: true, done: (desk) => sent(desk, TANKS) },
   {
     // With an attack ordered, the next lesson needs the battle that comes of it.
     id: 'time', show: '[data-action=toggle-pause]',
-    done: (desk) => underWay(desk) || (!desk.paused && !desk.campaign.units.some(({ side, path }) => side === desk.player && path.includes('rostov'))),
+    done: (desk) => underWay(desk) || (!desk.paused && !marching(desk, desk.campaign.units.filter(({ side }) => side === desk.player))),
   },
   {
     // Without a battle there is nothing to zoom in on: it was won while time ran, or nobody was sent.
-    id: 'zoomIn', region: 'rostov', holds: true, show: '[data-action=fight-battle]',
-    done: (desk) => fought(desk) || !desk.campaign.battles.rostov,
+    id: 'zoomIn', province: battle, holds: true, clears: true, show: '[data-action=fight-battle]',
+    done: (desk) => fought(desk) || battle(desk) === undefined,
   },
   { id: 'battle.pick', done: (desk) => !inBattle(desk) || desk.pickedInBattle !== null || acted(desk) },
   { id: 'battle.act', done: (desk) => !inBattle(desk) || acted(desk) },
@@ -82,16 +89,22 @@ export const lessons: readonly Lesson[] = [
   { id: 'battle.win', done: (desk) => !inBattle(desk) },
   { id: 'production', show: '[data-action=open-production]', holds: true, done: (desk) => desk.board === 'production' },
   { id: 'lines', holds: true, done: (desk) => desk.board !== 'production' },
-  { id: 'train', region: 'stalingrad', holds: true, clears: true, show: '[data-action=train]', done: ({ campaign, player }) => campaign.training.some(({ side }) => side === player) },
-  { id: 'take', region: 'rostov', done: (desk) => holds(desk, 'rostov') },
+  { id: 'train', province: 'stalingrad', holds: true, clears: true, show: '[data-action=train]', done: ({ campaign, player }) => campaign.training.some(({ side }) => side === player) },
+  { id: 'take', province: 'rostov', done: (desk) => holds(desk, 'rostov') },
+  {
+    // Often the whole state falls with its city.
+    id: 'state', holds: true, province: (desk) => provincesOf(desk.world, 'rostov').find((id) => !holds(desk, id)),
+    done: ({ campaign, player }) => campaign.owners.rostov === player,
+  },
   { id: 'plan', show: '[data-action=organize]', holds: true, clears: true, done: ({ campaign, player }) => campaign.groups.some(({ side }) => side === player) },
-  { id: 'finish', region: 'stalino', done: ({ campaign }) => campaign.winner !== null },
+  { id: 'finish', province: 'stalino', done: ({ campaign }) => campaign.winner !== null },
   { id: 'over', read: true },
 ];
 
 /** The army there marches on Rostov or has left, or the attack is on without it. */
 function sent(desk: Desk, from: string): boolean {
-  return marching(desk, from, 'rostov') || mine(desk, from).length === 0 || underWay(desk);
+  const army = mine(desk, from);
+  return marching(desk, army) || army.length === 0 || underWay(desk);
 }
 
 /** In a battle of the campaign, whether the player's first turn is over. The one who attacks moves first. */
@@ -130,10 +143,11 @@ export function cardOf({ screen }: Desk, index: number): string | null {
   return ofBattle ? 'away' : id;
 }
 
-/** The region to mark: the second one only while the army in the first one is in the player's hand. */
-export function regionOf({ selected, chosen }: Pick<Desk, 'selected' | 'chosen'>, index: number): string | null {
-  const { region, then } = lessons[index]!;
-  return (then && selected === region && chosen > 0 ? then : region) ?? null;
+/** The province to mark: the second one only while the army in the first one is in the player's hand. */
+export function markOf(desk: Desk, index: number): string | null {
+  const { province, then } = lessons[index]!;
+  const first = typeof province === 'function' ? province(desk) : province;
+  return (then && desk.selected === first && desk.chosen > 0 ? then : first) ?? null;
 }
 
 /* ---------- Hints: short advice when something comes up for the first time in any campaign ---------- */
