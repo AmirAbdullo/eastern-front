@@ -21,6 +21,8 @@
     "workbox-window": "7.4.1"
   },
   "dependencies": {
-    "@fontsource-variable/sofia-sans-condensed": "5.3.1"
+    "@fontsource-variable/league-gothic": "5.3.1",
+    "@fontsource-variable/sofia-sans-condensed": "5.3.1",
+    "@fontsource/libre-caslon-text": "5.3.1"
   }
 }
