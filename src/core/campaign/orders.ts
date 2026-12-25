@@ -215,8 +215,8 @@ const VANGUARD = 1.5;
 
 /**
  * An army whose arrow starts in a province that is still another one's sends units there at once. By itself it would see how many
- * stand there already, and hardly send any. The closest go, but every province of its front keeps what it needs. `before` is the
- * state before the order.
+ * stand there already, and hardly send any. The closest go, but every province of its front keeps what it needs. If those are
+ * too few, each keeps only half, or a start in the middle of a war would send nobody. `before` is the state before the order.
  */
 function sendAhead(before: CampaignState, state: CampaignState, world: World, id: string): CampaignState {
   state = freeSent(before, state);
@@ -230,14 +230,19 @@ function sendAhead(before: CampaignState, state: CampaignState, world: World, id
   const places = [...new Set(army.map(({ province }) => province))].filter((id) => id !== start && !state.battles[id])
     .toSorted((a, b) => (steps.get(a) ?? Infinity) - (steps.get(b) ?? Infinity));
   const ways = new Map<CampaignUnit, readonly string[]>();
-  for (const from of places) {
-    if (ways.size >= wanted) break;
+  const squads = places.flatMap((from) => {
     const way = findRoute(state, world, side, from, start);
-    if (!way?.every((next) => areFriends(state, side, state.holders[next]!))) continue;
+    if (!way?.every((next) => areFriends(state, side, state.holders[next]!))) return [];
     const free = army.filter(({ province, path }) => province === from && path.length === 0);
-    const spare = free.slice(front.includes(from) ? guardsFor(state, world, side, from, free.length) : 0);
+    if (!front.includes(from)) return [{ way, free, needed: 0, least: 0 }];
+    const needed = guardsFor(state, world, side, from, free.length);
+    return [{ way, free, needed, least: Math.min(needed, Math.ceil(free.length / 2)) }];
+  });
+  const send = (way: readonly string[], spare: readonly CampaignUnit[]) => {
     for (const unit of spare.slice(0, wanted - ways.size)) ways.set(unit, way);
-  }
+  };
+  for (const { way, free, needed } of squads) send(way, free.slice(needed));
+  for (const { way, free, needed, least } of squads) send(way, free.slice(least, needed));
   return withPaths(state, [...ways.keys()], (unit) => ways.get(unit)!, true);
 }
 

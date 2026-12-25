@@ -280,7 +280,7 @@ export function threatTo(state: CampaignState, world: World, side: string, id: s
 /**
  * A province on loan belongs to the army that has borrowed it alone as soon as that has as many units there as those who have
  * looked after it until then, or enough against the enemies opposite. With fewer, the enemy would walk in once the others have
- * left. But a small army may never have so many, so after some weeks it has to do with those who have come.
+ * left. But a small army may never have so many, so some weeks after the first of them has come, it has to do with whoever is there.
  */
 function endLoans(state: CampaignState, world: World): readonly ArmyGroup[] {
   let { groups } = state;
@@ -292,9 +292,9 @@ function endLoans(state: CampaignState, world: World): readonly ArmyGroup[] {
     const there = onGround(world, armyIn(state, loan));
     const own = there.filter((unit) => unit.group === id).length;
     const others = there.filter((unit) => unit.group !== null && guards.includes(unit.group)).length;
-    if (own === 0) continue;
+    if (own === 0 && loanSince === undefined) continue;
     const late = state.tick - (loanSince ?? state.tick) >= PATIENCE * ticksPerDay(world);
-    if (late || own >= others || own >= Math.max(threatTo(state, world, side, loan), 2)) groups = moveIn({ ...state, groups }, world, group, loan);
+    if (late || (own > 0 && own >= others) || own >= Math.max(threatTo(state, world, side, loan), 2)) groups = moveIn({ ...state, groups }, world, group, loan);
     else if (loanSince === undefined) groups = groups.map((one) => (one === group ? { ...one, loanSince: state.tick } : one));
   }
   return groups;
