@@ -355,8 +355,13 @@
   font-size: 1.75rem;
 }
 
-.briefing .few .flag-pair {
+.briefing .few .flag-pair:not(:has(.flag + .flag)) {
   scale: 1.2;
+}
+
+/* Two flags next to each other just fit. */
+.briefing .few .flag-pair:has(.flag + .flag) {
+  scale: 0.86;
 }
 
 .note {
@@ -528,7 +533,7 @@
     min-height: 6.5rem;
   }
 
-  .briefing .few .flag-pair {
+  .briefing .few .flag-pair:not(:has(.flag + .flag)) {
     scale: 1;
   }
 }
