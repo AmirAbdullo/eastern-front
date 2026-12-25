@@ -44,5 +44,5 @@ export default defineConfig({
       },
     }),
   ],
-  test: { include: ['{src,data,scripts}/**/*.test.ts'] },
+  test: { include: ['{src,data,scripts}/**/*.test.ts', 'desktop/lib/*.test.js'] },
 });

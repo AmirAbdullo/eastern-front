@@ -1,4 +1,5 @@
 import { sounds, type Sound, type Tone } from '../data/sounds';
+import { storage } from './storage';
 
 export type SoundName = keyof typeof sounds;
 
@@ -13,7 +14,7 @@ const played = new Map<SoundName, number>();
 
 function kept(): boolean {
   try {
-    return localStorage.getItem(KEY) !== 'off';
+    return storage.getItem(KEY) !== 'off';
   } catch {
     return true;
   }
@@ -26,7 +27,7 @@ export function soundOn(): boolean {
 export function switchSound(next: boolean): void {
   on = next;
   try {
-    localStorage.setItem(KEY, on ? 'on' : 'off');
+    storage.setItem(KEY, on ? 'on' : 'off');
   } catch {
     // Without storage the choice lasts until the page is closed.
   }

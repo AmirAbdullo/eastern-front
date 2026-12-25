@@ -9,7 +9,8 @@
     "check": "tsc -p tsconfig.json && tsc -p tsconfig.core.json",
     "build": "npm run check && npm test && vite build",
     "preview": "vite preview",
-    "icons": "pwa-assets-generator",
+    "desktop": "npm run build && npm --prefix desktop run dist",
+    "icons": "node scripts/icons.mjs",
     "simulate": "node scripts/run-simulation.mjs"
   },
   "devDependencies": {

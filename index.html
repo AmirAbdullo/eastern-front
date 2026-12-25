@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#232a22" />
     <link rel="icon" href="./favicon.ico" sizes="48x48" />
-    <link rel="icon" href="./logo.svg" sizes="any" type="image/svg+xml" />
+    <link rel="icon" href="./favicon.svg" sizes="any" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon-180x180.png" />
   </head>
   <body>
@@ -24,6 +24,7 @@
         <button type="button" class="battle-pause toggle" role="switch" data-action="pause-for-battles"><span data-text="clock.pauseForBattles"></span><span class="state" aria-hidden="true"></span></button>
         <button type="button" class="install" data-action="install" data-text="menu.install" hidden></button>
         <button type="button" class="update" data-action="update" data-text="menu.update" hidden></button>
+        <button type="button" class="quit" data-action="quit" data-only="desktop" data-text="menu.quit" hidden></button>
       </nav>
       <p class="menu-news for-readers" role="status"></p>
     </div>
@@ -44,6 +45,7 @@
           <button type="button" class="save-file" data-action="save-file" data-text="title.saveFile" hidden></button>
           <button type="button" class="load-file" data-action="load-file" data-text="title.loadFile"></button>
           <input type="file" class="file-picker" accept=".json,application/json" data-label="title.loadFile" hidden />
+          <button type="button" class="quit" data-action="quit" data-only="desktop" data-text="menu.quit" hidden></button>
         </div>
         <p class="note" role="status"></p>
         <section class="consent" aria-labelledby="consent-text" hidden>
@@ -66,9 +68,9 @@
         <p data-text="about.saves"></p>
         <p class="statistics" role="status"></p>
         <button type="button" class="toggle-statistics" data-action="toggle-statistics" hidden></button>
-        <h3 data-text="about.offlineTitle"></h3>
-        <p data-text="about.offline"></p>
-        <ul>
+        <h3 data-only="browser" data-text="about.offlineTitle"></h3>
+        <p data-only="browser" data-text="about.offline"></p>
+        <ul data-only="browser">
           <li data-text="about.installPhone"></li>
           <li data-text="about.installChrome"></li>
         </ul>
@@ -241,6 +243,7 @@
       <ul>
         <li data-text="help.map"></li>
         <li data-text="help.keys"></li>
+        <li data-only="desktop" data-text="help.fullscreen" hidden></li>
         <li data-text="help.saving"></li>
       </ul>
       <button type="button" class="close-help main-button" data-action="close-help" data-text="help.close"></button>

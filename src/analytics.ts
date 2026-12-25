@@ -1,4 +1,6 @@
 import settings from '../data/settings.json';
+import { desktop } from './desktop';
+import { storage } from './storage';
 
 /** What gets counted besides screens. Never names, files or anything the player types. */
 type GameEvent =
@@ -15,9 +17,9 @@ declare global {
 const KEY = 'eastern-front.statistics';
 const id = settings.analyticsId;
 
-/** Switched on in data/settings.json, with a real ID, and never while developing. */
+/** Switched on in data/settings.json, with a real ID, and never while developing or in the desktop app. */
 export const canCount: boolean =
-  import.meta.env.PROD && settings.enableAnalytics && /^G-[A-Z0-9]+$/.test(id);
+  import.meta.env.PROD && desktop === null && settings.enableAnalytics && /^G-[A-Z0-9]+$/.test(id);
 
 let choice: boolean | null = readChoice();
 let loaded = false;
@@ -25,7 +27,7 @@ let shown = '';
 
 function readChoice(): boolean | null {
   try {
-    const kept = localStorage.getItem(KEY);
+    const kept = storage.getItem(KEY);
     return kept === null ? null : kept === 'yes';
   } catch {
     return null;
@@ -38,7 +40,7 @@ export const countingAllowed = (): boolean | null => choice;
 export function allowCounting(allowed: boolean): void {
   choice = allowed;
   try {
-    localStorage.setItem(KEY, allowed ? 'yes' : 'no');
+    storage.setItem(KEY, allowed ? 'yes' : 'no');
   } catch {
     // Then the choice holds until the page closes.
   }

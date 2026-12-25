@@ -2,6 +2,7 @@ import '@fontsource-variable/sofia-sans-condensed/wght.css';
 // Right away: Chrome makes its offer to install once, often before the screens have loaded.
 import './pwa';
 import './style.css';
+import { settleIn } from './desktop';
 import { t } from './text';
 
 for (const node of document.querySelectorAll<HTMLElement>('[data-text]')) {
@@ -10,6 +11,8 @@ for (const node of document.querySelectorAll<HTMLElement>('[data-text]')) {
 for (const node of document.querySelectorAll<HTMLElement>('[data-label]')) {
   node.setAttribute('aria-label', t(node.dataset.label!));
 }
+
+settleIn();
 
 // After the texts are in place, because the screens fill in the rest right away.
 // All at once: one after the other, each would cost a slow phone a round trip.

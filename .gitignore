@@ -5,3 +5,4 @@ docs/untracked/
 .env*
 *.log
 .map-sources/
+desktop/dist/

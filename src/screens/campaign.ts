@@ -38,6 +38,7 @@ import { createMapStage } from '../render/mapStage';
 import { createViewport } from '../render/viewport';
 import { battleSpot, pieceSize } from '../render/worldView';
 import { play } from '../sound';
+import { storage } from '../storage';
 import { t } from '../text';
 import { dropMatch, openMatch } from './battle';
 import { createClock } from './clock';
@@ -660,7 +661,7 @@ function playMatch(): void {
 const PAUSE_KEY = 'eastern-front.pause-for-battles';
 let pausing = false;
 try {
-  pausing = localStorage.getItem(PAUSE_KEY) === 'yes';
+  pausing = storage.getItem(PAUSE_KEY) === 'yes';
 } catch {
   // Without storage it starts switched off.
 }
@@ -670,7 +671,7 @@ export const pausesForBattles = (): boolean => pausing;
 export function switchPause(on: boolean): void {
   pausing = on;
   try {
-    localStorage.setItem(PAUSE_KEY, on ? 'yes' : 'no');
+    storage.setItem(PAUSE_KEY, on ? 'yes' : 'no');
   } catch {
     // Then the choice holds until the page closes.
   }

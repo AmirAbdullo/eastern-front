@@ -1,0 +1,21 @@
+{
+  "name": "eastern-front-desktop",
+  "productName": "Eastern Front",
+  "version": "0.1.0",
+  "description": "A real-time strategy game about the Second World War.",
+  "author": "AmirAbdullo",
+  "homepage": "https://github.com/AmirAbdullo/eastern-front",
+  "private": true,
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "check": "node ../node_modules/typescript/bin/tsc -p tsconfig.json",
+    "pack": "electron-builder --dir --publish never",
+    "dist": "npm run check && electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}

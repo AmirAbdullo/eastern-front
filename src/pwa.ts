@@ -1,5 +1,6 @@
 import { registerSW } from 'virtual:pwa-register';
 import { count } from './analytics';
+import { desktop } from './desktop';
 
 /** Chrome's and Edge's offer to install the game. Safari and Firefox never make one. */
 interface InstallOffer extends Event {
@@ -12,7 +13,8 @@ let offer: InstallOffer | null = null;
 let ready = false;
 let changed: () => void = () => {};
 
-const reload = registerSW({
+// The desktop app has all files at hand and gets new versions as a whole.
+const reload = desktop ? () => {} : registerSW({
   onNeedRefresh() {
     ready = true;
     changed();
