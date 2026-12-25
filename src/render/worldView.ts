@@ -7,14 +7,14 @@ import { t } from '../text';
 import type { Camera, Rect, Size } from './camera';
 import { drawFlash } from './effects';
 import { placeName } from './placeNames';
-import { AT_EASE, FONT, PIECE, drawPiece, drawWings, muzzlesOf, type Piece } from './pieces';
+import { AT_EASE, FONT, PIECE, drawPiece, drawWings, muzzlesOf, outlineOf, smallOutlineOf, type Piece } from './pieces';
 import { createLayer, meet } from './layer';
 import { COLOR, strokePencil } from './mapView';
 import { drawPattern, stampPattern } from './terrain';
 import { boundsOf, boxOf, seenFrom, wayThrough, type ProvinceShape, type WorldShapes } from './regionShapes';
 import { trace, traceRings } from './trace';
-import { drawGoalLine, drawPlan, drawSectors, evened, marchesOf } from './plans';
-import { drawCountries, drawDots, goalCities, isFar } from './overview';
+import { drawBadges, drawGoalLine, drawPlan, drawSectors, evened, marchesOf, placeBadges } from './plans';
+import { DOTS_ONLY, drawCountries, drawDots, goalCities, isFar, modelsFor, SMALL } from './overview';
 import { gather, type Counter, type Stand } from './stands';
 
 /** Everything one frame of the campaign map needs. Drawing never changes any of it. */
@@ -108,8 +108,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
 
   // Seen from far away, lines and arrows would be too thin.
   const zoom = far ? 0.5 / camera.scale : 1;
+  placeBadges(scene, countersOn(scene), marksOn(scene));
   for (const group of state.groups) {
-    if (group.side === scene.player) drawPlan(ctx, state, shapes, group, group.id === scene.group, zoom);
+    if (group.side === scene.player) drawPlan(ctx, state, shapes, group, zoom);
   }
   for (const { side, points, picked, attacks } of marchesOf(scene, far)) {
     drawArrow(ctx, points, picked ? COLOR.pencil : sideLook[side]!.color, (attacks !== null ? 9 : 3.5) * zoom, attacks === null);
@@ -120,6 +121,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
     // The names stand on top of the dots, and the models beside the names.
     drawDots(ctx, scene, drawCountries(ctx, scene, false), pixelRatio);
     drawCountries(ctx, scene);
+    drawBadges(ctx, scene, zoom);
     return;
   }
   const counters = gather(scene.stands, camera.scale);
@@ -128,15 +130,18 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
   const goals = goalCities(scene.world);
   const cities = provincesIn(shapes, seen).filter(([id, { region }]) => id === region);
   // Names that would cover others stay away: those of the smallest places first.
-  const written: Rect[] = shown.map(({ at }) => ({ x: at.x - 20, y: at.y - 16, width: 40, height: 34 }));
+  const written: Rect[] = shown.map(({ at }) => outlineOf(at, pieceSize(camera.scale)));
   const weight = (id: string) => (goals.has(id) ? 100 : 0) + (crowded.has(id) ? 50 : 0) + (state.factories[id] ?? 0);
   for (const [id, shape] of cities.toSorted(([a], [b]) => weight(b) - weight(a))) drawPlace(ctx, scene, id, shape, crowded.has(id), goals.has(id), written);
   drawAbroad(ctx, scene, seen, written);
   // Whoever is further down stands in front, and the picked ones before all others.
   const picked = ({ units }: Counter) => units.some(({ id }) => scene.chosen.has(id));
   const pixels = camera.scale * pixelRatio;
+  // Under all counters, or how many planes one has would be read as the number of another one.
+  for (const stand of shown) drawAirWings(ctx, scene, stand, pixels);
   for (const stand of shown.toSorted((a, b) => Number(picked(a)) - Number(picked(b)) || a.at.y - b.at.y)) drawArmy(ctx, scene, stand, pixels);
-  for (const id of Object.keys(state.battles)) drawBattle(ctx, scene, id);
+  drawBadges(ctx, scene, zoom);
+  for (const [id, at] of battleMarks(scene)) drawBattle(ctx, scene, id, at);
 }
 
 /** The provinces of which something is in an area. */
@@ -485,15 +490,21 @@ function drawPlace(ctx: CanvasRenderingContext2D, scene: WorldScene, id: string,
   ctx.font = `${factories > 0 ? 750 : 550} ${isGoal ? size * 1.15 : size}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  const y = center.y - (crowded ? PIECE / 2 + 7 : factories > 0 ? 17 : 8);
-  if (writeName(ctx, name, { x: center.x, y }, size, names, factories > 0 || isGoal || scene.selected === id)) {
+  const { y: top, height } = outlineOf({ x: 0, y: 0 }, pieceSize(camera.scale));
+  const foot = crowded ? top + height + 5 : 19;
+  const above = center.y - (crowded ? PIECE / 2 + 7 : factories > 0 ? 17 : 8);
+  // Above the place or, when that is taken, below its factories
+  const below = center.y + foot + Math.ceil(Math.min(factories, 18) / 6) * 9 + size * 0.7;
+  const write = (way: number, always = false) => writeName(ctx, name, { x: center.x, y: way }, size, names, always);
+  const y = write(above) ? above : factories > 0 && write(below) ? below : (isGoal || scene.selected === id) && write(above, true) ? above : null;
+  if (y !== null) {
     ctx.strokeStyle = LABEL_HALO;
     ctx.lineWidth = 4;
     ctx.strokeText(name, center.x, y);
     ctx.fillStyle = LABEL;
     ctx.fillText(name, center.x, y);
   }
-  drawFactories(ctx, center, crowded ? PIECE / 2 + 15 : 19, factories);
+  drawFactories(ctx, center, foot, factories);
   const coming = state.training.filter((order) => order.region === id).length;
   if (coming > 0) drawBadge(ctx, { x: center.x + 25, y: center.y + 12 }, `+${coming}`, COLOR.focus);
 }
@@ -578,10 +589,25 @@ export function pieceOf({ world, chosen }: Pick<WorldScene, 'world' | 'chosen'>,
   };
 }
 
+/** The air wings that show beside a counter: those of an army that also has others. */
+export function wingsOf({ world }: Pick<WorldScene, 'world'>, { units }: Counter): readonly CampaignUnit[] {
+  const wings = units.filter(({ type }) => world.rules.battle.unitTypes[type]!.air);
+  return wings.length < units.length ? wings : [];
+}
+
+function drawAirWings(ctx: CanvasRenderingContext2D, scene: WorldScene, stand: Counter, pixels: number): void {
+  const wings = wingsOf(scene, stand);
+  if (wings.length === 0) return;
+  const size = pieceSize(scene.camera.scale);
+  ctx.save();
+  ctx.translate(stand.at.x, stand.at.y);
+  ctx.scale(size, size);
+  drawWings(ctx, { x: 0, y: 0 }, stand.side, wings[0]!.nation, wings.length, pixels * size);
+  ctx.restore();
+}
+
 function drawArmy(ctx: CanvasRenderingContext2D, scene: WorldScene, stand: Counter, pixels: number): void {
-  const { key, side, units, at, parts } = stand;
-  const { unitTypes } = scene.world.rules.battle;
-  const wings = units.filter(({ type }) => unitTypes[type]!.air);
+  const { key, at, parts } = stand;
   const size = pieceSize(scene.camera.scale);
   ctx.save();
   ctx.translate(at.x, at.y);
@@ -590,7 +616,6 @@ function drawArmy(ctx: CanvasRenderingContext2D, scene: WorldScene, stand: Count
   const piece = pieceOf(scene, stand);
   drawPiece(ctx, middle, piece, pixels * size);
   if (stand.fighting && scene.fire != null && !stand.atSea) drawFire(ctx, piece, key, scene.fire);
-  if (wings.length > 0 && wings.length < units.length) drawWings(ctx, middle, side, wings[0]!.nation, wings.length, pixels * size);
   if (parts.some((part) => scene.hungry.has(part.key))) drawBadge(ctx, { x: 20, y: -13 }, '!', COLOR.pencil);
   ctx.restore();
 }
@@ -615,15 +640,65 @@ export function battleSpot({ stands, shapes }: Pick<WorldScene, 'stands' | 'shap
   return { x: center.x + (x / length) * 36, y: center.y + (y / length) * 36 };
 }
 
+/** Width of the mark of a battle in pixels, before it is made smaller or larger. */
+const MARK = 34;
+export const markSize = (scale: number): number => (isFar({ scale }) ? (scale < DOTS_ONLY ? 0.42 : 0.62) : Math.min(Math.max(scale, 0.75), 1.5));
+
+const marks = new WeakMap<readonly Stand[], { readonly from: readonly unknown[]; readonly spots: ReadonlyMap<string, Point> }>();
+
+/**
+ * The battles that have a mark, and where it is. Close together on the screen only the most important one has: the one that is
+ * picked, then those of the player, then the largest. Others show up as the map comes closer, and none goes away again.
+ */
+export function battleMarks(scene: WorldScene): ReadonlyMap<string, Point> {
+  const { state: { battles }, stands, shapes, balances, selected, player, camera } = scene;
+  const from = [battles, shapes, balances, selected, player, camera.scale];
+  const known = marks.get(stands);
+  if (known && from.every((part, i) => part === known.from[i])) return known.spots;
+  const attackers = new Map<string, Stand[]>();
+  const units = new Map<string, number>();
+  for (const stand of stands) {
+    const { province, next, fighting } = stand;
+    const where = fighting ? next! : province;
+    if (!battles[where]) continue;
+    units.set(where, (units.get(where) ?? 0) + stand.units.length);
+    if (fighting) attackers.set(where, [...(attackers.get(where) ?? []), stand]);
+  }
+  const found = Object.entries(battles).filter(([id]) => balances.has(id)).map(([id, { attacker, defender, since }]) => ({
+    id, since,
+    at: isFar(camera) ? shapes.provinces.get(id)!.center : battleSpot({ stands: attackers.get(id) ?? [], shapes }, id),
+    weight: (id === selected ? 1e6 : 0) + (player === attacker || player === defender ? 1e4 : 0) + (units.get(id) ?? 0),
+  })).toSorted((a, b) => b.weight - a.weight || a.since - b.since || (a.id < b.id ? -1 : 1));
+  const reach = (MARK * markSize(camera.scale)) / camera.scale;
+  const shown = found.filter(({ at }, i) => !found.slice(0, i).some((other) => Math.hypot(other.at.x - at.x, other.at.y - at.y) < reach));
+  const spots = new Map(shown.map(({ id, at }) => [id, at]));
+  marks.set(stands, { from, spots });
+  return spots;
+}
+
+/** The room of every counter that has a number, in map units. */
+export function countersOn(scene: WorldScene): readonly Rect[] {
+  const { scale } = scene.camera;
+  const counters = gather(scene.stands, scale);
+  if (!isFar(scene.camera)) return counters.map(({ at }) => outlineOf(at, pieceSize(scale)));
+  return [...modelsFor(scene, counters)].map(({ at }) => smallOutlineOf(at, SMALL / PIECE / scale));
+}
+
+/** The same of every mark of a battle. */
+export function marksOn(scene: WorldScene): Rect[] {
+  const { scale } = scene.camera;
+  const wide = (MARK * markSize(scale)) / scale;
+  return [...battleMarks(scene).values()].map(({ x, y }) => ({ x: x - wide / 2, y: y - wide / 2, width: wide, height: wide }));
+}
+
 /** Green when it goes well for the player, red when it goes badly, with the odds in it. */
-function drawBattle(ctx: CanvasRenderingContext2D, scene: WorldScene, province: string): void {
+function drawBattle(ctx: CanvasRenderingContext2D, scene: WorldScene, province: string, at: Point): void {
   const { state, player, balances } = scene;
   const balance = balances.get(province);
   if (balance === undefined) return;
   const { attacker, defender } = state.battles[province]!;
   const ours = player === attacker || (player !== null && player !== defender && !areEnemies(state, player, attacker));
   const lean = player === null || ours ? balance : 1 - balance;
-  const at = battleSpot(scene, province);
   ctx.beginPath();
   ctx.arc(at.x, at.y, 13, 0, Math.PI * 2);
   ctx.fillStyle = lean > 0.57 ? '#2f6b32' : lean < 0.43 ? '#a3271c' : '#7a5a10';

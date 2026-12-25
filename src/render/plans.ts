@@ -2,9 +2,12 @@ import { groupColors } from '../../data/look';
 import type { ArmyGroup, CampaignState } from '../core/campaign/types';
 import { areEnemies, areFriends } from '../core/campaign/world';
 import type { Point } from '../core/hex';
-import { FONT } from './pieces';
+import type { Rect } from './camera';
+import { meet } from './layer';
+import { FONT, plateIn } from './pieces';
 import { COLOR } from './mapView';
-import { wayThrough, type WorldShapes } from './regionShapes';
+import { isFar } from './overview';
+import { boundsOf, wayThrough, type WorldShapes } from './regionShapes';
 import type { Stand } from './stands';
 import { trace, traceRings } from './trace';
 import type { WorldScene } from './worldView';
@@ -117,7 +120,7 @@ export function marchesOf({ shapes, stands, player, chosen, camera: { scale } }:
 
 /** The plan of an army: a broad arrow, and the line it is to reach. Pale until it is carried out. */
 export function drawPlan(
-  ctx: CanvasRenderingContext2D, state: CampaignState, shapes: WorldShapes, group: ArmyGroup, picked: boolean, zoom = 1,
+  ctx: CanvasRenderingContext2D, state: CampaignState, shapes: WorldShapes, group: ArmyGroup, zoom = 1,
 ): void {
   const { plan, running } = group;
   const lines = frontLines(state, shapes, group);
@@ -137,8 +140,14 @@ export function drawPlan(
     }
   }
   ctx.restore();
-  const spot = badgeSpot(state, shapes, group);
-  if (spot) drawBadge(ctx, spot, String(group.number), color, picked, zoom);
+}
+
+/** The numbers of the player's armies. They come after the counters, because a tap on them counts first as well. */
+export function drawBadges(ctx: CanvasRenderingContext2D, { state, shapes, player, group: open }: WorldScene, zoom = 1): void {
+  for (const group of state.groups) {
+    const spot = group.side === player && badgeSpot(state, shapes, group);
+    if (spot) drawBadge(ctx, spot, String(group.number), colorOf(group), group.id === open, zoom);
+  }
 }
 
 export function drawGoalLine(ctx: CanvasRenderingContext2D, points: readonly Point[], color: string, solid: boolean, zoom = 1): void {
@@ -207,10 +216,84 @@ function drawBadge(ctx: CanvasRenderingContext2D, { x, y }: Point, text: string,
   ctx.fillText(text, x, y + zoom);
 }
 
-/** Where the number of an army is on the map, for taps on it. It keeps clear of battles, which have marks of their own. */
-export function badgeSpot(state: CampaignState, shapes: WorldShapes, group: ArmyGroup): Point | null {
-  return middleOf(frontLines(state, shapes, group, true)) ?? middleOf(frontLines(state, shapes, group));
+/** Points of a front closer together than this are as good as one. */
+const APART = 8;
+
+interface Way {
+  readonly from: readonly unknown[];
+  readonly spots: readonly Point[];
+  /** What the spots lie in. */
+  readonly box: Rect;
 }
+
+const ways = new WeakMap<ArmyGroup, Way>();
+
+/** Where the number of an army could be: on its front, from the middle outward. First where nobody fights, because battles have marks of their own. */
+function numberWay(state: CampaignState, shapes: WorldShapes, group: ArmyGroup): Way {
+  const from = [state.holders, state.wars, shapes, Object.keys(state.battles).join()];
+  const known = ways.get(group);
+  if (known && from.every((part, i) => part === known.from[i])) return known;
+  const calm = frontLines(state, shapes, group, true);
+  const spots = [calm, frontLines(state, shapes, group)].flatMap((lines) => {
+    const middle = middleOf(lines);
+    if (!middle) return [];
+    const some = lines.flatMap((line) => {
+      let last: Point | null = null;
+      return line.filter((point) => (last === null || distance(point, last) >= APART) && (last = point));
+    });
+    return [middle, ...some.toSorted((a, b) => distance(a, middle) - distance(b, middle))];
+  });
+  const way = { from, spots, box: boundsOf(spots) };
+  ways.set(group, way);
+  return way;
+}
+
+/** Width of the number of an army on the screen, in pixels. */
+export const BADGE = 26;
+export const badgeSize = (scale: number): number => (isFar({ scale }) ? 0.72 : Math.min(Math.max(scale, 0.85), 1.3));
+
+/** Where the numbers of the armies were drawn last. */
+const placed = new WeakMap<WorldShapes, { readonly scale: number; readonly spots: ReadonlyMap<string, Point> }>();
+
+/**
+ * Puts the numbers of the player's armies where they hide nothing, each as close to the middle of its front as there is room.
+ * On a front that is full of counters, they leave at least the plates with their numbers free, or else at least each other. As long as the zoom is the same, one stays where it is while it can, or it would jump about whenever somebody marches by.
+ */
+export function placeBadges(
+  { state, shapes, player, camera: { scale } }: WorldScene, counters: readonly Rect[], marks: readonly Rect[] = [],
+): ReadonlyMap<string, Point> {
+  const last = placed.get(shapes);
+  const spots = new Map<string, Point>();
+  const wide = ((BADGE + 4) * badgeSize(scale)) / scale;
+  const boxAt = ({ x, y }: Point): Rect => ({ x: x - wide / 2, y: y - wide / 2, width: wide, height: wide });
+  const signs = [...marks];
+  for (const group of state.groups) {
+    if (group.side !== player) continue;
+    const { spots: along, box: { x, y, width, height } } = numberWay(state, shapes, group);
+    if (along.length === 0) continue;
+    const front = { x: x - wide / 2, y: y - wide / 2, width: width + wide, height: height + wide };
+    const near = counters.filter((box) => meet(box, front));
+    const known = last?.scale === scale ? last.spots.get(group.id) : undefined;
+    const before = known && along.includes(known) ? [known] : [];
+    let spot = along[0]!;
+    for (const others of [near, near.map(plateIn), []]) {
+      const hidden = [...others, ...signs];
+      const isFree = (at: Point) => !hidden.some((box) => meet(box, boxAt(at)));
+      const free = before.find(isFree) ?? along.find(isFree);
+      if (!free) continue;
+      spot = free;
+      break;
+    }
+    spots.set(group.id, spot);
+    signs.push(boxAt(spot));
+  }
+  placed.set(shapes, { scale, spots });
+  return spots;
+}
+
+/** Where the number of an army is on the map, for taps on it: where it was drawn, or for a new army in the middle of its front. */
+export const badgeSpot = (state: CampaignState, shapes: WorldShapes, group: ArmyGroup): Point | null =>
+  placed.get(shapes)?.spots.get(group.id) ?? numberWay(state, shapes, group).spots[0] ?? null;
 
 const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 

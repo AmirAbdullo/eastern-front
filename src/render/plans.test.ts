@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { loadMap } from '../../data/map';
+import type { ArmyGroup } from '../core/campaign/types';
+import { createCampaign } from '../core/campaign/world';
+import { shapesOf } from '../screens/shapes';
+import { worldOf } from '../screens/worlds';
+import { meet } from './layer';
+import { BADGE, badgeSize, badgeSpot, frontLines, middleOf, placeBadges } from './plans';
+import type { WorldScene } from './worldView';
+
+const world = worldOf('world1939');
+await loadMap();
+const shapes = shapesOf('world1939');
+const start = createCampaign(world, 1);
+const facing = (side: string, other: string) => [...shapes.provinces]
+  .filter(([id, { borders }]) => start.holders[id] === side && borders.some(({ to, dry }) => dry && to !== null && start.holders[to] === other)).map(([id]) => id);
+const groupOf = (number: number, front: readonly string[]): ArmyGroup => ({ id: `${number}`, side: 'germany', number, front, plan: null, running: false, stance: 'balanced', recruits: true } as unknown as ArmyGroup);
+const front = facing('germany', 'poland');
+const [group, twin] = [groupOf(1, front), groupOf(2, front)];
+const state = { ...start, groups: [group, twin] };
+const sceneAt = (scale: number) => ({ state, shapes, player: 'germany', camera: { x: 0, y: 0, scale } }) as unknown as WorldScene;
+const around = ({ x, y }: { x: number; y: number }, size: number) => ({ x: x - size / 2, y: y - size / 2, width: size, height: size });
+
+describe('the number of an army', () => {
+  const middle = middleOf(frontLines(state, shapes, group))!;
+
+  it('is in the middle of its front when there is room, and that of another army beside it', () => {
+    const spots = placeBadges(sceneAt(1), []);
+    expect(spots.get('1')).toEqual(middle);
+    expect(meet(around(spots.get('1')!, BADGE), around(spots.get('2')!, BADGE))).toBe(false);
+  });
+
+  it.each([0.3, 0.7, 1, 2])('goes along the front to where it covers no counter, and taps find it there, at zoom %d', (scale) => {
+    const counter = around(middle, 60 / scale);
+    const spot = placeBadges(sceneAt(scale), [counter]).get('1')!;
+    expect(meet(around(spot, (BADGE * badgeSize(scale)) / scale), counter)).toBe(false);
+    expect(frontLines(state, shapes, group).flat()).toContainEqual(spot);
+    expect(badgeSpot(state, shapes, group)).toBe(spot);
+  });
+
+  it('stays where it is until something is in its way or the zoom changes', () => {
+    const aside = placeBadges(sceneAt(1.1), [around(middle, 60)]).get('1');
+    expect(aside).not.toEqual(middle);
+    expect(placeBadges(sceneAt(1.1), []).get('1')).toBe(aside);
+    expect(placeBadges(sceneAt(1.2), []).get('1')).toEqual(middle);
+  });
+
+  it('leaves at least the plate of a counter free when the front has no more room', () => {
+    // Larger than the whole front, with the middle of that on its plate
+    const plate = middle.y - 30;
+    const spot = placeBadges(sceneAt(1), [{ x: middle.x - 5000, y: plate - 5000, width: 10_000, height: 10_000 }]).get('1')!;
+    expect(spot.y).toBeLessThan(plate - BADGE / 2);
+  });
+
+  it('is in the middle after all when the front has no room', () => {
+    expect(placeBadges(sceneAt(1.3), [{ ...around(middle, 9000), y: middle.y - 8000 }]).get('1')).toEqual(middle);
+  });
+});

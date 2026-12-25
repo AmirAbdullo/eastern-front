@@ -149,10 +149,9 @@ export async function createGlMap(): Promise<GlMap | null> {
    * sees the map, its parts are drawn one after the other.
    */
   function* warmUp(scene: WorldScene, ground: Ground): Generator<void> {
-    warm = true;
     fit(scene);
     groundOf(scene.shapes);
-    for (const part of [names, armies, orders]) {
+    for (const part of [orders, names, armies]) {
       part.update(scene, size.resolution, 0);
       yield;
     }
@@ -160,10 +159,15 @@ export async function createGlMap(): Promise<GlMap | null> {
     for (const part of parts) {
       const others = parts.filter((other) => other !== part && other !== part.mask && other.visible);
       for (const other of others) other.visible = false;
-      renderer.render({ container: stage, clear: true });
-      for (const other of others) other.visible = true;
+      try {
+        renderer.render({ container: stage, clear: true });
+      } finally {
+        for (const other of others) other.visible = true;
+      }
       yield;
     }
+    // Only now: whoever goes to another map halfway has to see its parts one after the other as well.
+    warm = true;
   }
   function fit({ view }: WorldScene): void {
     const resolution = resolutionNow();
@@ -209,8 +213,8 @@ export async function createGlMap(): Promise<GlMap | null> {
       world.scale.set(camera.scale);
       world.position.set(camera.x, camera.y);
       groundOf(shapes).update(renderer, scene, resolution, time);
-      const fading = names.update(scene, resolution, still ? 1e6 : passed);
       orders.update(scene, resolution, time);
+      const fading = names.update(scene, resolution, still ? 1e6 : passed);
       armies.update(scene, resolution, time);
       renderer.render({ container: stage, clear: true });
       const behind = bakery.sweep();

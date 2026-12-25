@@ -4,9 +4,9 @@ import type { Point } from '../../core/hex';
 import { toScreen } from '../camera';
 import { isFar } from '../overview';
 import { FONT, PIECE } from '../pieces';
-import { badgeSpot, colorOf, evened, frontLines, marchesOf, meanOf, middleOf } from '../plans';
+import { BADGE, badgeSize, colorOf, evened, frontLines, marchesOf, meanOf, middleOf, placeBadges } from '../plans';
 import { wayThrough } from '../regionShapes';
-import { pieceSize, type WorldScene } from '../worldView';
+import { countersOn, marksOn, pieceSize, type WorldScene } from '../worldView';
 import { bow, drawInkArrow, drawMarch, drawStaffLine, smoothLine } from './arrows';
 import type { Bakery } from './bakery';
 import { createPool } from './pool';
@@ -36,7 +36,7 @@ export function createOrders(bakery: Bakery): Orders {
       ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
       ctx.shadowBlur = 5 * resolution;
       ctx.beginPath();
-      ctx.roundRect(-13, -13, 26, 26, 4);
+      ctx.roundRect(-BADGE / 2, -BADGE / 2, BADGE, BADGE, 4);
       ctx.fillStyle = '#1b1e19';
       ctx.fill();
       ctx.shadowColor = 'transparent';
@@ -104,12 +104,12 @@ export function createOrders(bakery: Bakery): Orders {
       known = now;
       drawMoves(scene, wide, time);
       badges.begin();
+      const spots = placeBadges(scene, countersOn(scene), marksOn(scene));
       for (const army of state.groups) {
-        const spot = army.side === player && badgeSpot(state, shapes, army);
+        const spot = spots.get(army.id);
         if (!spot) continue;
         const { x, y } = toScreen(camera, spot);
-        const size = isFar(camera) ? 0.72 : Math.min(Math.max(camera.scale, 0.85), 1.3);
-        badges.take(badgeOf(army.number, colorOf(army), army.id === group, resolution), x, y, size / resolution);
+        badges.take(badgeOf(army.number, colorOf(army), army.id === group, resolution), x, y, badgeSize(camera.scale) / resolution);
       }
       badges.end();
     },
