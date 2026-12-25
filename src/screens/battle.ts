@@ -23,7 +23,7 @@ import { createRig } from '../render/battle/rig';
 import { createSummary } from '../render/battle/summary';
 import { count as addUp, keepTally, keptTally, startTally, type Tally } from '../render/battle/tally';
 import { HEX_SIZE, HEX_WIDTH } from '../render/camera';
-import { listenToMap } from '../render/input';
+import { listenForSteering, listenToMap } from '../render/input';
 import { whenFlagLoads } from '../render/flags';
 import { whenBaked } from '../render/models/sprites';
 import { createPanel } from '../render/panel';
@@ -38,6 +38,7 @@ import { setScene } from '../sound';
 import { t } from '../text';
 import { count } from '../analytics';
 import { createPace } from './pace';
+import { scrollsAtEdge } from './steering';
 import { inLessons } from './teacher';
 
 /** How long the player gets to take in what the computer did. */
@@ -138,8 +139,15 @@ let idle = 0;
 /** Attacks that are possible, and units that are done. Worked out when something changes, and not for every frame. */
 let aims: readonly Target[] = [];
 let spent: ReadonlySet<string> = new Set();
-let drawnSize = '';
-const viewport = createViewport(canvas, () => cameraArea(battle.map), armyCenter, redraw);
+const steering = listenForSteering({
+  ready: () => !screen.hidden && !document.querySelector('dialog[open]') && !hud.opening,
+  atEdge: scrollsAtEdge,
+  wake: () => viewport.wake(),
+});
+const viewport = createViewport(canvas, () => cameraArea(battle.map), armyCenter, redraw, {
+  steering,
+  rested: () => pointer.again(),
+});
 whenBaked(redraw);
 whenFlagLoads(redraw);
 
@@ -149,6 +157,7 @@ function redraw(): void {
     clearTimeout(idle);
     // Nobody sees it while the other screen is open.
     if (!viewport.open || canvas.clientWidth === 0) return;
+    const travels = viewport.step(now);
     const still = reducedMotion();
     if (opening) {
       const { again, then } = opening;
@@ -161,9 +170,8 @@ function redraw(): void {
       else if (cue.kind === 'hurt') hud.hurt(cue.damage, cue.gone, still);
       else if (!still) rig.kick(cue.size, now);
     }
-    const size = `${viewport.size.width} ${viewport.size.height}`;
-    if (still || size !== drawnSize) rig.snap();
-    drawnSize = size;
+    // The view moves softly by itself. The rig only adds the way in at the start, and the shaking.
+    rig.snap();
     const { camera, moving } = rig.follow(viewport.camera, viewport.size, now);
     const target = focus && reach?.get(hexKey(focus));
     const actor = selectedUnit() ?? selectedWing();
@@ -185,7 +193,7 @@ function redraw(): void {
       spent,
       still,
     });
-    if (seen.busy || moving || painting || hud.opening) redraw();
+    if (seen.busy || travels || moving || painting || hud.opening) redraw();
     else if (!still) idle = window.setTimeout(redraw, IDLE_MS);
   });
 }
@@ -601,6 +609,7 @@ function selectNext(): void {
   const ready = readyIds();
   const next = ready[(ready.indexOf(selectedId ?? '') + 1) % ready.length];
   if (next === undefined) return;
+  pointer.forget();
   select(next);
   const unit = selectedUnit();
   if (unit) bringIntoView(unit.hex);
@@ -646,7 +655,7 @@ function updateTip(): void {
   ]);
 }
 
-listenToMap(canvas, {
+const pointer = listenToMap(canvas, {
   tap(at, byFinger) {
     touch = byFinger;
     // Whoever gives an order wants to see what comes of it.
@@ -667,10 +676,10 @@ listenToMap(canvas, {
   pan(dx, dy) {
     mouse = null;
     tip.hide();
-    rig.snap();
     viewport.pan(dx, dy);
   },
   zoom: viewport.zoom,
+  release: viewport.release,
 });
 
 const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
@@ -684,6 +693,7 @@ canvas.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const arrow = ARROWS[event.key];
   if (arrow) {
+    pointer.forget();
     const { col, row } = toOffset(cursor);
     const next = fromOffset(col + arrow[0], row + arrow[1]);
     if (inGrid(battle.map, next)) cursor = next;
