@@ -112,7 +112,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
     if (group.side === scene.player) drawPlan(ctx, state, shapes, group, group.id === scene.group, zoom);
   }
   for (const { side, points, picked, attacks } of marchesOf(scene, far)) {
-    drawArrow(ctx, points, picked ? COLOR.pencil : sideLook[side]!.color, (attacks !== null ? 9 : 5) * zoom, attacks === null);
+    drawArrow(ctx, points, picked ? COLOR.pencil : sideLook[side]!.color, (attacks !== null ? 9 : 3.5) * zoom, attacks === null);
   }
   if (scene.drawn.length > 0) drawGoalLine(ctx, evened(wayThrough(shapes, scene.drawn)), COLOR.pencil, true, zoom);
   if (scene.path.length > 1) drawMarch(ctx, evened(wayThrough(shapes, scene.path)), zoom);

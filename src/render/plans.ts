@@ -77,7 +77,7 @@ export interface March {
 /** Whoever starts and ends this close to the way of a longer march goes with it, in pixels. */
 const ALONG = 60;
 /** More marches than this at once are only noise. */
-const MOST = 16;
+const MOST = 10;
 
 /**
  * Where everybody is going: every attack, and the marches of the player's own side. Hundreds of arrows would say nothing, so
