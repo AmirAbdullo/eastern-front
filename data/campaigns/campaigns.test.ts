@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { World } from '../../src/core/campaign/types';
 import { aidFor, factoriesOf, lineIds, resourcesOf } from '../../src/core/campaign/industry';
-import { armyIn, createCampaign, isWing, suppliedRegions } from '../../src/core/campaign/world';
+import { createCampaign, isWing, onGround, regionOf, suppliedProvinces } from '../../src/core/campaign/world';
+import { placeName } from '../../src/render/placeNames';
 import { buildShapes, isInside, isWater, wayThrough } from '../../src/render/regionShapes';
 import { sideLook } from '../look';
 import text from '../textEnglish.json';
@@ -17,24 +18,29 @@ const all = campaigns.map(({ scenario, view }) => {
 });
 
 describe.each(all)('the map of %s', (_, { scenario, view, world }) => {
-  const shapes = buildShapes(view, (id) => id in scenario.regions);
+  const shapes = buildShapes(view, (id) => id in scenario.provinces);
 
   it('lets armies march only where the drawing has a border on land, and both ways', () => {
     expect([...shapes.regions.keys()].toSorted()).toEqual(Object.keys(scenario.regions).toSorted());
-    for (const [id, { neighbors, sea = [] }] of Object.entries(scenario.regions)) {
-      const drawn = new Set(shapes.regions.get(id)!.borders.filter(({ dry }) => dry).map(({ to }) => to));
+    expect([...shapes.provinces.keys()].toSorted()).toEqual(Object.keys(scenario.provinces).toSorted());
+    for (const [id, { neighbors, sea = [] }] of Object.entries(scenario.provinces)) {
+      const drawn = new Set(shapes.provinces.get(id)!.borders.filter(({ dry }) => dry).map(({ to }) => to));
       for (const [other, km] of Object.entries(neighbors)) {
-        expect(scenario.regions[other]!.neighbors[id], `${id} and ${other}`).toBe(km);
+        expect(scenario.provinces[other]!.neighbors[id], `${id} and ${other}`).toBe(km);
         if (!sea.includes(other)) expect(drawn, `${id} to ${other}`).toContain(other);
       }
     }
   });
 
-  it('has every region on dry land and in view, and names for everything', () => {
-    for (const [id, { center, outline }] of shapes.regions) {
+  it('has every province on dry land and in view, and names for everything', () => {
+    for (const [id, { center, outline }] of shapes.provinces) {
       expect(isWater(shapes, center), id).toBe(false);
       expect(isInside(outline, center), id).toBe(true);
       expect(center.x > 20 && center.x < shapes.width - 20 && center.y > 20 && center.y < shapes.height - 20, id).toBe(true);
+      expect(placeName(id)).not.toBe('');
+    }
+    for (const [id, { center, outline }] of shapes.regions) {
+      expect(isInside(outline, center), id).toBe(true);
       expect(text).toHaveProperty([`region.${id}`]);
     }
     expect(text).toHaveProperty([`campaign.${scenario.id}`]);
@@ -53,25 +59,25 @@ describe.each(all)('the map of %s', (_, { scenario, view, world }) => {
   it('draws the way to a neighbor as the short one, also across the edge', () => {
     if (shapes.around === null) return;
     let across = 0;
-    for (const id in scenario.regions) {
-      for (const next of Object.keys(scenario.regions[id]!.neighbors)) {
+    for (const id in scenario.provinces) {
+      for (const next of Object.keys(scenario.provinces[id]!.neighbors)) {
         const [from, to] = wayThrough(shapes, [id, next]);
         expect(Math.abs(to!.x - from!.x), `${id} to ${next}`).toBeLessThanOrEqual(shapes.around / 2);
-        if (to!.x !== shapes.regions.get(next)!.center.x) across++;
+        if (to!.x !== shapes.provinces.get(next)!.center.x) across++;
       }
     }
     expect(across).toBeGreaterThan(0);
   });
 
-  it('starts with a legal setup, all of it in supply, in which every region can be reached', () => {
+  it('starts with a legal setup, all of it in supply, in which every province can be reached', () => {
     const state = createCampaign(world);
-    const seen = new Set([Object.keys(scenario.regions)[0]!]);
-    for (const id of seen) for (const next of Object.keys(scenario.regions[id]!.neighbors)) seen.add(next);
-    expect(seen.size).toBe(Object.keys(scenario.regions).length);
+    const seen = new Set([Object.keys(scenario.provinces)[0]!]);
+    for (const id of seen) for (const next of Object.keys(scenario.provinces[id]!.neighbors)) seen.add(next);
+    expect(seen.size).toBe(Object.keys(scenario.provinces).length);
     for (const side of scenario.sides) {
-      const supplied = suppliedRegions(state, world, side);
-      const cut = state.units.filter((unit) => unit.side === side && !supplied.has(unit.region));
-      expect(cut.map((unit) => unit.region)).toEqual([]);
+      const supplied = suppliedProvinces(state, world, side);
+      const cut = state.units.filter((unit) => unit.side === side && !supplied.has(unit.province));
+      expect(cut.map((unit) => unit.province)).toEqual([]);
     }
   });
 
@@ -85,14 +91,16 @@ describe.each(all)('the map of %s', (_, { scenario, view, world }) => {
     for (const { trains } of minor) expect(trains).toEqual(['infantry', 'artillery']);
   });
 
-  it('gives every big side air wings, each next to an army that holds the ground', () => {
+  it('gives every big side air wings, each at the city of a state that an army holds', () => {
     const state = createCampaign(world);
+    const held = new Set(onGround(world, state.units).map((unit) => `${unit.side} ${regionOf(world, unit.province)}`));
     for (const side of scenario.sides) {
       const wings = state.units.filter((unit) => unit.side === side && isWing(world, unit));
       // France is an exile in 1941, and has left its planes behind.
       if ((scenario.majors ?? scenario.sides).includes(side) && !(scenario.majors && side === 'france')) expect(wings.length, side).toBeGreaterThan(0);
-      for (const { region } of wings) {
-        expect(armyIn(state, region).some((unit) => !isWing(world, unit))).toBe(true);
+      for (const { province } of wings) {
+        expect(province).toBe(regionOf(world, province));
+        expect(held, province).toContain(`${side} ${province}`);
       }
     }
   });
@@ -123,7 +131,7 @@ describe.each(all)('the map of %s', (_, { scenario, view, world }) => {
   });
 
   it('puts troops only where armies are, and holders only on enemy ground', () => {
-    for (const region of Object.keys(scenario.armies)) expect(scenario.regions).toHaveProperty(region);
+    for (const place of Object.keys(scenario.armies)) expect(scenario.provinces).toHaveProperty([place]);
     for (const { home, holder } of Object.values(scenario.regions)) expect(holder).not.toBe(home);
   });
 });

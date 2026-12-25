@@ -1,6 +1,6 @@
 import type { CampaignScenario } from '../../src/core/campaign/types';
 import { doneBy } from '../focuses';
-import { takePart } from './europe';
+import { takePart, views } from './europe';
 
 /** The German attack on the Soviet Union, 22 June 1941. Unit numbers are for play, not a record. */
 export const barbarossa: CampaignScenario = {
@@ -27,6 +27,7 @@ export const barbarossa: CampaignScenario = {
   },
   stock: { germany: { guns: 40, artillery: 12, tanks: 24, planes: 13 } },
   ...takePart({
+    view: views.barbarossa,
     nations: {
       germany: 'germany', slovakia: 'germany', hungary: 'germany', romania: 'germany', finland: 'germany',
       ussr: 'ussr', poland: 'ussr', czechoslovakia: 'ussr', yugoslavia: 'ussr',

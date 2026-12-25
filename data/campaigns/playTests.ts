@@ -5,7 +5,7 @@ import { factoriesOf } from '../../src/core/campaign/industry';
 import { applyOrder } from '../../src/core/campaign/orders';
 import { readSave, writeSave } from '../../src/core/campaign/save';
 import type { CampaignState, Order } from '../../src/core/campaign/types';
-import { areEnemies, armyIn, createCampaign, trainingProblem } from '../../src/core/campaign/world';
+import { areEnemies, armyIn, createCampaign, heirOf, trainingProblem } from '../../src/core/campaign/world';
 import { nextRandom } from '../../src/core/random';
 
 /** Tests that every campaign has to pass in play. Each has a file for them, so that they run side by side. */
@@ -60,6 +60,7 @@ export function testRandomPlay(id: string): void {
       const { hp, org, dug, covered } = unit;
       if (!(hp > 0 && hp <= 10 && org >= 0 && org <= 100 && dug >= 0 && covered >= 0)) fail(`${unit.id} is broken`);
     }
+    for (const region in state.owners) if (heirOf(state, world, region)) fail(`${region} belongs to somebody who has lost all of it`);
     if (new Set(state.units.map((unit) => unit.id)).size !== state.units.length) fail('Two units share an id');
     for (const side of scenario.sides) {
       const { pool, lines } = state.industry[side]!;

@@ -10,6 +10,9 @@ const DOWN = Math.sqrt(3) / 2;
 const FRONT = [13, 6];
 /** Shares of a map that are woods and hills: enough for cover, and not so much that there is nowhere to go. */
 const [LEAST, MOST] = [0.1, 0.44];
+/** The cover that a province is known for, and the share of the land that has it at least, whatever the town itself stands on. */
+const KNOWN_FOR = { forest: FOREST, marsh: FOREST, hills: HILLS, mountains: HILLS };
+const KNOWN_SHARE = 0.25;
 const MOST_RIVER = 0.15;
 
 const indexOf = (col, row) => row * COLUMNS + col;
@@ -39,7 +42,7 @@ function sortRivers(lines) {
 }
 
 /** The land around a spot. `column`, `line`: where on the map this spot is. */
-function survey({ ground }, near, { city, isBig, hasTown }, isSide, across, column, line, coastOnly = false) {
+function survey({ ground }, near, { city, isBig, hasTown, terrain }, isSide, across, column, line, coastOnly = false) {
   const wide = 111.2 * Math.cos((city[1] * Math.PI) / 180);
   // On its side, north is on the left and east is up.
   const toMap = ([lon, lat]) => {
@@ -89,7 +92,12 @@ function survey({ ground }, near, { city, isBig, hasTown }, isSide, across, colu
     return Math.max(woods[at], slopes[at]) + beside * 0.4 + patch * 3 + noise(col + city[1], row + city[0]) * 0.8;
   };
   const rough = land.map((hex) => ({ hex, at: indexOf(...hex), is: roughness(hex) })).sort((a, b) => b.is - a.is);
+  const main = KNOWN_FOR[terrain];
   rough.forEach(({ at }, i) => {
+    if (main && i < land.length * KNOWN_SHARE) {
+      map[at] = main;
+      return;
+    }
     const covered = Math.max(woods[at], slopes[at]) >= 4;
     if (i < land.length * LEAST || (covered && i < land.length * MOST)) {
       map[at] = slopes[at] > woods[at] || (slopes[at] === woods[at] && noise(at, city[0]) > 0.65) ? HILLS : FOREST;
@@ -175,10 +183,12 @@ function find(source, near, place, way) {
     }
   }
   // Some atolls are too small for any battle. There the reef around the middle counts as land, as wide as it has to be.
-  const map = survey(source, near, place, isSide, ACROSS[1], isLeft ? FRONT[0] : COLUMNS - 1 - FRONT[0], FRONT[1]);
+  const column = isLeft ? FRONT[0] : COLUMNS - 1 - FRONT[0];
+  const map = survey(source, near, place, isSide, ACROSS[1], column, FRONT[1]);
   for (let wide = 1; !isFit(map, isLeft); wide++) {
-    for (const [col, row] of all) if (map[indexOf(col, row)] === SEA && Math.abs(row - FRONT[1]) + noise(col, row) * 1.5 < wide) map[indexOf(col, row)] = noise(row, col) > 0.85 ? FOREST : PLAINS;
+    for (const [col, row] of all) if (map[indexOf(col, row)] === SEA && Math.abs(row - FRONT[1]) + noise(col, row) * 1.5 < wide) map[indexOf(col, row)] = noise(row, col) < KNOWN_SHARE ? KNOWN_FOR[place.terrain] ?? FOREST : PLAINS;
   }
+  if (place.hasTown) map[indexOf(column, FRONT[1])] = CITY;
   return map;
 }
 
@@ -189,8 +199,8 @@ function find(source, near, place, way) {
 export function drawBattles(source, facts, chosen) {
   const near = sortRivers(source.rivers);
   return chosen.map((i) => {
-    const { at, ways, across, isBig, hasTown } = facts[i];
+    const { at, ways, across, isBig, hasTown, terrain } = facts[i];
     const rivers = near(at);
-    return Object.fromEntries(ways.map((way) => [way, find(source, rivers, { city: at, across, isBig, hasTown }, way)]));
+    return Object.fromEntries(ways.map((way) => [way, find(source, rivers, { city: at, across, isBig, hasTown, terrain }, way)]));
   });
 }

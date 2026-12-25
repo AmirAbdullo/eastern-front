@@ -1,5 +1,5 @@
 import type { CampaignScenario } from '../../src/core/campaign/types';
-import { takePart } from './europe';
+import { takePart, views } from './europe';
 
 /**
  * The tutorial: the Soviet counterstroke that took back Rostov in the last days of November 1941, the first time in the
@@ -7,6 +7,7 @@ import { takePart } from './europe';
  * has the lessons that go with it.
  */
 const part = takePart({
+  view: views.rostov,
   nations: { ussr: 'ussr', germany: 'germany' },
   only: { germany: [], ussr: ['rostov', 'stalino', 'melitopol', 'dnepropetrovsk', 'voronezh', 'stalingrad', 'stavropol', 'krasnodar'] },
   heldBy: { rostov: 'germany', stalino: 'germany', melitopol: 'germany', dnepropetrovsk: 'germany' },

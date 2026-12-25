@@ -1,7 +1,7 @@
 import type { CampaignScenario } from '../../src/core/campaign/types';
 import { doneBy } from '../focuses';
 import { barbarossa } from './barbarossa';
-import { takePart } from './europe';
+import { takePart, views } from './europe';
 
 /** The whole war in Europe from 22 June 1941: Germany between the Western Allies and the USSR. */
 export const grandCampaign: CampaignScenario = {
@@ -27,6 +27,7 @@ export const grandCampaign: CampaignScenario = {
     allies: { steel: 6, oil: 6, rubber: 8 },
   },
   ...takePart({
+    view: views.grandCampaign,
     nations: {
       germany: 'germany', italy: 'germany', slovakia: 'germany', hungary: 'germany', romania: 'germany', bulgaria: 'germany',
       finland: 'germany', vichy: 'germany',

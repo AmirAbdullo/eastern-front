@@ -1,4 +1,5 @@
 import type { Amounts, CampaignScenario, RegionDef } from '../../src/core/campaign/types';
+import { mapEdges } from '../map/projection';
 import { regionFacts } from '../map/regions';
 import { europeRegions, europeResources } from './europe';
 import { minorNations } from './nations';
@@ -134,7 +135,7 @@ export function theWorld({ given = {}, heldBy = {} }: WorldSetup = {}): Pick<Cam
   const nations = Object.fromEntries(Object.keys(regionFacts).map((id) => [id, now[id] ?? worldNation[id]!]));
   return {
     troops: held,
-    provinces: provincesFor(nations),
+    provinces: provincesFor(nations, mapEdges),
     regions: Object.fromEntries(Object.keys(regionFacts).map((id): [string, RegionDef] => {
       const nation = nations[id]!;
       const home = sideOf[nation] ?? nation;

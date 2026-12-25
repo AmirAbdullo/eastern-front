@@ -1,6 +1,6 @@
 import type { CampaignScenario } from '../../src/core/campaign/types';
 import { doneBy } from '../focuses';
-import { takePart } from './europe';
+import { takePart, views } from './europe';
 
 /** The landing in France and the road to Berlin, from 6 June 1944. */
 export const overlord: CampaignScenario = {
@@ -24,6 +24,7 @@ export const overlord: CampaignScenario = {
   },
   stock: { germany: { guns: 31, artillery: 10, tanks: 16, planes: 8 } },
   ...takePart({
+    view: views.overlord,
     nations: {
       uk: 'allies', usa: 'allies', france: 'allies', belgium: 'allies', luxembourg: 'allies', netherlands: 'allies',
       denmark: 'allies', czechoslovakia: 'allies', yugoslavia: 'allies',
