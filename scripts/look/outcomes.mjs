@@ -2,6 +2,7 @@
 // Plays each campaign once for 400 days, the computer on all sides and always with the same dice, and compares the end with
 // the one kept in outcomes.json. Work on the graphics may never change one of them. When the rules change on purpose:
 //   node scripts/look/outcomes.mjs --write
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { runnerImport } from 'vite';
@@ -15,7 +16,8 @@ const kept = write ? {} : JSON.parse(readFileSync(from('./outcomes.json'), 'utf8
 const endings = {};
 for (const id of ids) {
   const start = performance.now();
-  endings[id] = play(id);
+  const { state, ...rest } = play(id);
+  endings[id] = { hash: createHash('sha256').update(state).digest('hex').slice(0, 16), ...rest };
   const same = write || kept[id]?.hash === endings[id].hash;
   if (!same) process.exitCode = 1;
   const { hash, day, units, battles, winner } = endings[id];
