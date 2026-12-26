@@ -33,6 +33,8 @@ const table = {
   /** Shadows of trees. Before, they are not even a pixel long. */
   treeShadows: { from: [1.9, 2.7] },
   industry: { from: [1.3, 1.9] },
+  /** Marches of the player's own side that nobody has picked. Those that somebody did pick show at every zoom, and attacks as well. */
+  marches: { from: [0.43, 0.56] },
   smallModels: { to: [0.43, 0.49] },
   counters: { from: [0.43, 0.49] },
   counterBase: { to: [1.6, 2.2] },

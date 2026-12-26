@@ -8,11 +8,12 @@ import { colorOf, facedBy } from '../plans';
 import { boxOf, seenFrom } from '../regionShapes';
 import type { WorldScene } from '../worldView';
 import type { MapLayer } from './frame';
-import { chain, fillSteps, quad, ribbons, ribbonSteps, showSome, someOf, type Area, type Line, type Parts } from './geometry';
+import { chain, fillSteps, quad, ribbons, ribbonSteps, showSome, someOf, twinOf, type Area, type Line, type Parts } from './geometry';
 import type { Pictures } from './pictures';
 import type { Relief } from './relief';
 import { lazily, together, type Step } from './steps';
 import { acrossProgram, distanceProgram, fieldProgram, ownerProgram, SPAN } from './shaders/field';
+import { frontProgram } from './shaders/front';
 import { landProgram } from './shaders/land';
 import { riverProgram } from './shaders/river';
 import { waterProgram } from './shaders/water';
@@ -201,7 +202,15 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
 
   const abroad = strokeOf(onDrawing, abroadLines.geometry, '#3a3222', 0.42, { width: 2, least: 0.9 });
   const innerLine = strokeOf(onDrawing, inner, '#2a2010', 0.34, { width: 0.9, sized: true });
-  const stateLine = strokeOf(onDrawing, states, '#21180c', 0.7, { width: 1.9, sized: true });
+  /** Lines of `frontProgram`, which look different on snow. */
+  const onSnow = { uHeights: pictures.heights, uClimate: pictures.climate };
+  const snowLine = (geometry: MapMesh['geometry'], color: string, alpha: number) => {
+    const group = new UniformGroup({ uWidth: f32(1), uLeast: f32(1), uShade: f32(0), uCore: vec(0, 0), uWhite: vec(1, 1), uColor4: vec(...rgbOf(color), alpha) });
+    const mesh = meshOf(geometry, frontProgram(), { ...onDrawing.shared, ...onSnow, line: group });
+    if (twinOf(geometry)) onDrawing.lines.set(mesh, geometry);
+    return { mesh, uniforms: group.uniforms as { uWidth: number; uLeast: number; uShade: number; uCore: Float32Array; uWhite: Float32Array; uColor4: Float32Array } };
+  };
+  const stateLine = snowLine(states, '#21180c', 0.7);
   const countryLine = strokeOf(onDrawing, between, '#1c140a', 0.95, { width: 3, sized: true });
   const [lines, linesMask] = basis.onLand(onDrawing);
   const [sectors, fronts, marked] = [new Container(), new Container(), new Container()];
@@ -253,18 +262,18 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
     if (frontNow !== (frontNow = enemies.join())) drawFronts(chain(enemies.map((i) => edges[i]!.line)));
   }
 
-  let frontLines: Stroke[] = [];
+  let frontLine: ReturnType<typeof snowLine> | null = null;
 
-  /** Where enemies meet: a bright line on a dark one, in one piece from end to end. */
+  /** Where enemies meet: a bright line with a dark rim, in one piece from end to end. */
   function drawFronts(lines: readonly (readonly Point[])[]): void {
     clear(fronts);
     if (lines.length === 0) {
-      frontLines = [];
+      frontLine = null;
       return;
     }
     const { geometry } = ribbons(lines.map((points) => ({ points })));
-    frontLines = [strokeOf(onDrawing, geometry, '#1a0c04', 0.9, { width: 4.6 }), strokeOf(onDrawing, geometry, '#ffdfa6', 1, { width: 2 })];
-    fronts.addChild(...frontLines.map(({ mesh }) => mesh));
+    frontLine = snowLine(geometry, '#1a0c04', 0.92);
+    fronts.addChild(frontLine.mesh);
   }
 
   function clear(spot: Container): void {
@@ -356,12 +365,13 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
   }
 
   innerLine.uniforms.uAppear.set([14, 42]);
+  let paintedOn = -Infinity;
 
   return {
     surface,
     drawing,
     glow,
-    update(scene, { renderer, timing, area, pixel, graphics }) {
+    update(scene, { renderer, timing, area, pixel, graphics, sky }) {
       const { state, camera: { scale }, player, focus, selected } = scene;
       const now = [state.holders, state.owners, state.homes, state.wars, player];
       if (!lanes) drawLanes(scene);
@@ -370,7 +380,10 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
       const [ordered, pointed] = [changed || known!.groups !== state.groups, changed || known!.focus !== focus || known!.selected !== selected];
       if (ordered) drawSectors(scene);
       if (pointed) drawMarked(scene);
-      const said = { more: false, drawing: ordered || pointed };
+      // The front looks different on snow, which comes and goes with the days.
+      const isLater = Math.abs(sky.day - paintedOn) > 1;
+      if (isLater) paintedOn = sky.day;
+      const said = { more: false, drawing: ordered || pointed || isLater };
       known = { politics: now, focus, selected, groups: state.groups };
 
       // Lines keep a least width on the screen, and from far away the small ones fade.
@@ -379,14 +392,25 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
       // Without smooth edges on the ground, the line along the coast has to cover the steps of the land below it.
       const rim = graphics.msaa > 0 ? 1 : 1.6;
       const widths: [Pick<Stroke, 'uniforms'> | Waters, width: number, least: number][] = [
-        [river, 0.95, 1], [banks, 0.95, 1], [abroad, 2, 0.9], [innerLine, 0.9, 0.9], [stateLine, 1.9, 0.9 + 0.5 * smooth(0.12, 0.5, scale)], [countryLine, 2.4, 1.8],
+        [river, 0.95, 1], [banks, 0.95, 1], [abroad, 2, 0.9], [innerLine, 0.9, 0.9], [countryLine, 2.4, 1.8],
         [coastShade, 6, 3], [coast, 0.8, rim], [lanes!, 2.4, 1.1],
-        ...frontLines.map((stroke, i): [Stroke, number, number] => (i === 0 ? [stroke, 4.6, 4.2] : [stroke, 2, 1.9])),
         ...halos.map((stroke, i): [Stroke, number, number] => [stroke, 0, i % 2 === 0 ? 4 : 1.8]),
         ...bands.map(({ line }): [Stroke, number, number] => [line, 18.2, 12.4]),
         ...dynamic.map(({ stroke, width }, i): [Stroke, number, number] => [stroke, width, i % 2 === 0 ? 10 : 2.2]),
       ];
       for (const [{ uniforms }, width, least] of widths) [uniforms.uWidth, uniforms.uLeast] = [width * slim, least];
+      // From far away it is a thin thing between large counters, so there it is wider than the scale asks for.
+      const far = 1 - smooth(0.2, 0.5, scale);
+      if (frontLine) {
+        const { uniforms } = frontLine;
+        [uniforms.uWidth, uniforms.uLeast, uniforms.uShade] = [5.2 * slim, 5.2 + 0.8 * far, 3.5 - 1.5 * far];
+        const core = Math.max(2.1 * slim * scale, 2.5 + 0.8 * far);
+        uniforms.uCore.set([core, core * 1.12]);
+        uniforms.uWhite.set([1.3, 1]);
+      }
+      [stateLine.uniforms.uWidth, stateLine.uniforms.uLeast] = [1.9 * slim, 0.9 + 0.5 * smooth(0.12, 0.5, scale)];
+      // On snow it is the darkest thing far and wide. A paler one is still easy to follow there.
+      stateLine.uniforms.uWhite.set([1, 1 - 0.5 * smooth(0.3, 0.8, scale)]);
       // Provinces come up as they get large enough on the screen, each in its own time. With the whole world to see there are none.
       innerLine.uniforms.uColor4[3] = 0.4 * share('provinceBorders', scale);
       innerLine.mesh.visible = scale > 0.3;
