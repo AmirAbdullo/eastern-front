@@ -17,7 +17,7 @@ import { heightOf, placeOn, seasonOn } from '../render/battle/season';
 import type { Point } from '../core/hex';
 import { createCampaignPanel, type News, type Tool } from '../render/campaignPanel';
 import { countDays, countFront, countUnits, dateOf, groupName, leanPercent, meanOrg, shortDate, splitText, totalHp } from '../render/campaignText';
-import { listenForSteering, listenToMap } from '../render/input';
+import { isSteeringKey, listenForSteering, listenToMap } from '../render/input';
 import { useFlagsOf, whenFlagLoads } from '../render/flags';
 import { whenBaked } from '../render/models/sprites';
 import { named, plain } from '../render/named';
@@ -28,7 +28,7 @@ import { createToasts } from '../render/toasts';
 import { reducedMotion } from '../render/motion';
 import { createMover } from '../render/mover';
 import { firstClash, waysTo, type Way } from '../render/orderText';
-import { goalCities, isFar } from '../render/overview';
+import { cityAt, isFar } from '../render/overview';
 import { placeList, placeName } from '../render/placeNames';
 import { badgeBox, badgeSpot } from '../render/plans';
 import { createFocusBoard } from '../render/focusBoard';
@@ -336,6 +336,8 @@ function redraw(): void {
     if (!viewport.open) return;
     // First of all, so that this very frame shows where the camera is by now.
     const moving = viewport.step(now);
+    // Land that the camera carries under a resting pen belongs to the stroke, too.
+    if (pen && tool) drawTo(pen);
     if (reducedMotion()) mover.reset();
     const { stands, settled } = mover.update(standsNow(), shapes, now);
     seenStands = stands;
@@ -684,32 +686,49 @@ function finishStroke(provinces: readonly string[]): void {
   panel.announce(t(tool === 'front' ? 'group.noFront' : 'group.noTarget'));
 }
 
-/** Where the stroke that is being drawn was last. */
+/** Where the pen is on the screen while a stroke is being drawn. */
+let pen: Point | null = null;
+/** How far the stroke has come on the map. */
 let penAt: Point | null = null;
+/** Where and when the pen came down. */
+let penDown = { x: 0, y: 0, time: 0 };
 /** So far apart, in pixels, a stroke looks for provinces. */
 const STROKE_STEP = 3;
+/** A pen that is up again after so many milliseconds, where it came down, has tapped one province, even if the map moved meanwhile. */
+const TAP_MS = 250;
+
+/** Goes on with the stroke to the land that is now under a spot of the screen. That also changes when only the camera moves. */
+function drawTo(at: Point): void {
+  const to = viewport.toMap(at);
+  const from = penAt ?? to;
+  // A quick hand skips places, so everything on the way since the last step counts.
+  const steps = Math.ceil((Math.hypot(to.x - from.x, to.y - from.y) * viewport.camera.scale) / STROKE_STEP);
+  const over = new Set(drawn);
+  for (let i = penAt ? 1 : 0; i <= steps; i++) {
+    const share = steps === 0 ? 1 : i / steps;
+    const id = provinceOn({ x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share });
+    if (id !== null) over.add(id);
+  }
+  penAt = to;
+  if (over.size === drawn.length) return;
+  drawn = [...over];
+  focus = cursor = drawn.at(-1)!;
+}
 
 function stroke(at: Point | null | 'drop'): void {
-  if (at === 'drop') [drawn, penAt] = [[], null];
+  // The tool can be gone before the pen is up, as after Escape.
+  if (at === 'drop' || !tool) [drawn, pen, penAt] = [[], null, null];
   else if (at === null) {
-    const provinces = drawn;
-    [drawn, penAt] = [[], null];
+    // The camera may have moved since the last frame.
+    if (pen) drawTo(pen);
+    const isTap = pen !== null && performance.now() - penDown.time < TAP_MS && near(pen, penDown, STROKE_STEP);
+    const provinces = isTap ? drawn.slice(0, 1) : drawn;
+    [drawn, pen, penAt] = [[], null, null];
     finishStroke(provinces);
   } else {
-    // A quick hand skips places, so everything on the way since the last step counts.
-    const from = penAt ?? at;
-    const steps = Math.ceil(Math.hypot(at.x - from.x, at.y - from.y) / STROKE_STEP);
-    const over = new Set(drawn);
-    for (let i = steps === 0 ? 0 : 1; i <= steps; i++) {
-      const share = steps === 0 ? 1 : i / steps;
-      const id = provinceAt({ x: from.x + (at.x - from.x) * share, y: from.y + (at.y - from.y) * share });
-      if (id !== null) over.add(id);
-    }
-    penAt = at;
-    if (over.size > drawn.length) {
-      drawn = [...over];
-      focus = cursor = drawn.at(-1)!;
-    }
+    if (!pen) penDown = { ...at, time: performance.now() };
+    pen = at;
+    drawTo(at);
   }
   redraw();
 }
@@ -985,25 +1004,14 @@ function provinceUnder(at: Point): string | null {
   if (piece && 'battle' in piece) return piece.battle;
   // The name of a city covers the dots of the others, but never hides the player's own units.
   if (piece && piece.stand.side === player) return piece.stand.province;
-  return cityUnder(at) ?? piece?.stand.province ?? provinceAt(at);
+  return cityUnder(at) ?? piece?.stand.province ?? provinceOn(viewport.toMap(at));
 }
 
-/** From far away the names of the cities that decide the war are bigger than their provinces, so they count as well. */
-function cityUnder(at: Point): string | null {
-  if (!isFar(viewport.camera)) return null;
-  // The name is above the star, or below it where that is crowded.
-  let closest: { id: string | null; away: number } = { id: null, away: 23 };
-  for (const id of goalCities(world)) {
-    const { x, y } = viewport.toScreen(shapes.regions.get(id)!.city);
-    const [dx, dy] = [at.x - x, at.y - y];
-    if (Math.abs(dx) < Math.max(4 * placeName(id).length, 10) && Math.abs(dy) < closest.away) closest = { id, away: Math.abs(dy) };
-  }
-  return closest.id;
-}
+/** From far away the names of the cities that decide the war are bigger than their provinces, so they count as well, where they are seen. */
+const cityUnder = (at: Point): string | null => (isFar(viewport.camera) ? cityAt(shapes, viewport.camera, at) : null);
 
-/** The province of a spot on the map, whatever stands there. */
-const provinceAt = (at: Point): string | null =>
-  provinceAtSpot(shapes, viewport.toMap(at), Math.max(ISLAND, 12 / viewport.camera.scale));
+/** The province of a point of the map, whatever stands there. */
+const provinceOn = (point: Point): string | null => provinceAtSpot(shapes, point, Math.max(ISLAND, 12 / viewport.camera.scale));
 
 /** The army whose number on the map is under the finger. */
 function groupUnder(at: Point): string | null {
@@ -1129,6 +1137,8 @@ canvas.addEventListener('keydown', (event) => {
   }
   else if (event.key === '+' || event.key === '=') zoom(ZOOM_STEP);
   else if (event.key === '-') zoom(1 / ZOOM_STEP);
+  // On some keyboards one of these letters is on a key that steers. And a key that is held down is one press, not many.
+  else if (isSteeringKey(event) || event.repeat) return;
   else if (event.key.toLowerCase() === 'o') overview();
   else if (event.key.toLowerCase() === 'n') selectNext();
   else if (event.key.toLowerCase() === 'g') selectNextGroup();

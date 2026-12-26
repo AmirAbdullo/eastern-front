@@ -24,6 +24,10 @@ describe('what shows at which zoom', () => {
     expect(share('mainTowns', 0.65)).toBe(0);
   });
 
+  it('names the cities that decide the campaign on every screen but the smallest', () => {
+    expect([0.086, 0.1, 0.11, 0.13].map((scale) => share('goalCities', scale))).toEqual([0, 0, 1, 1]);
+  });
+
   it('lets trees come as groups first and young ones last', () => {
     const [groups, single, young] = (['trees', 'singleTrees', 'youngTrees'] as const).map((name) => scales.find((scale) => share(name, scale) > 0.5)!) as [number, number, number];
     expect(groups).toBeLessThan(single);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { edgePush, wheelZoom } from './input';
+import { edgePush, isSteeringKey, wheelZoom } from './input';
 
 const turn = (deltaY: number, ctrlKey = false, deltaMode = 0) => wheelZoom({ deltaY, ctrlKey, deltaMode });
 
@@ -28,5 +28,13 @@ describe('the edge of the screen', () => {
     expect(edgePush({ x: 0, y: 700 }, 2560, 1440)).toEqual({ x: -1, y: 0 });
     expect(edgePush({ x: 2559, y: 1439 }, 2560, 1440)).toEqual({ x: 1, y: 1 });
     expect(edgePush({ x: 4, y: 1430 }, 2560, 1440)).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('the keys that steer', () => {
+  it('go by their place, so that whatever letter is on them is no shortcut', () => {
+    // On a Dvorak keyboard, the one right of A types an "o".
+    expect(['KeyW', 'KeyA', 'KeyS', 'KeyD'].map((code) => isSteeringKey({ code }))).toEqual([true, true, true, true]);
+    expect(['KeyO', 'KeyN', 'Semicolon', 'ArrowUp', ''].map((code) => isSteeringKey({ code }))).toEqual([false, false, false, false, false]);
   });
 });
