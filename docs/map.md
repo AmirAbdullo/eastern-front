@@ -107,4 +107,17 @@ To look at them, run `node scripts/map/paint/detail.mjs <outdir>`, with names be
 
 The source draws one river in five from its mouth up. `node scripts/map/flows.mjs` finds out which, and writes a digit for each river into `data/map/flows.ts`. It follows the rivers from the sea up through everything that joins them, and only asks the heights where that does not tell. Run it again whenever `drawing.json` changes, because the digits are in the order of its rivers. `flows.test.ts` sends a boat down eleven great rivers. Small arms and rivers that the source draws in several loose pieces can still be wrong.
 
+## Rails and towns
+
+`node scripts/map/rails.mjs` writes `data/map/rails.json` and `places.json` in about 40 seconds. Run `fetch.mjs` first, and run this again whenever `drawing.json` changes, or lines could end up in the water. The rules never read either file, and the start screen loads neither (`loadScenery` in `data/map/scenery.ts`).
+
+- **Which railways there were** is written by hand in `scripts/map/railways.ts`, as rows of stations: "Moscow - Tver - ...". It is the net of about 1943 from general knowledge, not from a map or a data set, so small lines are missing and some years may be off. Lines that came later are left out, and `withoutRails` lists places that no line may come near.
+- **Where they run** the script works out: around mountains, over few rivers, along lines that are there already. It is a likely way, not the surveyed one. Junctions closer than 8 map units become one. Only `bridges` may cross water. Train ferries are not drawn.
+- **Main lines** are on the shortest way between many cities of states, or in the list `trunks`.
+- **Towns** are those of Natural Earth with 20,000 people or more today, without those built after the war (`notThen`), and some smaller ones: cities of states, places of famous battles, and where a line ends. Each is turned along its railway or river.
+
+To look at the result, add `--draw <folder>`, and `--area 22,46,46,61,2400` for one piece of the map (west, south, east, north, pixels across). The script also says where a line makes a hook or ends right before another one. Most of those are as they should be, but a missing bridge or station shows up there. `scripts/map/rails.test.ts` checks the finished files.
+
+## Seas
+
 `data/map/seas.ts` says where the names of the seas are.
