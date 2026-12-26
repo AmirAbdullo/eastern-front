@@ -4,7 +4,6 @@ import '@fontsource/libre-caslon-text/latin-400-italic.css';
 import { DefaultShader, getTestContext, WebGLRenderer } from 'pixi.js';
 import { foundCard, graphics, type Quality } from '../graphics';
 import { FONT } from '../pieces';
-import { seas } from '../../../data/map/seas';
 import type { WorldShapes } from '../regionShapes';
 import type { WorldScene } from '../worldView';
 import { learn } from './ahead';
@@ -12,7 +11,7 @@ import { createArmies } from './armies';
 import { createBakery } from './bakery';
 import { createFrame, type FrameInfo, type MapLayer } from './frame';
 import { createGround, groundShapes } from './ground';
-import { forgetLabels, prepareLabels, seaLabels, SERIF } from './labels';
+import { forgetLabels, prepareLabels, SERIF } from './labels';
 import { createNames } from './names';
 import { createOrders } from './orders';
 import { loadPictures, type PictureSet } from './pictures';
@@ -191,20 +190,9 @@ export async function createGlMap(first: WorldScene): Promise<GlMap | null> {
     return true;
   }
 
-  /** Written all at once, these would take 160 ms. So each is asked for on a map on which there is no other one. */
-  function* writeSeas(shapes: WorldShapes): Generator<void> {
-    const away = { x: -1, y: -1 };
-    for (const [lon, lat] of Object.values(seas)) {
-      const alone: Pick<WorldShapes, 'place'> = { place: (x, y) => (x === lon && y === lat ? shapes.place(x, y) : away) };
-      seaLabels(Object.assign(Object.create(shapes) as WorldShapes, alone));
-      yield;
-    }
-  }
-
   /** All names of a map. The browser paints them only after the step in which they were written, which takes longer than the step. */
   function* write({ state, shapes, world: rules }: WorldScene): Generator<Step> {
     yield* arrival(fonts);
-    yield* oneByOne(writeSeas(shapes));
     yield* oneByOne(prepareLabels(state, shapes, rules));
   }
 

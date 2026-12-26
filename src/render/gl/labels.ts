@@ -238,8 +238,10 @@ const namedLands = (state: CampaignState, shapes: WorldShapes, world: World): re
 
 /** Makes the names that a map will need, one after the other, so that somebody else can have a turn in between. */
 export function* prepareLabels(state: CampaignState, shapes: WorldShapes, world: World): Generator<void> {
-  seaLabels(shapes);
-  yield;
+  for (const id of Object.keys(seas)) {
+    seaLabel(shapes, id);
+    yield;
+  }
   for (const land of namedLands(state, shapes, world)) {
     labelOf(shapes, land);
     yield;
@@ -258,17 +260,19 @@ export function countryLabels(state: CampaignState, shapes: WorldShapes, world: 
   return labels;
 }
 
-export function seaLabels(shapes: WorldShapes): MapLabel[] {
-  return Object.entries(seas).flatMap(([id, [lon, lat, size, turn = 0]]) => {
-    const at = shapes.place(lon, lat);
-    if (at.x < 0 || at.y < 0 || at.x > shapes.width || at.y > shapes.height) return [];
-    const key = `sea ${id}`;
-    let label = known.get(key);
-    if (!label) {
-      const spine = { turn: (turn * Math.PI) / 180, bend: size * 0.25, long: size * 8 };
-      label = { key, at, size, ...engrave(t(`sea.${id}`), SEA, size, size * 0.16, spine, 'rgba(214, 233, 236, 0.8)', 'rgba(10, 32, 44, 0.35)') };
-      known.set(key, label);
-    }
-    return [{ ...label, at }];
-  });
+/** The name of a sea, or null when this map does not show it. */
+function seaLabel(shapes: WorldShapes, id: string): MapLabel | null {
+  const [lon, lat, size, turn = 0] = seas[id]!;
+  const at = shapes.place(lon, lat);
+  if (at.x < 0 || at.y < 0 || at.x > shapes.width || at.y > shapes.height) return null;
+  const key = `sea ${id}`;
+  let label = known.get(key);
+  if (!label) {
+    const spine = { turn: (turn * Math.PI) / 180, bend: size * 0.25, long: size * 8 };
+    label = { key, at, size, ...engrave(t(`sea.${id}`), SEA, size, size * 0.16, spine, 'rgba(214, 233, 236, 0.8)', 'rgba(10, 32, 44, 0.35)') };
+    known.set(key, label);
+  }
+  return { ...label, at };
 }
+
+export const seaLabels = (shapes: WorldShapes): MapLabel[] => Object.keys(seas).map((id) => seaLabel(shapes, id)).filter((label) => label !== null);

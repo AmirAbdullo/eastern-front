@@ -15,11 +15,15 @@ function encodeNumber(value: number): string {
 
 export const encodeNumbers = (values: readonly number[]): string => values.map(encodeNumber).join('');
 
+/** The six bits of each letter, by its character code. Millions of letters are read at the start. */
+const CODES = new Uint8Array(128);
+for (const [code, letter] of [...LETTERS].entries()) CODES[letter.charCodeAt(0)] = code;
+
 export function decodeNumbers(text: string): number[] {
   const values: number[] = [];
   let [value, size] = [0, 1];
-  for (const letter of text) {
-    const code = LETTERS.indexOf(letter);
+  for (let i = 0; i < text.length; i++) {
+    const code = CODES[text.charCodeAt(i)]!;
     value += (code % 32) * size;
     size *= 32;
     if (code > 31) continue;

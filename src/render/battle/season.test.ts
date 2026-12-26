@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { liesInSnow } from './season';
+import { heightOf, liesInSnow } from './season';
 
 describe('snow on the battlefield', () => {
   it('lies in Russia in winter, and not in summer', () => {
@@ -9,6 +9,12 @@ describe('snow on the battlefield', () => {
     expect(liesInSnow('1942-01-31', moscow)).toBe(true);
     expect(liesInSnow('1942-04-20', moscow)).toBe(false);
     expect(liesInSnow('1941-06-22', moscow)).toBe(false);
+  });
+
+  it('comes earlier to the mountains', () => {
+    const caucasus = [43.5, 43.2] as const;
+    expect(liesInSnow('1942-11-20', caucasus, heightOf('mountains'))).toBe(true);
+    expect(liesInSnow('1942-11-20', caucasus, heightOf('plains'))).toBe(false);
   });
 
   it('stays away from the south', () => {

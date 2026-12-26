@@ -28,13 +28,22 @@ export function bow(from: Point, to: Point, share = 0.09): Point[] {
 
 const lengthOf = (line: readonly Point[]): number => line.reduce((sum, { x, y }, i) => (i === 0 ? 0 : sum + Math.hypot(x - line[i - 1]!.x, y - line[i - 1]!.y)), 0);
 
+/** How long each stretch of a line is. Whoever asks for many points along it would add them up again for each. */
+const stretches = new WeakMap<readonly Point[], Float64Array>();
+function stretchesOf(line: readonly Point[]): Float64Array {
+  let longs = stretches.get(line);
+  if (!longs) stretches.set(line, (longs = Float64Array.from(line, ({ x, y }, i) => (i === 0 ? 0 : Math.hypot(x - line[i - 1]!.x, y - line[i - 1]!.y)))));
+  return longs;
+}
+
 /** The point at a distance along a line, and the way it goes there. */
 function along(line: readonly Point[], far: number): { at: Point; dx: number; dy: number } {
+  const longs = stretchesOf(line);
   let left = far;
   for (let i = 1; i < line.length; i++) {
-    const [a, b] = [line[i - 1]!, line[i]!];
-    const long = Math.hypot(b.x - a.x, b.y - a.y);
+    const long = longs[i]!;
     if (left <= long || i === line.length - 1) {
+      const [a, b] = [line[i - 1]!, line[i]!];
       const [dx, dy] = long === 0 ? [1, 0] : [(b.x - a.x) / long, (b.y - a.y) / long];
       const go = Math.min(left, long);
       return { at: { x: a.x + dx * go, y: a.y + dy * go }, dx, dy };

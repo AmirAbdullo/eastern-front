@@ -14,7 +14,7 @@ import {
   areEnemies, areFriends, armyIn, createCampaign, dayOf, isThere, neighborsOf, onGround, provinceDef, regionOf, sharesVictory, suppliedProvinces,
   ticksPerDay,
 } from '../core/campaign/world';
-import { liesInSnow } from '../render/battle/season';
+import { heightOf, liesInSnow } from '../render/battle/season';
 import type { Point } from '../core/hex';
 import { createCampaignPanel, type News, type Tool } from '../render/campaignPanel';
 import { countDays, countFront, countUnits, dateOf, groupName, leanPercent, meanOrg, shortDate, splitText, totalHp } from '../render/campaignText';
@@ -29,20 +29,19 @@ import { createToasts } from '../render/toasts';
 import { reducedMotion } from '../render/motion';
 import { createMover } from '../render/mover';
 import { firstClash, waysTo, type Way } from '../render/orderText';
-import { DOT_REACH, goalCities, isFar } from '../render/overview';
+import { goalCities, isFar } from '../render/overview';
 import { placeList, placeName } from '../render/placeNames';
-import { PIECE } from '../render/pieces';
 import { badgeBox, badgeSpot } from '../render/plans';
 import { createFocusBoard } from '../render/focusBoard';
 import { createProductionBoard } from '../render/productionBoard';
 import { ask } from '../render/question';
 import { provinceAtSpot } from '../render/provinceFinder';
 import { seenFrom, type WorldShapes } from '../render/regionShapes';
-import { gather, standsOf, type Stand } from '../render/stands';
+import { standsOf, type Stand } from '../render/stands';
 import { createMapStage } from '../render/mapStage';
 import { createViewport } from '../render/viewport';
 import { whenOf } from '../render/when';
-import { battleAt, pieceSize } from '../render/worldView';
+import { battleAt, counterAt } from '../render/worldView';
 import { play, setScene } from '../sound';
 import { t } from '../text';
 import { pausesForBattles } from './pausing';
@@ -809,7 +808,7 @@ function prepareMatch(): void {
     title: t('battle.title', { region: placeName(province) }),
     place: placeName(province),
     date: dateOf(campaign.tick, world),
-    snow: liesInSnow(dayOf(world, campaign.tick), locate(centerOf(province).x, centerOf(province).y)),
+    snow: liesInSnow(dayOf(world, campaign.tick), locate(centerOf(province).x, centerOf(province).y), heightOf(provinceDef(world, province).terrain)),
     attacks: side === attacker,
     player: side,
     state: campaign.hexBattle!.state,
@@ -964,20 +963,10 @@ const near = (a: Point, b: Point, reach: number) => Math.abs(a.x - b.x) <= reach
 /** The mark of a battle, or a counter on the map with all the armies that are gathered in it. */
 function pieceUnder(at: Point): { battle: string } | { stand: Stand } | null {
   const point = viewport.toMap(at);
-  const { scale } = viewport.camera;
-  const counters = gather(seenStands, scale);
-  const away = (piece: Stand) => Math.hypot(piece.at.x - point.x, piece.at.y - point.y);
-  if (isFar(viewport.camera)) {
-    const reach = DOT_REACH / scale;
-    // Close together as the dots are, the player's own come first.
-    const [closest] = counters.filter((piece) => away(piece) < reach)
-      .toSorted((a, b) => Number(b.side === player) - Number(a.side === player) || away(a) - away(b));
-    return closest ? { stand: closest } : null;
-  }
   // Only where a mark shows: a battle that has none yet would be a surprise.
-  const battle = battleAt({ state: campaign, stands: seenStands, shapes, balances: balances(), selected, player, camera: viewport.camera }, point);
+  const battle = isFar(viewport.camera) ? null : battleAt({ state: campaign, stands: seenStands, shapes, balances: balances(), selected, player, camera: viewport.camera }, point);
   if (battle !== null) return { battle };
-  const [stand] = counters.filter((piece) => near(point, piece.at, (PIECE / 2 + 2) * pieceSize(scale))).toSorted((a, b) => away(a) - away(b));
+  const stand = counterAt(seenStands, point, viewport.camera, player);
   return stand ? { stand } : null;
 }
 
