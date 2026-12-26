@@ -10,16 +10,20 @@ const light = (color: string): string => `vec3(${bytesOf(color).map((part) => to
 /**
  * The bend of the world, as in render/camera.ts: `uBend` is 1 / the radius of the ball in CSS pixels, or 0 for a flat map. Both
  * take pixels from the middle of the view. Only for spots that show, because behind the horizon the camera does it in another way.
+ * Graphics cards know asin and sin only roughly. Divided by a tiny angle, as just before the world is flat, that would tear the map,
+ * so small angles take the first parts of the series.
  */
 export const bend = `
 uniform float uBend;
 vec2 flatten(vec2 at) {
   float far = length(at) * uBend;
-  return far > 0.0 ? at * (asin(min(far, 1.0)) / far) : at;
+  float square = far * far;
+  return at * (far > 0.1 ? asin(min(far, 1.0)) / far : 1.0 + square * (1.0 / 6.0 + square * 0.075));
 }
 vec2 bent(vec2 at) {
   float far = length(at) * uBend;
-  return far > 0.0 ? at * (sin(min(far, 1.5708)) / far) : at;
+  float square = far * far;
+  return at * (far > 0.1 ? sin(min(far, 1.5708)) / far : 1.0 - square * (1.0 / 6.0 - square / 120.0));
 }
 `;
 
