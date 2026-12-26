@@ -93,6 +93,16 @@ All of them together may take 7 MB, and the script says at its end how much they
 
 `data/map/climate.ts` knows them for any place, height and day, and has the same formulas for shaders. The warmth of a year is a curve from its mean and its swing, which follow from the latitude, the distance to the sea, and a few corrections for places that are warmer or colder than that, such as the Gulf Stream, the harbors up to Murmansk, and the plain of the lower Danube. `climate.test.ts` holds it to the days when snow and mud came in the east. How far inland a place is comes from `node scripts/map/climate.mjs`, which writes one line of `climate.ts`. Run it before `world.mjs` when coasts change.
 
+### The land close up
+
+Woods, fields, dunes and the rest up close are not photographs. `src/render/gl/detail.ts` works them out from formulas and chance on the player's computer, in a few seconds and away from the page, once the camera of a campaign is close enough. There are eleven pictures of 1024 pixels that repeat every 160 map units: the eight kinds of ground, then rock, snow and town. Each pixel has the direction that the ground faces, how light it is, and how high it is. There is no light in them, because the sun of the map moves.
+
+The height also says what is there. In `fields`, plowed earth is below .2, meadows are around .4, ripe grain is from .6 and hedges are from .85. In `marsh`, open water is below .12. In `town`, streets are 0 and roofs are from .6. The comments above the functions have the rest.
+
+`detailGlsl` in the same file is how shaders read them. It takes the picture from another corner every so often, so that nobody sees it repeat. The same file makes one picture with noise, clouds and waves.
+
+To look at them, run `node scripts/map/paint/detail.mjs <outdir>`, with names behind it for only some of them. For each it draws three sheets: as large as at the largest zoom, as at a province, and repeated eight times each way. `detail.test.ts` checks that there is no seam, and that they change neither the color nor the light of the land on average.
+
 ### Which way rivers flow
 
 The source draws one river in five from its mouth up. `node scripts/map/flows.mjs` finds out which, and writes a digit for each river into `data/map/flows.ts`. It follows the rivers from the sea up through everything that joins them, and only asks the heights where that does not tell. Run it again whenever `drawing.json` changes, because the digits are in the order of its rivers. `flows.test.ts` sends a boat down eleven great rivers. Small arms and rivers that the source draws in several loose pieces can still be wrong.

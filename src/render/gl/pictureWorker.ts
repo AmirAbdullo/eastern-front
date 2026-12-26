@@ -33,7 +33,7 @@ export interface Picture {
 }
 
 /** Bytes that go to the graphics card at once. More would be felt as a stutter. */
-const MOST = 2 ** 21;
+export const MOST = 2 ** 21;
 
 /** The numbers must stay what they are, so nothing may be made of them for a certain screen. */
 const plain: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
