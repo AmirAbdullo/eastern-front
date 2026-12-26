@@ -4,7 +4,7 @@ import type { Point } from '../../core/hex';
 import type { WorldShapes } from '../regionShapes';
 import { soften } from '../soften';
 import type { FrameInfo } from './frame';
-import { fillSteps, landOf } from './geometry';
+import { fillSteps, landOf, twinOf } from './geometry';
 import { together, type Step } from './steps';
 import type { Target } from './shaders/common';
 import { flatProgram, ribbonProgram } from './shaders/ribbon';
@@ -38,7 +38,12 @@ export interface Spot {
   readonly target: Target;
   /** `view` and `sky` of shaders/common.ts. Every program that draws there gets them. */
   readonly shared: { readonly view: UniformGroup; readonly sky: UniformGroup };
+  /** Lines that have fewer triangles for far away, with their shapes for close up. `strokeOf` adds them. */
+  readonly lines: Map<MapMesh, Geometry>;
 }
+
+/** So many map units for a pixel of the target are far away. Then what `FAR_OFF` of gl/triangles.ts leaves out is a quarter of a pixel. */
+const FAR_TEXEL = 3.3;
 
 /** How a set of lines looks. Widths are in map units, and the least ones and dashes in CSS pixels. */
 export interface Stroke {
@@ -57,13 +62,15 @@ export interface StrokeLook {
 }
 
 /** Lines from `ribbons`. `color` is one of the screen, for every target. */
-export function strokeOf({ target, shared }: Spot, geometry: Geometry, color: string, alpha: number, look: StrokeLook): Stroke {
+export function strokeOf({ target, shared, lines }: Spot, geometry: Geometry, color: string, alpha: number, look: StrokeLook): Stroke {
   const { width, least = 1, soft = 0, sized = false, glProgram = ribbonProgram(target) } = look;
   const group = new UniformGroup({
     uWidth: f32(width), uLeast: f32(least), uFrom: f32(0), uSoft: f32(soft),
     uColor4: vec(...rgbOf(color), alpha), uDash: vec(0, 0, 0), uAppear: vec(0, sized ? 0.001 : 0),
   });
-  return { mesh: meshOf(geometry, glProgram, { stroke: group, ...shared }), uniforms: group.uniforms as Stroke['uniforms'] };
+  const mesh = meshOf(geometry, glProgram, { stroke: group, ...shared });
+  if (twinOf(geometry)) lines.set(mesh, geometry);
+  return { mesh, uniforms: group.uniforms as Stroke['uniforms'] };
 }
 
 /** Areas in one color. */
@@ -129,6 +136,7 @@ export function* createBasis(shapes: WorldShapes, sky: Sky): Generator<Step, Bas
   const spotOf = (target: Target): Spot => ({
     target,
     shared: { view: new UniformGroup({ uMap: vec(WHOLE.width, WHOLE.height), uOrigin: vec(shapes.origin.x, shapes.origin.y), uPixel: f32(1), uTexel: f32(1) }), sky: sky.group },
+    lines: new Map(),
   });
   const [surface, drawing, glow] = [spotOf('surface'), spotOf('drawing'), spotOf('glow')];
   return {
@@ -146,8 +154,12 @@ export function* createBasis(shapes: WorldShapes, sky: Sky): Generator<Step, Bas
       return [hole];
     },
     update({ pixel, surfaceTexel, drawingTexel, glowTexel }) {
-      for (const [{ shared: { view } }, texel] of [[surface, surfaceTexel], [drawing, drawingTexel], [glow, glowTexel]] as const) {
+      for (const [{ shared: { view }, lines }, texel] of [[surface, surfaceTexel], [drawing, drawingTexel], [glow, glowTexel]] as const) {
         [view.uniforms.uPixel, view.uniforms.uTexel] = [pixel, texel];
+        for (const [mesh, near] of lines) {
+          if (mesh.destroyed) lines.delete(mesh);
+          else mesh.geometry = texel > FAR_TEXEL ? twinOf(near)! : near;
+        }
       }
     },
     destroy() {
@@ -165,7 +177,7 @@ const meshesIn = (part: Container): MapMesh[] => (part instanceof Mesh ? [part a
 export function discard(parts: readonly Container[], { land, lakes }: Basis, others: readonly Geometry[] = []): void {
   const meshes = parts.flatMap(meshesIn);
   const shaders = new Set(meshes.map(({ shader }) => shader!));
-  const geometries = new Set([...others, ...meshes.map(({ geometry }) => geometry)].filter((geometry) => geometry !== land && geometry !== lakes));
+  const geometries = new Set([...others, ...meshes.map(({ geometry }) => geometry)].flatMap((geometry) => [geometry, twinOf(geometry) ?? geometry]).filter((geometry) => geometry !== land && geometry !== lakes));
   // Some shapes share their corners, and the graphics card keeps all of it until the buffers go too.
   const buffers = new Set([...geometries].flatMap((geometry) => geometry.buffers));
   for (const part of parts) part.destroy({ children: true });
