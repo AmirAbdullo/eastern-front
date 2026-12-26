@@ -68,10 +68,12 @@ type Finder = (spot: Point, reach: number) => string | null;
 
 const known = new WeakMap<WorldShapes, Finder>();
 
-function createFinder(shapes: WorldShapes): Finder {
+function* createFinder(shapes: WorldShapes): Generator<void, Finder> {
   const provinceAt = finderOf([...shapes.provinces].map(([id, { outline }]) => [id, outline] as const));
+  yield;
   // Provinces go some way out to sea. What lies on top decides, so lakes come before the land they are in.
   const surfaceAt = finderOf(shapes.layers.toReversed().flatMap(({ is, shapes: parts }) => parts.map((part) => [is, [part]] as const)));
+  yield;
   const isLand = (spot: Point) => surfaceAt(spot) === 'land';
   // Islands are hard to hit, and so is the land around a lake or a fjord, where the army stands in the middle of the water.
   const small = [...shapes.provinces].filter(([, { center, borders }]) => !borders.some(({ to, dry }) => dry && to !== null) || !isLand(center));
@@ -87,12 +89,16 @@ function createFinder(shapes: WorldShapes): Finder {
   };
 }
 
+/** Sorts the outlines in small steps. Otherwise the first search has to wait for all of it. */
+export function* prepareFinder(shapes: WorldShapes): Generator<void> {
+  if (!known.has(shapes)) known.set(shapes, yield* createFinder(shapes));
+}
+
 /**
  * The province at a spot of the map, or null at sea and in lands that are not in the war. Next to a small island, as far as
  * `reach` away, is close enough.
  */
 export function provinceAtSpot(shapes: WorldShapes, spot: Point, reach = 0): string | null {
-  let find = known.get(shapes);
-  if (!find) known.set(shapes, (find = createFinder(shapes)));
-  return find(spot, reach);
+  for (const _ of prepareFinder(shapes));
+  return known.get(shapes)!(spot, reach);
 }

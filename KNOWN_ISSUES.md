@@ -2,7 +2,7 @@
 
 The new graphics (tag `pc-graphics-1`) were scored three times by two judges who did not know of each other, with the sheet in [docs/graphics-plan.md](docs/graphics-plan.md). To pass, a round needs 20 of 24 points from both, no 0, and full marks for criteria 1, 2, 3 and 7.
 
-**The last round did not pass.** The judges gave 20 and 22 points and no 0. Both gave criterion 3, "names can be read", 1 of 2 points. It was agreed beforehand to publish after this round in any case and to write down here what was left. Nothing on this page has been repaired.
+**The last round did not pass.** The judges gave 20 and 22 points and no 0. Both gave criterion 3, "names can be read", 1 of 2 points. It was agreed beforehand to publish after this round in any case and to write down here what was left. None of the 36 findings of the last round has been repaired.
 
 The causes come from reading the code. Where one is only a guess, it says so. Line numbers are those of commit `47549bd`.
 
@@ -15,7 +15,7 @@ The causes come from reading the code. Where one is only a guess, it says so. Li
 
 ## Worst of the rest
 
-5. **Armies as flat white symbols in the world view.** In the picture of January many armies were white helmets, tanks and planes, and one at Tunis an empty disk, beside others with real figures. The symbols stand in until the figure is painted, and here they were still there after the script had waited. Five browsers took pictures at the same time, so the computer was slow; a repaint that was missed is not ruled out. *Idea:* paint one figure for each model and nation before the map shows, and never show the white symbol. `src/render/pieces.ts:286`, `src/render/models/sprites.ts`
+5. **Armies as flat white symbols in the world view.** In the picture of January many armies were white helmets, tanks and planes, and one at Tunis an empty disk, beside others with real figures. The symbols stand in until the figure is painted, and here they were still there after the script had waited. Five browsers took pictures at the same time. Taken again on a quiet computer, every army had its figure, so this is what a slow or busy computer shows for some seconds. *Idea:* paint one figure for each model and nation before the map shows, and never show the white symbol. `src/render/pieces.ts:286`, `src/render/models/sprites.ts`
 6. **The marks of battles hop while armies march.** At speed 3 and scale 1, 10 of 14 did, 50 times in 12 seconds, without any transition. *Idea:* stay until the place has been covered for half a second, as names of places do, and slide. `src/render/worldView.ts:843`
 7. **The small number of air wings jumps from one side of its army to another** when others march by, up to 16 times in 4 seconds. *Idea:* the same rule. `src/render/badges.ts:91`
 8. **July looks dry in the USSR at the zoom of the front.** Fields and steppe are khaki there, and green closer up. One judge marked it down, the other found July green. *Idea:* less red over the land in summer. `data/mapLook.ts` (`bands.red`, `inside`)
@@ -63,10 +63,14 @@ The causes come from reading the code. Where one is only a guess, it says so. Li
 
 36. **The corner at the bottom left is a little too dark:** 81% of the light that it has without post-processing, where 85% is asked for.
 
+## Speed
+
+37. **Zooming all the way out can stutter:** in one or two moments of each way out a frame takes 40 to 97 ms at 2560 × 1440. On the way in it is 20 to 56 ms.
+38. **With the processor slowed 4 times** the map of the start screen appears after about 14 seconds, moving the map runs at about 40 frames a second and a late war at the highest speed at about 12.
+
 ## Found by the code review, not by the judges
 
-37. **After a real crash of the graphics driver the armies stay empty** until the page is loaded again: the map comes back, but without figures and flags on the counters, only with their numbers. The pictures on the cards of the title can stay empty too. Their finished pictures lie in the memory of the card, and the crash empties it. This was so before the new graphics. *Idea:* keep them in main memory (`willReadFrequently`), after measuring what that costs. `src/render/models/sprites.ts:151`, `src/render/flags.ts:126`, `src/render/pieces.ts:64`
-38. **A page that is opened in the two minutes after two such crashes keeps the plain map** until it is loaded again, because the browser refuses WebGL for that long.
+39. **A page that is opened in the two minutes after two crashes of the graphics driver keeps the plain map** until it is loaded again, because the browser refuses WebGL for that long.
 
 ## Not checked
 

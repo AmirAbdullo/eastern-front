@@ -30,6 +30,8 @@ export interface Names extends MapLayer {
   readonly drawing: Container;
   /** Names of places. */
   readonly screen: Container;
+  /** Writes the names of another map in small steps, before anybody sees it. Without it, the first `update` does all of it at once. */
+  prepare(scene: WorldScene, frame: FrameInfo): Generator<void>;
   /** Comes after the orders: names keep clear of the numbers of armies. */
   update(scene: WorldScene, frame: FrameInfo): ReturnType<MapLayer['update']>;
 }
@@ -660,27 +662,50 @@ export function createNames(bakery: Bakery): Names {
   let laidOut = -Infinity;
   let place: readonly unknown[] = [];
 
+  /** Another map: nothing of the last one stays. */
+  function startOver(shapes: WorldShapes, day: number): void {
+    engraveAll(shapes, day);
+    stays = new Map();
+    written.clear();
+    since.clear();
+    checked = null;
+    naming = null;
+    leaving.clear();
+    for (const old of countries.removeChildren()) old.destroy();
+  }
+
+  /** The map was made ready by `prepare`, and nobody has seen it yet. */
+  let isFresh = false;
+
   return {
     drawing: large,
     screen: small,
     destroy() {
       for (const container of [large, small]) container.destroy({ children: true });
     },
+    * prepare(scene, { graphics, now: time, sky: { day } }) {
+      const { state, shapes, world, camera: { scale } } = scene;
+      startOver(shapes, day);
+      from = [shapes, state.owners, world];
+      yield;
+      rename(yield* countryNames(state, shapes, world));
+      [restsSince, restsAt] = [time, scale];
+      checked = { scale, stands: scene.stands, time };
+      yield* look(scene, day, graphics.formations, true, time);
+      while (waiting.size > 0) {
+        bring(true, time);
+        yield;
+      }
+      isFresh = true;
+    },
     update(scene, { resolution, still, passed, graphics, now: time, sky: { day } }) {
       const { state, shapes, world, camera, view } = scene;
       const { scale } = camera;
       const now = [shapes, state.owners, world];
-      const isFirst = now[0] !== from[0];
-      if (isFirst) {
-        engraveAll(shapes, day);
-        stays = new Map();
-        written.clear();
-        since.clear();
-        checked = null;
-        naming = null;
-        leaving.clear();
-        for (const old of countries.removeChildren()) old.destroy();
-      }
+      const isOther = now[0] !== from[0];
+      if (isOther) startOver(shapes, day);
+      const isFirst = isOther || isFresh;
+      isFresh = false;
       let changed = isFirst;
       // Whoever has begun finishes first. Otherwise nobody would ever get there while borders move all the time.
       if (!naming && now.some((part, i) => part !== from[i])) [naming, from] = [countryNames(state, shapes, world), now];

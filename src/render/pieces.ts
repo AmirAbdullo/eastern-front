@@ -61,7 +61,8 @@ function wash(image: HTMLCanvasElement): HTMLCanvasElement {
     gray = document.createElement('canvas');
     gray.width = image.width;
     gray.height = image.height;
-    const ctx = gray.getContext('2d')!;
+    // In main memory, like the picture itself
+    const ctx = gray.getContext('2d', { willReadFrequently: true })!;
     ctx.drawImage(image, 0, 0);
     ctx.globalCompositeOperation = 'source-atop';
     ctx.fillStyle = 'rgba(128, 130, 118, 0.62)';

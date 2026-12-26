@@ -29,6 +29,7 @@ import { flatProgram, ribbonProgram } from './shaders/ribbon';
 import { riverProgram } from './shaders/river';
 import { buildingsProgram, planProgram, railProgram, treesProgram } from './shaders/scenery';
 import { waterProgram } from './shaders/water';
+import { prepareFinder } from '../provinceFinder';
 import { arrival, oneByOne, together, type Step } from './steps';
 import { askForLess, ranOut } from './targets';
 import type { Pass } from './timing';
@@ -303,9 +304,12 @@ async function makeMap(first: WorldScene, canvas: HTMLCanvasElement, gl: WebGL2R
     yield* untilDone(gl!);
     frame.fit(scene.view);
     show(layers);
+    // The names ask it whose land they lie on.
+    yield* prepareFinder(scene.shapes);
+    yield* names.prepare(scene, frame.look(scene, 0, false));
     for (const part of [orders, names, armies]) {
       part.update(scene, frame.look(scene, 0, false));
-      yield;
+      yield 'enough';
     }
     // Whoever asks for the next program waits for everything before it, so all of that has to be done.
     const parts = frame.warmUp();

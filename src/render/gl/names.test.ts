@@ -238,6 +238,30 @@ describe('a city that decides the campaign, from far away', () => {
   });
 });
 
+describe('names that are written in small steps before the map shows', () => {
+  it('are where they would be without that, and show at once', () => {
+    const spot: Spot = { at: { x: place.x, y: place.y - 60 }, turn: 0, bend: 0, long: 120, size: 35, spacing: 0, worth: 1, letters: [{ x: place.x - 60, y: place.y - 73, width: 120, height: 26 }] };
+    // More than are painted in one go
+    countries = ['one', 'two', 'three', 'four', 'five'].map((key) => ({ key, side: 'france', text: key, widths: [1], spots: [spot], repeats: null, giant: 0, again: () => spot }));
+    const seen = (inSteps: boolean) => {
+      sprites = [];
+      const names = createNames(bakery);
+      const scene = sceneOf([{ x: 0, y: -40 }]);
+      let steps = 0;
+      if (inSteps) for (const _ of names.prepare(scene, frame(0, true))) steps++;
+      // With motion, so that a name which has to fade in would be missing.
+      names.update(scene, frame(0, false));
+      return { steps, places: written.map(({ key, x, y }) => ({ key, x, y })), large: sprites.map(({ alpha, visible }) => ({ alpha, visible })) };
+    };
+    const [atOnce, inSteps] = [seen(false), seen(true)];
+    countries = [];
+    expect(inSteps.steps).toBeGreaterThan(3);
+    expect(inSteps.places).toEqual(atOnce.places);
+    expect(inSteps.large).toEqual(atOnce.large);
+    expect(inSteps.large.filter(({ alpha, visible }) => visible && alpha > 0.7)).toHaveLength(5);
+  });
+});
+
 describe('names of countries and seas', () => {
   /** All scales from the whole world to close up, in small steps, and back again. */
   const scales = Array.from({ length: 220 }, (_, i) => 0.13 * (5 / 0.13) ** (i / 219));
