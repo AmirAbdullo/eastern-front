@@ -72,12 +72,20 @@ describe('the detail of the land', () => {
       for (let i = TOP; i < bytes.length; i += 4) if (bytes[i]! >= from * 255 && bytes[i]! < to * 255) count++;
       return count / (bytes.length / 4);
     };
-    const [plowed, green, ripe, trees] = [share(0, 0.2), share(0.2, 0.58), share(0.58, 0.8), share(0.85, 1.01)];
+    const [ripe, plowed, green, trees] = [share(0, 0.16), share(0.2, 0.38), share(0.42, 0.62), share(0.85, 1.01)];
     for (const kind of [plowed, green, ripe]) expect(kind).toBeGreaterThan(0.12);
     expect(trees).toBeGreaterThan(0.02);
     expect(trees).toBeLessThan(0.15);
     // Nothing but edges in between
-    expect(plowed + green + ripe + trees).toBeGreaterThan(0.95);
+    expect(plowed + green + ripe + trees).toBeGreaterThan(0.93);
+  });
+
+  it('cuts gullies into the steppe, with flat land between them', () => {
+    const bytes = made.get('steppe')!;
+    let [steep, count] = [0, 0];
+    for (let i = 0; i < bytes.length; i += 4, count++) if (Math.hypot(bytes[i]! - 128, bytes[i + 1]! - 128) > 0.3 * 127) steep++;
+    expect(steep / count).toBeGreaterThan(0.08);
+    expect(steep / count).toBeLessThan(0.45);
   });
 
   it('keeps the mean when it gets smaller', () => {

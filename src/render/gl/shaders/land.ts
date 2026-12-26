@@ -118,7 +118,7 @@ bool isCovered() {
 /** Heights of ridges and gullies, made of noise. */
 float gully(vec2 off) { return -abs(textureLod(uNoise, (vAt + uOrigin + off) / 143.0, log2(uTexel * 512.0 / 143.0)).r - 0.5); }
 /** Which of the layers stand higher where two meet. Trees reach over a field, and all else only gives the line some teeth. */
-float reach(int layer, float top) { return layer < 2 ? top : 0.3 + 0.2 * top; }
+float reach(int layer, float top) { return layer < 2 ? top : layer == 2 ? 0.4 : 0.3 + 0.2 * top; }
 /** By how much a slope is made steeper. */
 float raised(float slope) { return uRelief * pow(slope * slope + 0.000009, -0.15); }
 /**
@@ -194,12 +194,19 @@ void main() {
   if (uReady.w > 0.0) {
     vec2 inset = (vAt + uOrigin - uInsetArea.xy) / uInsetArea.zw;
     finer = uReady.w * step(max(abs(inset.x - 0.5), abs(inset.y - 0.5)), 0.5);
-    if (finer > 0.0) rise += open2(textureLod(uInset, inset, log2(uTexel * float(textureSize(uInset, 0).x) / uInsetArea.z)).rg, 0.12) * finer;
+    if (finer > 0.0) {
+      float sharp = log2(uTexel * float(textureSize(uInset, 0).x) / uInsetArea.z);
+      vec2 folds = open2(textureLod(uInset, inset, sharp).rg, 0.12);
+      // Close up, the smallest folds are as strong as the ridges they lie on, like crumpled paper. So the large ones get more, and the small ones less.
+      if (near > 0.0) folds = mix(folds, open2(textureLod(uInset, inset, max(sharp, 0.0) + 2.0).rg, 0.12) * 1.8, 0.3 * near);
+      rise += folds * finer;
+    }
   }
   // Elsewhere, close up, one pixel of the slopes is as wide as a valley. Ridges and gullies of noise go between, the more the steeper it is.
   if (near > 0.0 && slant > 0.012) {
     float here = gully(vec2(0.0));
-    rise += vec2(gully(vec2(0.7, 0.0)) - here, gully(vec2(0.0, 0.7)) - here) * near * smoothstep(0.012, 0.09, slant) * 0.8 * (1.0 - 0.75 * finer);
+    // The steppe has gullies of its own in the detail, and both together would only be noise.
+    rise += vec2(gully(vec2(0.7, 0.0)) - here, gully(vec2(0.0, 0.7)) - here) * near * smoothstep(0.012, 0.09, slant) * 0.8 * (1.0 - 0.75 * finer) * (1.0 - 0.8 * a.w);
   }
   // Rock shows on whole mountainsides, and not only where one pixel is steep.
   float steep = length(rise);
@@ -219,7 +226,7 @@ void main() {
   float single = 1.0 - smoothstep(0.35, 0.8, uPixel);
   // Where the ground leans because of what is on it, how light that is, how high it stands, and what grows on a plot of farmland
   vec2 lean = vec2(0.0);
-  float tone = 1.0, top = 0.4, plot = 0.4;
+  float tone = 1.0, top = 0.4, plot = 0.4, hedge = 0.0;
   vec2 place = vec2(0.0);
   if (close > 0.0) {
     float share[9] = float[9](a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w, 0.0);
@@ -249,7 +256,11 @@ void main() {
     lean = first.xy * win.x + second.xy * win.y + third.xy * win.z;
     tone = first.z * win.x + second.z * win.y + third.z * win.z;
     top = first.w * win.x + second.w * win.y + third.w * win.z;
-    plot = which.x == 2 ? first.w : which.y == 2 ? second.w : which.z == 2 ? third.w : 0.4;
+    float crop = which.x == 2 ? first.w : which.y == 2 ? second.w : which.z == 2 ? third.w : 0.52;
+    hedge = smoothstep(0.68, 0.84, crop);
+    // From here on in the order of how high it stands: plowed earth .08, meadows .4, ripe grain .68
+    float grain = 1.0 - smoothstep(0.14, 0.22, crop);
+    plot = 0.4 + 0.28 * grain - 0.32 * smoothstep(0.14, 0.22, crop) * (1.0 - smoothstep(0.36, 0.45, crop));
     float stones = which.x == 8 ? win.x : which.y == 8 ? win.y : which.z == 8 ? win.z : 0.0;
     share[min(which.x, 7)] += which.x < 8 ? win.x : 0.0;
     share[min(which.y, 7)] += which.y < 8 ? win.y : 0.0;
@@ -261,13 +272,15 @@ void main() {
     float calm = 1.0 - b.y * (1.0 - (1.0 - 0.8 * smoothstep(0.012, 0.05, steep)) * mix(0.3, 1.0, single));
     lean *= calm;
     tone = mix(1.0, tone, calm);
+    // Rain cuts deep where land is steep. On the plain its gullies are only a breath.
+    lean *= mix(1.0, 0.4 + smoothstep(0.003, 0.015, slant), a.w);
   } else {
     a *= 1.0 - rocks;
     b *= 1.0 - rocks;
   }
   woods = a.x + a.y;
-  // Hedges are thin, and must not stand on the fields like crumbs.
-  lean *= 1.0 - 0.5 * a.z;
+  // Furrows are flat. Hedges throw a little shade, or they would be painted on the ground.
+  lean *= 1.0 - (0.55 - 0.2 * hedge) * a.z;
   // Two kinds of crowns on top of each other would only be noise.
   float under = 0.65 * uTrees * woods;
   lean *= 1.0 - under;
@@ -279,17 +292,17 @@ void main() {
   float turned = min((small - 0.5) * 1.6 * min(a.x, a.y) + 0.45 * a.x * season.z * smoothstep(0.5, 0.95, small), a.x);
   vec3 base = grown(a + vec4(-turned, turned, 0.0, 0.0), b, season, smoothstep(${f(turning.tropical[0])}, ${f(turning.tropical[1])}, coldest));
   // In a third of the fields something stands high, and others lie bare: ripe grain in summer, young corn in spring, stubble in autumn.
-  float hedge = smoothstep(0.76, 0.86, plot);
   float farmed = close * a.z;
   // From a little higher up the plots melt into one land, or it would look like the coat of a soldier.
   float quilt = mix(0.26, 0.42, 1.0 - smoothstep(0.2, 0.36, uPixel));
-  tone = mix(tone, 1.0, a.z * (1.0 - quilt * 1.7));
+  tone = mix(tone, 1.0, a.z * (1.0 - quilt * 1.7) * (1.0 - hedge));
   if (farmed > 0.0) {
     vec3 tall = (${light(patches.ripe)} * season.y + ${light(patches.young)} * season.x + ${light(patches.stubble)} * (season.z + season.w));
     vec3 lying = mix(${light(patches.ploughed)}, ${light(patches.meadow)}, 0.45 * season.y);
     base = mix(base, tall, quilt * farmed * smoothstep(0.5, 0.6, plot) * (1.0 - hedge));
     base = mix(base, lying, quilt * farmed * (1.0 - smoothstep(0.2, 0.3, plot)));
-    base = mix(base, ${year(palette.broadleaf)} * season, 1.1 * quilt * farmed * hedge);
+    // They have the color of leaves and not of the field, or they would be lumps of earth. The land takes a third of the green away again, so they get it before.
+    base = mix(base, ${year(palette.broadleaf)} * season * (vec3(0.7, 1.3, 0.6) * (season.x + season.y) + vec3(1.0) * season.z + vec3(0.5, 0.64, 0.8) * season.w), (0.2 + 1.7 * quilt) * farmed * hedge);
   }
   // Rock of dry land is the color of clay and dust, and not the gray of the Alps.
   base += ${year(rock)} * season * rocks * mix(vec3(1.0), ${light(rockyDesert)} / ${light(rock.summer)}, arid);
@@ -328,7 +341,7 @@ void main() {
     float crown = smoothstep(0.15, 0.4, top);
     vec3 dusted = mix(${light(snow.crown)}, ${light(palette.fields.snow)}, 0.5 * smoothstep(0.55, 0.9, top));
     cover = mix(cover, mix(${light(palette.fields.snow)} * 0.85, dusted, crown) * (woods + rocks * 0.8) + cover * max(1.0 - woods - rocks, 0.0), close * single * woods);
-    white *= 1.0 - close * max(max(single * woods * crown * mix(0.6, 0.15, white), quilt * 0.6 * hedge * a.z), rocks * 0.45 * smoothstep(0.5, 0.85, top));
+    white *= 1.0 - close * max(max(single * woods * crown * mix(0.6, 0.15, white), 1.05 * quilt * hedge * a.z), rocks * 0.45 * smoothstep(0.5, 0.85, top));
     // The wind has packed it into drifts. What is below them shows a little: the furrows of a field, and whose plot it is.
     float drifts = white * (1.0 - woods) * (1.0 - 0.5 * rocks);
     if (drifts > 0.1) {
@@ -433,12 +446,17 @@ void main() {
   // Dry mountains have no woods, snow or meadows that would show their shape, so there the light has to say all of it.
   float barren = min(b.x + b.y + 0.6 * a.w + rocks, 1.0) * (1.0 - white) * smoothstep(150.0, 700.0, meters);
   base *= 1.0 - 0.3 * barren * smoothstep(0.03, 0.14, steep);
+  // Ridges are paler and valleys deeper, so that one sees at once which of two slopes goes up.
+  base *= 1.0 + clamp(ridge * 2.0, -0.38, 0.3) * near * smoothstep(0.02, 0.07, slant) * (1.0 - 0.6 * white);
   vec3 normal = normalize(vec3(-rise * raised(steep) * (1.0 + 1.5 * barren) + lean * close * 0.85, 1.0));
   float wall = mix(around.r, around.g, uBearing);
   wall *= wall * 0.5;
-  // Shadows reach farther than such mountains would throw them, or there would be none before the evening.
-  wall *= raised(wall) * 1.6;
-  float sun = max(dot(normal, uSun), 0.0) / uSun.z * mix(1.0, smoothstep(-0.32, 0.32, uSunTan - wall), 0.85 * uShadows * uReady.y * (1.0 - 0.35 * finer));
+  // Shadows reach farther than such mountains would throw them, or there would be none before the evening. From high above, a
+  // range is only as wide as a finger, so there they reach farther still. Hills keep theirs, or half of all plains would be dark.
+  float above = smoothstep(0.55, 1.1, uPixel) * (1.0 - smoothstep(2.2, 4.0, uPixel));
+  wall *= raised(wall) * 1.6 * (1.0 + 1.5 * above * smoothstep(0.012, 0.04, wall));
+  float shade = smoothstep(-0.32, 0.32, uSunTan - wall);
+  float sun = max(dot(normal, uSun), 0.0) / uSun.z * mix(1.0, shade, uShadows * uReady.y * mix(0.85 * (1.0 - 0.35 * finer), 0.95, above));
   vec3 lit = base * (uSunColor * sun + uSkyColor * mix(0.5, 1.0, around.b) * (1.0 + 0.5 * ridge));
 
   /* ---------- What the war adds ---------- */

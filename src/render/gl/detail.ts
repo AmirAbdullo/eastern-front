@@ -279,14 +279,14 @@ function areas(seed: number, cells: number, wayX: Field | null, wayY: Field | nu
   return { id, border, spots };
 }
 
-/** Cuts a line into pieces of different lengths, always the same for the same seed: which piece a place is in, and how far its closer end is. */
-function pieceAt(place: number, length: number, seed: number): [piece: number, end: number, middle: number, half: number] {
+/** Cuts a line into pieces of different lengths, always the same for the same seed: which piece a place is in, how far its closer end is, and which of all the cuts that end is. */
+function pieceAt(place: number, length: number, seed: number): [piece: number, end: number, middle: number, half: number, cut: number] {
   const cut = (k: number): number => (k + (chance(k, seed, 7) - 0.5) * 0.62) * length;
   let piece = Math.floor(place / length);
   if (place < cut(piece)) piece--;
   else if (place >= cut(piece + 1)) piece++;
   const [from, to] = [cut(piece), cut(piece + 1)];
-  return [piece, Math.min(place - from, to - place), (from + to) / 2, (to - from) / 2];
+  return [piece, Math.min(place - from, to - place), (from + to) / 2, (to - from) / 2, place - from < to - place ? piece : piece + 1];
 }
 
 /* ---------- The eleven kinds of ground ---------- */
@@ -358,17 +358,22 @@ function broadleaf(): Land {
 }
 
 /**
- * Farms: strips and squares that lie together in blocks, each block turned its own way. `top` says what grows on a plot: plowed
- * earth up to .2, meadows and green crops around .4, ripe grain from .6, hedges and trees from .85.
+ * Farms: strips and squares that lie together in blocks, each block turned its own way. Hedges stand on the edges between them,
+ * never on a plot. `top` says what grows there: ripe grain up to .15, plowed earth around .3, meadows and green crops around .52,
+ * hedges and trees from .85. In this order, because from higher up a hedge and what is beside it become one pixel. The mean of
+ * both is then something green or dark, and not a pale rim of grain around each bush.
  */
 function fields(): Land {
   const [bendX, bendY] = [rough(31, [3, 2], 3), rough(32, [2, -3], 3)];
   const blocks = areas(33, 4, fieldOf((i) => bendX[i]! * 46), fieldOf((i) => bendY[i]! * 46), 0.8);
   const [grain, patches, tufts] = [noise(34, [211, 90]), rough(35, [17, 11], 3), noise(36, [71, -40])];
   const [height, tone, top] = [new Float32Array(COUNT), new Float32Array(COUNT), new Float32Array(COUNT)];
+  /** How far the middle of a hedge is. */
+  const line = new Float32Array(COUNT).fill(99);
   for (let y = 0, i = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++, i++) {
       const block = blocks.id[i]!;
+      const border = blocks.border[i]!;
       const [sx, sy] = blocks.spots[block]!;
       const wrap = (d: number): number => d - Math.round(d / SIZE) * SIZE;
       const [dx, dy] = [wrap(x - sx), wrap(y - sy)];
@@ -376,63 +381,139 @@ function fields(): Land {
       const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
       // Fields follow the ground, so their edges are never quite straight.
       const [u, v] = [dx * cos + dy * sin + bendX[i]! * 9, dy * cos - dx * sin + bendY[i]! * 9];
-      const [row, rowEnd] = pieceAt(v, 74 + 40 * chance(block, 6, 1), block * 31 + 1);
+      const [row, rowEnd, , , rowCut] = pieceAt(v, 74 + 40 * chance(block, 6, 1), block * 31 + 1);
       const wide = (chance(row, block, 2) < 0.45 ? 30 : 62) * (0.8 + 0.5 * chance(row, block, 3));
-      const [strip, stripEnd] = pieceAt(u, wide, block * 977 + row * 13);
+      const [strip, stripEnd, , , stripCut] = pieceAt(u, wide, block * 977 + row * 13);
       // Turned by the golden angle from plot to plot, so that no crop fills a whole corner. The eye would find it again and again.
       const crop = (((strip * 0.618 + row * 0.382 + block * 0.273 + (chance(strip, row * 57 + 3, block) - 0.5) * 0.24) % 1) + 1) % 1;
       const shade = chance(strip, row * 91 + 4, block) - 0.5;
-      const edge = Math.min(rowEnd, stripEnd, blocks.border[i]!);
-      const isLane = blocks.border[i]! < 2.6;
-      // A hedge grows along some edges, in clumps. The others are only a strip of grass.
-      const hedgeHere = chance(row + (v > 0 ? 1 : 0), block, 8) < 0.4 || blocks.border[i]! < 7;
-      const clump = hedgeHere ? smooth(0.02, 0.3, tufts[i]! + 0.12) * smooth(6.5, 4, Math.abs(edge - (blocks.border[i]! < 7 ? 4.6 : 1))) : 0;
+      const edge = Math.min(rowEnd, stripEnd, border);
+      const isLane = border < 2.6;
+      // Some edges have a hedge from one corner to the next, with a gap now and then. The others are only a strip of grass.
+      if (patches[i]! > -0.3) {
+        if (border > 3 && chance(rowCut, block, 8) < 0.42) line[i] = rowEnd;
+        if (border > 3 && chance(stripCut, row * 57 + 8, block) < 0.13) line[i] = Math.min(line[i]!, stripEnd);
+      }
+      // Along a lane there are rows of trees, on one side or on both.
+      if (patches[i]! > 0.05) line[i] = Math.min(line[i]!, Math.abs(border - 5));
       const across = chance(strip, row, block + 9) < 0.8 ? v : u;
       const inside = smooth(1, 4, edge);
       let [high, light, kind] = [0, 0, 0];
       if (crop < 0.27) {
         // Plowed: dark earth with deep furrows
-        [high, light, kind] = [Math.sin((across / 6.2) * Math.PI * 2) * 0.62 + grain[i]! * 0.7, -0.17 + shade * 0.12, 0.08 + shade * 0.12];
+        [high, light, kind] = [Math.sin((across / 6.2) * Math.PI * 2) * 0.62 + grain[i]! * 0.7, -0.17 + shade * 0.12, 0.3 + shade * 0.04];
       } else if (crop < 0.62) {
         // Meadow or young crops: soft, with patches where it is wetter
-        [high, light, kind] = [1.5 + tufts[i]! * 0.8 + grain[i]! * 0.4, -0.02 + shade * 0.18 + patches[i]! * 0.12, 0.4 + shade * 0.12];
+        [high, light, kind] = [1.5 + tufts[i]! * 0.8 + grain[i]! * 0.4, -0.02 + shade * 0.18 + patches[i]! * 0.12, 0.52 + shade * 0.06];
       } else {
         // Grain stands dense, with the tracks of carts every few rows
         const track = Math.abs(((across / 21) % 1 + 1) % 1 - 0.5) * 21;
-        [high, light, kind] = [3 + Math.sin((across / 5.1) * Math.PI * 2) * 0.24 + grain[i]! * 0.5 - 1.1 * smooth(1.8, 0.8, track), 0.14 + shade * 0.16 + patches[i]! * 0.05, 0.68 + shade * 0.12];
+        [high, light, kind] = [3 + Math.sin((across / 5.1) * Math.PI * 2) * 0.24 + grain[i]! * 0.5 - 1.1 * smooth(1.8, 0.8, track), 0.14 + shade * 0.16 + patches[i]! * 0.05, 0.08 + shade * 0.06];
         light -= 0.07 * smooth(1.8, 0.8, track);
       }
-      high = mix(1, high, inside);
-      light = mix(isLane ? 0.2 : 0.03, light, inside);
-      kind = mix(isLane ? 0.3 : 0.4, kind, inside);
-      height[i] = Math.max(high, clump * (6.5 + grain[i]! * 3));
-      tone[i] = mix(light, -0.27 + tufts[i]! * 0.12, clump);
-      top[i] = Math.max(kind, clump * 0.95);
+      // The grass below a hedge is as green as the hedge, so it is a line also where single bushes are smaller than a pixel.
+      const verge = smooth(2.9, 1.7, line[i]!);
+      height[i] = mix(1, high, inside) + verge * 0.8;
+      tone[i] = mix(mix(isLane ? 0.2 : 0.03, light, inside), -0.2, verge);
+      top[i] = mix(mix(isLane ? 0.4 : 0.52, kind, inside), 0.88, verge);
     }
   }
-  // Single trees, and small groups of them
-  const own = new Float32Array(COUNT);
-  for (const { x, y, r } of scatter(37, 900, (_, part) => 3.5 + part * 3.5, 1.2, 7)) {
-    if (chance(Math.floor(x), Math.floor(y), 1) > 0.22) continue;
-    stamp(height, own, 1, x, y, r, (dx, dy) => 3 + r * 1.3 * Math.sqrt(Math.max(1 - (dx * dx + dy * dy) / (r * r), 0)) - (dx * dx + dy * dy > r * r ? 9 : 0));
+  // Bushes stand side by side along the line, with a taller tree here and there, and a few trees alone on a meadow.
+  const [crowns, own] = [new Float32Array(COUNT), new Float32Array(COUNT)];
+  const next = random(38);
+  const hedges = scatter(37, 500_000, (i, part) => (line[i]! < 0.7 ? (part > 0.9 ? 3.9 : 2.2 + part * 0.9) : 0), 0.66, 4);
+  const single = scatter(39, 1400, (i, part) => (top[i]! > 0.45 && top[i]! < 0.6 && part < 0.12 ? 3 + part * 12 : 0), 3, 5);
+  for (const { x, y, r } of [...hedges, ...single]) {
+    const tall = 1.5 + r * (0.8 + next() * 0.3);
+    stamp(crowns, own, 0.8 + next() * 0.4, x, y, r, (dx, dy) => {
+      const flat = (dx * dx + dy * dy) / (r * r);
+      return flat > 1 ? -1 : tall + r * 0.8 * Math.sqrt(1 - flat);
+    });
   }
-  for (let i = 0; i < COUNT; i++) if (own[i]! > 0) [tone[i], top[i]] = [-0.27 + grain[i]! * 0.1, 0.95];
+  for (let i = 0; i < COUNT; i++) if (own[i]! > 0) [height[i], tone[i], top[i]] = [Math.max(height[i]!, crowns[i]!), -0.22 * own[i]! + grain[i]! * 0.08, 0.95];
   return { height, tone, contrast: 0.12, top };
 }
 
-/** Grass as far as one can see: combed by the wind, in patches, with shallow gullies. `top`: how high the grass stands. */
+/**
+ * Gullies that rain has cut into flat land, as how deep each spot lies in one: 0 on the land between them, and 1 at the bottom of
+ * the largest. Every spot sends its water to the one from which it was reached, counting from the lowest places up. So small
+ * gullies join larger ones, as twigs do on a tree. Half as fine as the picture, which is enough for what is this large.
+ */
+function gullies(seed: number): Field {
+  const size = SIZE / 2;
+  const count = size * size;
+  const start = rough(seed, [4, 3], 6, 0.6);
+  const land = new Float32Array(count);
+  for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i++) land[i] = start[(y * SIZE + x) * 2]!;
+  const sorted = Float32Array.from(land).sort();
+  const [lowest, highest] = [sorted[Math.floor(count * 0.004)]!, sorted[count - 1]!];
+  const [out, order, water] = [new Int32Array(count).fill(-2), new Int32Array(count), new Float32Array(count).fill(1)];
+  // A queue for each height, the lowest first
+  const steps = 2048;
+  const [heads, tails, link] = [new Int32Array(steps).fill(-1), new Int32Array(steps), new Int32Array(count)];
+  const wait = (i: number, step: number): void => {
+    link[i] = -1;
+    if (heads[step]! < 0) heads[step] = i;
+    else link[tails[step]!] = i;
+    tails[step] = i;
+  };
+  // The lowest places are where all water ends.
+  for (let i = 0; i < count; i++) {
+    if (land[i]! > lowest) continue;
+    out[i] = -1;
+    wait(i, 0);
+  }
+  const next = random(seed + 1);
+  const besides = (i: number, k: number): number => (((i >> 9) + SHIFTS[k]![1]) & (size - 1)) * size + ((i + SHIFTS[k]![0]) & (size - 1));
+  let last = 0;
+  for (let step = 0; step < steps; step++) {
+    while (heads[step]! >= 0) {
+      const i = heads[step]!;
+      heads[step] = link[i]!;
+      order[last++] = i;
+      for (let k = 0; k < 8; k++) {
+        const other = besides(i, k);
+        if (out[other] !== -2) continue;
+        out[other] = i;
+        // With a little chance in it, or they would run straight in eight directions.
+        const rise = Math.floor(((land[other]! - lowest) / (highest - lowest)) * (steps - 1) + next() * 50);
+        wait(other, Math.min(Math.max(rise, step), steps - 1));
+      }
+    }
+  }
+  for (let k = last - 1; k >= 0; k--) if (out[order[k]!]! >= 0) water[out[order[k]!]!]! += water[order[k]!]!;
+  // Where enough comes together the ground is cut, and from there its sides rise evenly.
+  const deep = Float32Array.from(water, (much) => clamp(Math.log(much / LEAST) / Math.log(12000 / LEAST)) ** 0.7);
+  for (let round = 0; round < 2; round++) {
+    for (let i = 0; i < count; i++) for (let k = 0; k < 4; k++) deep[i] = Math.max(deep[i]!, deep[besides(i, k)]! - SIDE * (k > 1 ? Math.SQRT2 : 1));
+    for (let i = count - 1; i >= 0; i--) for (let k = 4; k < 8; k++) deep[i] = Math.max(deep[i]!, deep[besides(i, k)]! - SIDE * (k < 6 ? Math.SQRT2 : 1));
+  }
+  return fieldOf((_, x, y) => {
+    const [c, r] = [x >> 1, y >> 1];
+    const at = (right: number, down: number): number => deep[((r + down) & (size - 1)) * size + ((c + right) & (size - 1))]!;
+    return mix(mix(at(0, 0), at(1, 0), (x & 1) / 2), mix(at(0, 1), at(1, 1), (x & 1) / 2), (y & 1) / 2);
+  });
+}
+/** All neighbors: first those that come before a spot when one reads row by row, and then those behind it. */
+const SHIFTS: readonly Pair[] = [[-1, 0], [0, -1], [-1, -1], [1, -1], [1, 1], [-1, 1], [1, 0], [0, 1]];
+/** The rain of how many spots begins a gully, and how much its sides rise from one spot to the next. */
+const [LEAST, SIDE] = [240, 0.09];
+
+/**
+ * Grass as far as one can see, in soft patches. Rain has cut gullies into it that branch like trees, the balkas of the Don: flat
+ * land above, sides in the sun or in the shade, and green below, where it is wet. `top`: low in the gullies, higher between them.
+ */
 function steppe(): Land {
-  const [way, patches, folds] = [rough(41, [2, 1], 2), rough(42, [15, 9], 5, 0.6), rough(43, [9, -6], 3)];
-  const turn = (i: number): number => 0.5 + way[i]! * 1.1;
-  const [blades, streaks] = [combed(noise(44, [251, 118]), turn, 6), combed(noise(46, [77, 41]), turn, 4, 4)];
-  const tufts = noise(45, [150, -101]);
-  const fold = blur(fieldOf((i) => smooth(0.16, 0, Math.abs(folds[i]!)) * smooth(-0.1, 0.25, patches[i]! + 0.1)), 3);
+  const [patches, tufts, grain] = [rough(42, [15, 9], 5, 0.6), rough(45, [97, -61], 2), noise(44, [251, 118])];
+  const [bendX, bendY] = [rough(41, [31, 18], 2), rough(43, [27, -21], 2)];
+  const straight = gullies(47);
+  const deep = blur(fieldOf((i, x, y) => sample(straight, x + bendX[i]! * 9, y + bendY[i]! * 9)), 1);
   const soft = blur(patches, 3);
   return {
-    height: fieldOf((i) => blades[i]! * 2 + soft[i]! * 7.5 + tufts[i]! * 0.45 - fold[i]! * 2.2),
-    tone: level(fieldOf((i) => blades[i]! * 0.5 + streaks[i]! * 0.55 + smooth(-0.1, 0.14, patches[i]!) * 0.2 + tufts[i]! * 0.09 - fold[i]! * 0.12), 90),
-    contrast: 0.085,
-    top: fieldOf((i) => clamp(0.45 + patches[i]! * 0.5 + blades[i]! * 0.7 - fold[i]! * 0.25)),
+    height: fieldOf((i) => deep[i]! * -21 + soft[i]! * 3 + tufts[i]! * 0.6 + grain[i]! * 0.25),
+    tone: level(fieldOf((i) => smooth(0.1, 0.75, deep[i]!) * -0.4 + smooth(-0.12, 0.16, patches[i]!) * 0.12 + tufts[i]! * 0.07 + grain[i]! * 0.04), 90),
+    contrast: 0.09,
+    top: fieldOf((i) => clamp(0.55 - deep[i]! * 0.5 + patches[i]! * 0.3)),
   };
 }
 
@@ -784,7 +865,9 @@ vec4 detailOf(mediump sampler2DArray detail, vec2 at, float layer, vec2 spot, fl
   vec2 uv = at / ${DETAIL_ACROSS.toFixed(1)};
   vec4 a = textureLod(detail, vec3(uv + fract((spot.x + layer) * vec2(0.7549, 0.5698)), layer), level);
   vec4 b = textureLod(detail, vec3(uv + fract((spot.x + 1.0 + layer) * vec2(0.7549, 0.5698)), layer), level);
-  vec4 both = mix(a, b, smoothstep(-0.07, 0.07, spot.y - 0.5 + (b.a - a.a) * 0.4));
+  // Where the height says what grows on a plot, the hedges of one side would stand across the plots of the other, so there is a line between them.
+  vec2 seam = layer > 1.5 && layer < 3.5 ? vec2(0.035, 0.0) : vec2(0.07, 0.4);
+  vec4 both = mix(a, b, smoothstep(-seam.x, seam.x, spot.y - 0.5 + (b.a - a.a) * seam.y));
   return vec4(tiltOf(both.rg), both.b * 2.0, both.a);
 }
 `;
