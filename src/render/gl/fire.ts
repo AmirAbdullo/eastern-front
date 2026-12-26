@@ -45,10 +45,16 @@ const HEAT = 70;
 
 /** How hot it is at a spot, from 0 to 1: how close it is to a battle. */
 export function heatFrom(battles: readonly { readonly at: Point; readonly reach: number }[]): (x: number, y: number) => number {
-  return (x, y) => battles.reduce((most, { at, reach }) => {
-    const share = Math.min(Math.max(1 - (Math.hypot(x - at.x, y - at.y) - reach) / HEAT, 0), 1);
-    return Math.max(most, share * share * (3 - 2 * share));
-  }, 0);
+  // This runs for every corner of every front, and most of them are far away from any battle.
+  const all = battles.map(({ at, reach }) => ({ at, reach, end: (reach + HEAT) ** 2 }));
+  return (x, y) => {
+    let most = 0;
+    for (const { at, reach, end } of all) {
+      const far = (x - at.x) ** 2 + (y - at.y) ** 2;
+      if (far < end) most = Math.max(most, Math.min(1 - (Math.sqrt(far) - reach) / HEAT, 1));
+    }
+    return most * most * (3 - 2 * most);
+  };
 }
 
 /** Single fires along a stretch of border. They depend on nothing but the border, so those of one do not jump when another one moves. */
@@ -119,6 +125,7 @@ export const lightsOf = (places: readonly Place[]): Light[] => places.flatMap(({
 
 /** x, y, the corner in two numbers, and `aLook` in three */
 const CORNER = 7;
+const SQUARE = [0, 1, 2, 0, 2, 3] as const;
 type Dot = readonly [at: Point, look: readonly [number, number, number]];
 
 /** A square around each spot, which the shader makes as large as it wants. Without any there is one that has no size. */
@@ -126,10 +133,20 @@ function dots(all: readonly Dot[]): Geometry {
   const many = Math.max(all.length, 1);
   const corners = new Float32Array(many * 4 * CORNER);
   const triangles = new Uint32Array(many * 6);
-  all.forEach(([{ x, y }, look], i) => {
-    for (let k = 0; k < 4; k++) corners.set([x, y, k % 3 === 0 ? -1 : 1, k < 2 ? -1 : 1, ...look], (i * 4 + k) * CORNER);
-    triangles.set([0, 1, 2, 0, 2, 3].map((k) => i * 4 + k), i * 6);
-  });
+  // Thousands of them may come at once, so no list is made for each.
+  let [at, used] = [0, 0];
+  for (const [i, [{ x, y }, [one, two, three]]] of all.entries()) {
+    for (let k = 0; k < 4; k++, at += CORNER) {
+      corners[at] = x;
+      corners[at + 1] = y;
+      corners[at + 2] = k === 0 || k === 3 ? -1 : 1;
+      corners[at + 3] = k < 2 ? -1 : 1;
+      corners[at + 4] = one;
+      corners[at + 5] = two;
+      corners[at + 6] = three;
+    }
+    for (const k of SQUARE) triangles[used++] = i * 4 + k;
+  }
   const buffer = new Buffer({ data: corners, usage: BufferUsage.VERTEX | BufferUsage.COPY_DST });
   const stride = CORNER * 4;
   return new Geometry({
@@ -197,21 +214,33 @@ export function createFire(basis: Basis, { edges }: Pick<GroundShapes, 'edges'>,
   let fronts: Box[] = [];
   let fights: Box[] = [];
 
+  /** The numbers of the borders that are a front, and the provinces that are fought over. */
+  let [front, fought] = ['', ''];
+
+  /** Makes only what is new: a battle goes on for weeks at the same place, while its numbers change all the time. */
   function kindle({ state }: WorldScene): void {
     const { holders: held } = state;
     const enemies = edges.flatMap(({ id, to, line }, i) => (to !== null && held[id] !== held[to] && areEnemies(state, held[id]!, held[to]!) ? [{ i, line }] : []));
+    const now = [enemies.map(({ i }) => i).join(), Object.keys(state.battles).toSorted().join()] as const;
+    const [isNewFront, isNewFight] = [now[0] !== front, now[1] !== fought];
+    if (!isNewFront && !isNewFight) return;
+    [front, fought] = now;
     const provinces = Object.keys(state.battles).map((id) => [id, shapes.provinces.get(id)!] as const);
     const heatAt = heatFrom(provinces.map(([, { center, outline }]) => {
       const { width, height } = boxAround(outline);
       return { at: center, reach: (width + height) / 4 };
     }));
-    const chains = chain(enemies.map(({ line }) => line));
-    fronts = chains.map(boundsOf);
     fights = provinces.map(([, { outline }]) => boxAround(outline));
-    const { geometry } = ribbons(chains.map((points) => ({ points })));
-    const corners = geometry.getBuffer('aPosition').data as Float32Array;
-    for (let at = 0; at < corners.length; at += LINE_CORNER) corners[at + 6] = heatAt(corners[at]!, corners[at + 1]!);
-    take(lines, geometry);
+    if (isNewFront) {
+      const chains = chain(enemies.map(({ line }) => line));
+      fronts = chains.map(boundsOf);
+      take(lines, ribbons(chains.map((points) => ({ points }))).geometry);
+    }
+    const buffer = lines[0].geometry.getBuffer('aPosition');
+    const corners = buffer.data as Float32Array;
+    // The two corners at each point are at the same spot.
+    for (let at = 0; at < corners.length; at += LINE_CORNER * 2) corners[at + 6] = corners[at + 6 + LINE_CORNER] = heatAt(corners[at]!, corners[at + 1]!);
+    buffer.update();
     const burning = provinces.flatMap(([id, province]) => known(inside, id, () => firesIn(province)));
     const near = enemies.flatMap(({ i, line }) => known(along, i, () => firesAlong(line))).flatMap((fire): Fire[] => {
       const heat = heatAt(fire.at.x, fire.at.y);
@@ -261,13 +290,13 @@ export function createFire(basis: Basis, { edges }: Pick<GroundShapes, 'edges'>,
 
       const near = Math.min(scale, NEAR);
       const room = 60 * pixel;
-      const [front, fight] = [fronts.some((sides) => isSeen(area, sides, room)), fights.some((sides) => isSeen(area, sides, room))];
+      const [hasFront, hasFight] = [fronts.some((sides) => isSeen(area, sides, room)), fights.some((sides) => isSeen(area, sides, room))];
       const isThick = 0.8 * smooth(0.35, 0.8, scale);
-      for (const mesh of lines) mesh.visible = front;
-      for (const mesh of fires) mesh.visible = front || fight;
+      for (const mesh of lines) mesh.visible = hasFront;
+      for (const mesh of fires) mesh.visible = hasFront || hasFight;
       for (const mesh of lights) mesh.visible = isDark && places === 'there';
-      smoke.visible = fight && isThick > 0;
-      flames.visible = glow.visible = front || fight || lights[0].visible;
+      smoke.visible = hasFight && isThick > 0;
+      flames.visible = glow.visible = hasFront || hasFight || lights[0].visible;
 
       const large = Math.max((near / 0.8) ** 0.8, 0.7);
       for (const { uniforms } of [sharp, soft]) {

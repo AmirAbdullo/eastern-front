@@ -327,11 +327,12 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
     },
     times: timing.read,
     destroy() {
-      air.destroy();
       const { geometry, shader } = composite;
       composite.destroy();
       shader!.destroy();
       geometry.destroy(true);
+      // Only now, when no shader looks at what it made.
+      air.destroy();
       for (const target of Object.values(targets ?? {})) target.destroy(true);
       targets = null;
       timing.destroy();

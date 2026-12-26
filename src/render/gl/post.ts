@@ -80,10 +80,10 @@ export function createAir(renderer: WebGLRenderer, sky: Sky): Air {
     }
     onto(air, last);
   }
-  function drop(): void {
+  const destroyAll = (): void => {
     for (const target of targets) target.destroy(true);
     targets = [];
-  }
+  };
 
   const air: Air = {
     get source() { return targets[2]?.source ?? EMPTY; },
@@ -115,7 +115,11 @@ export function createAir(renderer: WebGLRenderer, sky: Sky): Air {
       return true;
     },
     learn: () => paint(true),
-    drop,
+    drop() {
+      first.mesh.shader!.resources.uSource = second.mesh.shader!.resources.uSource = EMPTY;
+      last.shader!.resources.uNear = last.shader!.resources.uWide = EMPTY;
+      destroyAll();
+    },
     destroy() {
       for (const mesh of [first.mesh, second.mesh, last]) {
         const { shader } = mesh;
@@ -123,7 +127,7 @@ export function createAir(renderer: WebGLRenderer, sky: Sky): Air {
         shader!.destroy();
       }
       geometry.destroy(true);
-      drop();
+      destroyAll();
     },
   };
   return air;
