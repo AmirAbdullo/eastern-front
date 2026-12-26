@@ -1,9 +1,12 @@
+import { climateAt } from '../../../data/map/climate';
 import type { LonLat } from '../../../data/map/projection';
 
-/** Whether snow lies on a battlefield: a rough picture of European and Asian winters. It only changes how the ground looks. */
-export function liesInSnow(day: string, [lon, lat]: LonLat): boolean {
-  const month = Number(day.slice(5, 7));
-  if (month === 11 || month === 3) return lat >= 62 || (lat >= 54 && lon >= 26);
-  if (month !== 12 && month > 2) return false;
-  return lat >= 58 || (lat >= 48.5 && lon >= 5) || (lat >= 45 && lon >= 21) || (lat >= 42 && lon >= 85);
+/** Most of the plains that the war is fought on are about as high as this. */
+const PLAINS = 150;
+
+/** Whether snow lies on a battlefield, by the same climate as on the map. It only changes how the ground looks. */
+export function liesInSnow(day: string, [lon, lat]: LonLat, meters = PLAINS): boolean {
+  const date = new Date(`${day}T00:00:00Z`);
+  const dayOfYear = (date.getTime() - Date.UTC(date.getUTCFullYear(), 0, 1)) / 86_400_000 + 1;
+  return climateAt(lon, lat, meters, dayOfYear).snow > 0.5;
 }

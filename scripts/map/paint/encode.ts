@@ -26,10 +26,17 @@ export const DEEPEST = 11_000;
 export const rootOf = (meters: number, most: number): number => Math.round(255 * Math.sqrt(clamp(meters / most, 0, 1)));
 export const metersOf = (byte: number, most: number): number => most * (byte / 255) ** 2;
 
-/** Pixels of the pictures. Those that are cut in two have halves of 4096 pixels, because many programs cannot read wider ones. */
+/** The planes of `biomes-*.webp`, as in data/mapLook.ts, which scripts cannot read. */
+export const biomes = ['conifer', 'broadleaf', 'fields', 'steppe', 'scrub', 'sand', 'tundra', 'marsh'] as const;
+export const shareOf = (value: number): number => Math.round(255 * clamp(value, 0, 1));
+
+/** Pixels of the pictures. Those that are cut in two have halves of 4096 pixels, because many programs cannot read wider ones.
+ * Those with several planes are as many times higher. */
 export const sizes = {
   slopes: { width: 8192, height: 3733 },
   coast: { width: 8192, height: 3733 },
   heights: { width: 4096, height: 1866 },
   depth: { width: 2048, height: 933 },
+  biomes: { width: 4096, height: 1866 },
+  climate: { width: 512, height: 233 },
 } as const;

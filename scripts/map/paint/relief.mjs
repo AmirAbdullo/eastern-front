@@ -27,7 +27,7 @@ function readNodes() {
 }
 
 /** Fills what is not known from what is around it: from close by where there is something, and else from further away. */
-function fillGaps(values, known, cols = COLS, rows = ROWS) {
+export function fillGaps(values, known, cols = COLS, rows = ROWS) {
   if (cols < 4 || rows < 4) {
     const sure = values.filter((_, i) => known[i] > 0);
     const mean = sure.reduce((sum, value) => sum + value, 0) / Math.max(sure.length, 1);

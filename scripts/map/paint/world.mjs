@@ -1,10 +1,12 @@
 // Makes the pictures that the light, the sea and the coast of the map are worked out from: node scripts/map/paint/world.mjs
-// With names behind it only these: `slopes`, `heights`, `coast`, `depth`. Section 2.1 of docs/graphics-plan.md says what each
+// With names behind it only these: `slopes`, `heights`, `coast`, `depth`, `biomes`, `climate`. Section 2.1 of docs/graphics-plan.md says what each
 // holds, and docs/map.md where the numbers come from. Run fetch.mjs first.
 import { readFileSync, statSync } from 'node:fs';
 import sharp from 'sharp';
+import { CLIMATE_OFFSET, CLIMATE_RANGE, yearlyAt } from '../../../data/map/climate.ts';
 import { locate } from '../../../data/map/projection.ts';
-import { COAST, compand, DEEPEST, HIGHEST, rootOf, sizes, SLOPE } from './encode.ts';
+import { biomesIn, readBiomes, thinIn } from './biomes.mjs';
+import { COAST, compand, DEEPEST, HIGHEST, rootOf, shareOf, sizes, SLOPE } from './encode.ts';
 import { colOf, COLS, readSurface, rowOf, ROWS, slopeOf } from './relief.mjs';
 import { HEIGHT, readShore, squareTo, WIDTH } from './shore.ts';
 
@@ -14,6 +16,8 @@ const wants = (name) => chosen.length === 0 || chosen.includes(name);
 
 /** Where the middle of a pixel is on the map. */
 const placeIn = ({ width, height }) => [(x) => ((x + 0.5) / width) * WIDTH, (y) => ((y + 0.5) / height) * HEIGHT];
+const latOf = (y) => locate(0, y)[1];
+const lonOf = (x) => locate(x, 0)[0];
 
 async function save(name, pixels, { width, height }, options) {
   await sharp(pixels, { raw: { width, height, channels: 1 }, limitInputPixels: false }).webp({ effort: 6, ...options }).toFile(`${OUT}${name}.webp`);
@@ -96,9 +100,6 @@ if (wants('coast')) {
 if (['slopes', 'heights', 'depth'].some(wants)) {
   const { heightAt, depths, levels } = readSurface(shore);
   console.log('levels of the waters inland', [...levels.values()].join(' '));
-  const latOf = (y) => locate(0, y)[1];
-  const lonOf = (x) => locate(x, 0)[0];
-
   if (wants('slopes')) {
     const size = sizes.slopes;
     const [toX, toY] = placeIn(size);
@@ -150,6 +151,33 @@ if (['slopes', 'heights', 'depth'].some(wants)) {
       }
     }
     await save('depth', pixels, size, { quality: 85 });
+  }
+}
+/** Several planes in one picture, one below the other. */
+const saveStack = (name, planes, { width, height }, options) =>
+  save(name, Buffer.concat(planes.map((plane) => Buffer.from(plane))), { width, height: height * planes.length }, options);
+
+if (['biomes', 'climate'].some(wants)) {
+  const biomes = readBiomes();
+
+  if (wants('biomes')) {
+    const planes = biomesIn(biomes, sizes.biomes).map((shares) => Uint8Array.from(shares, shareOf));
+    for (let i = 0; i < planes.length; i += 2) await saveStack(`biomes-${i / 2}`, planes.slice(i, i + 2), sizes.biomes, { quality: 80 });
+  }
+
+  if (wants('climate')) {
+    const size = sizes.climate;
+    const [, , fields, steppe, , , , marsh] = biomesIn(biomes, size);
+    const thin = thinIn(biomes, size);
+    const planes = Array.from({ length: 4 }, () => new Uint8Array(size.width * size.height));
+    const [toX, toY] = placeIn(size);
+    for (let i = 0; i < size.width * size.height; i++) {
+      const { mean, swing, mud } = yearlyAt([lonOf(toX(i % size.width)), latOf(toY(Math.floor(i / size.width)))]);
+      const values = [(mean + CLIMATE_OFFSET) / CLIMATE_RANGE, (swing + CLIMATE_OFFSET) / CLIMATE_RANGE, mud * (fields[i] + steppe[i] + marsh[i]), thin[i]];
+      planes.forEach((plane, k) => { plane[i] = shareOf(values[k]); });
+    }
+    // A step is a quarter of a degree, or a day of snow more or less, so nothing may be lost.
+    await saveStack('climate', planes, size, { lossless: true });
   }
 }
 console.timeEnd('all');
