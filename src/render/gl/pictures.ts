@@ -18,7 +18,6 @@ import { layers, noisePicture } from './detail';
 import type { Layer, Wish } from './detailWorker';
 import type { FrameInfo } from './frame';
 import { cut, halves, MOST, type Order, type Picture, type Sheet } from './pictureWorker';
-import { detailTile, SIZE } from './tiles';
 
 /*
  * Everything that the shaders know about the world, as textures. (Package A. `inset` is still a single pixel
@@ -63,8 +62,6 @@ export interface Pictures {
   readonly insetArea: readonly [left: number, top: number, width: number, height: number];
   /** How far these have faded in. They come after the first map shows. */
   readonly ready: { readonly slopes: number; readonly detail: number; readonly inset: number };
-  /** Woods, rocks, fields and noise in one tile, from gl/tiles.ts. The land and the sea read it until `detail` and `noise` take its place in stage 3. */
-  readonly tiles: TextureSource;
 }
 
 export interface PictureSet {
@@ -76,22 +73,6 @@ export interface PictureSet {
   /** Once a frame while a map shows: one small piece of what comes later, and the fading in. Returns whether there is more to do, also while something is on its way. */
   later(scene: WorldScene, frame: FrameInfo): boolean;
   destroy(): void;
-}
-
-/** What the land looks like close up, made by a worker. When there is none, the page has to do it. */
-async function tileFrom(): Promise<BufferImageSource> {
-  const resource = await new Promise<Uint8Array>((done, fail) => {
-    const worker = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' });
-    worker.addEventListener('message', ({ data }: MessageEvent<Uint8Array>) => {
-      done(data);
-      worker.terminate();
-    });
-    worker.addEventListener('error', fail);
-  }).catch(detailTile);
-  return new BufferImageSource({
-    resource, width: SIZE, height: SIZE, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha',
-    addressMode: 'repeat', scaleMode: 'linear', mipmapFilter: 'linear', autoGenerateMipmaps: true, maxAnisotropy: 1,
-  });
 }
 
 /** One pixel for a picture that is not there yet. */
@@ -329,8 +310,8 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
     return waiting.length > 0;
   }
 
-  const [tiles] = await Promise.all([
-    tileFrom(), ...first.map(bring),
+  await Promise.all([
+    ...first.map(bring),
     readNoise().then((picture) => { waiting.push({ start: (renderer) => fill(renderer, fresh.noise, picture) }); }),
   ]);
   /** Whether a layer has taken the slopes, and whether they were asked for since. */
@@ -400,7 +381,7 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
     });
   }
   const pictures: Pictures = {
-    ...fresh, insetArea: [0, 0, 1, 1], ready, tiles,
+    ...fresh, insetArea: [0, 0, 1, 1], ready,
     get slopes() {
       taken = true;
       return fresh.slopes;
@@ -413,8 +394,6 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
   return {
     pictures,
     * steps(renderer) {
-      renderer.texture.initSource(tiles);
-      yield;
       while (step(renderer)) yield;
     },
     change(next) {
@@ -448,7 +427,7 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
       stopDetail();
       work?.return(undefined);
       waiting.length = 0;
-      for (const picture of [tiles, ...Object.values(fresh)]) picture.destroy();
+      for (const picture of Object.values(fresh)) picture.destroy();
     },
   };
 }

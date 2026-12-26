@@ -210,8 +210,8 @@ export const river = { color: '#3a6875', ice: '#a9bcc6', freezes: -4 } as const;
  * (OKLab x 100, see mapLook.test.ts). They need not go with white text, unlike those of the counters in look.ts.
  */
 export const mapColors: Readonly<Record<string, string>> = {
-  germany: '#2f4a72', ussr: '#a72f2f', uk: '#6c2c55', usa: '#537115', france: '#4365ae', italy: '#207d71', japan: '#c27f1b',
-  china: '#93a160', poland: '#715391', czechoslovakia: '#368794', austria: '#ac7d54', hungary: '#629257', romania: '#b99232', bulgaria: '#774371',
+  germany: '#2a416d', ussr: '#a72f2f', uk: '#6c2c55', usa: '#537115', france: '#5077c6', italy: '#1d8770', japan: '#c27f1b',
+  china: '#93a160', poland: '#715391', czechoslovakia: '#368794', austria: '#ac7d54', hungary: '#528f45', romania: '#c79b2b', bulgaria: '#774371',
   yugoslavia: '#6f6ea2', greece: '#559ac3', albania: '#955542', finland: '#877db5', sweden: '#9f9858', norway: '#84506e', denmark: '#ab6139',
   netherlands: '#c07425', belgium: '#9d9d59', estonia: '#578a90', latvia: '#805854', lithuania: '#80946d', luxembourg: '#866082', slovakia: '#588fb8',
   switzerland: '#bbad8b', spain: '#b07c4e', portugal: '#42959b', turkey: '#96644f', persia: '#539791', ethiopia: '#969346', siam: '#8c65a3',
