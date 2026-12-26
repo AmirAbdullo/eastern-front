@@ -1,16 +1,20 @@
 import type { CampaignState, World } from '../core/campaign/types';
 import { createCampaign } from '../core/campaign/world';
 import { whenFlagLoads } from '../render/flags';
-import { createMapStage } from '../render/mapStage';
+import { createMapStage, fetchMap } from '../render/mapStage';
 import { whenBaked } from '../render/models/sprites';
 import { part } from '../render/parts';
 import { standsOf, type Stand } from '../render/stands';
 import { whenOf } from '../render/when';
-import { prepareShapes, shapesOf } from './shapes';
-
-export { prepareShapes };
+import { prepareShapes as drawUp, shapesOf } from './shapes';
 
 /* The live map behind the start screen. Small screens show a picture instead, and never load this. */
+
+/** Draws up the map of a campaign, and meanwhile fetches what will show it. */
+export function prepareShapes(id: string): Promise<void> {
+  fetchMap();
+  return drawUp(id);
+}
 
 const canvas = part<HTMLCanvasElement>(document.querySelector<HTMLElement>('#title')!, 'backdrop');
 const stage = createMapStage(canvas, draw);

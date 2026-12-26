@@ -49,8 +49,13 @@ function askAgain(): void {
   }, AGAIN[tries++]);
 }
 
+/** Has the browser fetch that part, for whoever knows before the first drawing that there will be a map. If it fails, `load` hears of it. */
+export function fetchMap(): void {
+  import('./gl/worldMap').catch(() => {});
+}
+
 /** The part with PixiJS is large, so it only loads once a map is about to show. */
-function load(): void {
+function load(scene: WorldScene): void {
   if (asked) return;
   // After a loss the plain map shows already, and stays until the other one is there.
   loading = tries < 0;
@@ -61,7 +66,7 @@ function load(): void {
   setTimeout(done, PATIENCE);
   asked = Promise.all([import('./gl/worldMap'), import('./graphics')])
     .then(async ([{ createGlMap }, { graphics, stepDown, whenGraphicsChange }]) => {
-      const map = await createGlMap();
+      const map = await createGlMap(scene);
       if (!map) return;
       shared = map;
       settings = graphics;
@@ -160,7 +165,7 @@ export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void, sa
         setEmpty(false);
         return false;
       }
-      load();
+      load(scene);
       const ctx = canvas.getContext('2d')!;
       if (!shared) {
         clear = false;

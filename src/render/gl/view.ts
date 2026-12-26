@@ -5,6 +5,7 @@ import type { WorldShapes } from '../regionShapes';
 import { soften } from '../soften';
 import type { FrameInfo } from './frame';
 import { fillSteps, landOf } from './geometry';
+import { together, type Step } from './steps';
 import type { Target } from './shaders/common';
 import { flatProgram, ribbonProgram } from './shaders/ribbon';
 import type { Sky } from './sky';
@@ -98,13 +99,32 @@ export interface Basis {
   destroy(): void;
 }
 
-export function* createBasis(shapes: WorldShapes, sky: Sky): Generator<void, Basis> {
-  const [ground, water] = ['land', 'water'].map((is) => shapes.layers.filter((layer) => layer.is === is).flatMap((layer) => layer.shapes.map(soften))) as [Point[][], Point[][]];
+function* nothing(): Generator<Step, { readonly geometry: null }> {
+  return { geometry: null };
+}
+
+/** All lines of a kind, with their corners off. */
+function* softened(shapes: WorldShapes, kind: 'land' | 'water'): Generator<void, Point[][]> {
+  const soft: Point[][] = [];
+  for (const { is, shapes: rings } of shapes.layers) {
+    if (is !== kind) continue;
+    for (const ring of rings) {
+      soft.push(soften(ring));
+      yield;
+    }
+  }
+  return soft;
+}
+
+export function* createBasis(shapes: WorldShapes, sky: Sky): Generator<Step, Basis> {
+  const ground = yield* softened(shapes, 'land');
+  const water = yield* softened(shapes, 'water');
+  const lands = landOf(ground);
   yield;
-  const { geometry: land } = yield* fillSteps(landOf(ground).map((rings) => ({ rings, value: 0 })));
-  yield;
-  const lakes = water.length > 0 ? (yield* fillSteps(water.map((ring) => ({ rings: [ring], value: 0 })))).geometry : null;
-  yield;
+  const [{ geometry: land }, { geometry: lakes }] = yield* together(
+    fillSteps(lands.map((rings) => ({ rings, value: 0 }))),
+    water.length > 0 ? fillSteps(water.map((ring) => ({ rings: [ring], value: 0 }))) : nothing(),
+  );
   // Each has a target of its own, and their pixels need not be of the same size.
   const spotOf = (target: Target): Spot => ({
     target,
