@@ -10,7 +10,7 @@ import { t } from '../text';
  * What the map does not draw yet, or draws anyway. It can be set and is kept, and says "soon" beside it. Whoever builds one of
  * them takes it out here, in the same commit. When the list is empty, the note below goes away by itself.
  */
-const SOON: readonly (keyof Quality)[] = ['shadows', 'water', 'clouds', 'post'];
+const SOON: readonly (keyof Quality)[] = ['shadows', 'clouds'];
 
 const section = part(document.querySelector<HTMLElement>('#settings')!, 'graphics-settings');
 const cardFound = part(section, 'card-found');
@@ -67,7 +67,8 @@ function show(): void {
   for (const lever of levers) showSwitch(lever, now[partOf(lever)]);
   slider.value = String(Math.round(sharpness(windowPixels()) * 100));
   showLevel();
-  const changed = Object.keys(own).length > 0;
+  // The limit of frames has nothing to do with the preset, so there is nothing to undo about it.
+  const changed = Object.keys(own).some((key) => key !== 'fps');
   const text = [
     isLowered() ? t('graphics.lowered', { preset: nameOf(inUse()) }) : t(`graphics.about.${preset}`, { preset: nameOf(found().preset) }),
     ...(changed ? [t('graphics.changed')] : []),

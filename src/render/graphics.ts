@@ -118,8 +118,10 @@ export function presetFor(name: string, screenPixels: number): Preset {
   const radeon = Number(/\bRX\s?(\d{3,4})(?!\d)/i.exec(name)?.[1] ?? 0);
   // Part of the processor, or made to save power. "RX Vega 11 Graphics" is, too, but "RX Vega" alone was a large card.
   if (/\bU?HD Graphics\b|\bVega\b(?=.*Graphics)|Radeon(\(TM\)|™)? Graphics\b|\bMX\s?\d{3}\b|Adreno|\bMali\b/i.test(name)) return 'low';
+  // The best of those that share their memory with the processor: Iris, "Arc 140V GPU" and "Arc Graphics", "Radeon 780M Graphics".
+  if (/\bIris\b|\bArc(\(TM\)|™)? (\d{3}[TV]\b|Graphics\b)|\bRadeon(\(TM\)|™)? \d{3}M\b/i.test(name)) return 'medium';
   if (/\bRTX\b|\bArc(\(TM\)|™)? B\d{3}/i.test(name) || radeon >= 5700) return screenPixels > LARGE ? 'high' : 'ultra';
-  if (/\bGTX\s?(9|10|16)\d0\b|\bIris\b|\bArc(\(TM\)|™)? A\d{3}|\bApple M\d|\bRX Vega\b/i.test(name) || radeon >= 400) return 'high';
+  if (/\bGTX\s?(9|10|16)\d0\b|\bArc(\(TM\)|™)? A\d{3}|\bApple M\d|\bRX Vega\b/i.test(name) || radeon >= 400) return 'high';
   return 'medium';
 }
 
@@ -154,8 +156,9 @@ export function foundCard(name: string, screenPixels: number): void {
   refresh();
 }
 
+/** The limit of frames stays: it is about the noise of the computer or its battery, and not about how the map looks. */
 export function setPreset(next: 'auto' | Preset): void {
-  [preset, own] = [next, {}];
+  [preset, own] = [next, own.fps === undefined ? {} : { fps: own.fps }];
   keep();
 }
 
