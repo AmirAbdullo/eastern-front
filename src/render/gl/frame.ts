@@ -7,7 +7,7 @@ import { createAir } from './post';
 import type { Target } from './shaders/common';
 import { compositeProgram } from './shaders/post';
 import { createSky, type Sky } from './sky';
-import { askForLess, createTarget, GLOW_SHARE, ranOut, shareOf } from './targets';
+import { askForLess, createTarget, drawsFloats, GLOW_SHARE, ranOut, shareOf } from './targets';
 import { createTiming, type Pass, type Timing } from './timing';
 import { f32, rgbOf, vec, WHOLE } from './view';
 
@@ -152,8 +152,8 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
   const { gl } = renderer;
   const sky = createSky();
   const timing = createTiming(gl);
-  // Without this one there are no targets with room above white. Every computer that runs the game has it, but nobody promises it.
-  const hasFloats = gl.getExtension('EXT_color_buffer_float') !== null;
+  // Without them there are no targets with room above white.
+  const hasFloats = drawsFloats(gl);
   const usable = (next: Quality): Quality => (hasFloats ? next : { ...next, format: 'rgba8unorm-srgb' });
 
   // Nothing on it can be clicked: the canvas of the screen listens. Without this, PixiJS looks for it at every move of the mouse.

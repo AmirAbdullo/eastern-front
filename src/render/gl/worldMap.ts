@@ -13,6 +13,7 @@ import { createFire } from './fire';
 import { createFrame, type FrameInfo, type MapLayer } from './frame';
 import { createGround, groundShapes } from './ground';
 import { forgetLabels, prepareLabels, SERIF } from './labels';
+import { CardGone, withFewCompiles } from './lost';
 import { createNames } from './names';
 import { createOrders } from './orders';
 import { loadPictures, type PictureSet } from './pictures';
@@ -121,6 +122,25 @@ function rememberLimit(gl: WebGL2RenderingContext): void {
   gl.getParameter = (asked: number): unknown => (asked === name ? limit : ask(asked));
 }
 
+/** What is known about the graphics card that a map is made with. */
+interface Card {
+  isLost: boolean;
+  /** What to do when it goes away. */
+  whenLost(): void;
+  /** Gives back what was made with it so far. */
+  drop(): void;
+}
+
+/** After a crash of the graphics card everything fails at once, but the page only hears of the reason up to this many milliseconds later. */
+const LATE = 1000;
+
+/** Whether a map could not be made because the card went away. */
+async function isBecauseLost(error: unknown, gl: WebGL2RenderingContext, card: Card): Promise<boolean> {
+  if (error instanceof CardGone) return true;
+  for (const end = performance.now() + LATE; !card.isLost && !gl.isContextLost(); await pause()) if (performance.now() > end) return false;
+  return true;
+}
+
 /** What each map has for itself. `layers` are in their order from the bottom up. */
 interface Kept {
   readonly basis: Basis;
@@ -133,8 +153,8 @@ function forget({ basis, layers }: Kept): void {
 }
 
 /**
- * Null when this device has no graphics card that is fit for it. `first` is what it is going to show: while the pictures are on
- * their way, it makes what this map needs besides them.
+ * Null when this device has no graphics card that is fit for it, and a `CardGone` when it has one that went away meanwhile.
+ * `first` is what the map is going to show: while the pictures are on their way, it makes what this one needs besides them.
  */
 export async function createGlMap(first: WorldScene): Promise<GlMap | null> {
   await calm();
@@ -148,10 +168,40 @@ export async function createGlMap(first: WorldScene): Promise<GlMap | null> {
     powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true,
   });
   if (!gl) return null;
+  const card: Card = { isLost: false, whenLost() {}, drop() {} };
+  // From the first moment, because nobody hears of it a second time.
+  canvas.addEventListener('webglcontextlost', (event) => {
+    // PixiJS would have it given back, and try its programs on it again. The next map gets a new one instead.
+    event.stopImmediatePropagation();
+    card.isLost = true;
+    card.whenLost();
+  });
+  try {
+    return await makeMap(first, canvas, gl, card);
+  } catch (error) {
+    // Before anything is given back, because then the card is told to go away.
+    const isGone = await isBecauseLost(error, gl, card);
+    try {
+      card.drop();
+    } catch (problem) {
+      console.warn('Not everything of the map could be given back.', problem);
+    }
+    // A page can only have a few of them.
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    throw isGone && !(error instanceof CardGone) ? new CardGone(error) : error;
+  }
+}
+
+async function makeMap(first: WorldScene, canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, card: Card): Promise<GlMap> {
+  const check = (): void => {
+    if (card.isLost || gl.isContextLost()) throw new CardGone();
+  };
   // A name in the wrong letters is better than no map.
   const fonts = Promise.allSettled([`400 20px ${SERIF}`, `italic 400 20px ${SERIF}`, `700 13px ${FONT}`].map((font) => document.fonts.load(font)));
   // That alone may take 50 ms.
   await pause();
+  // It would have no name any more.
+  check();
   foundCard(nameOf(gl), screen.width * screen.height * devicePixelRatio ** 2);
   let quality = graphics();
   /** The pictures of the world, and what is made from them. */
@@ -167,12 +217,11 @@ export async function createGlMap(first: WorldScene): Promise<GlMap | null> {
   getTestContext();
   await pause();
 
-  // PixiJS would try programs on it for ever.
-  if (gl.isContextLost()) throw new Error('The graphics card went away.');
+  check();
   const renderer = new WebGLRenderer();
-  await renderer.init({ canvas, context: gl, width: 8, height: 8, antialias: false });
+  await withFewCompiles(gl, () => renderer.init({ canvas, context: gl, width: 8, height: 8, antialias: false }));
   await pause();
-  let lost = false;
+  check();
   let onLost = (): void => {};
 
   forgetLabels();
@@ -294,34 +343,29 @@ export async function createGlMap(first: WorldScene): Promise<GlMap | null> {
   }
 
   work = { shapes: first.shapes, steps: steps(first) };
-  let isWhole = false;
-  canvas.addEventListener('webglcontextlost', () => {
-    lost = true;
-    onLost();
-    if (isWhole) drop();
-  });
-  try {
-    // Until the pictures are there. What is left then goes on in `prepare`, once a frame.
-    while (isLoading) {
-      if (!lost) goOn(work);
-      await pause();
-    }
-    const set = await loading;
-    world = { set, relief: createRelief(renderer, set.pictures) };
-    frame.useClouds(set.pictures.noise);
-  } catch (error) {
-    drop();
-    throw error;
+  card.drop = drop;
+  // Until the pictures are there. What is left then goes on in `prepare`, once a frame.
+  while (isLoading) {
+    check();
+    goOn(work);
+    await pause();
   }
-  isWhole = true;
-  if (lost) drop();
-  const { set: images, relief } = world;
+  const images = await loading;
+  // Nobody may get a map that is dead already. From here to the end there is no pause in which it could go away unheard.
+  check();
+  const relief = createRelief(renderer, images.pictures);
+  world = { set: images, relief };
+  frame.useClouds(images.pictures.noise);
+  card.whenLost = () => {
+    onLost();
+    drop();
+  };
 
   return {
     canvas,
     prepare(scene) {
       const { shapes } = scene;
-      if (lost) return true;
+      if (card.isLost) return true;
       if (work?.shapes !== shapes) {
         if (maps.has(shapes)) return true;
         work?.steps.return(undefined);
@@ -332,7 +376,7 @@ export async function createGlMap(first: WorldScene): Promise<GlMap | null> {
       return true;
     },
     draw(scene, now, still) {
-      if (lost) return false;
+      if (card.isLost) return false;
       const { basis, layers } = maps.get(scene.shapes)!;
       const info = frame.begin(scene, now, still);
       const isOther = show(layers);
@@ -348,7 +392,7 @@ export async function createGlMap(first: WorldScene): Promise<GlMap | null> {
       return loading || changed.more || behind;
     },
     setQuality(next) {
-      if (lost || next === quality) return;
+      if (card.isLost || next === quality) return;
       quality = next;
       frame.setQuality(next);
       images.change(next);
@@ -359,7 +403,7 @@ export async function createGlMap(first: WorldScene): Promise<GlMap | null> {
     renew: bakery.renew,
     whenLost(callback) {
       onLost = callback;
-      if (lost) callback();
+      if (card.isLost) callback();
     },
   };
 }

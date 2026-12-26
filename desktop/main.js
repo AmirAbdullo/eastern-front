@@ -29,6 +29,9 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // A laptop with two graphics cards would otherwise draw the map with the one that saves power. The underscores are right: that is
 // how the documentation of Electron 45 writes it. The engine also has a switch with hyphens, which is another one.
 app.commandLine.appendSwitch('force_high_performance_gpu');
+// After two crashes of the graphics card, the engine would refuse it to the page for two minutes. That is meant for websites
+// that crash it on purpose, and here there is only the game. It has to be said before the app is ready.
+app.disableDomainBlockingFor3DAPIs();
 // What the browser engine keeps goes one folder down, so that the saves are easy to find.
 app.setPath('sessionData', join(app.getPath('userData'), 'engine'));
 

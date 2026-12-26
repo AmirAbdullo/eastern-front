@@ -1,4 +1,5 @@
 import { reducedMotion, whenMotionChanges } from './motion';
+import { CardGone } from './gl/lost';
 import type { GlMap } from './gl/worldMap';
 import type { Globe } from './camera';
 import type { Quality } from './graphics';
@@ -43,9 +44,10 @@ whenMotionChanges(redrawAll);
 
 /**
  * After the graphics card was lost, as when its driver starts again, it is asked again after so many milliseconds.
- * Not forever: some never come back.
+ * Not forever: some never come back. The last time is so late because a browser gives a page no graphics card for two minutes
+ * after it crashed twice.
  */
-const AGAIN = [1000, 5000, 20_000];
+const AGAIN = [1000, 5000, 20_000, 130_000];
 /** A map that lasted this long is a good one, and gets all its chances again. */
 const LASTED = 60_000;
 /** How often it was asked again, or -1 as long as it was never lost. */
@@ -78,7 +80,14 @@ function load(scene: WorldScene): void {
   setTimeout(done, PATIENCE);
   asked = Promise.all([import('./gl/worldMap'), import('./graphics'), import('./guard')])
     .then(async ([{ createGlMap }, { ease, globe, graphics, hasLower, picked, stepDown, whenGraphicsChange }, { createGuard }]) => {
-      const map = await createGlMap(scene);
+      const map = await createGlMap(scene).catch((error: unknown) => {
+        // A card that was there and went away may come back, also when no map was ever made with it.
+        if (error instanceof CardGone) {
+          if (tries < 0) tries = 0;
+          else stepDown();
+        }
+        throw error;
+      });
       if (!map) return;
       shared = map;
       settings = graphics;
