@@ -5,6 +5,7 @@ import { climateAt, CLIMATE_OFFSET, CLIMATE_RANGE, yearlyAt } from './map/climat
 import { growth } from '../src/render/gl/shaders/land';
 
 const scenarios = [...campaigns, tutorial].map(({ scenario }) => scenario);
+const LARGE = ['germany', 'ussr', 'uk', 'usa', 'france', 'italy', 'japan', 'china'];
 
 /** Pairs of countries with a common border on land or across a strait, by who holds the land and by whose it is by right: that shows as stripes. */
 const neighbors: readonly (readonly [string, string])[] = (() => {
@@ -22,6 +23,26 @@ const neighbors: readonly (readonly [string, string])[] = (() => {
     }
   }
   return [...pairs].map((pair) => pair.split(' ') as [string, string]);
+})();
+
+/**
+ * Whom a holder can meet once it has taken land of a neighbor: everybody around that land. The large ones can take whole
+ * countries. Others that hold foreign land when a campaign begins get no farther than one more region.
+ */
+const meetings: readonly (readonly [holder: string, other: string])[] = (() => {
+  const around = (side: string): string[] => neighbors.flatMap(([a, b]) => (a === side ? [b] : b === side ? [a] : []));
+  const pairs = new Set(LARGE.flatMap((holder) => around(holder).flatMap(around).map((other) => `${holder} ${other}`)));
+  for (const { provinces, regions } of scenarios) {
+    const holderOf = (region: string): string => regions[region]!.holder ?? regions[region]!.home;
+    const beside = new Map<string, Set<string>>(Object.keys(regions).map((region) => [region, new Set()]));
+    for (const { region, neighbors: near, sea = [] } of Object.values(provinces)) for (const to of Object.keys(near)) if (!sea.includes(to)) beside.get(region)!.add(provinces[to]!.region);
+    const holders = new Set(Object.values(regions).flatMap(({ home, holder = home }) => (holder === home ? [] : [holder])));
+    for (const [taken, near] of beside) {
+      const sides = [holderOf(taken), ...[...near].map(holderOf)];
+      for (const holder of sides) if (holders.has(holder)) for (const other of sides) pairs.add(`${holder} ${other}`);
+    }
+  }
+  return [...pairs].map((pair) => pair.split(' ') as [string, string]).filter(([a, b]) => a !== b);
 })();
 
 /** How far two countries are apart on the same land, right at their border (OKLab x 100). The land itself cancels out. */
@@ -67,6 +88,15 @@ function atBorder(side: string, home: string, [ground, white, woods]: (typeof gr
   return noPink([white ? light + (theirs[0] - light) * 0.45 * lies : light - occupied.step * lies, color(1), color(2)]);
 }
 
+/** A slope away from the sun has about 0.6 of the light, and that is its cube root in OKLab. */
+const shaded = (color: Lab): Lab => color.map((part) => part * Math.cbrt(0.6)) as [number, number, number];
+
+/** Crowns that let `through` so much of the ground cover half of a wood, and they are the same for everybody. */
+const underTrees = (color: Lab, crown: string): Lab => {
+  const [hides, leaves] = [0.5 * (1 - bands.through), oklab(crown)];
+  return color.map((part, i) => (i === 0 ? part : part * bands.betweenTrees) * (1 - hides) + leaves[i]! * hides) as [number, number, number];
+};
+
 const far = (a: Lab, b: Lab): number => 100 * Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 describe('colors of the land', () => {
@@ -110,6 +140,19 @@ describe('colors of countries on the map', () => {
   it('are still 8 or more apart on snow, on sand and between trees', () => {
     for (const zoom of zooms) for (const [name, ground] of Object.entries(grounds)) {
       const close = neighbors.map(([a, b]) => [a, b, far(atBorder(a, a, ground, zoom), atBorder(b, b, ground, zoom))] as const).filter(([, , apart]) => apart < 8);
+      expect(close, `${name}, scale ${zoom.scale}`).toEqual([]);
+    }
+  });
+
+  it('are 8 or more apart for every holder and everybody around the land that it can take, also on a shaded slope and under trees', () => {
+    expect(meetings.length).toBeGreaterThan(150);
+    for (const zoom of zooms) for (const [name, ground] of Object.entries(grounds)) {
+      const close = [...neighbors, ...meetings].flatMap(([a, b]) => {
+        const [p, q] = [atBorder(a, a, ground, zoom), atBorder(b, b, ground, zoom)];
+        const crown = ground[1] ? palette.conifer.snow : palette.broadleaf.summer;
+        const least = Math.min(far(shaded(p), shaded(q)), ground[2] ? far(underTrees(p, crown), underTrees(q, crown)) : Infinity);
+        return least < 8 ? [`${a} and ${b}: ${least.toFixed(1)}`] : [];
+      });
       expect(close, `${name}, scale ${zoom.scale}`).toEqual([]);
     }
   });

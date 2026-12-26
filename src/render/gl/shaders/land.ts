@@ -8,7 +8,7 @@ const vec3 = (parts: readonly number[]): string => `vec3(${parts.map((part) => p
 /** A color of the screen as linear light. */
 const light = (color: string): string => vec3(bytesOf(color).map((part) => toLinear(part / 255)));
 const [, plainA, plainB] = oklab(plainLand);
-const { abroad, coastal, onPale, red, redCoast, underCrowns } = bands;
+const { abroad, betweenTrees, coastal, onPale, red, redCoast, underCrowns } = bands;
 const { underTrees, dry } = snowThins;
 
 /* The colors never change while the game runs, so they are a part of the program and nobody has to hand them over. */
@@ -217,7 +217,9 @@ void main() {
   float arid = smoothstep(0.3, 0.8, b.x + b.y + 0.6 * a.w);
   float rocks = smoothstep(0.05 - 0.02 * arid, 0.15 - 0.04 * arid, slant + (small - 0.5) * 0.05 + max(ridge, 0.0) * 0.06)
     * smoothstep(500.0 - 300.0 * arid, 1700.0 - 700.0 * arid, meters + (large - 0.5) * 500.0);
-  rocks *= 0.9 - woods * 0.7;
+  // High up a wood is thin, and the ridges stand out of it.
+  float high = smoothstep(1300.0, 1800.0, meters);
+  rocks *= 0.9 - woods * mix(0.7, 0.3, high);
 
   /* ---------- Close up: crowns of trees, plots of farms, dunes and crags ---------- */
 
@@ -291,6 +293,11 @@ void main() {
   // In a mixed wood whole slopes turn yellow while others stay dark, and among the firs of the north stand birches and larches.
   float turned = min((small - 0.5) * 1.6 * min(a.x, a.y) + 0.45 * a.x * season.z * smoothstep(0.5, 0.95, small), a.x);
   vec3 base = grown(a + vec4(-turned, turned, 0.0, 0.0), b, season, smoothstep(${f(turning.tropical[0])}, ${f(turning.tropical[1])}, coldest));
+  // In autumn the floor of a wood is dark, and only some of the crowns above it glow. From far away these are whole slopes.
+  if (season.z * a.y > 0.0) {
+    float glowing = smoothstep(0.42, 0.78, small) * mix(1.0, smoothstep(0.35, 0.75, top), single * close) * (1.0 - 0.7 * uTrees);
+    base += (a.y + turned) * season.z * glowing * (${light(patches.glowing)} - ${light(palette.broadleaf.autumn)});
+  }
   // In a third of the fields something stands high, and others lie bare: ripe grain in summer, young corn in spring, stubble in autumn.
   float farmed = close * a.z;
   // From a little higher up the plots melt into one land, or it would look like the coat of a soldier.
@@ -301,6 +308,9 @@ void main() {
     vec3 lying = mix(${light(patches.ploughed)}, ${light(patches.meadow)}, 0.45 * season.y);
     base = mix(base, tall, quilt * farmed * smoothstep(0.5, 0.6, plot) * (1.0 - hedge));
     base = mix(base, lying, quilt * farmed * (1.0 - smoothstep(0.2, 0.3, plot)));
+    // Winter grain comes up in October. It is the only fresh green then, so a few plots of it are enough.
+    float sown = smoothstep(0.34, 0.37, plot) * (1.0 - smoothstep(0.42, 0.45, plot)) * season.z;
+    base = mix(base, ${light(patches.sown)}, 1.5 * quilt * farmed * sown * (1.0 - hedge));
     // They have the color of leaves and not of the field, or they would be lumps of earth. The land takes a third of the green away again, so they get it before.
     base = mix(base, ${year(palette.broadleaf)} * season * (vec3(0.7, 1.3, 0.6) * (season.x + season.y) + vec3(1.0) * season.z + vec3(0.5, 0.64, 0.8) * season.w), (0.2 + 1.7 * quilt) * farmed * hedge);
   }
@@ -355,6 +365,8 @@ void main() {
   }
   // Woods in frost are darker where firs stand closest, or half of Russia would be one gray plain.
   cover *= 1.0 - woods * (0.12 + 0.42 * (large - 0.5) + 0.6 * (small - 0.5));
+  // Clearings and the crowns with the most snow on them are as white as fields, so that a wood in January is not one slab.
+  cover = mix(cover, ${light(palette.fields.snow)} * 0.92, 0.7 * woods * smoothstep(0.55, 0.85, small * 0.65 + fine * 0.35));
   base = mix(base, cover * mix(1.0, 0.86 + 0.28 * small, 0.7), white);
 
   /* ---------- Whose it is ---------- */
@@ -368,7 +380,7 @@ void main() {
   // The strong band: 1 on a border. The same along the coast, as in old atlases: an island has no other border that could say
   // whose it is.
   float inland = open1(textureLod(uCoast, uv, levelIn(uCoast)).r, 24.0) / uPixel;
-  float border = 1.0 - smoothstep(0.5, 0.99, field.r);
+  float border = 1.0 - smoothstep(0.6, 0.99, field.r);
   float edge = max(border, 0.75 * (1.0 - smoothstep(0.0, uBand * 0.7, inland)));
   // A little red turns green land to leather and snow to candy, so of red they take less than of other colors.
   float reddish = smoothstep(0.5, 0.8, country.y / max(length(country.yz), 0.0001));
@@ -377,11 +389,19 @@ void main() {
   // The soft one behind it, wider at borders than at coasts
   float narrow = mix(1.0, 0.7, white);
   float soft = max(1.0 - smoothstep(0.0, narrow, away.x / uWash.x), 0.85 * (1.0 - smoothstep(0.0, 0.6 * narrow, inland / uWash.x)) * mix(1.0, ${f(redCoast)} * (1.0 - 0.6 * desert), reddish * (1.0 - white)));
+  // Wine makes brown out of green. Only from far away, where nobody sees single fields, it may show in all of its land.
+  float plum = reddish * smoothstep(0.02, -0.01, country.z);
+  float wine = plum * mix(0.12, 0.6, smoothstep(1.4, 3.5, uPixel));
+  soft *= 1.0 - 1.25 * (plum * 0.6 - wine) * (1.0 - white);
   float rim = 1.0 - smoothstep(0.0, uWash.z, away.y);
+  // From here on the land itself has to say what it is, and a country shows in its bands: all fields of Germany would be ice.
+  float nearer = 1.0 - smoothstep(0.35, 1.0, uPixel);
+  // Bare rock high up is gray, whoever has it, except right at a border.
+  float crags = rocks * high * (1.0 - white);
   // The borders of states are inked on snow, so nobody has to look far for whose it is, and in a red country always, because its land
   // shows so little of it. On white not much of it is enough: more would be a net that is stronger than the front.
-  float inked = mix(0.36 * reddish * (1.0 - 0.4 * desert), 0.26, white);
-  float hold = max(max(edge, soft * uWash.y), inked * rim * rim);
+  float inked = mix(max(0.36 * (reddish - 0.8 * plum + wine), 0.5 * nearer) * (1.0 - 0.4 * desert), mix(0.26, 0.42, nearer), white);
+  float hold = max(border, max(max(edge, soft * uWash.y), inked * rim * rim) * (1.0 - 0.75 * crags));
   // Inside, the land has its own color, only that the kinds of land differ a little less. Snow stays white: there the country is
   // in its bands and lines.
   const vec2 plain = vec2(${f(plainA)}, ${f(plainB)});
@@ -390,29 +410,29 @@ void main() {
   vec2 own = mix(plain * shown.y + (lab.yz - plain) * shown.x, lab.yz, max(white, desert));
   float pale = smoothstep(0.5, 0.68, lab.x);
   // A wood in frost is gray and half dark, so it can take more of a color than the white fields around it.
-  float dye = (uTint.x + uEdge.y * rim) * (1.0 - 0.25 * woods) * (1.0 - 0.2 * pale) * (1.0 - mix(0.28, 0.72, reddish) * white * (1.0 - 0.8 * woods));
+  float dye = (uTint.x + uEdge.y * rim) * (1.0 - 0.25 * woods) * (1.0 - 0.2 * pale) * (1.0 - mix(0.28, 0.5, reddish) * white * (1.0 - 0.8 * woods * reddish)) * (1.0 - 0.8 * crags);
   dye *= (1.0 - reddish * (0.1 + 0.16 * pale + 0.2 * woods * (1.0 - white))) * (1.0 - 0.8 * desert) * (1.0 - 0.45 * reddish * white * woods);
   // A dark blue needs more of itself to be seen on a green meadow.
-  dye *= 1.0 + 0.6 * smoothstep(0.0, 0.05, -country.z) * smoothstep(0.5, 0.38, country.x) * (1.0 - 0.7 * white);
+  dye *= 1.0 + 0.6 * (1.0 - nearer) * smoothstep(0.0, 0.05, -country.z) * smoothstep(0.5, 0.38, country.x) * (1.0 - 0.7 * white);
   // Blue over young green would be the color of a lagoon.
-  dye *= 1.0 + 0.35 * smoothstep(0.02, 0.06, -lab.y) * smoothstep(0.0, 0.04, -country.z) * (1.0 - white);
-  // Wine is dark. A light one would be pink.
-  float plum = reddish * smoothstep(0.02, -0.01, country.z);
+  dye *= 1.0 + 0.35 * (1.0 - nearer) * smoothstep(0.02, 0.06, -lab.y) * smoothstep(0.0, 0.04, -country.z) * (1.0 - white);
   // Red over green is only mud, and over straw it is brick. So red keeps to its bands, and the land has the color of its season.
-  // Wine is far enough from both, and sand would be salmon.
-  dye *= 1.0 - (reddish - 0.7 * plum) * (1.0 - white) * min(dot(season, vec4(${red.map(f).join(', ')})) + 0.2 * woods + 0.4 * desert, 0.95);
+  dye *= 1.0 - (reddish - wine) * (1.0 - white) * min(dot(season, vec4(${red.map(f).join(', ')})) + 0.2 * woods + 0.4 * desert, 0.95);
   // The breath of a red on snow is ivory, because a paler red is only pink. A wood in frost gets the same, and looks like bare twigs.
   // Over fields and steppe it is the red of clay: brick on gold would be salmon.
   float clay = reddish * mix(smoothstep(0.0, 0.03, country.z), 0.6, white);
-  vec2 breath = mix(country.yz * mix(vec2(1.0), vec2(0.8, 1.2), clay), length(country.yz) * vec2(0.42, 0.9), reddish * white);
+  vec2 breath = mix(country.yz * mix(vec2(1.0), vec2(0.8, 1.2), clay), length(country.yz) * vec2(0.38, 0.92), reddish * white);
+  // Fields of snow deep inside a red country would say nothing of whose they are.
+  float ivory = reddish * white * (1.0 - 0.6 * woods);
+  dye = max(dye, 0.17 * ivory);
   // Along a coast it takes the hue of its country, but hardly gets darker, because the sea beside it is dark.
   // Only a red does, or it would be pink.
   float shore = (1.0 - smoothstep(0.0, 0.6 * uWash.x, inland)) * (1.0 - border) * (1.0 - 0.6 * reddish);
-  vec3 deep = vec3(lab.x + (country.x - ${f(middleLight)}) * uTint.y * (1.0 - ${f(coastal.keeps)} * shore) * (1.0 + 0.9 * plum) * (1.0 - 0.9 * white) * (1.0 - 0.6 * desert) * (1.0 - 0.35 * arid), own * (1.0 - dye) + breath * dye);
+  vec3 deep = vec3(lab.x + (country.x - ${f(middleLight)}) * uTint.y * (1.0 - ${f(coastal.keeps)} * shore) * (1.0 + 0.9 * wine) * (1.0 - 0.9 * white) * (1.0 - 0.6 * desert) * (1.0 - 0.35 * arid) * (1.0 - 0.8 * crags) - 0.012 * ivory, own * (1.0 - dye) + breath * dye);
   // Yellow land of a yellow country would shine like mustard.
   deep.yz /= 1.0 + 6.0 * max(length(deep.yz) - 0.062, 0.0);
   // Color on white or on sand would be pastel, so there the bands are as deep as ink.
-  vec3 rimmed = vec3(mix(lab.x, country.x, mix(uPull * (1.0 - ${f(coastal.keeps)} * shore), ${f(onPale)}, max(white, desert))), own * 0.2 + country.yz * uEdge.x);
+  vec3 rimmed = vec3(mix(lab.x, country.x, mix(uPull * (1.0 - ${f(coastal.keeps)} * shore), ${f(onPale)}, max(white, desert))), own * 0.2 + country.yz * uEdge.x * (1.0 + ${f(betweenTrees - 1)} * uTrees * woods * (1.0 - white)));
   // On snow the color ends sooner than the shade, or there would be pink between red and white.
   vec3 whose = vec3(mix(deep.x, rimmed.x, pow(hold, mix(0.7 - 0.2 * reddish, 1.0, white))), mix(deep.yz, rimmed.yz, pow(hold, 1.0 + 0.6 * white)));
   // Between trees one sees the floor of the wood, which is dark. Bright red under green crowns would only flicker.
@@ -420,7 +440,7 @@ void main() {
   // Land outside the war steps back, but it is no less alive.
   lab = mix(vec3(lab.x - 0.02, lab.yz * ${f(abroad)}), whose, country.a);
   // Sun on the last few steps before the water
-  lab.x += max(${f(coastal.light)} - lab.x, 0.0) * ${f(coastal.share)} * (1.0 - smoothstep(0.0, ${f(coastal.wide)}, inland)) * (1.0 - white) * (1.0 - 0.6 * reddish);
+  lab.x += max(${f(coastal.light)} - lab.x, 0.0) * ${f(coastal.share)} * (1.0 - smoothstep(0.25 * ${f(coastal.wide)}, ${f(coastal.wide)}, inland)) * (1.0 - white) * (1.0 - 0.35 * reddish);
   // Occupied land: stripes in the color of the country it belongs to. They keep their size on the screen, and stay on the land
   // while the map moves. When zooming in makes too much room between them, new ones come up in the middle.
   int home = int(region.b * 255.0 + 0.5);

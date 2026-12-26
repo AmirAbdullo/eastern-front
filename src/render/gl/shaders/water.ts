@@ -1,8 +1,9 @@
-import { bytesOf, river, sea, toLinear, waves } from '../../../../data/mapLook';
+import { bands, bytesOf, river, sea, toLinear, waves } from '../../../../data/mapLook';
 import { climateGlsl } from '../../../../data/map/climate';
 import { companded, ground, plainVertex, program, sky, view } from './common';
 
 const f = (value: number): string => value.toFixed(5);
+const { coastal } = bands;
 /** A color of the screen as linear light. */
 export const light = (color: string): string => `vec3(${bytesOf(color).map((part) => f(toLinear(part / 255))).join(', ')})`;
 
@@ -71,6 +72,8 @@ void main() {
   float warm = smoothstep(uWarm.x, uWarm.y, spot.y) * (1.0 - smoothstep(uWarm.z, uWarm.w, spot.y));
   vec3 sea = textureLod(uRamp, vec2((depth * 63.0 + 0.5) / 64.0, 0.25 + 0.5 * warm), 0.0).rgb;
   sea = mix(sea, toLinear(uNorthColor.rgb), uNorthColor.a * (1.0 - smoothstep(uNorth.x, uNorth.y, spot.y)));
+  // Land throws a soft shade on the water beside it, so that dark coasts step as well. It is wider than the foam.
+  sea *= 1.0 - ${f(coastal.shade)} * (1.0 - smoothstep(0.0, ${f(coastal.shadeWide)}, away / uPixel));
   // Ridges and trenches show through a little, as on a good atlas.
   vec2 texel = 1.5 / vec2(textureSize(uSea, 0));
   float bed = (textureLod(uSea, uv + texel, 0.0).r - textureLod(uSea, uv - texel, 0.0).r) * smoothstep(0.12, 0.4, depth);
@@ -127,8 +130,8 @@ void main() {
     lit += mix(vec3(0.004, 0.02, 0.034), vec3(0.04, 0.075, 0.09), pale) * dot(uSkyColor, vec3(0.3, 0.59, 0.11)) * smoothstep(0.0, 0.7, -dot(lean, west));
     // Close up some of the small ones glint, on the bright side of the long ones, where the wind blows and not in the shelter of the
     // coast. From farther away they would be white spots as large as islands.
-    float glint = smoothstep(0.12, 0.5, dot(small, west)) * smoothstep(-0.04, 0.2, dot(large, west)) * smoothstep(0.3, 0.85, wind.x) * smoothstep(8.0, 60.0, away);
-    lit += ${light(sea.glint)} * beam * glint * 0.2;
+    float glint = smoothstep(0.37, 0.58, dot(small, west)) * smoothstep(-0.1, 0.15, dot(large, west)) * smoothstep(0.1, 0.6, wind.x) * smoothstep(8.0, 60.0, away);
+    lit += ${light(sea.glint)} * glint * 0.18;
 
     /* ---------- Foam ---------- */
 

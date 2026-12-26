@@ -1,8 +1,9 @@
-import { turning } from '../../../../data/mapLook';
+import { bands, palette, patches, turning } from '../../../../data/mapLook';
 import { climateGlsl } from '../../../../data/map/climate';
 import { ATLAS, boxes, fills, FOOT, LOOK_DOWN, type Kind } from '../sceneryAtlas';
 import { companded, ground, place, program, scales, sky, view } from './common';
 import { growth, woodland } from './land';
+import { light } from './water';
 
 /* What stands on the land: rails, the ground plans of towns, trees, houses and factories. */
 
@@ -81,6 +82,8 @@ in vec2 vSpot;
 in float vAlpha;
 flat in vec3 vMain;
 flat in vec3 vOther;
+/** How much of the ground a thing hides. */
+flat in float vClear;
 flat in float vSnow;
 uniform sampler2D uAtlas;
 uniform float uShade;
@@ -94,7 +97,7 @@ void main() {
     return;
   }
   vec3 a = texture(uAtlas, vSpot, -0.5).rgb;
-  float cover = clamp((b.r - 0.5) * 1.35 + 0.5, 0.0, 1.0) * vAlpha;
+  float cover = clamp((b.r - 0.5) * 1.35 + 0.5, 0.0, 1.0) * vAlpha * vClear;
   if (cover < 0.004) discard;
   vec2 lean = a.rg * 2.0 - 1.0;
   vec3 normal = vec3(lean, sqrt(max(1.0 - dot(lean, lean), 0.0)));
@@ -137,6 +140,7 @@ uniform sampler2D uBiomesB;
 uniform sampler2D uCoast;
 flat out vec3 vMain;
 flat out vec3 vOther;
+flat out float vClear;
 flat out float vSnow;
 ${view}${sky}${place}${companded}${climate}${growth}${woodland}${near}${stand}
 uvec3 mixed(uvec3 v) {
@@ -147,7 +151,7 @@ uvec3 mixed(uvec3 v) {
   return v;
 }
 vec3 chance(ivec3 v) { return vec3(mixed(uvec3(v + 4096)) >> 8u) / 16777216.0; }
-void none() { gl_Position = vec4(-2.0, -2.0, 0.0, 1.0); vSpot = vec2(0.0); vAlpha = 0.0; vMain = vOther = vec3(0.0); vSnow = 0.0; }
+void none() { gl_Position = vec4(-2.0, -2.0, 0.0, 1.0); vSpot = vec2(0.0); vAlpha = 0.0; vMain = vOther = vec3(0.0); vClear = vSnow = 0.0; }
 void main() {
   int number = gl_InstanceID * ${BATCH} + int(aNumber);
   int columns = int(uGrid.z);
@@ -191,7 +195,15 @@ void main() {
 
   /* ---------- What is in its way ---------- */
 
-  if (open1(textureLod(uCoast, uv, 0.0).r, 24.0) < 1.0) { none(); return; }
+  // The last strip before the water belongs to the beach, or a dark wood would end in a dark sea.
+  if (open1(textureLod(uCoast, uv, 0.0).r, 24.0) < 2.0 + 2.5 * luck.y) { none(); return; }
+  // High up, where it is steep, ridges stand out of the wood.
+  if (meters > 1200.0) {
+    vec2 texel = 1.0 / vec2(textureSize(uHeights, 0));
+    vec2 beyond = vec2(textureLod(uHeights, uv + vec2(texel.x, 0.0), 0.0).r, textureLod(uHeights, uv + vec2(0.0, texel.y), 0.0).r);
+    float steep = length(beyond * beyond * 9000.0 - meters);
+    if (more.z < smoothstep(1200.0, 1700.0, meters) * smoothstep(60.0, 260.0, steep) * 0.85) { none(); return; }
+  }
   ivec2 first = ivec2(floor(at / ${f(NEAR_SQUARE)} - 0.5));
   ivec2 most = textureSize(uNear, 0) - 1;
   for (int i = 0; i < 4; i++) {
@@ -242,11 +254,14 @@ void main() {
   vec3 leaves = grown(only, nothing, own, isSpruce ? 0.0 : tropical);
   leaves *= isSpruce ? vec3(1.12, 1.18, 1.1) : vec3(1.2, 1.2, 1.1);
   leaves *= mix(0.78, 1.22, tone);
-  if (!isSpruce) leaves *= mix(vec3(1.0), mix(vec3(1.0, 0.72, 0.75), vec3(0.98, 1.12, 0.95), other), season.z);
+  // The floor of the wood is dark then, and only the crowns glow.
+  if (!isSpruce) leaves *= mix(vec3(1.0), ${light(patches.glowing)} / ${light(palette.broadleaf.autumn)} * mix(vec3(1.0, 0.72, 0.75), vec3(0.98, 1.12, 0.95), other), own.z);
+  // Whose land it is shows through a little.
+  vClear = ${(1 - bands.through).toFixed(3)};
   vMain = leaves;
   vOther = vec3(0.10, 0.075, 0.05);
   // Not as much as on roofs: a wood in winter is still darker than the fields around it.
-  vSnow = snowOn(degrees, 0.5, 0.5, 0.0, 0.0, climate.a) * mix(0.45, 0.75, tone);
+  vSnow = snowOn(degrees, 0.5, 0.5, 0.0, 0.0, climate.a) * mix(0.4, 1.0, tone);
   float size = mix(0.82, 1.12, other) * (level == 2 ? 0.8 : 1.0) * (isAlone ? 0.85 : mix(0.75, 1.0, wood));
   // From farther away they are larger than in life, so that a wood is a wood and not a scatter of dots.
   size *= 1.0 + (level == 0 ? 0.4 : 0.15) * smoothstep(0.3, 0.7, uPixel);
@@ -270,6 +285,7 @@ in vec4 aWall;
 uniform vec4 uGrow;
 flat out vec3 vMain;
 flat out vec3 vOther;
+flat out float vClear;
 flat out float vSnow;
 ${view}${sky}${place}${climate}${stand}
 void main() {
@@ -278,6 +294,7 @@ void main() {
   vec2 uv = (aAt + uOrigin) / uMap;
   float root = textureLod(uHeights, uv, 0.0).r;
   vec4 climate = textureLod(uClimate, uv, 0.0);
+  vClear = 1.0;
   vMain = aRoof.rgb * aRoof.rgb;
   vOther = aWall.rgb * aWall.rgb;
   vSnow = snowOn(degreesAt(climate, root * root * 9000.0, uDay), 0.5, 0.5, 0.0, 0.0, climate.a);
