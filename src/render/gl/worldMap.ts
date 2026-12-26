@@ -23,6 +23,7 @@ import { compositeProgram } from './shaders/post';
 import { reliefProgram } from './shaders/relief';
 import { flatProgram, ribbonProgram } from './shaders/ribbon';
 import { riverProgram } from './shaders/river';
+import { buildingsProgram, lightsProgram, planProgram, railProgram, treesProgram } from './shaders/scenery';
 import { waterProgram } from './shaders/water';
 import { arrival, oneByOne, together, type Step } from './steps';
 import { askForLess, ranOut } from './targets';
@@ -78,6 +79,7 @@ const programs = ({ limits }: WebGLRenderer) => [
   // Of everything that PixiJS draws by itself, such as counters and names
   new DefaultShader(limits.maxBatchableTextures).glProgram,
   waterProgram(), landProgram(), ownerProgram(), fieldProgram(), riverProgram(), compositeProgram(), reliefProgram(),
+  railProgram(), planProgram(), treesProgram(), buildingsProgram(), lightsProgram(),
   ...(['surface', 'drawing'] as const).flatMap((target) => [ribbonProgram(target), flatProgram(target)]),
 ];
 
