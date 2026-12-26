@@ -17,7 +17,7 @@ import { createOrders } from './orders';
 import { loadPictures, type PictureSet } from './pictures';
 import { createRelief, type Relief } from './relief';
 import { createScenery } from './scenery';
-import { fieldProgram, ownerProgram } from './shaders/field';
+import { acrossProgram, distanceProgram, fieldProgram, ownerProgram } from './shaders/field';
 import { landProgram } from './shaders/land';
 import { compositeProgram } from './shaders/post';
 import { reliefProgram } from './shaders/relief';
@@ -77,7 +77,7 @@ function* untilDone(gl: WebGL2RenderingContext): Generator<Step> {
 const programs = ({ limits }: WebGLRenderer) => [
   // Of everything that PixiJS draws by itself, such as counters and names
   new DefaultShader(limits.maxBatchableTextures).glProgram,
-  waterProgram(), landProgram(), ownerProgram(), fieldProgram(), riverProgram(), compositeProgram(), reliefProgram(),
+  waterProgram(), landProgram(), ownerProgram(), fieldProgram(), acrossProgram(), distanceProgram(), riverProgram(), compositeProgram(), reliefProgram(),
   ...(['surface', 'drawing'] as const).flatMap((target) => [ribbonProgram(target), flatProgram(target)]),
 ];
 

@@ -11,10 +11,11 @@ import { chain, fillSteps, quad, ribbons, ribbonSteps, showSome, someOf, type Ar
 import type { Pictures } from './pictures';
 import type { Relief } from './relief';
 import { lazily, together, type Step } from './steps';
-import { fieldProgram, ownerProgram } from './shaders/field';
+import { acrossProgram, distanceProgram, fieldProgram, ownerProgram, SPAN } from './shaders/field';
 import { landProgram } from './shaders/land';
 import { riverProgram } from './shaders/river';
 import { waterProgram } from './shaders/water';
+import { packed, streamsOf } from './streams';
 import { discard, f32, flatOf, meshOf, rgbOf, strokeOf, vec, type Basis, type MapMesh, type Stroke } from './view';
 
 /* The map without anything on it: water, land in the colors of its owners, rivers, borders and fronts. */
@@ -22,7 +23,7 @@ import { discard, f32, flatOf, meshOf, rgbOf, strokeOf, vec, type Basis, type Ma
 /** Owner numbers: land outside the war has 0, and where there is no land at all the picture has 255. */
 const MOST_SIDES = 255;
 /** How much of the map around the screen the soft edge of a country needs, in pixels: a little more than the widest one reaches. */
-const AROUND = Math.max(...zooms.map(({ band }) => band)) + 6;
+const AROUND = Math.max(...zooms.map(({ band, reach }) => Math.max(band, reach))) + 6;
 /** From this scale on, lines on the map keep their width on the screen. Before, they grow with the land. */
 const WIDEST = 2.2;
 /** The pictures of owners and edges are smaller than the screen: they are only ever seen blurred. */
@@ -55,11 +56,19 @@ function rampOf(): BufferImageSource {
 
 /** How far down the map a latitude is, in map units of the whole world. */
 const downTo = (latitude: number): number => project([0, latitude])[1];
+/** The same to the right, for a longitude. */
+const acrossTo = (longitude: number): number => project([longitude, 0])[0];
 
 /** The part of the front that an army of the player holds: the land behind it, seen through the shape of its line. */
 interface Band {
   readonly line: Stroke;
   readonly land: MapMesh;
+}
+
+/** The rivers, or their banks. */
+interface Waters {
+  readonly mesh: MapMesh;
+  readonly uniforms: { uWidth: number; uLeast: number; uAlpha: number };
 }
 
 /** All that never changes on a map, as triangles. */
@@ -77,6 +86,8 @@ export interface GroundShapes {
 /** Needs no pictures, so it can begin before they are there. A worker does the most of it, see gl/geometry.ts. */
 export function* groundShapes({ shapes, coasts: shores }: Basis): Generator<Step, GroundShapes> {
   const { outside } = shapes;
+  // Rivers: the bigger, the wider
+  const streams = streamsOf(shapes.rivers);
   yield;
   // The lines of each province are only put together when somebody asks for them, so they are asked for one after the other.
   const edges: { id: string; to: string | null; line: readonly Point[] }[] = [];
@@ -95,8 +106,7 @@ export function* groundShapes({ shapes, coasts: shores }: Basis): Generator<Step
   }
   const [regionFill, rivers, borderLines, abroadLines, coasts] = yield* together(
     fillSteps(areas()),
-    // Rivers: the bigger, the wider
-    ribbonSteps(shapes.rivers.map(({ rank, line, source }): Line => ({ points: line, value: Math.max(5.4 - rank * 0.55, 1), grows: source }))),
+    ribbonSteps(shapes.rivers.map(({ line }, i): Line => ({ points: line, value: packed(streams[i]!), grows: true }))),
     ribbonSteps(lazily(edges, ({ id, to, line }) => ({ points: line, value: Math.min(sizeOf(id), to === null ? Infinity : sizeOf(to)) }))),
     ribbonSteps(shapes.outsideBorders.map((points) => ({ points }))),
     ribbonSteps(shores.map((points) => ({ points, closed: true }))),
@@ -108,7 +118,7 @@ export function* groundShapes({ shapes, coasts: shores }: Basis): Generator<Step
 export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictures, relief: Relief): Generator<Step, MapLayer> {
   const { shapes, surface: onSurface, drawing: onDrawing } = basis;
   const { regionFill, rivers, edges, borderLines, abroadLines, coasts } = made;
-  const { tiles, sea: depth, coast: shore } = pictures;
+  const { sea: depth, coast: shore } = pictures;
   const ids = [...shapes.provinces.keys()];
   const numberOf = new Map(ids.map((id, i) => [id, i + 1]));
 
@@ -147,36 +157,45 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
   // Light and weather only fall on what is in the first one. Fires will go into the last one.
   const [surface, drawing, glow] = [new Container(), new Container(), new Container()];
   const { tropics, north, shoreWidth } = seaLook;
-  const seaState = new UniformGroup({
-    uShore: f32(shoreWidth),
+  const waterState = (lake: number) => new UniformGroup({
+    uLake: f32(lake), uShore: f32(shoreWidth),
     uWarm: vec(...[tropics.latitude + tropics.fade, tropics.latitude, -tropics.latitude, -tropics.latitude - tropics.fade].map(downTo)),
     uNorth: vec(downTo(north.latitude + north.fade), downTo(north.latitude)),
     uNorthColor: vec(...rgbOf(north.color), north.share),
+    uOpen: vec(...seaLook.open.longitudes.map(acrossTo)), uOpenNorth: vec(...seaLook.open.latitudes.map(downTo)), uOpenWest: vec(...seaLook.open.west.map(acrossTo)),
   });
-  const water = { ...onSurface.shared, seaState, uSea: depth, uCoast: shore, uRamp: ramp, uTiles: tiles };
+  const water = {
+    ...onSurface.shared, waterState: waterState(0), uSea: depth, uCoast: shore, uRamp: ramp, uNoise: pictures.noise, uHeights: pictures.heights, uClimate: pictures.climate,
+  };
   const sea = meshOf(quad(-200, -200, shapes.width + 400, shapes.height + 400), waterProgram(), water);
 
   let owners = RenderTexture.create({ width: 8, height: 8, scaleMode: 'nearest' });
   let field = RenderTexture.create({ width: 8, height: 8, scaleMode: 'linear' });
+  // How far the borders are: to the left and right in the first one, and in every direction in the second
+  let across = RenderTexture.create({ width: 4, height: 4, scaleMode: 'nearest' });
+  let distance = RenderTexture.create({ width: 4, height: 4, scaleMode: 'linear' });
   const landState = new UniformGroup({
-    uFieldArea: vec(0, 0, 1, 1), uTint: vec(0, 0, 1, 0), uEdge: vec(0, 0), uPull: f32(0), uBand: f32(1), uRelief: f32(1), uReady: vec(0, 0), uPulse: f32(1),
+    uFieldArea: vec(0, 0, 1, 1), uTint: vec(0, 0, 1, 0), uEdge: vec(0, 0), uWash: vec(1, 0, 0), uPull: f32(0), uBand: f32(1), uRelief: f32(1), uReady: vec(0, 0, 0, 0), uLayers: f32(3), uInsetArea: vec(...pictures.insetArea),
     uStripes: vec(occupied.apart, occupied.wide, occupied.share, occupied.step),
   });
   const landLook = {
     ...onSurface.shared, landState, uSlopes: pictures.slopes, uHeights: pictures.heights, uBiomesA: pictures.biomesA, uBiomesB: pictures.biomesB,
-    uClimate: pictures.climate, uHorizon: relief.source, uCoast: shore, uTiles: tiles, uField: field.source, uRegions: regionTable, uCountries: countryTable,
+    uClimate: pictures.climate, uHorizon: relief.source, uCoast: shore, uNoise: pictures.noise, uDetail: pictures.detail, uInset: pictures.inset, uField: field.source, uDistance: distance.source, uRegions: regionTable, uCountries: countryTable,
   };
   const landShader = new Shader({ glProgram: landProgram(), resources: landLook });
   const [dry, dryMask] = basis.onLand(onSurface);
-  const banks = strokeOf(onSurface, rivers.geometry, '#e8dfb8', 0.28, { width: 1.5, least: 0, glProgram: riverProgram() });
-  const river = strokeOf(onSurface, rivers.geometry, '#3f7186', 0.95, { width: 0.85, least: 1, glProgram: riverProgram() });
+  const [banks, river] = [1, 0].map((bank) => {
+    const state = new UniformGroup({ uBank: f32(bank), uWidth: f32(1), uLeast: f32(1), uAlpha: f32(1) });
+    const looks = { ...onSurface.shared, state, uNoise: pictures.noise, uHeights: pictures.heights, uClimate: pictures.climate };
+    return { mesh: meshOf(rivers.geometry, riverProgram(), looks), uniforms: state.uniforms as { uWidth: number; uLeast: number; uAlpha: number } };
+  }) as [Waters, Waters];
   dry.addChild(new Mesh({ geometry: basis.land, shader: landShader }), new Mesh({ geometry: regionFill.geometry, shader: landShader }), banks.mesh, river.mesh);
   const coastShade = strokeOf(onSurface, coasts.geometry, '#0c2230', 0.3, { width: 6, least: 3.4, soft: 1.4 });
   // Sea lanes under the land, from one province's middle to the other's
   let lanes: Stroke | null = null;
   const laneSpot = new Container();
   surface.addChild(sea, laneSpot, coastShade.mesh, dry, dryMask);
-  if (basis.lakes) surface.addChild(meshOf(basis.lakes, waterProgram(), water));
+  if (basis.lakes) surface.addChild(meshOf(basis.lakes, waterProgram(), { ...water, waterState: waterState(1) }));
 
   const abroad = strokeOf(onDrawing, abroadLines.geometry, '#3a3222', 0.42, { width: 2, least: 0.9 });
   const innerLine = strokeOf(onDrawing, inner, '#2a2010', 0.34, { width: 0.9, sized: true });
@@ -196,6 +215,10 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
   const fieldState = new UniformGroup({ uSize: vec(1, 1), uReach: f32(1) });
   const fieldShader = new Shader({ glProgram: fieldProgram(), resources: { fieldState, uOwner: owners.source, uWars: warTable } });
   const fieldQuad = new Mesh({ geometry: quad(0, 0, 1, 1), shader: fieldShader });
+  const reachState = new UniformGroup({ uSize: vec(1, 1), uReach: f32(1) });
+  const acrossShader = new Shader({ glProgram: acrossProgram(), resources: { reachState, uOwner: owners.source } });
+  const distanceShader = new Shader({ glProgram: distanceProgram(), resources: { reachState, uOwner: owners.source, uAcross: across.source } });
+  const [acrossQuad, distanceQuad] = [acrossShader, distanceShader].map((shader) => new Mesh({ geometry: quad(0, 0, 1, 1), shader })) as [MapMesh, MapMesh];
 
   let known: { politics: readonly unknown[]; focus: string | null; selected: string | null; groups: unknown } | null = null;
   let [seen, countriesNow, frontNow] = ['', '', ''];
@@ -336,7 +359,7 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
     surface,
     drawing,
     glow,
-    update(scene, { renderer, time, timing, area, pixel, graphics }) {
+    update(scene, { renderer, timing, area, pixel, graphics }) {
       const { state, camera: { scale }, player, focus, selected } = scene;
       const now = [state.holders, state.owners, state.homes, state.wars, player];
       if (!lanes) drawLanes(scene);
@@ -353,8 +376,8 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
       const slim = Math.min(1, WIDEST / scale);
       // Without smooth edges on the ground, the line along the coast has to cover the steps of the land below it.
       const rim = graphics.msaa > 0 ? 1 : 1.6;
-      const widths: [Stroke, width: number, least: number][] = [
-        [river, 0.85, 1], [banks, 1.5, 0], [abroad, 2, 0.9], [innerLine, 0.9, 0.9], [stateLine, 1.9, 0.9 + 0.5 * smooth(0.12, 0.5, scale)], [countryLine, 2.4, 1.8],
+      const widths: [Pick<Stroke, 'uniforms'> | Waters, width: number, least: number][] = [
+        [river, 0.95, 1], [banks, 0.95, 1], [abroad, 2, 0.9], [innerLine, 0.9, 0.9], [stateLine, 1.9, 0.9 + 0.5 * smooth(0.12, 0.5, scale)], [countryLine, 2.4, 1.8],
         [coastShade, 6, 3], [coast, 0.8, rim], [lanes!, 2.4, 1.1],
         ...frontLines.map((stroke, i): [Stroke, number, number] => (i === 0 ? [stroke, 4.6, 4.2] : [stroke, 2, 1.9])),
         ...halos.map((stroke, i): [Stroke, number, number] => [stroke, 0, i % 2 === 0 ? 4 : 1.8]),
@@ -366,32 +389,38 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
       innerLine.uniforms.uColor4[3] = 0.4 * smooth(0.13, 0.4, scale);
       innerLine.mesh.visible = scale > 0.13;
       stateLine.uniforms.uColor4[3] = 0.3 + 0.38 * smooth(0.1, 0.5, scale);
-      river.uniforms.uFrom = banks.uniforms.uFrom = scale < 0.12 ? 4.6 : scale < 0.3 ? 3.4 : scale < 0.66 ? 2 : 0;
-      river.uniforms.uColor4[3] = 0.3 + 0.65 * smooth(0.08, 0.5, scale);
-      banks.mesh.visible = scale > 0.6;
+      river.uniforms.uAlpha = 0.4 + 0.58 * smooth(0.1, 0.5, scale);
+      banks.uniforms.uAlpha = smooth(0.45, 0.9, scale);
+      banks.mesh.visible = scale > 0.45;
       lanes!.uniforms.uColor4[3] = 0.1 + 0.4 * smooth(0.2, 0.7, scale);
 
-      landState.uniforms.uPulse = time === null ? 0 : 1;
       // From far away it is a political map, and close up mostly land.
-      const { inside, edge, state: stateEdge, keep, gone, pull, edgePull, band, relief: steeper } = zoomLook(scale);
-      landState.uniforms.uTint.set([inside, pull, keep, gone]);
+      const { inside, edge, state: stateEdge, line, keep, common, pull, edgePull, band, reach, wash, relief: steeper } = zoomLook(scale);
+      landState.uniforms.uTint.set([inside, pull, keep, common]);
+      landState.uniforms.uWash.set([reach, wash, line]);
       landState.uniforms.uEdge.set([edge, stateEdge]);
       [landState.uniforms.uPull, landState.uniforms.uBand, landState.uniforms.uRelief] = [edgePull, band, steeper];
-      landState.uniforms.uReady.set([pictures.ready.slopes, relief.ready]);
+      const { slopes, detail, inset } = pictures.ready;
+      landState.uniforms.uReady.set([slopes, relief.ready, graphics.detail > 0 ? detail : 0, inset]);
+      landState.uniforms.uLayers = graphics.detail;
 
       const where = Object.values(area).join();
       if (!changed && where === seen) return said;
       seen = where;
       // In CSS pixels, which map units only give back with a tiny error
-      const [across, down] = [area.width, area.height].map((length) => Math.round((length / pixel) * 64) / 64) as [number, number];
-      const [wide, high] = [Math.ceil((across + AROUND * 2) * HALF), Math.ceil((down + AROUND * 2) * HALF)];
+      const [width, height] = [area.width, area.height].map((length) => Math.round((length / pixel) * 64) / 64) as [number, number];
+      const [wide, high] = [width, height].map((length) => Math.ceil((length + AROUND * 2) * HALF / SPAN) * SPAN) as [number, number];
       const [left, top] = [area.left - AROUND * pixel, area.top - AROUND * pixel];
       if (owners.width !== wide || owners.height !== high) {
-        const old = [owners, field];
+        const old = [owners, field, across, distance];
         owners = RenderTexture.create({ width: wide, height: high, scaleMode: 'nearest' });
         field = RenderTexture.create({ width: wide, height: high, scaleMode: 'linear' });
-        fieldShader.resources.uOwner = owners.source;
+        across = RenderTexture.create({ width: wide / SPAN, height: high / SPAN, scaleMode: 'nearest' });
+        distance = RenderTexture.create({ width: wide / SPAN, height: high / SPAN, scaleMode: 'linear' });
+        for (const shader of [fieldShader, acrossShader, distanceShader]) shader.resources.uOwner = owners.source;
+        distanceShader.resources.uAcross = across.source;
         landShader.resources.uField = field.source;
+        landShader.resources.uDistance = distance.source;
         for (const texture of old) texture.destroy(true);
       }
       ownerStage.scale.set(scale * HALF);
@@ -401,14 +430,19 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
       fieldState.uniforms.uReach = band * HALF;
       fieldQuad.scale.set(wide, high);
       timing.measure('field', () => renderer.render({ container: fieldQuad, target: field, clear: true, clearColor: [0, 0, 0, 0] }));
+      reachState.uniforms.uSize.set([wide, high]);
+      reachState.uniforms.uReach = reach * HALF;
+      for (const [part, target] of [[acrossQuad, across], [distanceQuad, distance]] as const) {
+        part.scale.set(wide / SPAN, high / SPAN);
+        timing.measure('field', () => renderer.render({ container: part, target, clear: true, clearColor: [0, 0, 0, 0] }));
+      }
       landState.uniforms.uFieldArea.set([left, top, wide / HALF / scale, high / HALF / scale]);
       return said;
     },
     destroy() {
       // Before the pictures that its shaders look at
-      discard([surface, drawing, glow, ownerStage, fieldQuad], basis, [borderLines.geometry]);
-      owners.destroy(true);
-      field.destroy(true);
+      discard([surface, drawing, glow, ownerStage, fieldQuad, acrossQuad, distanceQuad], basis, [borderLines.geometry]);
+      for (const texture of [owners, field, across, distance]) texture.destroy(true);
       for (const source of [regionTable, countryTable, warTable, ramp]) source.destroy();
     },
   };

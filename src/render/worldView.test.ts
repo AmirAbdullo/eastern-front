@@ -4,9 +4,9 @@ import type { ProvinceBattle } from '../core/campaign/types';
 import { createCampaign, provinceDef } from '../core/campaign/world';
 import { shapesOf } from '../screens/shapes';
 import { worldOf } from '../screens/worlds';
-import { drawCounter, numberIn, outlineOf } from './pieces';
+import { drawCounter, numberIn, outlineOf, plateIn } from './pieces';
 import { gather, standsOf, type Counter, type Stand } from './stands';
-import { battleAt, battleMarks, counterAt, drawBattle, keepSeen, marksOn, type WorldScene } from './worldView';
+import { battleAt, battleMarks, counterAt, countersOn, drawBattle, keepSeen, marksOn, placedMarks, type WorldScene } from './worldView';
 
 vi.mock('./models/sprites', () => ({ spriteOf: () => null }));
 vi.mock('./flags', () => ({ drawFlag: () => {} }));
@@ -116,6 +116,22 @@ describe('the marks of battles', () => {
       expect(least, `zoom ${scale}`).toBeGreaterThan(boxes[0]!.width * 0.999);
     }
     expect(before.length).toBeGreaterThan(places.length / 2);
+  });
+
+  it.each([0.18, 0.3, 0.42])('leave the numbers of armies free from far away, at zoom %d', (scale) => {
+    // An army of the defender in the middle of each province as well
+    const home = places.map((province, i): Stand => ({ ...some, key: `home ${i}`, province, next: null, fighting: false, at: shapes.provinces.get(province)!.center }));
+    const scene = { ...sceneAt(scale), stands: [...stands, ...home] };
+    const plates = countersOn(scene).map(plateIn);
+    const covered = (marks: Iterable<{ x: number; y: number }>) => [...marks].filter(({ x, y }) => plates.some((plate) => {
+      const [right, down] = [Math.max(plate.x - x, 0, x - plate.x - plate.width), Math.max(plate.y - y, 0, y - plate.y - plate.height)];
+      return Math.hypot(right, down) < (marksOn(scene)[0]!.width / 2) * 0.99;
+    })).length;
+    const [before, now] = [battleMarks(scene), placedMarks(scene)];
+    expect(covered(before.values())).toBeGreaterThan(0);
+    // Where armies stand close together, there may be no room at all.
+    expect(covered(now.values())).toBeLessThanOrEqual(covered(before.values()) / 4);
+    expect([...now.keys()]).toEqual([...before.keys()]);
   });
 
   it.each([0.3, 0.6, 1, 2.5])('are drawn as large as the room that is kept for them, at zoom %d', (scale) => {
