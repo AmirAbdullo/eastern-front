@@ -1,7 +1,8 @@
 /*
- * Rails and towns, which only look good and never count for the rules. (Package A writes rails.json and places.json and fills
- * in `loadScenery`. Package D draws them. So far there are none.)
+ * Rails and towns, which only look good and never count for the rules. scripts/map/rails.mjs writes both files. (Package D draws
+ * them. So far nothing does.)
  */
+import { decodeLine } from './lines';
 
 interface Spot {
   readonly x: number;
@@ -19,14 +20,20 @@ export interface PlacesFile {
 }
 
 export interface Rail {
-  /** 1 is on the shortest way between two cities of states (`mainRails`), 2 is every other one (`rails`). */
+  /**
+   * 1 is a main line (`mainRails`): on the shortest way between many cities of states, or a trunk line that everybody knew. 2 is
+   * every other one (`rails`). Lines of both ranks can cross without a junction.
+   */
   readonly rank: 1 | 2;
   readonly line: readonly Spot[];
 }
 
 export interface Place {
   readonly at: Spot;
-  /** By how many people live there today: from 20,000, 50,000, 150,000, 500,000 and 1.5 million, and 5 is for `bigCities`. Above 3 only cities of states. */
+  /**
+   * By how many people live there today: from 20,000, 50,000, 150,000, 500,000 and 1.5 million, and 5 is for `bigCities`. Above 3
+   * only cities of states. A few of size 0 are smaller: where a line ends, where a famous battle was, and cities of small states.
+   */
   readonly size: 0 | 1 | 2 | 3 | 4 | 5;
   /** Along which rail or river it is built: degrees from 0 to 179, where 0 is to the right and 90 down. */
   readonly turn: number;
@@ -38,8 +45,17 @@ export interface Scenery {
   readonly places: readonly Place[];
 }
 
-/** Only for a map that somebody plays on, and never for the title. A layer takes `WorldShapes.origin` off to get to its own map. */
+/**
+ * Only for a map that somebody plays on, and never for the title: each file is one of its own that loads late. A layer takes
+ * `WorldShapes.origin` off to get to its own map.
+ */
 export async function loadScenery(): Promise<Scenery> {
-  // import('./rails.json') and import('./places.json') go here, so that each is a file of its own that loads late.
-  return { rails: [], places: [] };
+  const [rails, places] = await Promise.all([import('./rails.json'), import('./places.json')]);
+  // A JSON file has no types as narrow as these. rails.test.ts checks that they are true.
+  const { lines } = rails.default as unknown as RailsFile;
+  const { places: list } = places.default as unknown as PlacesFile;
+  return {
+    rails: lines.map(([rank, line]) => ({ rank, line: decodeLine(line) })),
+    places: list.map(([x, y, size, turn]) => ({ at: { x, y }, size, turn })),
+  };
 }
