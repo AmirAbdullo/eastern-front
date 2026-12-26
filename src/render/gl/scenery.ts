@@ -9,7 +9,7 @@ import { ribbons, ribbonSteps } from './geometry';
 import { createNearby, drawNear, type Nearby, type NearPictures, type Way } from './nearby';
 import type { Pictures } from './pictures';
 import { ATLAS, boxes } from './sceneryAtlas';
-import { APART, BATCH, buildingsProgram, LEVELS, NEAR_REACH, NEAR_SQUARE, planProgram, railProgram, treesProgram } from './shaders/scenery';
+import { APART, BATCH, buildingsProgram, LEVELS, NEAR_REACH, NEAR_SQUARE, planProgram, railProgram, TOWN_REACH, treesProgram } from './shaders/scenery';
 import type { Step } from './steps';
 import { depthIn, harborOf, housesOf, roofOf, townOf, worksFor, worksOf, type Building, type IsFree, type Town } from './towns';
 import { discard, f32, meshOf, vec, type Basis, type MapMesh } from './view';
@@ -143,7 +143,7 @@ function* prepare({ shapes, coasts }: Basis, { rails, places }: Awaited<ReturnTy
   const towns = places.map((place) => townOf(place, origin)).filter(({ at }) => isOnMap(at));
   yield;
   const [rivers, tracks] = [shapes.rivers.map(({ rank, line }): Way => ({ points: line, half: riverHalf(rank) })), lines.map(({ points }): Way => ({ points, half: RAIL.wide / 2 }))];
-  const near = yield* drawNear(shapes, NEAR_SQUARE, NEAR_REACH, rivers, tracks, towns);
+  const near = yield* drawNear(shapes, NEAR_SQUARE, NEAR_REACH, TOWN_REACH, rivers, tracks, towns);
   const [toRiver, toRail] = [yield* createNearby(rivers), yield* createNearby(tracks)];
   const turnOf = (ring: readonly Point[]): number => ring.reduce((sum, { x, y }, i) => {
     const next = ring[i + 1] ?? ring[0]!;

@@ -97,8 +97,8 @@ export interface Clearing {
 
 const byte = (value: number): number => Math.min(Math.max(Math.round(value), 0), 255);
 
-/** How each square is written is explained at `near` in shaders/scenery.ts. */
-export function* drawNear(size: { readonly width: number; readonly height: number }, square: number, reach: number, rivers: readonly Way[], rails: readonly Way[], clearings: readonly Clearing[]): Generator<void, NearPictures> {
+/** How each square is written is explained at `near` in shaders/scenery.ts. Towns are known from farther away than lines, because the largest are wider than that. */
+export function* drawNear(size: { readonly width: number; readonly height: number }, square: number, reach: number, townReach: number, rivers: readonly Way[], rails: readonly Way[], clearings: readonly Clearing[]): Generator<void, NearPictures> {
   const [width, height] = [Math.ceil(size.width / square), Math.ceil(size.height / square)];
   // "Nothing near": as far to the right as can be written
   const [lines, towns] = [new Uint8Array(width * height * 4), new Uint8Array(width * height * 4)];
@@ -107,7 +107,7 @@ export function* drawNear(size: { readonly width: number; readonly height: numbe
     lines[i + 1] = lines[i + 3] = towns[i + 1] = 128;
   }
   yield;
-  const signed = (value: number): number => byte(128 + (value / reach) * 127);
+  const signed = (value: number, most: number): number => byte(128 + (value / most) * 127);
 
   function* write(ways: readonly Way[], channel: 0 | 2): Generator<void> {
     const best = new Float32Array(width * height).fill(reach * reach);
@@ -127,8 +127,8 @@ export function* drawNear(size: { readonly width: number; readonly height: numbe
             const at = row * width + column;
             if (far >= best[at]!) continue;
             best[at] = far;
-            lines[at * 4 + channel] = signed(wx);
-            lines[at * 4 + channel + 1] = signed(wy);
+            lines[at * 4 + channel] = signed(wx, reach);
+            lines[at * 4 + channel + 1] = signed(wy, reach);
             if (channel === 0) towns[at * 4 + 3] = byte((half * 2 * 255) / 5);
           }
         }
@@ -141,17 +141,17 @@ export function* drawNear(size: { readonly width: number; readonly height: numbe
 
   const best = new Float32Array(width * height).fill(Infinity);
   for (const { at: { x: cx, y: cy }, reach: own } of clearings) {
-    const far = Math.min(own + square * 1.5, reach);
+    const far = Math.min(own + square * 1.5, townReach);
     for (let row = Math.max(Math.floor((cy - far) / square), 0); row <= Math.min(Math.floor((cy + far) / square), height - 1); row++) {
       for (let column = Math.max(Math.floor((cx - far) / square), 0); column <= Math.min(Math.floor((cx + far) / square), width - 1); column++) {
         const [wx, wy] = [cx - (column + 0.5) * square, cy - (row + 0.5) * square];
         const at = row * width + column;
         // The one whose edge is closest, and not whose middle is
         const edge = Math.hypot(wx, wy) - own;
-        if (edge >= best[at]! || Math.max(Math.abs(wx), Math.abs(wy)) > reach) continue;
+        if (edge >= best[at]! || Math.max(Math.abs(wx), Math.abs(wy)) > townReach) continue;
         best[at] = edge;
-        towns[at * 4] = signed(wx);
-        towns[at * 4 + 1] = signed(wy);
+        towns[at * 4] = signed(wx, townReach);
+        towns[at * 4 + 1] = signed(wy, townReach);
         towns[at * 4 + 2] = byte((own * 255) / 32);
       }
     }

@@ -35,9 +35,9 @@ describe('what is close to a spot', () => {
 
 describe('the pictures of it', () => {
   const river: Way = { points: [at(0, 20), at(160, 20)], half: 2 };
-  const { width, height, lines, towns } = finish(drawNear({ width: 160, height: 80 }, 8, 16, [river], [], [{ at: at(100, 60), reach: 10 }]));
+  const { width, height, lines, towns } = finish(drawNear({ width: 160, height: 80 }, 8, 16, 32, [river], [], [{ at: at(100, 60), reach: 20 }]));
   /** The way that is written, in map units. */
-  const wayOf = (from: Uint8Array, column: number, row: number, channel: number): number[] => [0, 1].map((i) => ((from[(row * width + column) * 4 + channel + i]! - 128) / 127) * 16);
+  const wayOf = (from: Uint8Array, column: number, row: number, channel: number): number[] => [0, 1].map((i) => ((from[(row * width + column) * 4 + channel + i]! - 128) / 127) * (from === towns ? 32 : 16));
 
   it('have the way from the middle of each square', () => {
     expect([width, height]).toEqual([20, 10]);
@@ -50,12 +50,14 @@ describe('the pictures of it', () => {
   it('say that nothing is near', () => {
     expect(wayOf(lines, 5, 8, 0)[0]).toBe(16);
     expect(wayOf(lines, 5, 1, 2)[0]).toBe(16);
-    expect(wayOf(towns, 2, 7, 0)[0]).toBe(16);
+    expect(wayOf(towns, 2, 7, 0)[0]).toBe(32);
   });
 
   it('have towns with their size', () => {
     // The middle of this square is at 100, 60.
     expect(wayOf(towns, 12, 7, 0)).toEqual([0, 0]);
-    expect((towns[(7 * width + 12) * 4 + 2]! / 255) * 32).toBeCloseTo(10, 0);
+    expect((towns[(7 * width + 12) * 4 + 2]! / 255) * 32).toBeCloseTo(20, 0);
+    // The outer streets of a large city know it as well: this one is 24 to the left of its middle.
+    expect(wayOf(towns, 9, 7, 0)[0]).toBeCloseTo(24, 0);
   });
 });

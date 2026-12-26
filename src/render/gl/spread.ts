@@ -10,8 +10,8 @@ export interface Room {
   readonly has: (at: Point) => boolean;
 }
 
-/** The land is cut into fields of this size in map units, with one name in each. At the zoom of the front, a field is about half a screen. */
-const FIELD = { x: 1900, y: 1300 };
+/** The land is cut into fields of this size in map units, with one name in each. At the zoom of the front, a field is about a third of a large screen. */
+const FIELD = { x: 1300, y: 950 };
 /** A field needs so much land of the country, as a share of it. */
 const LEAST = 0.3;
 

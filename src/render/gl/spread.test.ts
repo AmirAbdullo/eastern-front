@@ -14,9 +14,9 @@ function landOf(right: number, bottom: number, water: (at: Point) => boolean = (
 describe('a name that is repeated over a very large country', () => {
   it('comes once in each field, and lies on the land from end to end', () => {
     const land = landOf(7600, 2600);
-    const spots = spreadOver(land, 1000, 70);
-    expect(spots).toHaveLength(8);
-    for (const { x, y } of spots) for (const side of [-1, 1]) expect(land.has({ x: x + side * 500, y: y + side * 35 })).toBe(true);
+    const spots = spreadOver(land, 700, 70);
+    expect(spots).toHaveLength(18);
+    for (const { x, y } of spots) for (const side of [-1, 1]) expect(land.has({ x: x + side * 350, y: y + side * 35 })).toBe(true);
   });
 
   it('keeps away from a sea in the middle of it', () => {
@@ -33,6 +33,6 @@ describe('a name that is repeated over a very large country', () => {
   it('never stands next to itself', () => {
     // The land is on both sides of the line between two fields, so both would put their names close to it.
     const spots = spreadOver(landOf(3800, 1300, ({ x }) => x < 1100 || x > 2700), 700, 70);
-    for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) expect(Math.abs(a.x - b.x) > 910 || Math.abs(a.y - b.y) > 650).toBe(true);
+    for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) expect(Math.abs(a.x - b.x) > 910 || Math.abs(a.y - b.y) > 475).toBe(true);
   });
 });

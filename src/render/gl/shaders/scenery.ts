@@ -13,6 +13,8 @@ const f = (value: number): string => (Number.isInteger(value) ? `${value}.0` : S
 /** Map units that a square of the two pictures below is wide, and how far they know what is near. */
 export const NEAR_SQUARE = 8;
 export const NEAR_REACH = 16;
+/** The same for towns, as the largest cities reach 20 map units from their middle. */
+export const TOWN_REACH = 32;
 
 /**
  * What is close to a spot. Each square of `uNear` knows the way from its middle to the closest river (r, g) and to the closest rail
@@ -23,6 +25,7 @@ const near = `
 uniform sampler2D uNear;
 uniform sampler2D uTowns;
 const float NEAR = ${f(NEAR_REACH)};
+const float NEAR_TOWN = ${f(TOWN_REACH)};
 /** How far a line is that comes closest to a square way from its middle, seen from from its middle. */
 float beside(vec2 way, vec2 from) {
   float away = length(way);
@@ -197,8 +200,8 @@ void main() {
     vec4 lines = texelFetch(uNear, square, 0);
     vec4 town = texelFetch(uTowns, square, 0);
     if (beside(wayOf(lines.rg), from) < town.a * 5.0 * 0.5 + 0.9 || beside(wayOf(lines.ba), from) < 1.5) { none(); return; }
-    vec2 way = wayOf(town.rg);
-    if (length(way) < NEAR + 6.0 && length(from - way) < town.b * 32.0 + 1.0) { none(); return; }
+    vec2 way = wayOf(town.rg) * (NEAR_TOWN / NEAR);
+    if (length(way) < NEAR_TOWN - 0.6 && length(from - way) < town.b * 32.0 + 1.0) { none(); return; }
   }
 
   /* ---------- Which tree it is ---------- */
