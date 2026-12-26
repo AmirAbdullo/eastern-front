@@ -262,6 +262,8 @@ void main() {
     b *= 1.0 - rocks;
   }
   woods = a.x + a.y;
+  // Hedges are thin, and must not stand on the fields like crumbs.
+  lean *= 1.0 - 0.5 * a.z;
   // Two kinds of crowns on top of each other would only be noise.
   float under = 0.65 * uTrees * woods;
   lean *= 1.0 - under;
@@ -274,14 +276,14 @@ void main() {
   float hedge = smoothstep(0.76, 0.86, plot);
   float farmed = close * a.z;
   // From a little higher up the plots melt into one land, or it would look like the coat of a soldier.
-  float quilt = mix(0.26, 0.5, 1.0 - smoothstep(0.2, 0.36, uPixel));
+  float quilt = mix(0.26, 0.42, 1.0 - smoothstep(0.2, 0.36, uPixel));
   tone = mix(tone, 1.0, a.z * (1.0 - quilt * 1.7));
   if (farmed > 0.0) {
     vec3 tall = (${light(patches.ripe)} * season.y + ${light(patches.young)} * season.x + ${light(patches.stubble)} * (season.z + season.w));
     vec3 lying = mix(${light(patches.ploughed)}, ${light(patches.meadow)}, 0.45 * season.y);
     base = mix(base, tall, quilt * farmed * smoothstep(0.5, 0.6, plot) * (1.0 - hedge));
     base = mix(base, lying, quilt * farmed * (1.0 - smoothstep(0.2, 0.3, plot)));
-    base = mix(base, ${year(palette.broadleaf)} * season, 1.5 * quilt * farmed * hedge);
+    base = mix(base, ${year(palette.broadleaf)} * season, 1.1 * quilt * farmed * hedge);
   }
   base += ${year(rock)} * season * rocks;
   base *= 1.0 + (large - 0.5) * 0.26 + (small - 0.5) * 0.2;
@@ -298,7 +300,7 @@ void main() {
   white = max(white, (1.0 - smoothstep(3.5 * summit - 1.0, 7.0 * summit, warmest + (fine - 0.5) * 7.0 - north * 1.5)) * (1.0 - 0.75 * climate.a) * 0.9);
   float wet = mudOn(degrees, white, climate.b) * smoothstep(0.25, 0.75, small * 0.6 + large * 0.4 + 0.12);
   vec3 earth = (a.z * ${light(mud.fields!)} + (a.w + b.w) * ${light(mud.steppe!)} + a.y * ${light(mud.broadleaf!)}) / max(a.z + a.w + b.w + a.y, 0.001);
-  base = mix(base, earth, min(wet, 1.0) * mix(0.7, 0.5, near) * (1.0 - a.x));
+  base = mix(base, earth, min(wet, 1.0) * mix(0.45, 0.4, near) * (1.0 - a.x));
   // Where it melts, the ground is dark and wet between the patches.
   base = mix(base, ${light(snow.wetEdge)}, 0.35 * smoothstep(0.02, 0.3, white) * (1.0 - smoothstep(0.3, 0.75, white)));
   vec3 crag = mix(${light(snow.peak)}, ${light(rock.snow)}, smoothstep(0.12, 0.3, steep));
@@ -313,12 +315,14 @@ void main() {
     float drifts = white * (1.0 - woods) * (1.0 - 0.5 * rocks);
     if (drifts > 0.1) {
       vec4 drift = detailOf(uDetail, vAt + uOrigin, 9.0, place, level);
-      lean = mix(lean, lean * 0.25 + drift.xy * 0.8, drifts);
-      tone = mix(tone, 1.0 + (tone - 1.0) * 0.3 + (drift.z - 1.0), drifts);
+      lean = mix(lean, lean * 0.25 + drift.xy * 0.5, drifts);
+      tone = mix(tone, 1.0 + (tone - 1.0) * 0.3 + (drift.z - 1.0) * 0.7, drifts);
       cover *= 1.0 + (smoothstep(0.15, 0.6, plot) - 0.5) * 0.09 * close * a.z;
     }
     tone = mix(tone, 1.0, mix(0.7, 0.2, single) * white * woods);
   }
+  // Woods in frost are darker where firs stand closest, or half of Russia would be one gray plain.
+  cover *= 1.0 - woods * (0.12 + 0.42 * (large - 0.5) + 0.6 * (small - 0.5));
   base = mix(base, cover * mix(1.0, 0.86 + 0.28 * small, 0.7), white);
 
   /* ---------- Whose it is ---------- */
@@ -350,16 +354,20 @@ void main() {
   float reddish = smoothstep(0.5, 0.8, country.y / max(length(country.yz), 0.0001));
   // A wood in frost is gray and half dark, so it can take more of a color than the white fields around it.
   float dye = (uTint.x + uEdge.y * rim) * (1.0 - 0.25 * woods) * (1.0 - 0.2 * pale) * (1.0 - mix(0.38, 0.72, reddish) * white * (1.0 - 0.8 * woods));
-  dye *= (1.0 - reddish * (0.1 + 0.16 * pale + 0.2 * woods * (1.0 - white))) * (1.0 - 0.8 * desert) * (1.0 + 0.2 * reddish * white * woods);
+  dye *= (1.0 - reddish * (0.1 + 0.16 * pale + 0.2 * woods * (1.0 - white))) * (1.0 - 0.8 * desert) * (1.0 - 0.45 * reddish * white * woods);
   // A dark blue needs more of itself to be seen on a green meadow.
   dye *= 1.0 + 0.6 * smoothstep(0.0, 0.05, -country.z) * smoothstep(0.5, 0.38, country.x) * (1.0 - 0.7 * white);
-  // The breath of a red on snow is ivory, because a paler red is only pink, and in a wood in frost it is the brown of bare twigs.
+  // Red over young green is only mud. In spring the land may be green, whoever has it: the bands say the rest.
+  dye *= 1.0 - 0.55 * reddish * smoothstep(0.005, 0.045, -lab.y) * (1.0 - white) * (1.0 - 0.6 * woods);
+  // The breath of a red on snow is ivory, because a paler red is only pink. A wood in frost gets the same, and looks like bare twigs.
   // Over fields and steppe it is the red of clay: brick on gold would be salmon.
   float clay = reddish * mix(smoothstep(0.0, 0.03, country.z), 0.6, white);
-  vec2 breath = mix(country.yz * mix(vec2(1.0), vec2(0.8, 1.2), clay), length(country.yz) * vec2(0.42, 0.9), reddish * white * (1.0 - woods));
-  vec3 deep = vec3(lab.x + (country.x - ${f(middleLight)}) * uTint.y * (1.0 - 0.9 * white) * (1.0 - 0.6 * desert) * (1.0 - 0.35 * arid), own * (1.0 - dye) + breath * dye);
+  vec2 breath = mix(country.yz * mix(vec2(1.0), vec2(0.8, 1.2), clay), length(country.yz) * vec2(0.42, 0.9), reddish * white);
+  // Wine is dark. A light one would be pink.
+  float plum = reddish * smoothstep(0.02, -0.01, country.z);
+  vec3 deep = vec3(lab.x + (country.x - ${f(middleLight)}) * uTint.y * (1.0 + 0.9 * plum) * (1.0 - 0.9 * white) * (1.0 - 0.6 * desert) * (1.0 - 0.35 * arid), own * (1.0 - dye) + breath * dye);
   // Yellow land of a yellow country would shine like mustard.
-  deep.yz /= 1.0 + 4.0 * max(length(deep.yz) - 0.07, 0.0);
+  deep.yz /= 1.0 + 6.0 * max(length(deep.yz) - 0.062, 0.0);
   // Color on white would be pastel, so there the bands are as deep as ink.
   vec3 rimmed = vec3(mix(lab.x, country.x, mix(uPull, 0.93, white)), own * 0.2 + country.yz * uEdge.x);
   // On snow the color ends sooner than the shade, or there would be pink between red and white.
@@ -396,7 +404,7 @@ void main() {
   wall *= wall * 0.5;
   // Shadows reach farther than such mountains would throw them, or there would be none before the evening.
   wall *= raised(wall) * 1.6;
-  float sun = max(dot(normal, uSun), 0.0) / uSun.z * mix(1.0, smoothstep(-0.32, 0.32, uSunTan - wall), 0.85 * uShadows * uReady.y);
+  float sun = max(dot(normal, uSun), 0.0) / uSun.z * mix(1.0, smoothstep(-0.32, 0.32, uSunTan - wall), 0.85 * uShadows * uReady.y * (1.0 - 0.35 * finer));
   vec3 lit = base * (uSunColor * sun + uSkyColor * mix(0.5, 1.0, around.b) * (1.0 + 0.5 * ridge));
 
   /* ---------- What the war adds ---------- */

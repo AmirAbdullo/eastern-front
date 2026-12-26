@@ -24,9 +24,9 @@ export interface Seasons {
 /** See `turning` for when which of them shows. */
 export const palette: Readonly<Record<Biome, Seasons>> = {
   conifer: { spring: '#36553f', summer: '#2f4c37', autumn: '#344a36', winter: '#2f4236', snow: '#68878c' },
-  broadleaf: { spring: '#5f7d3c', summer: '#3d572b', autumn: '#7d562a', winter: '#574d3c', snow: '#a3b1b8' },
-  fields: { spring: '#74964a', summer: '#878a4a', autumn: '#94793f', winter: '#887d5d', snow: '#dde4ea' },
-  steppe: { spring: '#8f9c55', summer: '#a08f52', autumn: '#a18a53', winter: '#9e8d65', snow: '#dfe5e9' },
+  broadleaf: { spring: '#5f7d3c', summer: '#3d572b', autumn: '#8a5a26', winter: '#574d3c', snow: '#a3b1b8' },
+  fields: { spring: '#6f9a48', summer: '#878a4a', autumn: '#9f8742', winter: '#887d5d', snow: '#dde4ea' },
+  steppe: { spring: '#859e52', summer: '#a08f52', autumn: '#ad9552', winter: '#9e8d65', snow: '#dfe5e9' },
   scrub: { spring: '#8a9656', summer: '#8f8a54', autumn: '#998a58', winter: '#8d895a', snow: '#dbe2e7' },
   sand: { spring: '#cbb47c', summer: '#cdb27c', autumn: '#cdb27c', winter: '#c6ac7a', snow: '#dde1e3' },
   tundra: { spring: '#7f7c5a', summer: '#77795a', autumn: '#876a48', winter: '#7a735c', snow: '#dbe3ea' },
@@ -130,7 +130,7 @@ export const plainLand = '#7c8453';
 export const middleLight = 0.58;
 
 /** Land that somebody holds who has no right to it: stripes in the color of the country it belongs to, and darker by `step`, so that nobody needs to tell red from green. Sizes in CSS pixels. */
-export const occupied = { apart: 12, wide: 5, share: 0.6, step: 0.03 } as const;
+export const occupied = { apart: 13, wide: 4, share: 0.6, step: 0.03 } as const;
 
 /** What shows at a zoom, in CSS pixels for each map unit. */
 export function zoomLook(scale: number): ZoomLook {

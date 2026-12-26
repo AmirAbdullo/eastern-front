@@ -344,7 +344,7 @@ out vec4 color;
 float chance(vec2 at) { return fract(sin(dot(at + vTown.z, vec2(127.1, 311.7))) * 43758.5453); }
 void main() {
   // How much of a town shows, by how large it is on the screen
-  float shown = uGrow.z * smoothstep(1.0, 3.0, vTown.x / uPixel);
+  float shown = uGrow.z * smoothstep(3.0, 8.0, vTown.x / uPixel);
   if (shown <= 0.0) discard;
   vec2 lots = vec2(${f(LOT.along)}, ${f(LOT.across)});
   vec2 lot = floor(vSpot / lots);
@@ -391,7 +391,7 @@ void main() {
   yard = mix(yard, vec3(0.55, 0.61, 0.70), vSnow * 0.8);
   vec3 paved = mix(vec3(0.40, 0.36, 0.29), vec3(0.45, 0.47, 0.50), vSnow * 0.7);
   vec3 close = mix(mix(yard, tiles, roofs * (1.0 - uGrow.x)), paved, street * 0.8);
-  vec3 far = mix(mix(vRoof, vec3(0.36, 0.32, 0.26), 0.68), vec3(0.46, 0.50, 0.56), vSnow * 0.45);
+  vec3 far = mix(mix(vRoof, vec3(0.34, 0.32, 0.28), 0.86), vec3(0.46, 0.50, 0.56), vSnow * 0.45);
   // Only the blocks and the streets between them can be told apart. In the middle the houses stand closest, so it is darkest there.
   far *= mix(1.0, 0.7, smoothstep(0.0, 0.7, inside)) * mix(0.85, 1.12, chance(vec2(block, floor(lot.y / 2.0)) + 5.0));
   float lane = max(1.0 - smoothstep(0.0, 1.0, side / uPixel - 0.1), 1.0 - smoothstep(0.0, 1.0, main / uPixel - 0.1));
