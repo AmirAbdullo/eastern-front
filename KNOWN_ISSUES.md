@@ -63,6 +63,11 @@ The causes come from reading the code. Where one is only a guess, it says so. Li
 
 36. **The corner at the bottom left is a little too dark:** 81% of the light that it has without post-processing, where 85% is asked for.
 
+## Found by the code review, not by the judges
+
+37. **After a real crash of the graphics driver the armies stay empty** until the page is loaded again: the map comes back, but without figures and flags on the counters, only with their numbers. The pictures on the cards of the title can stay empty too. Their finished pictures lie in the memory of the card, and the crash empties it. This was so before the new graphics. *Idea:* keep them in main memory (`willReadFrequently`), after measuring what that costs. `src/render/models/sprites.ts:151`, `src/render/flags.ts:126`, `src/render/pieces.ts:64`
+38. **A page that is opened in the two minutes after two such crashes keeps the plain map** until it is loaded again, because the browser refuses WebGL for that long.
+
 ## Not checked
 
 - Other graphics cards. Everything was looked at and measured on one PC.
