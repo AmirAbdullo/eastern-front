@@ -9,6 +9,8 @@ const RATES = [30, 60, 144];
 
 let still = false;
 let clock = 0;
+/** The one that was opened last. */
+let canvas: HTMLCanvasElement;
 
 beforeEach(() => {
   [still, clock] = [false, 1000];
@@ -23,7 +25,7 @@ afterEach(() => {
 });
 
 function open({ steering, rested }: { steering?: () => Point; rested?: () => void } = {}): Viewport {
-  const canvas = { clientWidth: 2560, clientHeight: 1440, width: 0, height: 0 } as HTMLCanvasElement;
+  canvas = Object.assign(new EventTarget(), { clientWidth: 2560, clientHeight: 1440, width: 0, height: 0 }) as HTMLCanvasElement;
   const viewport = createViewport(canvas, () => bounds, () => ({ x: 8000, y: 3500 }), () => {}, { steering, rested });
   viewport.step(clock);
   return viewport;
@@ -168,6 +170,35 @@ describe('the camera over a map', () => {
     expect(viewport.camera.scale).toBeCloseTo(1.6);
     toward = { x: 0, y: 0 };
     expect(play(viewport, 60).at(-1)!.ms).toBeLessThan(500);
+  });
+
+  it('stops where it is when a button goes down on a map that was thrown', () => {
+    const viewport = open();
+    const press = () => canvas.dispatchEvent(new Event('pointerdown'));
+    const fling = () => {
+      for (let i = 0; i < 5; i++) {
+        clock += 10;
+        viewport.pan(60, 0);
+      }
+      viewport.release();
+    };
+    fling();
+    const [thrown] = play(viewport, 60, 50).slice(-1);
+    press();
+    play(viewport, 60);
+    expect(viewport.camera.x).toBe(thrown!.x);
+    // Letting go right after is a click, and does not throw it once more.
+    fling();
+    press();
+    const { x } = viewport.camera;
+    viewport.release();
+    play(viewport, 60);
+    expect(viewport.camera.x).toBe(x);
+    // A way to another place, and a zoom, go on.
+    viewport.zoom(2);
+    press();
+    play(viewport, 60);
+    expect(viewport.camera.scale).toBeCloseTo(1.6);
   });
 
   it('says when the camera rests again, once for each move', () => {
