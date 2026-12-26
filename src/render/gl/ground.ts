@@ -108,7 +108,7 @@ export function* groundShapes({ shapes, coasts: shores }: Basis): Generator<Step
 export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictures, relief: Relief): Generator<Step, MapLayer> {
   const { shapes, surface: onSurface, drawing: onDrawing } = basis;
   const { regionFill, rivers, edges, borderLines, abroadLines, coasts } = made;
-  const { old, sea: depth, coast: shore } = pictures;
+  const { tiles, sea: depth, coast: shore } = pictures;
   const ids = [...shapes.provinces.keys()];
   const numberOf = new Map(ids.map((id, i) => [id, i + 1]));
 
@@ -153,7 +153,7 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
     uNorth: vec(downTo(north.latitude + north.fade), downTo(north.latitude)),
     uNorthColor: vec(...rgbOf(north.color), north.share),
   });
-  const water = { ...onSurface.shared, seaState, uSea: depth, uCoast: shore, uRamp: ramp, uTiles: old.tiles };
+  const water = { ...onSurface.shared, seaState, uSea: depth, uCoast: shore, uRamp: ramp, uTiles: tiles };
   const sea = meshOf(quad(-200, -200, shapes.width + 400, shapes.height + 400), waterProgram(), water);
 
   let owners = RenderTexture.create({ width: 8, height: 8, scaleMode: 'nearest' });
@@ -164,7 +164,7 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
   });
   const landLook = {
     ...onSurface.shared, landState, uSlopes: pictures.slopes, uHeights: pictures.heights, uBiomesA: pictures.biomesA, uBiomesB: pictures.biomesB,
-    uClimate: pictures.climate, uHorizon: relief.source, uCoast: shore, uTiles: old.tiles, uField: field.source, uRegions: regionTable, uCountries: countryTable,
+    uClimate: pictures.climate, uHorizon: relief.source, uCoast: shore, uTiles: tiles, uField: field.source, uRegions: regionTable, uCountries: countryTable,
   };
   const landShader = new Shader({ glProgram: landProgram(), resources: landLook });
   const [dry, dryMask] = basis.onLand(onSurface);

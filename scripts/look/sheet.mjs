@@ -1,6 +1,6 @@
 // All pictures for the scoring sheet, section 5 of docs/graphics-plan.md: node scripts/look/sheet.mjs <url> <outdir> [words]
 //   npx vite build --outDir <folder> && npx vite preview --outDir <folder> --port 4180 --strictPort
-//   node scripts/look/sheet.mjs http://localhost:4180/ <outdir>              takes about four minutes
+//   node scripts/look/sheet.mjs http://localhost:4180/ <outdir>              takes about five minutes
 //   node scripts/look/sheet.mjs http://localhost:4180/ <outdir> front,alps   only those whose names have one of the words
 // Always the same places, dates and armies, so that two builds can be laid side by side. The light is that of ten in the morning,
 // except where it says night. Builds before there was a night, seasons or a scale of 3 show what they have.
@@ -19,10 +19,11 @@ const pictures = {
   world: ['--at', '20,30', '--scale', '0.05', ...seasons],
   front: [...smolensk, ...seasons],
   province: ['--at', '36.2,50', '--scale', '3', ...seasons],
-  alps: ['--at', '9,46', '--scale', '3', '--date', '01-15,07-15'],
+  alps: ['--at', '9,46', '--scale', '3', ...seasons],
   coast: ['--at', '4,54', '--scale', '2', ...summer],
   battle: ['--at', '31.5,56.8', '--scale', '2', ...summer, '--motion'],
-  night: [...smolensk, ...summer, '--motion', '--run', '12'],
+  // At the usual speed the light takes 43 seconds around the clock, so it is midnight after about 25.
+  night: [...smolensk, ...summer, '--motion', '--run', '22'],
   preset: [...smolensk, ...summer, '--preset', 'low,medium,high,ultra'],
   // Without --motion everything stands still, as for people who asked their computer for that. Everything above but the battle and the night does.
   moving: [...smolensk, ...summer, '--motion'],

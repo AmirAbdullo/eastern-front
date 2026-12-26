@@ -55,18 +55,9 @@ The map has two levels. **States** (called `region` in the code) have a city, fa
 - **Known rivers** such as the Oka, the Donets and the Pripet show earlier than their size in the source would allow.
 - The land cover is from 2003. Forests and deserts are about where they were, but not exactly.
 
-## The painted map
+## The pictures of the map
 
-`node scripts/map/paint.mjs` makes the pictures that the WebGL map is painted with, from the same sources, in about 80 seconds. Run `fetch.mjs` first.
-
-| Picture in `src/art/map/` | Pixels | What it holds |
-| --- | --- | --- |
-| `land.webp`, `land-small.webp` | 8192, 4096 wide | Land by what grows there (MODIS), lit by its heights (ETOPO1). Phones get the small one. |
-| `sea.webp` | 2048 wide | The sea by its depth |
-| `cover.webp` | 2048 wide | Woods in red, steep ground in green, sand in blue, for details close up |
-| `coast.webp` | 4096 wide | How far the coast is, for shallows and surf |
-
-These go once the map is lit live. The pictures for that come from `node scripts/map/paint/world.mjs`, in about two minutes, or only some of them with their names behind it. They are grey: each pixel is a number, and [graphics-plan.md](graphics-plan.md) (2.1) says how to read it back. `scripts/map/paint/encode.ts` has the formulas, and `pictures.test.ts` beside it checks the finished files.
+The WebGL map is drawn from pictures of the world that `node scripts/map/paint/world.mjs` makes from the same sources, in about two minutes, or only some of them with their names behind it. Run `fetch.mjs` first. They are grey: each pixel is a number, and [graphics-plan.md](graphics-plan.md) (2.1) says how to read it back. `scripts/map/paint/encode.ts` has the formulas, and `pictures.test.ts` beside it checks the finished files.
 
 | Picture in `src/art/map/` | Pixels | What it holds |
 | --- | --- | --- |

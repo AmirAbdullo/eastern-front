@@ -1,4 +1,4 @@
-import { BufferImageSource, ImageSource, TextureSource, type Renderer, type Texture, type WebGLRenderer } from 'pixi.js';
+import { BufferImageSource, TextureSource, type Renderer, type Texture, type WebGLRenderer } from 'pixi.js';
 import biomes0Url from '../../art/map/biomes-0.webp?url';
 import biomes1Url from '../../art/map/biomes-1.webp?url';
 import biomes2Url from '../../art/map/biomes-2.webp?url';
@@ -6,13 +6,8 @@ import biomes3Url from '../../art/map/biomes-3.webp?url';
 import climateUrl from '../../art/map/climate.webp?url';
 import coast0Url from '../../art/map/coast-0.webp?url';
 import coast1Url from '../../art/map/coast-1.webp?url';
-import coastUrl from '../../art/map/coast.webp?url';
-import coverUrl from '../../art/map/cover.webp?url';
 import depthUrl from '../../art/map/depth.webp?url';
 import heightsUrl from '../../art/map/heights.webp?url';
-import landUrl from '../../art/map/land.webp?url';
-import landSmallUrl from '../../art/map/land-small.webp?url';
-import seaUrl from '../../art/map/sea.webp?url';
 import slopesX0Url from '../../art/map/slopes-x-0.webp?url';
 import slopesX1Url from '../../art/map/slopes-x-1.webp?url';
 import slopesY0Url from '../../art/map/slopes-y-0.webp?url';
@@ -27,7 +22,7 @@ import { detailTile, SIZE } from './tiles';
 
 /*
  * Everything that the shaders know about the world, as textures. (Package A. `inset` is still a single pixel
- * that says "nothing special here". The old, painted pictures are what the map shows until the shaders change over.)
+ * that says "nothing special here".)
  */
 
 /**
@@ -68,15 +63,7 @@ export interface Pictures {
   readonly insetArea: readonly [left: number, top: number, width: number, height: number];
   /** How far these have faded in. They come after the first map shows. */
   readonly ready: { readonly slopes: number; readonly detail: number; readonly inset: number };
-  /** What the map is painted with until the new shaders are there: deleted in stage 2, and `tiles` in stage 3. */
-  readonly old: OldPictures;
-}
-
-export interface OldPictures {
-  readonly land: TextureSource;
-  readonly cover: TextureSource;
-  readonly sea: TextureSource;
-  readonly coast: TextureSource;
+  /** Woods, rocks, fields and noise in one tile, from gl/tiles.ts. The land and the sea read it until `detail` and `noise` take its place in stage 3. */
   readonly tiles: TextureSource;
 }
 
@@ -89,19 +76,6 @@ export interface PictureSet {
   /** Once a frame while a map shows: one small piece of what comes later, and the fading in. Returns whether there is more to do, also while something is on its way. */
   later(scene: WorldScene, frame: FrameInfo): boolean;
   destroy(): void;
-}
-
-async function bitmapFrom(url: string): Promise<ImageBitmap> {
-  const answer = await fetch(url);
-  if (!answer.ok) throw new Error(`${url}: ${answer.status}`);
-  return createImageBitmap(await answer.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-}
-
-async function pictureFrom(url: string): Promise<ImageSource> {
-  return new ImageSource({
-    resource: await bitmapFrom(url), alphaMode: 'no-premultiply-alpha', autoGenerateMipmaps: true, scaleMode: 'linear', mipmapFilter: 'linear', maxAnisotropy: 4,
-    addressMode: 'clamp-to-edge',
-  });
 }
 
 /** What the land looks like close up, made by a worker. When there is none, the page has to do it. */
@@ -288,9 +262,8 @@ interface Job {
 export async function loadPictures(graphics: Quality, largest: number): Promise<PictureSet> {
   const isHalf = ({ pictures: size }: Quality): boolean => largest < 8192 || size === 'half';
   let half = isHalf(graphics);
-  const landFor = (small: boolean): string => (small ? landSmallUrl : landUrl);
-  /** Which land is there or on its way, and how many pictures are on their way. */
-  let [wanted, coming, gone] = [landFor(half), 0, false];
+  /** How many pictures are on their way. */
+  let [coming, gone] = [0, false];
   const fresh = {
     // Level land by the sea, all steppe, on a mild day. For the water it is the open sea, far from any coast.
     slopes: plain('rg8unorm', 128, 128),
@@ -356,11 +329,10 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
     return waiting.length > 0;
   }
 
-  const [land, cover, sea, coast, tiles] = await Promise.all([
-    pictureFrom(wanted), pictureFrom(coverUrl), pictureFrom(seaUrl), pictureFrom(coastUrl), tileFrom(), ...first.map(bring),
+  const [tiles] = await Promise.all([
+    tileFrom(), ...first.map(bring),
     readNoise().then((picture) => { waiting.push({ start: (renderer) => fill(renderer, fresh.noise, picture) }); }),
   ]);
-  const old = { land, cover, sea, coast, tiles };
   /** Whether a layer has taken the slopes, and whether they were asked for since. */
   let [taken, begun] = [false, false];
 
@@ -428,7 +400,7 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
     });
   }
   const pictures: Pictures = {
-    ...fresh, insetArea: [0, 0, 1, 1], ready, old,
+    ...fresh, insetArea: [0, 0, 1, 1], ready, tiles,
     get slopes() {
       taken = true;
       return fresh.slopes;
@@ -441,28 +413,14 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
   return {
     pictures,
     * steps(renderer) {
-      for (const picture of Object.values(old)) {
-        renderer.texture.initSource(picture);
-        yield;
-      }
+      renderer.texture.initSource(tiles);
+      yield;
       while (step(renderer)) yield;
     },
     change(next) {
       half = isHalf(next);
       detailWanted = detailSize(next);
       for (const name of halved) if (name !== 'slopes' || begun) bringLater(name);
-      const url = landFor(half);
-      if (url === wanted) return;
-      wanted = url;
-      coming++;
-      void bitmapFrom(url).then((resource) => {
-        // Changed again meanwhile, or the graphics card is gone
-        if (url !== wanted || land.destroyed) return resource.close();
-        const before = land.resource as ImageBitmap;
-        land.resource = resource;
-        land.update();
-        before.close();
-      }).catch((error: unknown) => console.warn('The other picture of the land did not come.', error)).finally(() => { coming--; });
     },
     later({ when }, { renderer, passed, still, pixel }) {
       if (taken && !begun) {
@@ -490,7 +448,7 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
       stopDetail();
       work?.return(undefined);
       waiting.length = 0;
-      for (const picture of [...Object.values(old), ...Object.values(fresh)]) picture.destroy();
+      for (const picture of [tiles, ...Object.values(fresh)]) picture.destroy();
     },
   };
 }

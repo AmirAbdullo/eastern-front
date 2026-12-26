@@ -12,9 +12,9 @@ describe('snow on the battlefield', () => {
   });
 
   it('comes earlier to the mountains', () => {
-    const caucasus = [43.5, 43.2] as const;
-    expect(liesInSnow('1942-11-20', caucasus, heightOf('mountains'))).toBe(true);
-    expect(liesInSnow('1942-11-20', caucasus, heightOf('plains'))).toBe(false);
+    const carpathians = [24, 48.5] as const;
+    expect(liesInSnow('1942-11-20', carpathians, heightOf('mountains'))).toBe(true);
+    expect(liesInSnow('1942-11-20', carpathians, heightOf('plains'))).toBe(false);
   });
 
   it('stays away from the south', () => {
