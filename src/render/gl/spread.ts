@@ -38,6 +38,13 @@ export interface Spot extends Omit<Spine, 'thick'> {
 export type Widths = readonly number[];
 const sum = (widths: Widths): number => widths.reduce((total, part) => total + part, 0);
 
+/** Does all steps of some work at once. Whoever has no time for that takes a few of them in each frame. */
+export function finish<T>(steps: Generator<unknown, T>): T {
+  let next = steps.next();
+  while (!next.done) next = steps.next();
+  return next.value;
+}
+
 /* ---------- Letters on a line ---------- */
 
 /** Where each letter stands, as seen from the middle of the name, and how far it is turned. */
@@ -57,7 +64,8 @@ export function lettersOn({ turn, bend, long, size, spacing }: Pick<Spot, 'turn'
 /** Capitals are so high, as a share of the size of the font. */
 const CAPITAL = 0.74;
 
-const boxesOf = (spot: Omit<Spot, 'letters' | 'worth'>, widths: Widths): Rect[] => lettersOn(spot, widths).map(({ x, y, tilt, width }) => {
+/** The box around each letter of a name. */
+export const boxesOf = (spot: Omit<Spot, 'letters' | 'worth'>, widths: Widths): Rect[] => lettersOn(spot, widths).map(({ x, y, tilt, width }) => {
   const [cos, sin] = [Math.abs(Math.cos(tilt)), Math.abs(Math.sin(tilt))];
   const high = spot.size * CAPITAL;
   const [wide, tall] = [width * cos + high * sin, width * sin + high * cos];
@@ -150,7 +158,7 @@ const isSame = (a: Spot, b: Spot): boolean => {
 };
 
 /** Tries the whole land and parts of it, along its length and flat, in large letters and in small ones. The best place comes first. */
-export function placesFor(room: Room, widths: Widths): Spot[] {
+export function* placesFor(room: Room, widths: Widths): Generator<void, Spot[]> {
   const { points, step } = room;
   if (points.length < 6) return [];
   const natural = sum(widths);
@@ -180,6 +188,7 @@ export function placesFor(room: Room, widths: Widths): Spot[] {
           if (inside >= ON_LAND) found.push({ ...spot, worth: worthOf(size, inside, way) });
         }
       }
+      yield;
     }
   }
   found.sort((a, b) => b.worth - a.worth);
@@ -208,9 +217,9 @@ export function stillFits(room: Room, spot: Spot, best: Spot, widths: Widths): S
   return { ...spot, worth: Math.min(worthOf(spot.size, inside, spot.turn) / worthOf(best.size, onLand(room, best, widths), best.turn), 1) };
 }
 
-/** Places right beside one, up to about the height of its letters away. The others are far apart, and a small step may already free a letter. */
+/** Places right beside one, up to a little more than the height of its letters away. The others are far apart, and a small step may already free a letter. */
 export function besides(spot: Spot): Spot[] {
-  const steps = [-0.7, -0.35, 0, 0.35, 0.7];
+  const steps = [-1.2, -0.7, -0.35, 0, 0.35, 0.7, 1.2];
   return steps.flatMap((down) => steps.filter((right) => right !== 0 || down !== 0).map((right) => {
     const [x, y] = [right * spot.size, down * spot.size];
     return { ...spot, at: { x: spot.at.x + x, y: spot.at.y + y }, letters: spot.letters.map((letter) => ({ ...letter, x: letter.x + x, y: letter.y + y })) };
@@ -237,7 +246,7 @@ export interface Field {
 }
 
 /** All places for the middle of a name of this size where it lies on the land from end to end. The best is close to the middle of the land in its field. */
-export function fieldsOver({ points, step, has }: Room, width: number, height: number): Field[] {
+export function* fieldsOver({ points, step, has }: Room, width: number, height: number): Generator<void, Field[]> {
   const fields = new Map<string, Point[]>();
   for (const at of points) {
     const key = `${Math.floor(at.x / FIELD.x)} ${Math.floor(at.y / FIELD.y)}`;
@@ -251,8 +260,9 @@ export function fieldsOver({ points, step, has }: Room, width: number, height: n
     for (let i = 0; i <= parts; i++) for (const up of [-0.5, 0, 0.5]) if (!has({ x: x + width * (i / parts - 0.5), y: y + up * height })) return false;
     return true;
   };
-  return [...fields].flatMap(([key, field]) => {
-    if (field.length * step * step < LEAST * FIELD.x * FIELD.y) return [];
+  const found: Field[] = [];
+  for (const [key, field] of fields) {
+    if (field.length * step * step < LEAST * FIELD.x * FIELD.y) continue;
     const middle = middleOf(field);
     const far = ({ x, y }: Point): number => Math.hypot((x - middle.x) / FIELD.x, (y - middle.y) / FIELD.y);
     const spots: (Point & { worth: number })[] = [];
@@ -261,8 +271,10 @@ export function fieldsOver({ points, step, has }: Room, width: number, height: n
       if (spots.some((other) => Math.abs(other.x - x) < height * CLOSE && Math.abs(other.y - y) < height * CLOSE) || !fits({ x, y })) continue;
       spots.push({ x, y, worth: 1 - 0.5 * Math.min(far({ x, y }), 1) });
     }
-    return spots.length > 0 ? [{ key, spots }] : [];
-  });
+    if (spots.length > 0) found.push({ key, spots });
+    yield;
+  }
+  return found;
 }
 
 /* ---------- What is in the way ---------- */
@@ -330,4 +342,49 @@ export function bestSpot<T>(spots: readonly T[], now: T | null, better: number, 
     if (value > most) [best, most] = [spot, value];
   }
   return best;
+}
+
+/* ---------- Names of places that wait ---------- */
+
+/** Where the name of a place is, or null when it does not show, and since when that should be otherwise. */
+export interface Stay<T> {
+  readonly place: T | null;
+  /** Since when something lies on it. For one that is gone: since when it has had room again. */
+  readonly since: number | null;
+  /** Where that room is. */
+  readonly next: T | null;
+}
+
+/** An army that marches by covers a name for less than this, in milliseconds. */
+const COVERED = 500;
+/** A name comes back after its room was free for so long. */
+const FREE = 1500;
+
+export interface Around<T> {
+  /** Whether nothing lies on it, and it still belongs to its city: an army may have come or gone there. */
+  readonly state: (place: T) => 'free' | 'covered' | 'astray';
+  /** The best place that has room now, or null. It tries `first` before all others. */
+  readonly find: (first: T | null) => T | null;
+}
+
+/**
+ * Where a name is now. While the clock runs, armies march by all the time, and names that made way for each of them would blink
+ * and hop. So they wait a little, unless the map itself moves (`atOnce`): then everything moves, and nobody sees it.
+ */
+export function stayOrGo<T>(before: Stay<T> | undefined, { state, find }: Around<T>, time: number, atOnce: boolean): Stay<T> {
+  const old = before?.place ?? null;
+  if (atOnce) return { place: find(old), since: null, next: null };
+  if (old !== null) {
+    const now = state(old);
+    if (now === 'free') return { place: old, since: null, next: null };
+    const since = before!.since ?? time;
+    if (time - since < (now === 'covered' ? COVERED : FREE)) return { place: old, since, next: null };
+    return { place: find(now === 'covered' ? old : null), since: null, next: null };
+  }
+  const waiting = before?.next ?? null;
+  const next = find(waiting);
+  if (next === null) return { place: null, since: null, next: null };
+  // Another place that is free by chance is not one that stays free.
+  const since = next === waiting ? before!.since! : time;
+  return time - since < FREE ? { place: null, since, next } : { place: next, since: null, next: null };
 }

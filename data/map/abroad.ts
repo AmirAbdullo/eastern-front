@@ -17,4 +17,4 @@ export const abroad: Readonly<Record<string, readonly [lon: number, lat: number,
 };
 
 /** Those of sand, ice and bare rock. Their ground is pale all year, so their names are dark. */
-export const pale: ReadonlySet<string> = new Set(['tibet', 'afghanistan', 'saudiArabia', 'yemen', 'oman', 'greenland', 'spanishSahara']);
+export const pale: ReadonlySet<string> = new Set(['tibet', 'saudiArabia', 'yemen', 'oman', 'greenland', 'spanishSahara']);
