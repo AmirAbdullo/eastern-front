@@ -257,7 +257,7 @@ export function createNames(bakery: Bakery): Names {
       }
 
       // While the map rests, armies that march by are no reason to look for room in every frame.
-      const at = [camera.x, camera.y, scale, view.width, view.height, resolution, shapes, scene.selected];
+      const at = [camera.x, camera.y, scale, camera.bend, view.width, view.height, resolution, shapes, scene.selected];
       const waits = !still && time - laidOut < REST && at.every((part, i) => part === place[i]);
       if (!waits) [laidOut, place] = [time, at];
       if (!waits) wanted = findPlaces(scene, resolution, graphics.formations);

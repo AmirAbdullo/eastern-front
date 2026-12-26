@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import data from '../../data/graphics.json';
 import type { Point } from '../core/hex';
-import type { Camera, Rect } from './camera';
+import { allowedScale, type Camera, type Rect } from './camera';
 import { createViewport, type Viewport } from './viewport';
 
 /** The map of the whole world on a screen of 2560x1440. */
@@ -14,12 +14,19 @@ let still = false;
 let clock = 0;
 /** The one that was opened last. */
 let canvas: HTMLCanvasElement;
+/** What the viewport does when its canvas changes size. */
+let resized: () => void;
 
 beforeEach(() => {
   [still, clock, area] = [false, 1000, bounds];
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
   vi.stubGlobal('devicePixelRatio', 1);
-  vi.stubGlobal('ResizeObserver', class { observe(): void {} });
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(work: () => void) {
+      resized = work;
+    }
+    observe(): void {}
+  });
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: still && query.includes('reduce'), addEventListener() {} }));
 });
 afterEach(() => {
@@ -271,6 +278,37 @@ describe('the camera over a map', () => {
     press();
     play(viewport, 60);
     expect(viewport.camera.scale).toBeCloseTo(1.6);
+  });
+
+  it('comes closer when the window grows, so that the world still fills it', () => {
+    area = { ...bounds, globe };
+    const grow = (width: number, height: number) => {
+      Object.assign(canvas, { clientWidth: width, clientHeight: height });
+      resized();
+    };
+    const least = (viewport: Viewport) => allowedScale(0, area, { width: canvas.clientWidth, height: canvas.clientHeight }) - viewport.camera.scale;
+    // At rest
+    const viewport = open();
+    grow(900, 650);
+    viewport.zoom(0.01);
+    play(viewport, 60);
+    expect(least(viewport)).toBeCloseTo(0, 6);
+    grow(2970, 1350);
+    expect(least(viewport)).toBeCloseTo(0, 6);
+    expect(viewport.toMap({ x: 0, y: 0 }).x).toBeGreaterThan(-1e-6);
+    // In the middle of a zoom
+    grow(900, 650);
+    viewport.zoom(0.01);
+    play(viewport, 60, 100);
+    grow(2970, 1350);
+    for (const { scale } of play(viewport, 60)) expect(scale).toBeGreaterThan(allowedScale(0, area, { width: 2970, height: 1350 }) - 1e-6);
+    expect(least(viewport)).toBeCloseTo(0, 6);
+    // A map that is close enough stays as it is.
+    viewport.zoom(4);
+    play(viewport, 60);
+    const { scale } = viewport.camera;
+    grow(3440, 1440);
+    expect(viewport.camera.scale).toBe(scale);
   });
 
   it('says when the camera rests again, once for each move', () => {

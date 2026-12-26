@@ -205,10 +205,16 @@ export function createViewport(
     if (before.width === 0) camera = openingCamera(bounds, size, opening());
     else {
       const middle = { x: before.width / 2, y: before.height / 2 };
-      const moved = (old: Camera): Camera => centerOn(toMap(old, middle), old.scale, bounds, size);
+      // A larger window may have to come closer, or the world would end inside it.
+      const moved = (old: Camera): Camera => centerOn(toMap(old, middle), allowedScale(old.scale, bounds, size), bounds, size);
       camera = moved(camera);
       if (way?.end) fly(moved(way.end));
-      else if (way) way = { ...way, at: toScreen(camera, way.point) };
+      else if (way) {
+        const goal = allowedScale(way.goal, bounds, size);
+        // With another goal, the old speed would carry the map past it.
+        const speed = goal === way.goal ? way.zoom.speed : 0;
+        way = { ...way, goal, at: toScreen(camera, way.point), zoom: { left: Math.log(camera.scale / goal), speed } };
+      }
     }
     redraw();
   }

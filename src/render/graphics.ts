@@ -11,7 +11,10 @@ import type { Globe } from './camera';
 
 /** What a preset consists of. The numbers are in data/graphics.json. Section 2.7 of docs/graphics-plan.md says who acts on each. */
 export interface Quality {
-  /** Pixels of the ground for each pixel of the screen, and the most it may have. Names and counters are always sharp. */
+  /**
+   * Pixels of the ground for each pixel of the screen, and the most it may have. Names and counters are always sharp. A bent world
+   * gets about a third more on top, because the ground beyond the corners is drawn as well and should not cost the middle its sharpness.
+   */
   readonly scale: number;
   readonly mostPixels: number;
   /** Of the ground: linear light with room above white, or 8 bits on weak cards. */
