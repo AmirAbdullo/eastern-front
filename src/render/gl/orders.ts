@@ -1,9 +1,11 @@
 import { Container, Graphics, GraphicsContext } from 'pixi.js';
 import { sideLook } from '../../../data/look';
+import { climateAt } from '../../../data/map/climate';
+import { locate } from '../../../data/map/projection';
 import type { Point } from '../../core/hex';
 import { toScreen } from '../camera';
 import { roomsOn } from '../formations';
-import { isFar } from '../overview';
+import { share } from '../lod';
 import { FONT, PIECE } from '../pieces';
 import { BADGE, badgeSize, colorOf, evened, frontLines, marchesOf, meanOf, middleOf, placeBadges } from '../plans';
 import { wayThrough } from '../regionShapes';
@@ -40,7 +42,17 @@ interface Ink {
   look: string;
   size: number;
   trail: Trail | null;
+  /** How white the land is along it, on this day. */
+  snow: readonly number[];
+  day: number;
 }
+
+/** At so many places along a march somebody looks whether there is snow. */
+const LOOKS = 5;
+/** Snow comes and goes over weeks, so these many days are soon enough. */
+const DAYS = 4;
+/** Most of the land that armies march through is about as high as this, in meters. */
+const PLAINS = 150;
 
 /** While the map rests, the numbers of armies look for other places so often, in milliseconds. */
 const REST = 100;
@@ -115,11 +127,21 @@ export function createOrders(bakery: Bakery): Orders {
   const isNear = (a: readonly Point[], b: readonly Point[], reach: number): boolean =>
     a.length === b.length && a.every(({ x, y }, i) => Math.abs(x - b[i]!.x) < reach && Math.abs(y - b[i]!.y) < reach);
 
+  /** How white the land is along a way, from its start to its end. */
+  const snowAlong = ({ origin }: WorldScene['shapes'], points: readonly Point[], day: number): number[] => Array.from({ length: LOOKS }, (_, i) => {
+    const far = ((points.length - 1) * i) / (LOOKS - 1);
+    const [a, b] = [points[Math.floor(far)]!, points[Math.ceil(far)]!];
+    const [lon, lat] = locate(origin.x + a.x + (b.x - a.x) * (far % 1), origin.y + a.y + (b.y - a.y) * (far % 1));
+    return climateAt(lon, lat, PLAINS, day).snow;
+  });
+
   /** Draws the marches of which something is new. Returns whether there was any: that costs a new picture of all lines on the map. */
-  function drawMoves(scene: WorldScene, zoom: number, { left, top, width, height }: FrameInfo['area'], ran: boolean): boolean {
+  function drawMoves(scene: WorldScene, zoom: number, { area: { left, top, width, height }, sky }: FrameInfo, ran: boolean): boolean {
     const { state, shapes, drawn, path, camera } = scene;
     const reach = (PIECE / 2) * pieceSize(camera.scale);
-    const marches = marchesOf(scene, isFar(camera)).filter(({ picked }) => picked || camera.scale >= 0.13);
+    const shown = share('marches', camera.scale);
+    const marches = marchesOf(scene, shown === 0).filter(({ picked }) => picked || camera.scale >= 0.13);
+    const day = Math.round(sky.day / DAYS) * DAYS;
     let fresh = marches.length !== inks.size;
     const kept = new Map<string, Ink>();
     for (const { key, side, points, count, picked, attacks, joins } of marches) {
@@ -129,10 +151,18 @@ export function createOrders(bakery: Bakery): Orders {
       const gap = isFought ? reach * 0.5 : 0;
       const look = `${color} ${attacks} ${size} ${gap} ${joins} ${shapes.width}`;
       const known = inks.get(key);
-      const ink: Ink = known ?? { line: new Graphics(), wedges: new Container(), points: [], look: '', size, trail: null };
+      const ink: Ink = known ?? { line: new Graphics(), wedges: new Container(), points: [], look: '', size, trail: null, snow: [], day: -1 };
       kept.set(key, ink);
       inks.delete(key);
-      if (look !== ink.look || !isNear(points, ink.points, NEW / camera.scale)) {
+      const isNew = look !== ink.look || !isNear(points, ink.points, NEW / camera.scale);
+      let isSnowNew = false;
+      if (attacks === null && (isNew || day !== ink.day)) {
+        const snow = snowAlong(shapes, points, day);
+        isSnowNew = snow.some((white, i) => Math.abs(white - (ink.snow[i] ?? -1)) > 0.1);
+        if (isSnowNew) ink.snow = snow;
+        ink.day = day;
+      }
+      if (isNew || isSnowNew) {
         fresh = true;
         ink.line.clear();
         [ink.look, ink.points, ink.size] = [look, points, size];
@@ -141,13 +171,19 @@ export function createOrders(bakery: Bakery): Orders {
           ink.trail = null;
         } else {
           const line = points.length === 2 ? bow(points[0]!, points[1]!, 0.05) : smoothLine(points);
-          drawTrail(ink.line, line, size);
+          const { snow } = ink;
+          drawTrail(ink.line, line, size, picked, (part) => {
+            const [i, more] = [Math.min(Math.floor(part * (LOOKS - 1)), LOOKS - 2), (part * (LOOKS - 1)) % 1];
+            return snow[i]! + (snow[i + 1]! - snow[i]!) * more;
+          });
           ink.trail = trailOf(line, size);
         }
       }
+      // Arrows of marches come up little by little as the map comes closer.
+      ink.line.alpha = ink.wedges.alpha = picked || attacks !== null ? 1 : shown;
       let used = 0;
       const spots = ink.wedges.children as Graphics[];
-      for (const { at, turn, large, alpha } of ink.trail?.wedges(run, !joins) ?? []) {
+      for (const { at, turn, large, alpha } of ink.trail?.wedges(run, !joins, picked) ?? []) {
         // Marches go through half the world, and most of it is not on the screen.
         const rim = 2 * size;
         if (at.x < left - rim || at.y < top - rim || at.x > left + width + rim || at.y > top + height + rim) continue;
@@ -202,7 +238,8 @@ export function createOrders(bakery: Bakery): Orders {
       for (const part of [container, badges.container]) part.destroy({ children: true });
       for (const wedge of wedges.values()) wedge.destroy();
     },
-    update(scene, { resolution, still, passed, area, graphics, now: time }) {
+    update(scene, frame) {
+      const { resolution, still, passed, graphics, now: time } = frame;
       const { state, shapes, player, group, camera } = scene;
       // Seen from far away, lines and arrows would be too thin, and close up too thick.
       const zoom = Math.max(Math.min(0.85 / camera.scale, 0.55 / camera.scale + 0.35), Math.min(1.32 / camera.scale, 0.6));
@@ -216,7 +253,7 @@ export function createOrders(bakery: Bakery): Orders {
       const before = run;
       if (still) run = 0;
       else if (scene.when.running) run = (run + passed * 0.00022) % 1;
-      const moved = drawMoves(scene, wide, area, run !== before);
+      const moved = drawMoves(scene, wide, frame, run !== before);
       badges.begin();
       // Armies that march by are no reason to look for room in every frame.
       const waits = !still && time - badged.since < REST && badged.scale === camera.scale && badged.groups === state.groups && badged.shapes === shapes;

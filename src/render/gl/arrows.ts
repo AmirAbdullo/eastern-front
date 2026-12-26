@@ -119,8 +119,8 @@ export interface Wedge {
 
 /** The way of a march, measured once, so that its wedges can run along it in every frame. */
 export interface Trail {
-  /** The wedges when they have run so far, from 0 to 1 for the room between two of them. A line that joins another one has none at its end. */
-  wedges(shift: number, head: boolean): Generator<Wedge>;
+  /** The wedges when they have run so far, from 0 to 1 for the room between two of them. Like the line below them they are pale far from the head, unless somebody has picked the march. A line that joins another one has none at its end. */
+  wedges(shift: number, head: boolean, picked?: boolean): Generator<Wedge>;
 }
 
 export function trailOf(line: readonly Point[], size: number): Trail {
@@ -129,7 +129,7 @@ export function trailOf(line: readonly Point[], size: number): Trail {
   const total = ends.at(-1)!;
   const apart = size * 6;
   return {
-    * wedges(shift, head) {
+    * wedges(shift, head, picked = false) {
       if (total < size) return;
       // They come in their order, so nobody has to look for the right piece of the line from its start each time.
       let i = 1;
@@ -139,18 +139,47 @@ export function trailOf(line: readonly Point[], size: number): Trail {
         const part = (far - ends[i - 1]!) / (ends[i]! - ends[i - 1]! || 1);
         return { at: { x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part }, turn: Math.atan2(b.y - a.y, b.x - a.x), large, alpha };
       };
-      for (let far = apart * (shift % 1); far < total; far += apart) yield wedge(far, 0.8, Math.min(far / apart, (total - far) / apart, 1));
+      for (let far = apart * (shift % 1); far < total; far += apart) yield wedge(far, 0.8, Math.min(far / apart, (total - far) / apart, 1) * (picked ? 1 : nearHead(far / total)));
       if (head) yield wedge(total, 1.3, 1);
     },
   };
 }
 
-/** The thin line of a march, on which its wedges run. */
-export function drawTrail(ink: Graphics, line: readonly Point[], size: number): void {
-  if (lengthOf(line) < size) return;
-  for (const [stroke, width, alpha] of [['#0c0d08', 0.42, 0.26], ['#f6ecd2', 0.2, 0.62]] as const) {
-    line.forEach(({ x, y }, i) => (i === 0 ? ink.moveTo(x, y) : ink.lineTo(x, y)));
-    ink.stroke({ color: stroke, width: size * width, alpha, cap: 'round', join: 'round' });
+/** How much of a march shows at a place along it, from 0 at its tail to 1 at its head: only the last stretch says where it goes. */
+export const nearHead = (part: number): number => 0.3 + 0.7 * Math.min(Math.max((part - 0.45) / 0.5, 0), 1) ** 1.5;
+
+/** Pieces of a line that fades, each with an alpha of its own. So many are enough that nobody sees them. */
+const PIECES = 24;
+
+/**
+ * The thin line of a march, on which its wedges run. One that somebody has picked is strong all along. The others are calm, or they
+ * would pull the eye away from the front, and only strong toward their heads. `snowAt` says how white the land is, from the tail (0) to
+ * the head (1): there the dark stroke is the one to be seen, because cream on white is nothing.
+ */
+export function drawTrail(ink: Graphics, line: readonly Point[], size: number, picked = false, snowAt: (part: number) => number = () => 0): void {
+  const total = lengthOf(line);
+  if (total < size) return;
+  // All of the dark stroke first, or each piece would lie on the pale one of the piece before.
+  for (const kind of ['dark', 'pale'] as const) {
+    let [at, before] = [1, 0];
+    for (let piece = 0; piece < (picked ? 1 : PIECES); piece++) {
+      const [start, end] = picked ? [0, total] : [(total * piece) / PIECES, (total * (piece + 1)) / PIECES];
+      const part = (start + end) / 2 / total;
+      const [snow, strong] = [snowAt(part), picked ? 1 : nearHead(part)];
+      const first = along(line, start).at;
+      ink.moveTo(first.x, first.y);
+      const longs = stretchesOf(line);
+      while (at < line.length - 1 && before + longs[at]! < end) {
+        ink.lineTo(line[at]!.x, line[at]!.y);
+        before += longs[at]!;
+        at++;
+      }
+      const last = along(line, end).at;
+      ink.lineTo(last.x, last.y);
+      const [color, width, alpha] = kind === 'dark' ? ['#0c0d08', 0.42 - 0.12 * snow, 0.26 + 0.34 * snow] as const : ['#f6ecd2', 0.2, picked ? 0.8 : 0.56 * (1 - 0.6 * snow)] as const;
+      // Pieces with round ends would lie on each other and show as dots.
+      ink.stroke({ color, width: size * width, alpha: alpha * strong, cap: picked ? 'round' : 'butt', join: 'round' });
+    }
   }
 }
 
