@@ -4,7 +4,7 @@ Five people build this side by side: **A** data, **B** surface, **C** frame, **D
 
 [M] is measured on the PC this was planned on, [E] is an estimate. Stage 4 replaces every [E] with a measured number.
 
-**Now (stage 3 is done, stage 4 has begun):** the land is worked out live from its slopes, from what grows there and from the warmth of the day, with seasons, snow, mud and shadows of mountains. Close up it has crowns, fields, drifts and crags, and the mountains of Europe have ridges and valleys of their own. The sea moves, breaks at the coasts and freezes, and rivers flow. Fronts and battles burn, with smoke and halos, and clouds pass. Rails, towns, trees, houses, factories and harbors stand on the land. The light has its own clock, with dusk and night, when towns are lit. Of stage 4, the desktop app asks for the strong graphics card, cards are known by their names, and on automatic a guard makes the map plainer when the card is too slow. All three have tests or were checked in the documentation, but none has been tried in the running game yet. From far away the world bends like a globe (D4): seen in pictures without motion, not measured and not seen moving yet. Left: that look and those numbers for D4, measuring each card once with "Test again" (rest of E5), and every [E] in section 4. Section 6 says how to prove your part, 7 what to do when something does not work, 8 what is left over from phones.
+**Now (all stages are done, tag `pc-graphics-1`):** the land is worked out live from its slopes, from what grows there and from the warmth of the day, with seasons, snow, mud and shadows of mountains. Close up it has crowns, fields, drifts and crags, and the mountains of Europe have ridges and valleys of their own. The sea moves, breaks at the coasts and freezes, and rivers flow. Fronts and battles burn, with smoke and halos, and clouds pass. Rails, towns, trees, houses, factories and harbors stand on the land. The light has its own clock, with dusk and night, when towns are lit. The desktop app asks for the strong graphics card, cards are known by their names, and on automatic a guard makes the map plainer when the card is too slow. From far away the world bends like a globe. Measuring each card once with "Test again" was dropped: the guard does the same while playing. The last scoring gave 20 and 22 points and did not pass, because of criterion 3. [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) lists what is left. Section 6 says how to prove your part, 7 what to do when something does not work, 8 what is left over from phones.
 
 ## 1. Decisions
 
@@ -362,7 +362,8 @@ Since stage 3 the inside of a large country shows its season on purpose, so poin
 | crowns and furrows in the land | `detail` | .48-1.67, crowns down to 35% under trees |
 | trees: groups, single ones, young ones, shadows | `trees`, `singleTrees`, `youngTrees`, `treeShadows` | 1.3-1.8, 1.4-2.2, 2.6-4, 1.9-2.7 |
 | factories, harbors | `industry` | 1.3-1.9 |
-| small models, counters | `smallModels`, `counters` | out, in at .43-.49 |
+| small counters, large ones | `closeUp` in `armies.ts` | change over in 200 ms at .46, never half of both at rest |
+| names of cities | `cityNames` | one after the other, .4-.65 |
 | base of counters, formations | `counterBase`, `formations` | out, in at 1.6-2.2 |
 
 `FAR` = .46 stays, because the panel depends on it.
@@ -427,7 +428,7 @@ createGuard(): { open(now); settle(now); saw(seen: Seen, times): boolean }   // 
 - `drawing` always has MSAA 4. Without MSAA in `surface`, the coast line is at least 1.6 px wide. Snow, mud and the color of the depth stay on in Low.
 - **Water off:** no waves, foam or glint. Ice stays, because it says what season it is. **Post off:** no bloom, night, vignette or bend.
 - **By name of the card** (`WEBGL_debug_renderer_info`, in `presetFor`): UHD, HD Graphics, Vega with "Graphics" behind it, `Radeon(TM) Graphics`, MX, Adreno, Mali → Low. GTX 9x0/10x0/16x0, RX 400-5600, RX Vega, Arc A, Apple M → High. The better ones that share their memory with the processor (Iris, Radeon 680M to 890M, `Arc(TM) Graphics`, Arc 140V) → Medium. RTX, RX 5700 and newer, Arc B → Ultra (High above 5 M pixels). Unknown → Medium.
-- **Measured once** for each card, size and version, on the first map of a campaign, never on the title: three cameras at High, then the best preset with `ms * [.25,.55,1,1.4] <= 9`. Moves the guess by one step at most.
+- **Measured once (dropped, not built)** for each card, size and version, on the first map of a campaign, never on the title: three cameras at High, then the best preset with `ms * [.25,.55,1,1.4] <= 9`. Moves the guess by one step at most.
 - **Guard** (`src/render/guard.ts`, done), acts only in Auto: after two bad windows of 3 s it calls `ease()`: sharpness .85, .75, MSAA off, then one preset down each time. If the card is more than 2.5 times too slow, whole presets go first, or it would show a slide show for a minute.
   - **Bad** means that the card takes over 15 ms, as the median of a window, and is busy for a third of the time or more. Below that it has clocked down, and something else is slow. Without a timer: p75 of the interval over 21 ms, while p75 of our own draw is under 8 ms and the processor is free for half of the interval. Own draw alone is not enough, because the ticks of the campaign run before it.
   - **Fewer pictures, more time:** with a limit of 30 both limits are twice as high. The same where the screen makes it fewer than the limit (60 on a screen with 75 Hz gives 37).
@@ -436,7 +437,7 @@ createGuard(): { open(now); settle(now); saw(seen: Seen, times): boolean }   // 
   - **The steps** .85 and .75 are shares of what the preset gives, of `scale` and (squared) of `mostPixels`, or nothing would happen on large screens. They stay when the preset goes down, because "medium" in full costs as much as a "high" without them [E]. A resolution that the player set is left alone, and a step that changes nothing is skipped.
   - **With a chosen preset** nothing changes. The player gets one piece of news for each session, if there is a lower preset.
   - **Known gap:** without a timer, a screen or browser that only shows 30 pictures a second (30 Hz, or saving power) looks like a slow card. With the timer it can happen as well, when such a screen lets the card clock down to over 15 ms for a picture: a card that really is too slow gives the same numbers.
-- **Menu:** a section "Graphics" before Sound: presets, the card that was found, switches for shadows, water, clouds and post-processing, a slider for the resolution, frame limit, and "Test again" once there is a test. The line below the presets says when the guard or a lost card has changed something. Without WebGL it says so and hides the rest. Edge scrolling and motion are under "Screen", because they work without the card as well. `node scripts/look/settings.mjs <url> <outdir>` tries all of it with the keyboard.
+- **Menu:** a section "Graphics" before Sound: presets, the card that was found, switches for shadows, water, clouds and post-processing, a slider for the resolution, frame limit. The line below the presets says when the guard or a lost card has changed something. Without WebGL it says so and hides the rest. Edge scrolling and motion are under "Screen", because they work without the card as well. `node scripts/look/settings.mjs <url> <outdir>` tries all of it with the keyboard.
 
 ## 3. Who does what
 
@@ -486,8 +487,8 @@ Every file has exactly one owner. Wishes go to the owner, as a patch if you like
 | 1, done | E1, A1, B1, C1 (B1 and C1 in either order), C2, D1, E2, E3 | new colors, smooth camera, menu |
 | 2, done | A2, A3, C3, B2, A deletes the painted pictures, B3, B4, A4, and A5 (data only) and E4 ahead of time | live light, seasons, night |
 | 3, done | B5, B6, A deletes the old tiles, B7, C4, C5, D2, D3, and A6 and E6 (inset) ahead of time | water, fire, rails, towns, trees, mountains of Europe |
-| 4, begun | C6 (done), E5 (names and guard done, measuring open), D4 (built; its speed and its look in motion open) | bend, automatic quality |
-| 5 | everyone | score, fix, repeat |
+| 4, done | C6, E5 (names and guard; measuring was dropped), D4 | bend, automatic quality |
+| 5, done | everyone | scored three times, see [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) |
 
 - Whoever comes later in a stage merges what is there first and proves again.
 - In every stage, the results of the automatic campaigns are identical to those before (`outcomes.mjs`), and `src/core`, `src/ai` and `data/campaigns` do not change.

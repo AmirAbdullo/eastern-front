@@ -6,6 +6,8 @@ Only you can do these: they need your accounts, or your ears and hands. All of i
 
 It is at https://amirabdullo.github.io/eastern-front/. To publish a change, commit it and run `git push`. More in [docs/deploy.md](docs/deploy.md).
 
+The map can still get better: [KNOWN_ISSUES.md](KNOWN_ISSUES.md) lists every finding of the last scoring, with causes and ideas.
+
 ## 2. Listen to the music and the sounds
 
 They were checked by measuring the signal, not by ear. If something is too loud, too quiet or just wrong, [docs/sound.md](docs/sound.md) says which line to change. `node scripts/run-sounds.mjs` writes every sound and every instrument as a WAV file, so you can listen to them one by one.
