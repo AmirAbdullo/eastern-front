@@ -1,10 +1,10 @@
 import { turning } from '../../../../data/mapLook';
 import { climateGlsl } from '../../../../data/map/climate';
 import { ATLAS, boxes, fills, FOOT, LOOK_DOWN, type Kind } from '../sceneryAtlas';
-import { companded, daylight, ground, place, program, scales, sky, view } from './common';
+import { companded, ground, place, program, scales, sky, view } from './common';
 import { growth } from './land';
 
-/* What stands on the land: rails, the ground plans of towns, trees, houses and factories, and the lights of towns at night. */
+/* What stands on the land: rails, the ground plans of towns, trees, houses and factories. */
 
 const f = (value: number): string => (Number.isInteger(value) ? `${value}.0` : String(value));
 
@@ -315,10 +315,8 @@ out vec2 vSpot;
 flat out vec4 vTown;
 flat out vec3 vRoof;
 flat out float vSnow;
-flat out float vNight;
-${view}${sky}${place}${climate}${daylight}
+${view}${sky}${place}${climate}
 void main() {
-  vNight = nightAt((aAt.x + uOrigin.x) / uMap.x);
   vec2 corner = (aCorner * 2.0 - 1.0) * aTown.x * uReach;
   vec2 along = vec2(cos(aTown.y), sin(aTown.y));
   vSpot = vec2(dot(corner, along), dot(corner, vec2(-along.y, along.x)));
@@ -404,23 +402,6 @@ void main() {
   base *= mix(0.3, 1.0, smoothstep(0.4 * fringe, max(0.08, 2.2 * fringe), inside));
   float alpha = cover * shown * 0.88;
   color = ground(base, alpha);
-}
-`);
-
-/** What shines out of the windows at night. Seen from far above it is one soft light for each town. */
-export const lightsProgram = () => program('lights', townVertex, `
-in vec2 vAt;
-in vec2 vSpot;
-flat in vec4 vTown;
-flat in float vNight;
-uniform vec4 uGrow;
-${scales}
-out vec4 color;
-void main() {
-  if (vNight <= 0.0) discard;
-  float away = length(vSpot / vec2(${f(LONGER)}, 1.0)) / vTown.x;
-  float light = exp(-away * away * 2.2) * smoothstep(1.6, 1.1, away);
-  color = vec4(vec3(1.0, 0.56, 0.22) * light * vNight * uGrow.z * smoothstep(0.8, 2.5, vTown.x / uPixel) * 0.3, 0.0);
 }
 `);
 

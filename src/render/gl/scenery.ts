@@ -9,7 +9,7 @@ import { ribbons, ribbonSteps } from './geometry';
 import { createNearby, drawNear, type Nearby, type NearPictures, type Way } from './nearby';
 import type { Pictures } from './pictures';
 import { ATLAS, boxes } from './sceneryAtlas';
-import { APART, BATCH, buildingsProgram, LEVELS, lightsProgram, NEAR_REACH, NEAR_SQUARE, planProgram, railProgram, treesProgram } from './shaders/scenery';
+import { APART, BATCH, buildingsProgram, LEVELS, NEAR_REACH, NEAR_SQUARE, planProgram, railProgram, treesProgram } from './shaders/scenery';
 import type { Step } from './steps';
 import { depthIn, harborOf, housesOf, roofOf, townOf, worksFor, worksOf, type Building, type IsFree, type Town } from './towns';
 import { discard, f32, meshOf, vec, type Basis, type MapMesh } from './view';
@@ -177,8 +177,8 @@ function* prepare({ shapes, coasts }: Basis, { rails, places }: Awaited<ReturnTy
  * programs while somebody is looking.
  */
 export function* createScenery(basis: Basis, pictures: Pictures): Generator<void, MapLayer> {
-  const { shapes, surface: onGround, glow: onGlow } = basis;
-  const [surface, glow] = [new Container(), new Container()];
+  const { shapes, surface: onGround } = basis;
+  const surface = new Container();
 
   /* ---------- Meshes ---------- */
 
@@ -196,8 +196,6 @@ export function* createScenery(basis: Basis, pictures: Pictures): Generator<void
   const nowhere = ribbons([{ points: [{ x: -900, y: -900 }, { x: -899, y: -900 }] }]).geometry;
   const rails = meshOf(nowhere, railProgram(), { look, ...weather });
   const plans = meshOf(townShape([]), planProgram(), { grow, plansReach, ...weather, uCoast, uNear: near, uTowns: clearings });
-  const lights = meshOf(plans.geometry, lightsProgram(), { grow, plansReach, ...onGlow.shared, uClimate, uHeights });
-  lights.blendMode = 'add';
   yield;
   const batch = batchOf(BATCH);
   const wood = { growTrees, ...weather, uCoast, uNoise, uBiomesA, uBiomesB, uAtlas: atlas, uNear: near, uTowns: clearings };
@@ -207,7 +205,6 @@ export function* createScenery(basis: Basis, pictures: Pictures): Generator<void
   const list = buildingShape(listed);
   const [houseShades, houses] = [shade, light].map((kind) => meshOf(list, buildingsProgram(), { kind, grow, ...weather, uAtlas: atlas })) as [MapMesh, MapMesh];
   surface.addChild(plans, rails, treeShades, houseShades, trees, houses);
-  glow.addChild(lights);
   yield;
 
   /* ---------- What comes later ---------- */
@@ -289,7 +286,7 @@ export function* createScenery(basis: Basis, pictures: Pictures): Generator<void
     const [oldRails, oldTowns] = [rails.geometry, plans.geometry];
     rails.geometry = next.rails;
     // Small ones first, or a village would lie on a city.
-    plans.geometry = lights.geometry = townShape(next.towns.toReversed());
+    plans.geometry = townShape(next.towns.toReversed());
     oldRails.destroy(true);
     oldTowns.destroy(true);
   }
@@ -364,7 +361,6 @@ export function* createScenery(basis: Basis, pictures: Pictures): Generator<void
 
   return {
     surface,
-    glow,
     update({ when, camera: { scale }, state }, { graphics, still, passed, area }: FrameInfo) {
       // Only the title has an hour of its own. It shows the map from too far away for any of this.
       const isPlayed = when.hour === undefined;
@@ -385,7 +381,6 @@ export function* createScenery(basis: Basis, pictures: Pictures): Generator<void
       const plan = see('footprints');
       if (land) {
         plans.visible = plan > 0;
-        lights.visible = graphics.post && scale > 0.1;
         houses.visible = share('industry', scale) > 0;
         houseShades.visible = houses.visible && graphics.shadows;
         // Houses that come late fade in, all at the same time. Those that are there already stay until then.
@@ -405,7 +400,7 @@ export function* createScenery(basis: Basis, pictures: Pictures): Generator<void
     destroy() {
       isGone = true;
       work?.return(undefined as never);
-      discard([surface, glow], basis);
+      discard([surface], basis);
       for (const picture of [atlas, near, clearings]) picture.destroy();
     },
   };
