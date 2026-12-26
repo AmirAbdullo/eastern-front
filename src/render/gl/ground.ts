@@ -1,5 +1,5 @@
 import { BufferImageSource, Container, Mesh, RenderTexture, Shader, UniformGroup } from 'pixi.js';
-import { mapColorOf, oklab, sea as seaLook, seaRamp, zoomLook, zooms } from '../../../data/mapLook';
+import { mapColorOf, occupied, oklab, sea as seaLook, seaRamp, zoomLook, zooms } from '../../../data/mapLook';
 import { project } from '../../../data/map/projection';
 import { areEnemies } from '../../core/campaign/world';
 import type { Point } from '../../core/hex';
@@ -62,8 +62,9 @@ interface Band {
 }
 
 /** Takes a moment, so it is made in steps, with room for others in between. */
-export function* createGround(basis: Basis, { old, sea: depth, coast: shore }: Pictures, _relief: Relief): Generator<void, MapLayer> {
+export function* createGround(basis: Basis, pictures: Pictures, relief: Relief): Generator<void, MapLayer> {
   const { shapes, surface: onSurface, drawing: onDrawing } = basis;
+  const { old, sea: depth, coast: shore } = pictures;
   const ids = [...shapes.provinces.keys()];
   const numberOf = new Map(ids.map((id, i) => [id, i + 1]));
 
@@ -131,9 +132,13 @@ export function* createGround(basis: Basis, { old, sea: depth, coast: shore }: P
 
   let owners = RenderTexture.create({ width: 8, height: 8, scaleMode: 'nearest' });
   let field = RenderTexture.create({ width: 8, height: 8, scaleMode: 'linear' });
-  const landState = new UniformGroup({ uFieldArea: vec(0, 0, 1, 1), uInside: f32(0), uEdge: vec(0, 0), uPull: vec(0, 0), uBand: f32(1), uPulse: f32(1) });
+  const landState = new UniformGroup({
+    uFieldArea: vec(0, 0, 1, 1), uTint: vec(0, 0, 1, 0), uEdge: vec(0, 0), uPull: f32(0), uBand: f32(1), uRelief: f32(1), uReady: vec(0, 0), uPulse: f32(1),
+    uStripes: vec(occupied.apart, occupied.wide, occupied.share, occupied.step),
+  });
   const landLook = {
-    ...onSurface.shared, landState, uLand: old.land, uCover: old.cover, uCoast: shore, uTiles: old.tiles, uField: field.source, uRegions: regionTable, uCountries: countryTable,
+    ...onSurface.shared, landState, uSlopes: pictures.slopes, uHeights: pictures.heights, uBiomesA: pictures.biomesA, uBiomesB: pictures.biomesB,
+    uClimate: pictures.climate, uHorizon: relief.source, uCoast: shore, uTiles: old.tiles, uField: field.source, uRegions: regionTable, uCountries: countryTable,
   };
   const landShader = new Shader({ glProgram: landProgram(), resources: landLook });
   const [dry, dryMask] = basis.onLand(onSurface);
@@ -323,7 +328,7 @@ export function* createGround(basis: Basis, { old, sea: depth, coast: shore }: P
       // Without smooth edges on the ground, the line along the coast has to cover the steps of the land below it.
       const rim = graphics.msaa > 0 ? 1 : 1.6;
       const widths: [Stroke, width: number, least: number][] = [
-        [river, 0.85, 1], [banks, 1.5, 0], [abroad, 2, 0.9], [innerLine, 0.9, 0.9], [stateLine, 1.9, 0.9 + 0.5 * smooth(0.12, 0.5, scale)], [countryLine, 3, 1.7],
+        [river, 0.85, 1], [banks, 1.5, 0], [abroad, 2, 0.9], [innerLine, 0.9, 0.9], [stateLine, 1.9, 0.9 + 0.5 * smooth(0.12, 0.5, scale)], [countryLine, 2.4, 1.8],
         [coastShade, 6, 3], [coast, 0.8, rim], [lanes!, 2.4, 1.1],
         ...frontLines.map((stroke, i): [Stroke, number, number] => (i === 0 ? [stroke, 4.6, 4.2] : [stroke, 2, 1.9])),
         ...halos.map((stroke, i): [Stroke, number, number] => [stroke, 0, i % 2 === 0 ? 4 : 1.8]),
@@ -342,11 +347,11 @@ export function* createGround(basis: Basis, { old, sea: depth, coast: shore }: P
 
       landState.uniforms.uPulse = time === null ? 0 : 1;
       // From far away it is a political map, and close up mostly land.
-      const { inside, edge, state: stateEdge, pull, edgePull, band } = zoomLook(scale);
-      landState.uniforms.uInside = inside;
+      const { inside, edge, state: stateEdge, keep, gone, pull, edgePull, band, relief: steeper } = zoomLook(scale);
+      landState.uniforms.uTint.set([inside, pull, keep, gone]);
       landState.uniforms.uEdge.set([edge, stateEdge]);
-      landState.uniforms.uPull.set([pull, edgePull]);
-      landState.uniforms.uBand = band;
+      [landState.uniforms.uPull, landState.uniforms.uBand, landState.uniforms.uRelief] = [edgePull, band, steeper];
+      landState.uniforms.uReady.set([pictures.ready.slopes, relief.ready]);
 
       const where = Object.values(area).join();
       if (!changed && where === seen) return said;

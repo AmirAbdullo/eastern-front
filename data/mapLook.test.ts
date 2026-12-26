@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { campaigns, tutorial } from './campaigns';
-import { mapColorOf, mapColors, oklab, seaRamp, seaStops, zoomLook, zooms, type ZoomLook } from './mapLook';
+import { mapColorOf, mapColors, oklab, seaRamp, seaStops, seasonAt, zoomLook, zooms, type ZoomLook } from './mapLook';
+import { climateAt, CLIMATE_OFFSET, CLIMATE_RANGE, yearlyAt } from './map/climate';
+import { growth } from '../src/render/gl/shaders/land';
 
 const scenarios = [...campaigns, tutorial].map(({ scenario }) => scenario);
 
@@ -77,6 +79,70 @@ describe('what shows at a zoom', () => {
       const [far, near] = [zoomLook(scales[i - 1]!), zoomLook(scale)];
       expect(near.inside).toBeLessThanOrEqual(far.inside);
       expect(near.band).toBeGreaterThanOrEqual(far.band);
+    }
+  });
+});
+
+describe('the seasons', () => {
+  type Place = readonly [lon: number, lat: number, meters: number];
+
+  const yearOf = ([lon, lat, meters]: Place) => {
+    const degrees = (day: number): number => climateAt(lon, lat, meters, ((day - 1) % 365) + 1).degrees;
+    const all = Array.from({ length: 365 }, (_, i) => degrees(i + 1));
+    const [warmest, coldest] = [Math.max(...all), Math.min(...all)];
+    return { degrees, warmest, coldest, on: (day: number) => seasonAt(degrees(day), warmest, coldest, degrees(day + 1) > degrees(day) ? 1 : 0) };
+  };
+  /** What shows most at a place on a day of the year. */
+  const mostOf = (place: Place, day: number): string => Object.entries(yearOf(place).on(day)).sort((a, b) => b[1] - a[1])[0]![0];
+
+  it.each<[name: string, place: Place, ...seasons: string[]]>([
+    ['Kiev', [30.5, 50.45, 150], 'winter', 'spring', 'summer', 'autumn'], ['Berlin', [13.4, 52.5, 40], 'winter', 'spring', 'summer', 'autumn'],
+    ['Moscow', [37.6, 55.75, 155], 'winter', 'winter', 'summer', 'autumn'], ['Singapore', [103.8, 1.35, 10], 'summer', 'summer', 'summer', 'summer'],
+  ])('come to %s in January, April, July and October', (_, place, ...seasons) => {
+    expect([15, 105, 196, 288].map((day) => mostOf(place, day))).toEqual(seasons);
+  });
+
+  it('leave no autumn leaves on the trees in the middle of a mild winter, and turn around south of the equator', () => {
+    for (const place of [[0, 51.5, 20], [2.3, 48.9, 40], [12.5, 41.9, 30]] as const) expect(mostOf(place, 28)).toBe('winter');
+    expect([mostOf([151, -33.9, 10], 15), mostOf([151, -33.9, 10], 210)]).toEqual(['summer', 'winter']);
+  });
+
+  it('add up to one', () => {
+    for (const lat of [-40, 0, 45, 60, 72]) for (let day = 1; day <= 365; day += 9) {
+      const all = Object.values(yearOf([30, lat, 300]).on(day));
+      expect(all.reduce((sum, share) => sum + share, 0)).toBeCloseTo(1, 9);
+      expect(Math.min(...all)).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('come to the south first, and to the mountains last', () => {
+    const firstSummer = (lat: number, meters: number): number => Array.from({ length: 200 }, (_, i) => i + 20).find((day) => mostOf([31, lat, meters], day) === 'summer')!;
+    expect(firstSummer(46, 50)).toBeLessThan(firstSummer(52, 50));
+    expect(firstSummer(46, 50)).toBeLessThan(firstSummer(46, 900));
+  });
+
+  it('are the same in the shader', () => {
+    // These two functions read as JavaScript once the types are gone, and the one with four results gives a list.
+    const bodyOf = (name: string): string =>
+      new RegExp(`(?:float|vec4) ${name}\\(.*\\) \\{\\n([\\s\\S]*?)\\n\\}`).exec(growth)![1]!.replace(/float (\w+ =)/g, 'const $1').replace('vec4(', 'list(');
+    const smoothstep = (a: number, b: number, x: number): number => {
+      const share = Math.min(Math.max((x - a) / (b - a), 0), 1);
+      return share * share * (3 - 2 * share);
+    };
+    const math = { smoothstep, cos: Math.cos, sin: Math.sin, abs: Math.abs, min: Math.min, max: Math.max, sign: Math.sign, list: (...all: number[]) => all };
+    const run = (name: string, values: Record<string, unknown>): unknown => {
+      const all = { ...math, ...values };
+      return new Function(...Object.keys(all), bodyOf(name))(...Object.values(all));
+    };
+    for (const place of [[30.5, 50.45, 150], [37.6, 55.75, 155], [2.3, 48.9, 40], [151, -33.9, 10], [10, 46.5, 2200]] as const) {
+      const { degrees, warmest, on } = yearOf(place);
+      const climate = { g: (yearlyAt([place[0], place[1]]).swing + CLIMATE_OFFSET) / CLIMATE_RANGE };
+      for (const day of [15, 80, 110, 140, 260, 290, 320]) {
+        expect(run('warmestAt', { climate, degrees: degrees(day), day })).toBeCloseTo(warmest, 1);
+        const { spring, summer, autumn, winter } = on(day);
+        const drawn = run('seasonsAt', { climate, degrees: degrees(day), warmest, day }) as number[];
+        for (const [i, share] of [spring, summer, autumn, winter].entries()) expect(drawn[i], `latitude ${place[1]}, day ${day}, ${i}`).toBeCloseTo(share, 1);
+      }
     }
   });
 });

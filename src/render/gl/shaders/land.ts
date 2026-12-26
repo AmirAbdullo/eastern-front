@@ -1,96 +1,237 @@
+import { biomes, bytesOf, middleLight, mud, oklab, palette, patches, plainLand, rock, snow, toLinear, turning, type Seasons } from '../../../../data/mapLook';
+import { climateGlsl } from '../../../../data/map/climate';
 import { areaVertex, companded, ground, program, sky, view } from './common';
 
+const f = (value: number): string => (Number.isInteger(value) ? `${value}.0` : String(value));
+const vec3 = (parts: readonly number[]): string => `vec3(${parts.map((part) => part.toFixed(4)).join(', ')})`;
+/** A color of the screen as linear light. */
+const light = (color: string): string => vec3(bytesOf(color).map((part) => toLinear(part / 255)));
+const [, plainA, plainB] = oklab(plainLand);
+
+/* The colors never change while the game runs, so they are a part of the program and nobody has to hand them over. */
+
+const year = ({ spring, summer, autumn, winter }: Seasons): string => `mat4x3(${[spring, summer, autumn, winter].map(light).join(', ')})`;
+const weights = ['a.x', 'a.y', 'a.z', 'a.w', 'b.x', 'b.y', 'b.z', 'b.w'];
+const sumOf = (part: (name: (typeof biomes)[number]) => string): string => biomes.map((name, i) => `${weights[i]} * ${part(name)}`).join('\n    + ');
+
+/** What grows there by itself: what \`palette\` says for the season, where \`a\` and \`b\` are how much of each biome there is. */
+export const growth = `
+/** The warmest day of the year at a spot, by how warm it is there today. */
+float warmestAt(vec4 climate, float degrees, float day) {
+  float swing = climate.g * 60.0 - 30.0;
+  return degrees + swing * cos(6.2831853 * (day - 28.0) / 365.0) + abs(swing);
+}
+vec4 seasonsAt(vec4 climate, float degrees, float warmest, float day) {
+  float full = min(${f(turning.summer)}, warmest - ${f(turning.below)});
+  float rising = smoothstep(-0.3, 0.3, sin(6.2831853 * (day - 28.0) / 365.0) * sign(climate.g - 0.5));
+  float summer = smoothstep(full - ${f(turning.steps)}, full, degrees);
+  float coldest = warmest - 2.0 * abs(climate.g * 60.0 - 30.0);
+  float bare = min(max(${f(turning.bare[0])}, coldest + ${f(turning.mild.near)}), ${f(turning.mild.most)});
+  float winter = (1.0 - smoothstep(bare, max(${f(turning.bare[1])}, bare + ${f(turning.mild.green)}), degrees)) * (1.0 - summer);
+  float rest = 1.0 - summer - winter;
+  return vec4(rest * rising, summer, rest * (1.0 - rising), winter);
+}
+vec3 grown(vec4 a, vec4 b, vec4 season, float tropical) {
+  vec3 leaves = mix(${year(palette.broadleaf)} * season, ${light(turning.rainforest)}, tropical);
+  return ${sumOf((name) => (name === 'broadleaf' ? 'leaves' : `(${year(palette[name])} * season)`))};
+}
+vec3 snowed(vec4 a, vec4 b) {
+  return ${sumOf((name) => light(palette[name].snow))};
+}
+`;
+
 /**
- * The land: what grows there, and whose it is. The color of a country is mixed in OKLab into the plain color of the land, and
- * light falls on both afterward. So a shaded slope is the same country in the shade, and not a darker paint.
+ * The land: what grows there, and whose it is. The color of a country goes into the plain color of the land in OKLab, and light
+ * falls on both afterward. So a shaded slope is the same country in the shade, and not a darker paint.
  */
 export const landProgram = () => program('land', areaVertex, `
 in vec2 vAt;
 flat in int vValue;
-uniform sampler2D uLand;
-uniform sampler2D uCover;
+uniform sampler2D uSlopes;
+uniform sampler2D uHeights;
+uniform sampler2D uBiomesA;
+uniform sampler2D uBiomesB;
+uniform sampler2D uClimate;
+uniform sampler2D uHorizon;
 uniform sampler2D uCoast;
 uniform sampler2D uTiles;
 uniform sampler2D uField;
 uniform sampler2D uRegions;
 uniform sampler2D uCountries;
 uniform vec4 uFieldArea;
-uniform float uInside;
+uniform vec4 uTint;
 uniform vec2 uEdge;
-uniform vec2 uPull;
+uniform float uPull;
 uniform float uBand;
+uniform float uRelief;
+uniform vec2 uReady;
 uniform float uPulse;
-${view}${sky}${companded}${ground}
+uniform vec4 uStripes;
+${view}${sky}${companded}${ground}${climateGlsl}${growth}
 out vec4 color;
+/** Clouds of noise around .5, from 0 to 1. Its largest ones are a fifth of \`across\`. */
+float cloud(float across, vec2 off) { return clamp((texture(uTiles, vAt / across + off).a - 0.5) * 1.9 + 0.5, 0.0, 1.0); }
+/** Heights of ridges and gullies, made of noise. */
+float gully(vec2 at) {
+  vec2 two = vec2(texture(uTiles, at / 97.0).a, texture(uTiles, at / 41.0 + 0.3).a);
+  vec2 sharp = abs(two - 0.5);
+  return -sharp.x - sharp.y * 0.45;
+}
+/** By how much a slope is made steeper. */
+float raised(float slope) { return uRelief * pow(slope * slope + 0.000009, -0.15); }
 void main() {
   vec2 uv = (vAt + uOrigin) / uMap;
-  vec3 land = texture(uLand, uv).rgb;
-  vec3 cover = texture(uCover, uv).rgb;
-  // Close up, what the picture is too coarse for: crowns of trees, rocks and fields.
-  float near = 1.0 - smoothstep(0.55, 2.1, uPixel);
-  if (near > 0.0) {
-    vec2 bend = (texture(uTiles, vAt / 900.0).aa - 0.5) * 26.0;
-    float wood = texture(uTiles, vAt / 118.0).r;
-    float rock = texture(uTiles, vAt / 210.0 + 0.3).g;
-    float field = texture(uTiles, (vAt + bend) / 240.0).b;
-    float spots = texture(uTiles, vAt / 120.0).a;
-    float woods = smoothstep(0.38, 0.62, cover.r + (spots - 0.5) * 0.7);
-    float rocks = smoothstep(0.15, 0.8, cover.g);
-    vec3 fine = land * mix(1.0, 0.62 + field * 0.76, 0.55 * (1.0 - rocks) * (1.0 - cover.b * 0.8));
-    fine = mix(fine, land * vec3(0.86, 0.95, 0.8) * (0.56 + wood * 0.72), woods * 0.85);
-    fine *= mix(1.0, 0.5 + rock, rocks * (1.0 - woods * 0.6) * 0.8);
-    land = mix(land, fine, near);
-  }
-  // The picture is painted with its light. What is lighter or darker here than around it counts as light, and the rest as the
-  // plain color of the land. In OKLab, light scales all three parts alike.
-  vec3 lab = toOklab(toLinear(land));
-  float around = toOklab(toLinear(textureLod(uLand, uv, 5.0).rgb)).x;
-  // From far away single slopes are smaller than a pixel, and what is left of them needs help.
-  float lit = clamp(pow(lab.x / max(around, 0.05), 1.0 + 0.6 * smoothstep(1.2, 5.0, uPixel)), 0.55, 1.45);
-  lab.x = around;
-  lab.yz /= lit;
-  // The picture was painted pale, for the countries to lie over all of it.
-  lab.yz = lab.yz * 1.18 - vec2(0.018 * (1.0 - cover.b), 0.0);
 
+  vec4 climate = texture(uClimate, uv);
+  float root = texture(uHeights, uv).r;
+  float meters = root * root * 9000.0;
+  float degrees = degreesAt(climate, meters, uDay);
+  float warmest = warmestAt(climate, degrees, uDay);
+
+  /* ---------- What grows there ---------- */
+
+  vec4 a = texture(uBiomesA, uv);
+  vec4 b = texture(uBiomesB, uv);
+  float sum = max(dot(a, vec4(1.0)) + dot(b, vec4(1.0)), 0.01);
+  a /= sum;
+  b /= sum;
+  // Close up, one pixel of these pictures is as large as a town. There noise says where a wood ends.
+  float near = 1.0 - smoothstep(0.45, 1.6, uPixel);
+  vec2 bend = (texture(uTiles, vAt / 900.0).aa - 0.5) * 26.0;
+  float woods = a.x + a.y;
+  // High up it is too cold for trees, which the picture is too coarse to say. What stands there instead is as in the far north.
+  float bare = woods * smoothstep(900.0, 1500.0, meters) * (1.0 - smoothstep(9.0, 12.5, warmest));
+  a.xy *= 1.0 - bare / max(woods, 0.001);
+  b.z += bare;
+  woods -= bare;
+  if (near > 0.0) {
+    float spots = cloud(64.0, vec2(0.0)) * 0.6 + cloud(17.0, vec2(0.4)) * 0.4;
+    float now = mix(woods, smoothstep(0.3, 0.7, woods + (spots - 0.5) * 0.9), near);
+    float open = (1.0 - now) / max(1.0 - woods, 0.001);
+    if (woods > 0.001) a.xy *= now / woods;
+    if (woods < 0.999) { a.zw *= open; b *= open; }
+    woods = now;
+  }
+  vec4 season = seasonsAt(climate, degrees, warmest, uDay);
+  float coldest = (climate.r - abs(climate.g - 0.5)) * 60.0 - 30.0;
+  vec3 base = grown(a, b, season, smoothstep(${f(turning.tropical[0])}, ${f(turning.tropical[1])}, coldest));
+
+  // No plain is of one color: soil, dew and grass differ from place to place.
+  // Seen from afar, larger clouds take the place of these, or everybody would see how they repeat.
+  float far = smoothstep(1.4, 3.6, uPixel);
+  float large = mix(cloud(300.0, vec2(0.13, 0.71)), cloud(2300.0, vec2(0.6, 0.27)), far);
+  float small = mix(cloud(45.0, vec2(0.37, 0.19)), cloud(410.0, vec2(0.05, 0.83)), far);
+  base *= 1.0 + (large - 0.5) * 0.26 + (small - 0.5) * 0.16;
+
+  /* ---------- How it lies ---------- */
+
+  // On plains the picture has more noise than hills, so there a smoother level of it counts.
+  vec2 rise = open2(texture(uSlopes, uv, 2.0).rg, 0.06);
+  rise = mix(rise, open2(texture(uSlopes, uv).rg, 0.06), smoothstep(0.006, 0.03, length(rise))) * uReady.x;
+  // Close up, one pixel of that picture is as wide as a valley. Ridges and gullies of noise go between, the more the steeper it is.
+  if (near > 0.0) {
+    float here = gully(vAt);
+    rise += vec2(gully(vAt + vec2(0.7, 0.0)) - here, gully(vAt + vec2(0.0, 0.7)) - here) * near * smoothstep(0.012, 0.09, length(rise)) * 1.7;
+  }
+  float steep = length(rise);
+  vec4 around = mix(vec4(0.0, 0.0, 1.0, 0.5), texture(uHorizon, uv), uReady.y);
+  float ridge = (around.a - 0.5) * 2.0;
+  vec3 stone = ${year(rock)} * season;
+  float rocks = smoothstep(0.05, 0.15, steep + (small - 0.5) * 0.05 + max(ridge, 0.0) * 0.06) * smoothstep(500.0, 1700.0, meters + (large - 0.5) * 500.0);
+  rocks *= 1.0 - woods * 0.75;
+  base = mix(base, stone, rocks * 0.85);
+
+  /* ---------- Close up: crowns of trees, rocks and fields ---------- */
+
+  float fields = a.z;
+  if (near > 0.0) {
+    float farm = clamp((texture(uTiles, (vAt + bend) / 105.0).b - 0.4) * 5.0, -0.35, 1.0);
+    float crowns = texture(uTiles, vAt / 118.0).r;
+    float crags = texture(uTiles, vAt / 210.0 + 0.3).g;
+    // One in three stands ripe in summer. Before and after, one in three is ploughed.
+    vec3 field = mix(${light(patches.ripe)}, ${light(patches.ploughed)}, season.x + season.z + season.w);
+    float whichOne = mix(smoothstep(0.6, 0.66, farm), 1.0 - smoothstep(0.3, 0.36, farm), season.x + season.z + season.w);
+    base = mix(base, field, near * fields * 0.6 * (1.0 - rocks) * whichOne);
+    float tone = mix(1.0, 0.87 + farm * 0.33, clamp(fields + 0.4 * (a.w + b.x), 0.0, 1.0) * (1.0 - rocks));
+    tone *= mix(1.0, 0.62 + crowns * 0.66, woods * 0.8);
+    tone *= mix(1.0, 0.55 + crags * 0.9, rocks);
+    base *= mix(1.0, tone, near);
+  }
+
+  /* ---------- Mud and snow ---------- */
+
+  float north = clamp(rise.y * 10.0, 0.0, 1.0);
+  float fine = mix(small, clamp(small * 0.6 + cloud(13.0, vec2(0.7)) * 0.4, 0.0, 1.0), near);
+  float white = snowOn(degrees, large, fine, north, a.x, climate.a);
+  // Close up it lies in patches. A thin veil of it would only look like a pale stain.
+  white = mix(white, smoothstep(0.3, 0.62, white + (fine - 0.5) * 0.5) * max(white, 0.75), near * step(0.001, white) * (1.0 - smoothstep(0.7, 0.95, white)));
+  // Where it never gets warm, high up, some of it lies all summer.
+  float summit = smoothstep(700.0, 1600.0, meters);
+  white = max(white, (1.0 - smoothstep(3.5 * summit - 1.0, 7.0 * summit, warmest + (fine - 0.5) * 7.0 - north * 1.5)) * (1.0 - 0.75 * climate.a) * 0.9);
+  float wet = mudOn(degrees, white, climate.b) * smoothstep(0.25, 0.75, small * 0.6 + large * 0.4 + 0.12);
+  vec3 earth = (a.z * ${light(mud.fields!)} + (a.w + b.w) * ${light(mud.steppe!)} + a.y * ${light(mud.broadleaf!)}) / max(a.z + a.w + b.w + a.y, 0.001);
+  base = mix(base, earth, min(wet, 1.0) * 0.7 * (1.0 - a.x));
+  // Where it melts, the ground is dark and wet between the patches.
+  base = mix(base, ${light(snow.wetEdge)}, 0.35 * smoothstep(0.02, 0.3, white) * (1.0 - smoothstep(0.3, 0.75, white)));
+  vec3 cover = mix(snowed(a, b), mix(${light(snow.peak)}, ${light(rock.snow)}, smoothstep(0.12, 0.3, steep)), clamp(rocks + smoothstep(1800.0, 2800.0, meters), 0.0, 1.0));
+  base = mix(base, cover * mix(1.0, 0.86 + 0.28 * small, 0.7), white);
+
+  /* ---------- Whose it is ---------- */
+
+  vec3 lab = toOklab(base);
   vec4 region = texelFetch(uRegions, ivec2(vValue, 0), 0);
-  int owner = int(region.r * 255.0 + 0.5);
-  vec4 country = texelFetch(uCountries, ivec2(owner, 0), 0);
+  vec4 country = texelFetch(uCountries, ivec2(int(region.r * 255.0 + 0.5), 0), 0);
   vec4 field = texture(uField, (vAt - uFieldArea.xy) / uFieldArea.zw);
   // 1 on a border, 0 deep inside
   float edge = 1.0 - smoothstep(0.5, 0.99, field.r);
   float rim = 1.0 - smoothstep(0.5, 0.9, field.a);
   // The same along the coast, as in old atlases: an island has no other border that could say whose it is.
   float inland = open1(texture(uCoast, uv).r, 24.0) / uPixel;
-  rim = max(rim, 0.85 * (1.0 - smoothstep(0.0, uBand * 0.55, inland)));
-  float share = mix(mix(uInside, uEdge.y, rim), uEdge.x, edge) * country.a;
-  lab.x = mix(lab.x, country.x, share * mix(uPull.x, uPull.y, max(edge, rim * 0.7)));
-  lab.yz = mix(lab.yz, country.yz, share);
+  edge = max(edge, 0.7 * (1.0 - smoothstep(0.0, uBand * 0.6, inland)));
+  // The land has its own light and the hue of its country. Of its own color only that part stays by which it differs from other land.
+  vec2 own = (lab.yz - vec2(${f(plainA)}, ${f(plainB)}) * uTint.w * (1.0 - white)) * uTint.z;
+  // Pale land and snow take less of it, as paper does, or they would look like candy.
+  vec2 dye = country.yz * mix(1.0, 0.5, smoothstep(0.55, 0.9, lab.x));
+  vec3 deep = vec3(lab.x + (country.x - ${f(middleLight)}) * uTint.y, own + dye * (uTint.x + uEdge.y * rim));
+  vec3 rimmed = vec3(mix(lab.x, country.x, uPull), own * 0.4 + country.yz * uEdge.x);
+  vec3 whose = mix(deep, rimmed, edge);
+  // Land outside the war steps back.
+  lab = mix(vec3(lab.x - 0.04, lab.yz * 0.55), whose, country.a);
   // Occupied land: stripes in the color of the country it belongs to. They keep their size on the screen, and stay on the land
   // while the map moves. When zooming in makes too much room between them, new ones come up in the middle.
   int home = int(region.b * 255.0 + 0.5);
   if (home > 0) {
-    float level = log2(12.0 * uPixel);
+    float level = log2(uStripes.x * uPixel);
     float apart = exp2(floor(level) + 1.0);
     float across = (vAt.x + vAt.y) * 0.7071 / apart;
     vec2 away = abs(fract(vec2(across + 0.5, across)) - 0.5) * apart / uPixel;
-    vec2 stripe = clamp(vec2(2.4) - away, 0.0, 1.0);
+    vec2 stripe = 1.0 - smoothstep(vec2(uStripes.y * 0.5 - 0.7), vec2(uStripes.y * 0.5 + 0.7), away);
     vec3 theirs = texelFetch(uCountries, ivec2(home, 0), 0).xyz;
     float there = max(stripe.x, stripe.y * (1.0 - smoothstep(0.35, 0.95, fract(level)))) * region.a;
-    lab.yz = mix(lab.yz, theirs.yz, there * 0.62);
+    lab.x -= uStripes.w * there;
+    lab.yz = mix(lab.yz, own * 0.5 + theirs.yz * max(uTint.x, 0.6), there * uStripes.z);
   }
-  // Land outside the war steps back.
-  lab = mix(vec3(lab.x - 0.04, lab.yz * 0.55), lab, country.a);
-  lab *= lit;
-  // Snow and salt stay below the white of the names.
-  lab.x -= max(lab.x - 0.84, 0.0) * 0.6;
-  vec3 seen = fromOklab(lab);
+  base = max(fromOklab(lab), vec3(0.0));
+
+  /* ---------- Light ---------- */
+
+  // Hills are hardly to be seen from so high above, so gentle slopes are made much steeper, and steep ones less so.
+  vec3 normal = normalize(vec3(-rise * raised(steep), 1.0));
+  float wall = mix(around.r, around.g, uBearing);
+  wall *= wall * 0.5;
+  wall *= raised(wall);
+  float sun = max(dot(normal, uSun), 0.0) / uSun.z * mix(1.0, smoothstep(-0.16, 0.16, uSunTan - wall), 0.7 * uShadows * uReady.y);
+  vec3 lit = base * (uSunColor * sun + uSkyColor * mix(0.5, 1.0, around.b) * (1.0 + 0.5 * ridge));
+
+  /* ---------- What the war adds ---------- */
+
   // Along a front the land glows like embers, more where the player's own troops stand.
   float heat = smoothstep(0.0, 0.5, field.g);
-  float own = smoothstep(0.0, 0.5, field.b);
+  float ours = smoothstep(0.0, 0.5, field.b);
   float breath = 0.82 + 0.18 * sin(uTime * 1.7 + (vAt.x + vAt.y) * 0.012) * uPulse;
-  seen += vec3(1.0, 0.15, 0.015) * heat * heat * (0.12 + 0.24 * own) * breath;
+  lit += vec3(1.0, 0.15, 0.015) * heat * heat * (0.12 + 0.24 * ours) * breath;
   // The picked province, the one under the cursor, and the rest of their states
-  seen = mix(seen, seen * 1.28 + vec3(0.05, 0.04, 0.015), region.g);
-  color = ground(max(seen, vec3(0.0)), 1.0);
+  lit = mix(lit, lit * 1.28 + vec3(0.05, 0.04, 0.015), region.g);
+  color = ground(lit, 1.0);
 }
 `);
