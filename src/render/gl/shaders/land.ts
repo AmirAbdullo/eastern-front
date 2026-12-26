@@ -179,7 +179,7 @@ void main() {
 
   float close = uReady.z * (1.0 - smoothstep(0.6, 2.1, uPixel));
   // How well single trees can be seen
-  float single = 1.0 - smoothstep(0.5, 1.1, uPixel);
+  float single = 1.0 - smoothstep(0.35, 0.8, uPixel);
   // Where the ground leans because of what is on it, how light that is, how high it stands, and what grows on a plot of farmland
   vec2 lean = vec2(0.0);
   float tone = 1.0, top = 0.4, plot = 0.4;
@@ -314,10 +314,12 @@ void main() {
   float reddish = smoothstep(0.5, 0.8, country.y / max(length(country.yz), 0.0001));
   // A wood in frost is gray and half dark, so it can take more of a color than the white fields around it.
   float dye = (uTint.x + uEdge.y * rim) * (1.0 - 0.25 * woods) * (1.0 - 0.2 * pale) * (1.0 - mix(0.38, 0.72, reddish) * white * (1.0 - 0.8 * woods));
-  dye *= (1.0 - reddish * (0.1 + 0.16 * pale + 0.2 * woods * (1.0 - white))) * (1.0 - 0.8 * desert);
+  dye *= (1.0 - reddish * (0.1 + 0.16 * pale + 0.2 * woods * (1.0 - white))) * (1.0 - 0.8 * desert) * (1.0 + 0.2 * reddish * white * woods);
+  // A dark blue needs more of itself to be seen on a green meadow.
+  dye *= 1.0 + 0.6 * smoothstep(0.0, 0.05, -country.z) * smoothstep(0.5, 0.38, country.x) * (1.0 - 0.7 * white);
   // The breath of a red on snow is ivory, because a paler red is only pink, and in a wood in frost it is the brown of bare twigs.
   // Over fields and steppe it is the red of clay: brick on gold would be salmon.
-  float clay = reddish * max(white, smoothstep(0.0, 0.03, country.z));
+  float clay = reddish * mix(smoothstep(0.0, 0.03, country.z), 0.6, white);
   vec2 breath = mix(country.yz * mix(vec2(1.0), vec2(0.8, 1.2), clay), length(country.yz) * vec2(0.42, 0.9), reddish * white * (1.0 - woods));
   vec3 deep = vec3(lab.x + (country.x - ${f(middleLight)}) * uTint.y * (1.0 - 0.9 * white) * (1.0 - 0.6 * desert) * (1.0 - 0.35 * arid), own * (1.0 - dye) + breath * dye);
   // Yellow land of a yellow country would shine like mustard.
@@ -366,7 +368,7 @@ void main() {
   // Along a front the land is scorched and trodden, so its bright line has something dark to stand on. The fire itself is not of
   // the ground, and lies above it.
   float heat = smoothstep(0.0, 0.5, field.g);
-  lit *= 1.0 - mix(0.42, 0.55, white) * heat * heat;
+  lit *= 1.0 - mix(0.42, 0.46, white) * heat * heat;
   // The picked province, the one under the cursor, and the rest of their states
   lit = mix(lit, lit * 1.28 + vec3(0.05, 0.04, 0.015), region.g);
   color = ground(lit, 1.0);

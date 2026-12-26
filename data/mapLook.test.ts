@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { campaigns, tutorial } from './campaigns';
-import { mapColorOf, mapColors, oklab, seaRamp, seaStops, seasonAt, zoomLook, zooms, type ZoomLook } from './mapLook';
+import { mapColorOf, mapColors, oklab, palette, seaRamp, seaStops, seasonAt, zoomLook, zooms, type ZoomLook } from './mapLook';
 import { climateAt, CLIMATE_OFFSET, CLIMATE_RANGE, yearlyAt } from './map/climate';
 import { growth } from '../src/render/gl/shaders/land';
 
@@ -32,6 +32,25 @@ function apart(a: string, b: string, { edge, edgePull }: Pick<ZoomLook, 'edge' |
 
 const tooClose = (pairs: readonly (readonly [string, string])[], zoom: Pick<ZoomLook, 'edge' | 'edgePull'>, least: number): string[] =>
   pairs.filter(([a, b]) => apart(a, b, zoom) < least).map(([a, b]) => `${a} and ${b}: ${apart(a, b, zoom).toFixed(1)}`);
+
+describe('colors of the land', () => {
+  it('has woods far darker than the open land around them, in every season', () => {
+    for (const season of ['spring', 'summer', 'autumn', 'winter', 'snow'] as const) {
+      const light = (biome: keyof typeof palette): number => 100 * oklab(palette[biome][season])[0];
+      expect(light('fields') - light('conifer'), season).toBeGreaterThan(15);
+      expect(light('steppe') - light('conifer'), season).toBeGreaterThan(15);
+    }
+  });
+
+  it('has white and cool snow, and frost on the woods of January', () => {
+    for (const biome of ['fields', 'steppe', 'scrub', 'tundra'] as const) {
+      const [light, , yellow] = oklab(palette[biome].snow);
+      expect(light, biome).toBeGreaterThan(0.88);
+      expect(yellow, biome).toBeLessThan(0);
+    }
+    expect(100 * (oklab(palette.conifer.snow)[0] - oklab(palette.conifer.summer)[0])).toBeGreaterThan(20);
+  });
+});
 
 describe('colors of countries on the map', () => {
   it('are there for every side', () => {
