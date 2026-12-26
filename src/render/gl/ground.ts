@@ -11,7 +11,7 @@ import { chain, fillSteps, quad, ribbons, ribbonSteps, showSome, someOf, type Ar
 import type { Pictures } from './pictures';
 import type { Relief } from './relief';
 import { lazily, together, type Step } from './steps';
-import { fieldProgram, ownerProgram } from './shaders/field';
+import { acrossProgram, distanceProgram, fieldProgram, ownerProgram, SPAN } from './shaders/field';
 import { landProgram } from './shaders/land';
 import { riverProgram } from './shaders/river';
 import { waterProgram } from './shaders/water';
@@ -22,7 +22,7 @@ import { discard, f32, flatOf, meshOf, rgbOf, strokeOf, vec, type Basis, type Ma
 /** Owner numbers: land outside the war has 0, and where there is no land at all the picture has 255. */
 const MOST_SIDES = 255;
 /** How much of the map around the screen the soft edge of a country needs, in pixels: a little more than the widest one reaches. */
-const AROUND = Math.max(...zooms.map(({ band }) => band)) + 6;
+const AROUND = Math.max(...zooms.map(({ band, reach }) => Math.max(band, reach))) + 6;
 /** From this scale on, lines on the map keep their width on the screen. Before, they grow with the land. */
 const WIDEST = 2.2;
 /** The pictures of owners and edges are smaller than the screen: they are only ever seen blurred. */
@@ -158,13 +158,16 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
 
   let owners = RenderTexture.create({ width: 8, height: 8, scaleMode: 'nearest' });
   let field = RenderTexture.create({ width: 8, height: 8, scaleMode: 'linear' });
+  // How far the borders are: to the left and right in the first one, and in every direction in the second
+  let across = RenderTexture.create({ width: 4, height: 4, scaleMode: 'nearest' });
+  let distance = RenderTexture.create({ width: 4, height: 4, scaleMode: 'linear' });
   const landState = new UniformGroup({
-    uFieldArea: vec(0, 0, 1, 1), uTint: vec(0, 0, 1, 0), uEdge: vec(0, 0), uPull: f32(0), uBand: f32(1), uRelief: f32(1), uReady: vec(0, 0), uPulse: f32(1),
+    uFieldArea: vec(0, 0, 1, 1), uTint: vec(0, 0, 1, 0), uEdge: vec(0, 0), uWash: vec(1, 0, 0), uPull: f32(0), uBand: f32(1), uRelief: f32(1), uReady: vec(0, 0), uPulse: f32(1),
     uStripes: vec(occupied.apart, occupied.wide, occupied.share, occupied.step),
   });
   const landLook = {
     ...onSurface.shared, landState, uSlopes: pictures.slopes, uHeights: pictures.heights, uBiomesA: pictures.biomesA, uBiomesB: pictures.biomesB,
-    uClimate: pictures.climate, uHorizon: relief.source, uCoast: shore, uTiles: tiles, uField: field.source, uRegions: regionTable, uCountries: countryTable,
+    uClimate: pictures.climate, uHorizon: relief.source, uCoast: shore, uTiles: tiles, uField: field.source, uDistance: distance.source, uRegions: regionTable, uCountries: countryTable,
   };
   const landShader = new Shader({ glProgram: landProgram(), resources: landLook });
   const [dry, dryMask] = basis.onLand(onSurface);
@@ -196,6 +199,10 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
   const fieldState = new UniformGroup({ uSize: vec(1, 1), uReach: f32(1) });
   const fieldShader = new Shader({ glProgram: fieldProgram(), resources: { fieldState, uOwner: owners.source, uWars: warTable } });
   const fieldQuad = new Mesh({ geometry: quad(0, 0, 1, 1), shader: fieldShader });
+  const reachState = new UniformGroup({ uSize: vec(1, 1), uReach: f32(1) });
+  const acrossShader = new Shader({ glProgram: acrossProgram(), resources: { reachState, uOwner: owners.source } });
+  const distanceShader = new Shader({ glProgram: distanceProgram(), resources: { reachState, uOwner: owners.source, uAcross: across.source } });
+  const [acrossQuad, distanceQuad] = [acrossShader, distanceShader].map((shader) => new Mesh({ geometry: quad(0, 0, 1, 1), shader })) as [MapMesh, MapMesh];
 
   let known: { politics: readonly unknown[]; focus: string | null; selected: string | null; groups: unknown } | null = null;
   let [seen, countriesNow, frontNow] = ['', '', ''];
@@ -373,8 +380,9 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
 
       landState.uniforms.uPulse = time === null ? 0 : 1;
       // From far away it is a political map, and close up mostly land.
-      const { inside, edge, state: stateEdge, keep, gone, pull, edgePull, band, relief: steeper } = zoomLook(scale);
-      landState.uniforms.uTint.set([inside, pull, keep, gone]);
+      const { inside, edge, state: stateEdge, line, keep, common, pull, edgePull, band, reach, wash, relief: steeper } = zoomLook(scale);
+      landState.uniforms.uTint.set([inside, pull, keep, common]);
+      landState.uniforms.uWash.set([reach, wash, line]);
       landState.uniforms.uEdge.set([edge, stateEdge]);
       [landState.uniforms.uPull, landState.uniforms.uBand, landState.uniforms.uRelief] = [edgePull, band, steeper];
       landState.uniforms.uReady.set([pictures.ready.slopes, relief.ready]);
@@ -383,15 +391,19 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
       if (!changed && where === seen) return said;
       seen = where;
       // In CSS pixels, which map units only give back with a tiny error
-      const [across, down] = [area.width, area.height].map((length) => Math.round((length / pixel) * 64) / 64) as [number, number];
-      const [wide, high] = [Math.ceil((across + AROUND * 2) * HALF), Math.ceil((down + AROUND * 2) * HALF)];
+      const [width, height] = [area.width, area.height].map((length) => Math.round((length / pixel) * 64) / 64) as [number, number];
+      const [wide, high] = [width, height].map((length) => Math.ceil((length + AROUND * 2) * HALF / SPAN) * SPAN) as [number, number];
       const [left, top] = [area.left - AROUND * pixel, area.top - AROUND * pixel];
       if (owners.width !== wide || owners.height !== high) {
-        const old = [owners, field];
+        const old = [owners, field, across, distance];
         owners = RenderTexture.create({ width: wide, height: high, scaleMode: 'nearest' });
         field = RenderTexture.create({ width: wide, height: high, scaleMode: 'linear' });
-        fieldShader.resources.uOwner = owners.source;
+        across = RenderTexture.create({ width: wide / SPAN, height: high / SPAN, scaleMode: 'nearest' });
+        distance = RenderTexture.create({ width: wide / SPAN, height: high / SPAN, scaleMode: 'linear' });
+        for (const shader of [fieldShader, acrossShader, distanceShader]) shader.resources.uOwner = owners.source;
+        distanceShader.resources.uAcross = across.source;
         landShader.resources.uField = field.source;
+        landShader.resources.uDistance = distance.source;
         for (const texture of old) texture.destroy(true);
       }
       ownerStage.scale.set(scale * HALF);
@@ -401,14 +413,19 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
       fieldState.uniforms.uReach = band * HALF;
       fieldQuad.scale.set(wide, high);
       timing.measure('field', () => renderer.render({ container: fieldQuad, target: field, clear: true, clearColor: [0, 0, 0, 0] }));
+      reachState.uniforms.uSize.set([wide, high]);
+      reachState.uniforms.uReach = reach * HALF;
+      for (const [part, target] of [[acrossQuad, across], [distanceQuad, distance]] as const) {
+        part.scale.set(wide / SPAN, high / SPAN);
+        timing.measure('field', () => renderer.render({ container: part, target, clear: true, clearColor: [0, 0, 0, 0] }));
+      }
       landState.uniforms.uFieldArea.set([left, top, wide / HALF / scale, high / HALF / scale]);
       return said;
     },
     destroy() {
       // Before the pictures that its shaders look at
-      discard([surface, drawing, glow, ownerStage, fieldQuad], basis, [borderLines.geometry]);
-      owners.destroy(true);
-      field.destroy(true);
+      discard([surface, drawing, glow, ownerStage, fieldQuad, acrossQuad, distanceQuad], basis, [borderLines.geometry]);
+      for (const texture of [owners, field, across, distance]) texture.destroy(true);
       for (const source of [regionTable, countryTable, warTable, ramp]) source.destroy();
     },
   };

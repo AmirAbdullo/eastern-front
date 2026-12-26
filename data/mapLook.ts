@@ -23,14 +23,14 @@ export interface Seasons {
 
 /** See `turning` for when which of them shows. */
 export const palette: Readonly<Record<Biome, Seasons>> = {
-  conifer: { spring: '#3a5640', summer: '#38513c', autumn: '#3a4e38', winter: '#33483a', snow: '#566a64' },
-  broadleaf: { spring: '#64803f', summer: '#4c6237', autumn: '#96622c', winter: '#6a5e48', snow: '#8e9592' },
-  fields: { spring: '#80a04c', summer: '#8e9056', autumn: '#94783f', winter: '#8a7f5e', snow: '#c6d0da' },
-  steppe: { spring: '#93a059', summer: '#a99a5e', autumn: '#ab935a', winter: '#a08f66', snow: '#ccd3d8' },
-  scrub: { spring: '#8f9a5a', summer: '#9a9560', autumn: '#9a8c5a', winter: '#8f8c5c', snow: '#ccd3d8' },
-  sand: { spring: '#cbb47c', summer: '#cdb27c', autumn: '#cdb27c', winter: '#c6ac7a', snow: '#ccd3d8' },
-  tundra: { spring: '#85805c', summer: '#7f8062', autumn: '#8a6a4a', winter: '#80785f', snow: '#d0d9e2' },
-  marsh: { spring: '#647a50', summer: '#667552', autumn: '#6a6648', winter: '#6b664f', snow: '#aeb9c0' },
+  conifer: { spring: '#36553f', summer: '#2f4c37', autumn: '#344a36', winter: '#2f4236', snow: '#7f969c' },
+  broadleaf: { spring: '#5f7d3c', summer: '#3d572b', autumn: '#7d562a', winter: '#574d3c', snow: '#a3b1b8' },
+  fields: { spring: '#74964a', summer: '#878a4a', autumn: '#94793f', winter: '#887d5d', snow: '#dde4ea' },
+  steppe: { spring: '#8f9c55', summer: '#a08f52', autumn: '#a18a53', winter: '#9e8d65', snow: '#dfe5e9' },
+  scrub: { spring: '#8a9656', summer: '#8f8a54', autumn: '#998a58', winter: '#8d895a', snow: '#dbe2e7' },
+  sand: { spring: '#cbb47c', summer: '#cdb27c', autumn: '#cdb27c', winter: '#c6ac7a', snow: '#dde1e3' },
+  tundra: { spring: '#7f7c5a', summer: '#77795a', autumn: '#876a48', winter: '#7a735c', snow: '#dbe3ea' },
+  marsh: { spring: '#5f764e', summer: '#5f7050', autumn: '#6a6446', winter: '#68634e', snow: '#c3cdd3' },
 };
 
 /** Bare rock is not a biome: it shows where the ground is steep. */
@@ -88,8 +88,8 @@ export const snow = { peak: '#e9eef2', shade: '#93a8c4', wetEdge: '#8f9088' } as
 /**
  * How a country colors its land, at five zooms. In between, mix over the logarithm of the scale; beyond them, keep the last one.
  *
- * The land keeps its light and shade, and gets the hue of its country instead of its own. Mixing the two would give brown for
- * red on green. A part of what makes woods, fields and steppe different in color stays, so that they can be told apart.
+ * Inside, land has the color of its season, moved a little toward its country. The country itself lives along its borders and
+ * coasts, as the tinted rims on old atlases do: first a strong band, and behind it a wide one that fades out toward the inside.
  */
 export interface ZoomLook {
   /** CSS pixels for each map unit. */
@@ -97,36 +97,40 @@ export interface ZoomLook {
   /** How much of the color of its country the land has: deep inside, and along its border. */
   readonly inside: number;
   readonly edge: number;
-  /** What comes on top of `inside` along the borders of its states. */
+  /** What comes on top of `inside` along the borders of its states, and how far that reaches, in CSS pixels. */
   readonly state: number;
-  /** How much of its own color the land keeps deep inside, and how much of the green that all land has in common is taken off that. */
+  readonly line: number;
+  /** How much the kinds of land differ in hue, and how much of the color that all of it has in common stays. */
   readonly keep: number;
-  readonly gone: number;
+  readonly common: number;
   /** How far the land gets lighter or darker with its country: deep inside, and along its border. */
   readonly pull: number;
   readonly edgePull: number;
-  /** How wide the edge is, in CSS pixels. */
+  /** How wide the strong band is, in CSS pixels. */
   readonly band: number;
+  /** How far the soft one behind it reaches, in CSS pixels, and how strong it is where it begins. */
+  readonly reach: number;
+  readonly wash: number;
   /** How much steeper slopes are than in life: `slope ** 0.7` times this. So hills show, and the Alps are not a wall. */
   readonly relief: number;
 }
 
 export const zooms: readonly [world: ZoomLook, ...ZoomLook[]] = [
-  { scale: 0.16, inside: 0.64, edge: 0.8, state: 0.05, keep: 0.4, gone: 0.9, pull: 0.5, edgePull: 0.75, band: 14, relief: 7 },
-  { scale: 0.3, inside: 0.62, edge: 0.8, state: 0.05, keep: 0.4, gone: 0.8, pull: 0.48, edgePull: 0.75, band: 20, relief: 6 },
-  { scale: 0.5, inside: 0.61, edge: 0.8, state: 0.06, keep: 0.6, gone: 0.7, pull: 0.45, edgePull: 0.75, band: 26, relief: 6 },
-  { scale: 0.8, inside: 0.58, edge: 0.8, state: 0.08, keep: 0.75, gone: 0.75, pull: 0.42, edgePull: 0.75, band: 32, relief: 6 },
-  { scale: 3, inside: 0.5, edge: 0.8, state: 0.12, keep: 0.75, gone: 0.8, pull: 0.35, edgePull: 0.7, band: 72, relief: 8 },
+  { scale: 0.16, inside: 0.62, edge: 0.84, state: 0.05, line: 8, keep: 0.5, common: 0.5, pull: 0.75, edgePull: 0.82, band: 17, reach: 52, wash: 0.6, relief: 7 },
+  { scale: 0.3, inside: 0.54, edge: 0.84, state: 0.06, line: 10, keep: 0.55, common: 0.7, pull: 0.6, edgePull: 0.82, band: 20, reach: 70, wash: 0.64, relief: 6 },
+  { scale: 0.5, inside: 0.42, edge: 0.84, state: 0.1, line: 13, keep: 0.6, common: 0.9, pull: 0.48, edgePull: 0.82, band: 22, reach: 90, wash: 0.65, relief: 6 },
+  { scale: 0.8, inside: 0.36, edge: 0.84, state: 0.14, line: 16, keep: 0.62, common: 0.95, pull: 0.45, edgePull: 0.82, band: 26, reach: 120, wash: 0.7, relief: 6 },
+  { scale: 3, inside: 0.31, edge: 0.84, state: 0.16, line: 28, keep: 0.68, common: 0.95, pull: 0.4, edgePull: 0.8, band: 40, reach: 160, wash: 0.65, relief: 8 },
 ];
 
-/** What all land in the green half of the year has in common: `gone` takes it off. */
+/** What all land in the green half of the year has in common. */
 export const plainLand = '#7c8453';
 
 /** A middle light: countries lighter than this one lift their land, and darker ones lower it. */
 export const middleLight = 0.58;
 
 /** Land that somebody holds who has no right to it: stripes in the color of the country it belongs to, and darker by `step`, so that nobody needs to tell red from green. Sizes in CSS pixels. */
-export const occupied = { apart: 12, wide: 5, share: 0.8, step: 0.045 } as const;
+export const occupied = { apart: 12, wide: 5, share: 0.6, step: 0.03 } as const;
 
 /** What shows at a zoom, in CSS pixels for each map unit. */
 export function zoomLook(scale: number): ZoomLook {
@@ -137,8 +141,8 @@ export function zoomLook(scale: number): ZoomLook {
   const share = Math.log(scale / a.scale) / Math.log(b.scale / a.scale);
   const part = (key: keyof ZoomLook): number => a[key] + (b[key] - a[key]) * share;
   return {
-    scale, inside: part('inside'), edge: part('edge'), state: part('state'), keep: part('keep'), gone: part('gone'),
-    pull: part('pull'), edgePull: part('edgePull'), band: part('band'), relief: part('relief'),
+    scale, inside: part('inside'), edge: part('edge'), state: part('state'), line: part('line'), keep: part('keep'), common: part('common'),
+    pull: part('pull'), edgePull: part('edgePull'), band: part('band'), reach: part('reach'), wash: part('wash'), relief: part('relief'),
   };
 }
 
@@ -187,13 +191,12 @@ export const river = { color: '#3d7488', ice: '#a9bcc6' } as const;
  * (OKLab x 100, see mapLook.test.ts). They need not go with white text, unlike those of the counters in look.ts.
  */
 export const mapColors: Readonly<Record<string, string>> = {
-  germany: '#505d70', ussr: '#a5373e', uk: '#bb688c', usa: '#527e24', france: '#526ec3', italy: '#029581',
-  japan: '#d18f1f', china: '#b2bc70', poland: '#8b62ac', czechoslovakia: '#359cac', austria: '#cc9069', hungary: '#71ae6b',
-  romania: '#d0a442', bulgaria: '#935688', yugoslavia: '#8784c0', greece: '#65b4e9', albania: '#bd6e67', finland: '#b19fe5',
-  sweden: '#bbb76a', norway: '#ae7294', denmark: '#e3825e', netherlands: '#e38407', belgium: '#b5b567', estonia: '#6da6ad',
-  latvia: '#bf8a8d', lithuania: '#98b591', luxembourg: '#b984ac', slovakia: '#72b9e4', switzerland: '#d4cbaa', spain: '#d39463',
-  portugal: '#5abfca', turkey: '#d79d97', persia: '#69b8b0', ethiopia: '#aca848', siam: '#a78ada', mongolia: '#daa192',
-  brazil: '#71b175', mexico: '#aaa874', allies: '#498642',
+  germany: '#344965', ussr: '#a72f2f', uk: '#783261', usa: '#537115', france: '#4365ae', italy: '#207d71', japan: '#c27f1b',
+  china: '#93a160', poland: '#715391', czechoslovakia: '#368794', austria: '#ac7d54', hungary: '#629257', romania: '#b99232', bulgaria: '#774371',
+  yugoslavia: '#6f6ea2', greece: '#559ac3', albania: '#955542', finland: '#877db5', sweden: '#9f9858', norway: '#84506e', denmark: '#ab6139',
+  netherlands: '#c07425', belgium: '#9d9d59', estonia: '#578a90', latvia: '#805854', lithuania: '#80946d', luxembourg: '#866082', slovakia: '#588fb8',
+  switzerland: '#bbad8b', spain: '#b07c4e', portugal: '#42959b', turkey: '#96644f', persia: '#539791', ethiopia: '#969346', siam: '#8c65a3',
+  mongolia: '#976852', brazil: '#57905b', mexico: '#918f5c', allies: '#40783b',
 };
 
 /** A country without a color here gets the middle between the `land` and the `color` that it has in look.ts. */

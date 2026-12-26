@@ -43,6 +43,18 @@ describe('colors of countries on the map', () => {
     for (const zoom of zooms) expect(tooClose(neighbors, zoom, 8), `scale ${zoom.scale}`).toEqual([]);
   });
 
+  it('are never pink: a red or a magenta is deep', () => {
+    for (const [side, color] of Object.entries(mapColors)) {
+      const [light, a, b] = oklab(color);
+      const hue = Math.atan2(b, a) * (180 / Math.PI);
+      if (hue > -60 && hue < 50) expect(light, side).toBeLessThan(0.58);
+    }
+  });
+
+  it('differ in light as well for Germany and the USSR, for people who cannot tell their hues apart', () => {
+    expect(oklab(mapColorOf('ussr'))[0] - oklab(mapColorOf('germany'))[0]).toBeGreaterThan(0.08);
+  });
+
   it('stay apart from each other for the large countries, which end up as neighbors of anybody', () => {
     const large = ['germany', 'ussr', 'uk', 'usa', 'france', 'italy', 'japan', 'china'];
     const pairs = large.flatMap((a, i) => large.slice(i + 1).map((b) => [a, b] as const));
@@ -79,6 +91,7 @@ describe('what shows at a zoom', () => {
       const [far, near] = [zoomLook(scales[i - 1]!), zoomLook(scale)];
       expect(near.inside).toBeLessThanOrEqual(far.inside);
       expect(near.band).toBeGreaterThanOrEqual(far.band);
+      expect(near.reach).toBeGreaterThanOrEqual(far.reach);
     }
   });
 });
