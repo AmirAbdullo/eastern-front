@@ -321,7 +321,8 @@ void main() {
   if (white > 0.001 && white < 0.999 * most) {
     float patchy = (spots(151.0, vec2(0.3624, 0.9320), vec2(0.21, 0.47)) * 0.55 + spots(47.0, vec2(-0.7986, 0.6018), vec2(0.77, 0.09)) * 0.45 - 0.5) * 1.5 + 0.5;
     // Clods stand out of it first, dark plots before pale ones, and what leans to the south before the rest.
-    patchy += close * ((top - 0.4) * 0.9 + (0.4 - plot) * 0.7 * a.z - lean.y * 0.35) + ridge * 0.12 + rise.y * -2.0;
+    float stands = mix(top, max(plot, 0.95 * hedge), a.z);
+    patchy += close * ((stands - 0.4) * 0.9 + (0.4 - plot) * 0.7 * a.z - lean.y * 0.35) + ridge * 0.12 + rise.y * -2.0;
     float soft = mix(0.16, 0.5, smoothstep(1.8, 5.0, uPixel));
     white = most * smoothstep(-soft, soft, white / most * (1.0 + 2.0 * soft) - soft - patchy);
   }
