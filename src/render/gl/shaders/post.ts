@@ -39,7 +39,10 @@ void main() {
     vec3 d = textureLod(uSurface, vAt + vec2(0.0, one.y), 0.0).rgb;
     lit = clamp(lit + (lit * 4.0 - a - b - c - d) * uSharpen, min(min(a, b), min(c, d)), max(max(a, b), max(c, d)));
   } else lit = pixelOf(uSurface).rgb;
-  lit = shoulder(lit * daylight(uAcross.x + vAt.x * uAcross.y));
+  float across = uAcross.x + vAt.x * uAcross.y;
+  // Eyes see less color in the dark. Not much less, or nobody could tell the countries apart.
+  lit = mix(lit, vec3(dot(lit, vec3(0.2126, 0.7152, 0.0722))), 0.12 * nightAt(across));
+  lit = shoulder(lit * daylight(across));
   vec4 drawn = pixelOf(uDrawing);
   vec3 seen = toSrgb(lit) * (1.0 - drawn.a) + drawn.rgb + textureLod(uGlow, vAt, 0.0).rgb * uPost;
   // The corners get 18% less light. To the eye that is 8%: enough to lead it to the middle, and nothing gets lost there.
