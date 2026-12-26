@@ -1,6 +1,6 @@
 // All pictures for the scoring sheet, section 5 of docs/graphics-plan.md: node scripts/look/sheet.mjs <url> <outdir> [words]
 //   npx vite build --outDir <folder> && npx vite preview --outDir <folder> --port 4180 --strictPort
-//   node scripts/look/sheet.mjs http://localhost:4180/ <outdir>              three at a time, about two minutes
+//   node scripts/look/sheet.mjs http://localhost:4180/ <outdir>              five at a time, about a minute and a half
 //   node scripts/look/sheet.mjs http://localhost:4180/ <outdir> front,alps   only those whose names have one of the words
 // Always the same places, dates and armies, so that two builds can be laid side by side. The light is that of ten in the morning,
 // except where it says night. Builds before there was a night, seasons or a scale of 3 show what they have.
@@ -40,4 +40,4 @@ async function work() {
     if (status !== 0) process.exitCode = 1;
   }
 }
-await Promise.all([work(), work(), work()]);
+await Promise.all(Array.from({ length: 5 }, work));

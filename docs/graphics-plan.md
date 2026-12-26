@@ -559,12 +559,13 @@ Vite allows one preview for each project, so the second one needs `--bypass-lock
 | `shots.mjs <url> <outdir>` | without a place: the title, a new campaign and a late war at four zooms. With `--at 32,54.8 --scale 0.8,3 --date 01-15,07-15`: these pictures. Also `--size`, `--density`, `--preset`, `--set clouds=false`, `--motion`, `--run`, `--armies`, `--save`, `--name` |
 | `diff.mjs <before> <after>` | how far pictures with the same names differ, and where. Fails above `--most` |
 | `speed.mjs <url>` | time of the card and the processor for each frame, while the map moves and while the clock runs |
+| `zoom.mjs <url>` | the longest gaps between two frames while the wheel turns from close up to the globe and back. Alone, like `speed.mjs` |
 | `maps.mjs <url> <outdir>` | five campaigns one after the other in one page |
 | `bytes.mjs <url>` | what the start screen loads, with what its workers load |
 | `save.mjs` | makes the late war anew, in the east and in the world |
 | `tutorial.mjs <url> <outdir>` | the first eight steps of the tutorial with a real mouse, up to its first battle. `--plain`: on the 2D map |
 | `lost.mjs <url> <outdir>` | takes the graphics card away twice in a minute. After the first time the picture has to be the same, after the second one it is a preset lower |
-| `sheet.mjs <url> <outdir> [words]` | all pictures of section 5 in 2560x1440, always with the same cameras. Three at a time, about two minutes |
+| `sheet.mjs <url> <outdir> [words]` | all pictures of section 5 in 2560x1440, always with the same cameras. Five at a time, about a minute and a half |
 | `clicks.mjs <url> <outdir>` | puts the mouse on every sign and every model at five zooms, and looks whether the army that is seen there is the one that is found. Saves pictures with a frame around each |
 | `settings.mjs <url> <outdir>` | the menu with the keyboard, in narrow windows, without a graphics card and without storage |
 | `guard.mjs <url>` | whether the guard acts on a slow card, and only then: the page is told how long the card takes. About a minute and a half |
