@@ -153,25 +153,28 @@ void main() {
   // On plains the picture has more noise than hills, so there a smoother level of it counts.
   vec2 rise = open2(texture(uSlopes, uv, 2.0).rg, 0.06);
   rise = mix(rise * 0.45, open2(texture(uSlopes, uv).rg, 0.06), smoothstep(0.01, 0.045, length(rise))) * uReady.x;
-  // Europe has a finer picture. It begins softly, so nobody sees where.
-  if (uReady.w > 0.0) {
-    vec2 inside = (vAt + uOrigin - uInsetArea.xy) / uInsetArea.zw;
-    vec2 rest = min(inside, 1.0 - inside) * uInsetArea.zw;
-    float there = uReady.w * smoothstep(0.0, 60.0, min(rest.x, rest.y));
-    if (there > 0.0) rise = mix(rise, open2(textureLod(uInset, inside, log2(uTexel * float(textureSize(uInset, 0).x) / uInsetArea.z)).rg, 0.06), there);
-  }
-  // Close up, one pixel of that picture is as wide as a valley. Ridges and gullies of noise go between, the more the steeper it is.
   float slant = length(rise);
+  // Europe has ridges and valleys that water has worn, in a picture that is four times as fine. It only holds what they add, and
+  // nothing at its rim, so nobody sees where it begins.
+  float finer = 0.0;
+  if (uReady.w > 0.0) {
+    vec2 inset = (vAt + uOrigin - uInsetArea.xy) / uInsetArea.zw;
+    finer = uReady.w * step(max(abs(inset.x - 0.5), abs(inset.y - 0.5)), 0.5);
+    if (finer > 0.0) rise += open2(textureLod(uInset, inset, log2(uTexel * float(textureSize(uInset, 0).x) / uInsetArea.z)).rg, 0.12) * finer;
+  }
+  // Elsewhere, close up, one pixel of the slopes is as wide as a valley. Ridges and gullies of noise go between, the more the steeper it is.
   if (near > 0.0 && slant > 0.012) {
     float here = gully(vec2(0.0));
-    rise += vec2(gully(vec2(0.7, 0.0)) - here, gully(vec2(0.0, 0.7)) - here) * near * smoothstep(0.012, 0.09, slant) * 0.8;
+    rise += vec2(gully(vec2(0.7, 0.0)) - here, gully(vec2(0.0, 0.7)) - here) * near * smoothstep(0.012, 0.09, slant) * 0.8 * (1.0 - 0.75 * finer);
   }
+  // Rock shows on whole mountainsides, and not only where one pixel is steep.
   float steep = length(rise);
+  slant = mix(slant, steep, 0.5);
   vec4 around = mix(vec4(0.0, 0.0, 1.0, 0.5), texture(uHorizon, uv), uReady.y);
   float ridge = (around.a - 0.5) * 2.0;
   // Nothing covers the rock of dry mountains, so it begins on lower and gentler slopes.
   float arid = smoothstep(0.3, 0.8, b.x + b.y + 0.6 * a.w);
-  float rocks = smoothstep(0.05 - 0.02 * arid, 0.15 - 0.04 * arid, steep + (small - 0.5) * 0.05 + max(ridge, 0.0) * 0.06)
+  float rocks = smoothstep(0.05 - 0.02 * arid, 0.15 - 0.04 * arid, slant + (small - 0.5) * 0.05 + max(ridge, 0.0) * 0.06)
     * smoothstep(500.0 - 300.0 * arid, 1700.0 - 700.0 * arid, meters + (large - 0.5) * 500.0);
   rocks *= 0.9 - woods * 0.7;
 

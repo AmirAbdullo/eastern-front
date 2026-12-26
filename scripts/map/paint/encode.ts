@@ -18,6 +18,8 @@ export function expand(byte: number, k: number): number {
 export const SLOPE = 0.06;
 /** Map units to the coast. */
 export const COAST = 24;
+/** What the inset of Europe adds to slopes, which is steeper and needs to be less exact. */
+export const INSET = 0.12;
 /** The highest and the deepest there is, a little rounded up, in meters. */
 export const HIGHEST = 9000;
 export const DEEPEST = 11_000;
@@ -39,4 +41,6 @@ export const sizes = {
   depth: { width: 2048, height: 933 },
   biomes: { width: 4096, height: 1866 },
   climate: { width: 512, height: 233 },
+  /** Two for each map unit of `insetArea`, cut into strips from left to right. */
+  inset: { width: 6568, height: 5160, parts: 4 },
 } as const;

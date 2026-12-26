@@ -3,8 +3,9 @@
 // the height decide what they mean. And what people have changed since the war is put back.
 import { yearlyAt } from '../../../data/map/climate.ts';
 import { locate } from '../../../data/map/projection.ts';
-import { CELLS, COLS, placeOf, readCover, readRelief, ROWS, SIZE, TOP } from '../grid.mjs';
+import { CELLS, cellAt, COLS, placeOf, readCover, readRelief, ROWS, SIZE, TOP } from '../grid.mjs';
 import { biomes } from './encode.ts';
+import { soften as blur } from './erosion.ts';
 import { fillGaps } from './relief.mjs';
 import { HEIGHT } from './shore.ts';
 
@@ -144,6 +145,37 @@ function sharesOf(kind, { lon, lat, meters, mean, summer, coast }, add) {
   }
 }
 
+/** South of the Sahara: the west, south, east and north of the part that is painted anew, and where that is all of it. */
+const sahel = { west: -19, south: 8, east: 41, north: 23, full: [11, 19] };
+/** How far around a cell counts, in cells, three times over. The change takes about five degrees then. */
+const WIDELY = 24;
+
+/**
+ * The source calls everything desert up to one line, and grass from there on. In life thorn bushes come between, and sand and
+ * grass reach into each other for hundreds of kilometers. So how much of the wider land around is sand decides here. That edge
+ * comes and goes by up to 250 km, and patches of all sizes make it ragged. Fields, woods and marshes stay where they are.
+ */
+function mixSahel(place) {
+  const { west, south, east, north, full } = sahel;
+  const [start, cols, rows] = [cellAt([west, north]), Math.round((east - west) / SIZE), Math.round((north - south) / SIZE)];
+  const cellOf = (i) => start + Math.floor(i / cols) * COLS + (i % cols);
+  const dry = blur(Float32Array.from({ length: cols * rows }, (_, i) => place.sand[cellOf(i)]), { width: cols, height: rows }, WIDELY);
+  dry.forEach((_, i) => {
+    const cell = cellOf(i);
+    const open = place.sand[cell] + place.steppe[cell] + place.scrub[cell];
+    const [anyLon, lat] = placeOf(cell);
+    const lon = anyLon > 180 ? anyLon - 360 : anyLon;
+    const share = within(...full, 3, lat) * within(west + 2, east - 5, 2, lon);
+    if (open === 0 || share === 0) return;
+    const shift = Math.round(((noise(lon * 0.17 + 40, lat * 0.12) + noise(lon * 0.4 + 90, lat * 0.3) * 0.6 - 0.8) * 5.6) / SIZE);
+    const around = dry[Math.min(Math.max(Math.floor(i / cols) + shift, 0), rows - 1) * cols + (i % cols)];
+    const sandy = smooth(0.25, 0.75, around + (patches(lon, lat) - 0.5) * 1.5);
+    const bushes = 1.6 * sandy * (1 - sandy);
+    const now = { sand: sandy * (1 - bushes), scrub: bushes, steppe: (1 - sandy) * (1 - bushes) };
+    for (const [biome, part] of Object.entries(now)) place[biome][cell] += (open * part - place[biome][cell]) * share;
+  });
+}
+
 /** Shares of every biome for every cell of grid.mjs, one list for each biome, in the order of `biomes`. Together they are 1. */
 export function readBiomes() {
   const [cover, relief] = [readCover(), readRelief()];
@@ -172,6 +204,7 @@ export function readBiomes() {
     }
     known[cell] = 1;
   }
+  mixSahel(place);
   return shares.map((list) => fillGaps(list, known, COLS, ROWS));
 }
 

@@ -8,10 +8,19 @@ import coast0Url from '../../art/map/coast-0.webp?url';
 import coast1Url from '../../art/map/coast-1.webp?url';
 import depthUrl from '../../art/map/depth.webp?url';
 import heightsUrl from '../../art/map/heights.webp?url';
+import insetX0Url from '../../art/map/inset-x-0.webp?url';
+import insetX1Url from '../../art/map/inset-x-1.webp?url';
+import insetX2Url from '../../art/map/inset-x-2.webp?url';
+import insetX3Url from '../../art/map/inset-x-3.webp?url';
+import insetY0Url from '../../art/map/inset-y-0.webp?url';
+import insetY1Url from '../../art/map/inset-y-1.webp?url';
+import insetY2Url from '../../art/map/inset-y-2.webp?url';
+import insetY3Url from '../../art/map/inset-y-3.webp?url';
 import slopesX0Url from '../../art/map/slopes-x-0.webp?url';
 import slopesX1Url from '../../art/map/slopes-x-1.webp?url';
 import slopesY0Url from '../../art/map/slopes-y-0.webp?url';
 import slopesY1Url from '../../art/map/slopes-y-1.webp?url';
+import { insetArea } from '../../../data/map/inset';
 import type { Quality } from '../graphics';
 import type { WorldScene } from '../worldView';
 import { layers, noisePicture } from './detail';
@@ -20,8 +29,7 @@ import type { FrameInfo } from './frame';
 import { cut, halves, MOST, type Order, type Picture, type Sheet } from './pictureWorker';
 
 /*
- * Everything that the shaders know about the world, as textures. (Package A. `inset` is still a single pixel
- * that says "nothing special here".)
+ * Everything that the shaders know about the world, as textures. (Package A)
  */
 
 /**
@@ -57,8 +65,13 @@ export interface Pictures {
   readonly detail: TextureSource;
   /** Soft noise in red and clouds in green, where a share x of the picture is below x. Blue and alpha: the normal of waves, for `tiltOf`. */
   readonly noise: TextureSource;
-  /** Finer slopes of Europe, and where they lie: left, top, width and height in map units of the whole world. */
+  /**
+   * What finer slopes of Europe add to `slopes`, read with `open2(v, 0.12)`: ridges and valleys that the source is too coarse
+   * for. 0 on plains, at sea, along the rim and seen from far away, so it can always be added. It only comes once a layer has
+   * taken this texture, the settings want it, and the camera of a campaign is close to Europe.
+   */
   readonly inset: TextureSource;
+  /** Where that lies: left, top, width and height in map units of the whole world. */
   readonly insetArea: readonly [left: number, top: number, width: number, height: number];
   /** How far these have faded in. They come after the first map shows. */
   readonly ready: { readonly slopes: number; readonly detail: number; readonly inset: number };
@@ -84,13 +97,17 @@ const plain = (format: Format, ...pixel: number[]): BufferImageSource => new Buf
 type Format = 'r8unorm' | 'r16float' | 'rg8unorm' | 'rgba8unorm';
 const one = (url: string): readonly Sheet[] => [{ url, planes: 1 }];
 
-/* What the new pictures are made of. Those with halves have files of 4096 pixels, left and right. */
+/* What the new pictures are made of. Those with halves have files of 4096 pixels, left and right, and the inset has four strips. */
 const files = {
   biomesA: [[{ url: biomes0Url, planes: 2 }, { url: biomes1Url, planes: 2 }]],
   biomesB: [[{ url: biomes2Url, planes: 2 }, { url: biomes3Url, planes: 2 }]],
   climate: [[{ url: climateUrl, planes: 4 }]],
   coast: [one(coast0Url), one(coast1Url)],
   heights: [one(heightsUrl)],
+  inset: [
+    [...one(insetX0Url), ...one(insetY0Url)], [...one(insetX1Url), ...one(insetY1Url)],
+    [...one(insetX2Url), ...one(insetY2Url)], [...one(insetX3Url), ...one(insetY3Url)],
+  ],
   sea: [one(depthUrl)],
   slopes: [[...one(slopesX0Url), ...one(slopesY0Url)], [...one(slopesX1Url), ...one(slopesY1Url)]],
 } satisfies Partial<Record<keyof Pictures, readonly (readonly Sheet[])[]>>;
@@ -226,13 +243,17 @@ const whenIdle = (work: () => void): void => {
 
 /** Pixels on a side of each layer of the detail with these settings, or 0 for none. */
 const detailSize = ({ detail, pictures: size }: Quality): number => (detail === 0 ? 0 : detail === 3 && size === 'full' ? 1024 : 512);
-/** Map units under a CSS pixel from which on the detail is made. It shows from 2.1 on, and needs a few seconds. */
+/** Map units under a CSS pixel from which on the detail is made and the inset is loaded. They show from 2.1 on, and need a few seconds. */
 const CLOSE = 3;
 /** At most this many workers make it, and one processor in three at most. */
 const CREW = 3;
 
+/** Whether a part of the map shows any of an area. Armies in the Pacific do not need the Alps. */
+const touches = ([left, top, wide, high]: Pictures['insetArea'], x: number, y: number, width: number, height: number): boolean =>
+  x < left + wide && x + width > left && y < top + high && y + height > top;
+
 /** What comes after the first map, and fades in. */
-type Late = 'slopes' | 'detail';
+type Late = 'slopes' | 'detail' | 'inset';
 /** Something for the graphics card, in small pieces. */
 interface Job {
   start(renderer: WebGLRenderer): Generator<void>;
@@ -284,7 +305,7 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
       if (asked.get(name) !== small || gone) return;
       waiting.push({
         start: (renderer) => fill(renderer, fresh[name], picture),
-        done: () => { if (name === 'slopes' && ready.slopes < 1) fading.set(name, 0); },
+        done: () => { if ((name === 'slopes' || name === 'inset') && ready[name] < 1) fading.set(name, 0); },
       });
     } catch (error) {
       // Then other settings may ask again.
@@ -319,6 +340,22 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
 
   /** The same for the detail: whether a layer has taken it, how large it should be, and how large it is or will be. */
   let [detailTaken, detailWanted, detailMade] = [false, detailSize(graphics), 0];
+  /** And for the inset: a layer has taken it, the settings want it, and it is there or on its way. It is not worth a smaller one. */
+  const hasInset = ({ inset }: Quality): boolean => inset && largest >= 8192;
+  let [insetTaken, insetWanted, insetBegun] = [false, hasInset(graphics), false];
+  function dropInset(): void {
+    // What is still on its way does not count any more, and what waits is thrown away right after it.
+    asked.delete('inset');
+    waiting.push({
+      * start(renderer) {
+        fading.delete('inset');
+        ready.inset = 0;
+        empty(fresh.inset, 1, 1);
+        bind(renderer, fresh.inset);
+        yield;
+      },
+    });
+  }
   let crew: Worker[] = [];
   /** Jobs of one round. When the settings change, those that still wait are dropped. */
   let detailJobs = new Set<Job>();
@@ -381,7 +418,7 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
     });
   }
   const pictures: Pictures = {
-    ...fresh, insetArea: [0, 0, 1, 1], ready,
+    ...fresh, insetArea, ready,
     get slopes() {
       taken = true;
       return fresh.slopes;
@@ -389,6 +426,10 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
     get detail() {
       detailTaken = true;
       return fresh.detail;
+    },
+    get inset() {
+      insetTaken = true;
+      return fresh.inset;
     },
   };
   return {
@@ -399,9 +440,13 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
     change(next) {
       half = isHalf(next);
       detailWanted = detailSize(next);
+      insetWanted = hasInset(next);
+      if (!insetWanted && asked.has('inset')) dropInset();
+      // If it did not come before, it may be asked for again. What is there already does not come twice.
+      insetBegun = false;
       for (const name of halved) if (name !== 'slopes' || begun) bringLater(name);
     },
-    later({ when }, { renderer, passed, still, pixel }) {
+    later({ when, shapes: { origin } }, { renderer, passed, still, pixel, area }) {
       if (taken && !begun) {
         begun = true;
         coming++;
@@ -411,14 +456,20 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
         });
       }
       // The start screen stays light. Nobody comes close to its map, whose light stands still at one hour.
-      const isNear = detailTaken && when.hour === undefined && pixel < CLOSE;
-      if (detailWanted !== detailMade && (isNear || detailMade > 0)) makeDetail(isNear ? detailWanted : 0);
+      const isNear = when.hour === undefined && pixel < CLOSE;
+      if (detailWanted !== detailMade && ((isNear && detailTaken) || detailMade > 0)) makeDetail(isNear && detailTaken ? detailWanted : 0);
       const more = step(renderer);
       for (const [name, before] of fading) {
         const shown = still ? 1 : Math.min(before + passed / FADE, 1);
         ready[name] = shown * shown * (3 - 2 * shown);
         if (shown < 1) fading.set(name, shown);
         else fading.delete(name);
+      }
+      // The slopes come first, because the inset is worth nothing without them. With less motion they are
+      // there from one frame to the next, and then there may be no other frame, so this looks after they have faded in.
+      if (insetTaken && insetWanted && !insetBegun && isNear && ready.slopes === 1 && touches(insetArea, origin.x + area.left, origin.y + area.top, area.width, area.height)) {
+        insetBegun = true;
+        bringLater('inset');
       }
       return more || fading.size > 0 || coming > 0;
     },

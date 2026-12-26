@@ -2,12 +2,13 @@ import sharp from 'sharp';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadMap, map } from '../../../data/map';
 import { CLIMATE_OFFSET, CLIMATE_RANGE, yearlyAt } from '../../../data/map/climate';
-import { decodeSteps } from '../../../data/map/lines';
+import { insetArea } from '../../../data/map/inset';
+import { decodeLine, decodeSteps } from '../../../data/map/lines';
 import { locate, mapEdges, project } from '../../../data/map/projection';
 import { provinceFacts } from '../../../data/map/provinces';
 import { biomes as biomesOfGame, type Biome } from '../../../data/mapLook';
 import { halves, withoutSteps } from '../../../src/render/gl/pictureWorker';
-import { biomes, COAST, compand, DEEPEST, expand, HIGHEST, metersOf, rootOf, sizes, SLOPE } from './encode';
+import { biomes, COAST, compand, DEEPEST, expand, HIGHEST, INSET, metersOf, rootOf, sizes, SLOPE } from './encode';
 import { HEIGHT, readShore, WIDTH, type Shore } from './shore';
 
 /* The pictures in src/art/map/ as they are, decoded again. */
@@ -230,6 +231,23 @@ describe('the pictures of the world', () => {
     expect(growsAt(34, 49.4).marsh).toBeLessThan(0.05);
   });
 
+  it('go from the Sahara to the savanna over hundreds of kilometers, and not along a line', () => {
+    const sandAt = (lon: number, lat: number): number => growsAt(lon, lat, 5).sand;
+    /** Where sand and the rest are even, going south, for every degree from Senegal to the Nile. */
+    const edges = Array.from({ length: 44 }, (_, i) => i - 13).map((lon) => {
+      let lat = 19;
+      while (lat > 9 && sandAt(lon, lat) > 0.5) lat -= 0.1;
+      return lat;
+    });
+    const steps = edges.slice(1).map((lat, i) => Math.abs(lat - edges[i]!));
+    expect(steps.reduce((sum, step) => sum + step, 0) / steps.length).toBeGreaterThan(0.35);
+    // Between nearly all sand and nearly none
+    const mean = (lat: number): number => edges.reduce((sum, _, i) => sum + sandAt(i - 13, lat), 0) / edges.length;
+    expect(mean(19)).toBeGreaterThan(0.85);
+    expect(mean(11.5)).toBeLessThan(0.15);
+    for (let lat = 11.5; lat < 19; lat += 0.5) expect(mean(lat + 0.5) - mean(lat)).toBeLessThan(0.2);
+  });
+
   it('have shares that make about one together', () => {
     let [least, largest] = [Infinity, 0];
     for (let y = 0; y < sizes.biomes.height; y += 7) {
@@ -257,5 +275,92 @@ describe('the pictures of the world', () => {
     // Little snow falls in the Gobi and in Tibet, and enough in Russia.
     expect(read(climate[3]!, ...spot(103, 43)) / 255).toBeGreaterThan(0.5);
     expect(read(climate[3]!, ...spot(37.6, 55.75)) / 255).toBeLessThan(0.05);
+  });
+});
+
+describe('the inset of Europe', () => {
+  let [right, down] = [] as unknown as [Grey, Grey];
+  let shore: Shore;
+  beforeAll(async () => {
+    await loadMap();
+    shore = readShore(map!);
+    [right, down] = await Promise.all((['x', 'y'] as const).map((name) => pictureOf(...Array.from({ length: sizes.inset.parts }, (_, i) => `inset-${name}-${i}`)))) as [Grey, Grey];
+  }, 120_000);
+
+  const [left, top, wide] = insetArea;
+  const fine = sizes.inset.width / wide;
+  /** What the inset adds around a place, a list for each direction. */
+  const around = (lon: number, lat: number, size = 100): [number[], number[]] => {
+    const [x, y] = spot(lon, lat);
+    const [col, row] = [Math.round((x - left) * fine), Math.round((y - top) * fine)];
+    const read = (picture: Grey): number[] => {
+      const list: number[] = [];
+      for (let r = row - size; r < row + size; r += 2) for (let c = col - size; c < col + size; c += 2) list.push(expand(picture.at(c, r), INSET));
+      return list;
+    };
+    return [read(right), read(down)];
+  };
+  const mean = (list: readonly number[]): number => list.reduce((sum, value) => sum + value, 0) / list.length;
+  const steep = ([x, y]: [number[], number[]]): number => mean(x.map((value, i) => Math.hypot(value, y[i]!)));
+
+  it('has the size that the loader expects', () => {
+    for (const picture of [right, down]) expect([picture.width, picture.height]).toEqual([sizes.inset.width, sizes.inset.height]);
+    expect(sizes.inset.height).toBe(insetArea[3] * fine);
+  });
+
+  it('gives mountains ridges and valleys, and leaves plains and the sea alone', () => {
+    // The Alps, the Caucasus, the Carpathians and Norway
+    for (const [lon, lat] of [[10, 46.7], [43.5, 42.9], [25, 47.4], [8, 61.5]] as const) expect(steep(around(lon, lat)), `${lon}, ${lat}`).toBeGreaterThan(0.02);
+    // The low mountains of the Urals
+    expect(steep(around(59, 60))).toBeGreaterThan(0.01);
+    // Between Kiev and Poltava, the steppe at the Caspian, Holland, the North Sea and the Black Sea
+    for (const [lon, lat] of [[32.5, 50], [48, 47], [5.5, 52.5], [3, 56], [34, 43.3]] as const) expect(steep(around(lon, lat)), `${lon}, ${lat}`).toBeLessThan(0.0015);
+  });
+
+  it('keeps the land as high as it is: on a large mountainside it adds nothing', () => {
+    for (const [lon, lat] of [[10, 46.7], [43.5, 42.9], [8, 61.5], [59, 60]] as const) for (const list of around(lon, lat)) expect(Math.abs(mean(list))).toBeLessThan(0.004);
+  });
+
+  it('has no seam: along its rim there is nothing', () => {
+    for (const picture of [right, down]) {
+      for (let x = 0; x < picture.width; x += 5) for (const y of [0, 1, picture.height - 2, picture.height - 1]) expect(Math.abs(expand(picture.at(x, y), INSET))).toBeLessThan(0.002);
+      for (let y = 0; y < picture.height; y += 5) for (const x of [0, 1, picture.width - 2, picture.width - 1]) expect(Math.abs(expand(picture.at(x, y), INSET))).toBeLessThan(0.002);
+    }
+  });
+
+  it('has valleys that run in all directions, and not in the eight of its pixels', () => {
+    // The direction of every steep pixel. Were the pattern of the pixels to show, eight of these would stand out.
+    const [x, y] = around(10, 46.7, 300);
+    const turns = new Array<number>(16).fill(0);
+    x.forEach((dx, i) => {
+      if (Math.hypot(dx, y[i]!) > 0.02) turns[Math.round((Math.atan2(y[i]!, dx) / Math.PI) * 8 + 16) % 16]!++;
+    });
+    const [straight, between] = [0, 1].map((odd) => turns.reduce((sum, count, i) => sum + (i % 2 === odd ? count : 0), 0)) as [number, number];
+    expect(straight / between).toBeGreaterThan(0.8);
+    expect(straight / between).toBeLessThan(1.25);
+  });
+
+  it('has the rivers of the map in its valleys', () => {
+    // Beside a river in the mountains the land rises on both sides, so the ground looks toward the river.
+    let [toward, away] = [0, 0];
+    for (const [, text] of map!.rivers) {
+      const line = decodeLine(text);
+      line.slice(1).forEach((to, i) => {
+        const from = line[i]!;
+        const long = Math.hypot(to.x - from.x, to.y - from.y);
+        if (long < 1) return;
+        const [mx, my, nx, ny] = [(from.x + to.x) / 2, (from.y + to.y) / 2, -(to.y - from.y) / long, (to.x - from.x) / long];
+        for (const side of [1, -1]) {
+          const [x, y] = [mx + nx * side * 1.2, my + ny * side * 1.2];
+          const [c, r] = [Math.floor((x - left) * fine), Math.floor((y - top) * fine)];
+          if (c < 0 || r < 0 || c >= right.width || r >= right.height || shore.waterAt(x, y) !== 0) continue;
+          const rise = (expand(right.at(c, r), INSET) * nx + expand(down.at(c, r), INSET) * ny) * side;
+          if (rise > 0.01) toward++;
+          else if (rise < -0.01) away++;
+        }
+      });
+    }
+    expect(toward + away).toBeGreaterThan(1000);
+    expect(toward / (toward + away)).toBeGreaterThan(0.7);
   });
 });

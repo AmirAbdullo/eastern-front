@@ -23,8 +23,14 @@ export default defineConfig({
         globPatterns: ['**/*.{html,js,css,woff2,svg,png,ico,webp}', 'THIRD_PARTY_NOTICES.txt'],
         // The largest pictures of the map are over a megabyte each. They are fetched once and then work offline.
         maximumFileSizeToCacheInBytes: 4_000_000,
-        // The game has no text in these scripts.
-        globIgnores: ['**/*-cyrillic-*', '**/*-greek-*', '**/*-vietnamese-*'],
+        // The game has no text in these scripts. And the fine slopes of Europe weigh 5 MB, which only High and Ultra need.
+        globIgnores: ['**/*-cyrillic-*', '**/*-greek-*', '**/*-vietnamese-*', '**/inset-*.webp'],
+        // So they are kept from the first time that they are used. Eight belong together, and the names change with what is in them.
+        runtimeCaching: [{
+          urlPattern: /\/inset-[xy]-\d-[\w-]+\.webp$/,
+          handler: 'CacheFirst',
+          options: { cacheName: 'inset', expiration: { maxEntries: 8 } },
+        }],
       },
       manifest: {
         // Counted from the start of the domain, which GitHub Pages shares between all projects of an account.
