@@ -61,8 +61,9 @@ await withChrome(async (open) => {
   await key('Escape');
   check('Escape closes it', await page.js("document.querySelector('#settings').open"), false);
 
-  await page.js('location.reload()');
-  await page.until("document.querySelector('#title [data-action=play-side]') !== null", 'the title');
+  // The old page still shows its buttons for a moment, so it gets a mark to tell it from the new one.
+  await page.js('window.isOld = true; location.reload()');
+  await page.until("!window.isOld && document.querySelector('#title [data-action=play-side]') !== null", 'the title');
   check('motion is remembered', await page.js('document.documentElement.dataset.motion'), 'reduced');
   await page.start('world1939', 'germany');
   await openIt();
@@ -110,9 +111,9 @@ await withChrome(async (open) => {
   ]) {
     const other = await open(url);
     await other.cmd('Page.addScriptToEvaluateOnNewDocument', { source });
+    await other.js('window.isOld = true');
     await other.cmd('Page.reload');
-    await sleep(500);
-    await other.until("document.querySelector('#title [data-action=play-side]') !== null", 'the title');
+    await other.until("!window.isOld && document.querySelector('#title [data-action=play-side]') !== null", 'the title');
     await sleep(500);
     await other.press('#menu [data-action=open-settings]');
     await other.until("document.querySelector('#settings').open");
