@@ -11,11 +11,17 @@ import { standsOf, type Stand } from '../stands';
 import { pieceSize, type WorldScene } from '../worldView';
 import type { Bakery } from './bakery';
 import type { FrameInfo } from './frame';
+import type { CountryName } from './labels';
+import type { Spot } from './spread';
 
 /** What was put on the map in the last frame: the names of pictures, and where. */
 let written: ({ key: string } & Point)[] = [];
-vi.mock('pixi.js', () => ({ Container: class { children = []; addChild() {} removeChildren() { return []; } }, Sprite: class {} }));
-vi.mock('./labels', () => ({ countryLabels: () => [], seaLabels: () => [], SERIF: 'serif' }));
+/** The names of countries on the map. */
+let countries: CountryName[] = [];
+vi.mock('pixi.js', () => ({ Container: class { children = []; addChild() {} removeChildren() { return []; } }, Sprite: class { anchor = { set() {} }; position = { set() {} }; scale = { set() {} }; destroy() {} } }));
+vi.mock('./labels', () => ({
+  countryNames: () => countries, seaLabels: () => [], abroadLabels: () => [], isPainted: () => true, pictureOf: () => ({ texture: {}, scale: 1 }), sweepPictures: () => {}, SERIF: 'serif',
+}));
 vi.mock('./pool', () => ({
   createPool: () => ({ container: {}, begin: () => (written = []), take: ({ key }: { key: string }, x: number, y: number) => written.push({ key, x, y }), end() {} }),
 }));
@@ -51,7 +57,7 @@ function look(army: Point | null): (what: string) => Point | null {
     state: { ...state, groups: [], training: [], battles: {}, factories: { [CITY]: 2 } }, world, shapes, stands, view, player: 'germany',
     camera: { ...FLAT, scale: 1, x: view.width / 2 - place.x, y: view.height / 2 - place.y }, selected: null, chosen: new Set(), balances: new Map(),
   } as unknown as WorldScene;
-  createNames(bakery).update(scene, { resolution: 1, still: true, now: 0, graphics: { formations: false } } as FrameInfo);
+  createNames(bakery).update(scene, { resolution: 1, still: true, now: 0, graphics: { formations: false }, sky: { day: 200 } } as FrameInfo);
   const near = written.map(({ key, x, y }) => ({ key, x: x - view.width / 2, y: y - view.height / 2 })).filter(({ x, y }) => Math.hypot(x, y) < 51);
   return (what) => near.find(({ key }) => key.startsWith(what)) ?? null;
 }
@@ -75,12 +81,20 @@ describe('the name of a city', () => {
     expect(meet(around(find(name)!, 34), around(find('plate 2')!, 30))).toBe(false);
   });
 
-  it('can be left out, but then the dot and the factories still show', () => {
-    // The army stands beside the dot, so there is only room on its other side.
+  it('is on the other side when an army stands beside the dot', () => {
     const find = look({ x: 27, y: -9 });
-    expect(find(name)).toBeNull();
+    expect(find(name)!.x).toBeLessThan(-10);
     expect(find('mark false')).toMatchObject({ x: 0, y: 0 });
-    expect(find('plate 2')!.x).toBeLessThan(-10);
+    expect(find('plate 2')).not.toBeNull();
+  });
+
+  it('gives way to the letters of a country, and comes back when they are gone', () => {
+    const letters = { x: place.x - 60, y: place.y - 30, width: 120, height: 26 };
+    const spot: Spot = { at: { x: place.x, y: place.y - 17 }, turn: 0, bend: 0, long: 120, size: 35, spacing: 0, worth: 1, letters: [letters] };
+    countries = [{ key: 'some land', text: 'A', widths: [1], spots: [spot], repeats: null, giant: 0, again: () => spot }];
+    expect(look(null)(name)!.y).toBeGreaterThan(0);
+    countries = [];
+    expect(look(null)(name)!.y).toBeLessThan(0);
   });
 
   it('is above an army that stands on the dot, and the factories are below that', () => {
