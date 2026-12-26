@@ -362,6 +362,7 @@ How it works and how to change it is in [sound.md](sound.md). Why it is so:
 - **Narrow layouts stay,** because browser zoom on a PC makes narrow windows. Up to 600 pixels only what would be unusable otherwise has rules of its own: the production board, two pieces of news at once, covers without pictures.
 - **The settings of the graphics are not on the start screen's way.** They load when the settings open for the first time, after 400 ms the settings open without them.
 - **The preset comes from the name of the graphics card,** until it is measured. A card that is not in the list gets "medium".
+- **On automatic, a guard only ever makes the map plainer** (`src/render/guard.ts`). What a finer picture costs, only trying it would tell, and a map that goes back and forth is worse than one that is a little less sharp. The next visit starts fresh. A preset that the player picked is never changed for being slow, they only hear about it once.
 - **Motion can be set for this game alone.** Some people switch animations off for all of Windows, but want to see the sea move here, or the other way around.
 
 ## Limits for now, on purpose

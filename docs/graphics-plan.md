@@ -4,7 +4,7 @@ Five people build this side by side: **A** data, **B** surface, **C** frame, **D
 
 [M] is measured on the PC this was planned on, [E] is an estimate. Stage 4 replaces every [E] with a measured number.
 
-**Now (stage 3 is done):** the land is worked out live from its slopes, from what grows there and from the warmth of the day, with seasons, snow, mud and shadows of mountains. Close up it has crowns, fields, drifts and crags, and the mountains of Europe have ridges and valleys of their own. The sea moves, breaks at the coasts and freezes, and rivers flow. Fronts and battles burn, with smoke and halos, and clouds pass. Rails, towns, trees, houses, factories and harbors stand on the land. The light has its own clock, with dusk and night, when towns are lit. Left for stage 4: the bend of the world, the choice of the graphics card, names of cards, the guard and measuring. Section 6 says how to prove your part, 7 what to do when something does not work, 8 what is left over from phones.
+**Now (stage 3 is done, stage 4 has begun):** the land is worked out live from its slopes, from what grows there and from the warmth of the day, with seasons, snow, mud and shadows of mountains. Close up it has crowns, fields, drifts and crags, and the mountains of Europe have ridges and valleys of their own. The sea moves, breaks at the coasts and freezes, and rivers flow. Fronts and battles burn, with smoke and halos, and clouds pass. Rails, towns, trees, houses, factories and harbors stand on the land. The light has its own clock, with dusk and night, when towns are lit. Of stage 4, the desktop app asks for the strong graphics card, cards are known by their names, and on automatic a guard makes the map plainer when the card is too slow. All three have tests or were checked in the documentation, but none has been tried in the running game yet. Left: the bend of the world (D4), measuring each card once with "Test again" (rest of E5), and every [E] in section 4. Section 6 says how to prove your part, 7 what to do when something does not work, 8 what is left over from phones.
 
 ## 1. Decisions
 
@@ -142,6 +142,7 @@ interface Line { points; value?; closed?; grows? }           // grows: aShare ru
 // src/render/gl/worldMap.ts (C)
 GlMap.setQuality(next: Quality): void
 GlMap.times(): ReadonlyMap<Pass, number>                     // ms of the card, for the guard (E5). Empty without a timer
+GlMap.isLoading(): boolean                                   // pictures were on their way in the last frame: the guard does not judge that
 
 // src/render/gl/relief.ts (B)
 interface Relief { source: TextureSource /* tiny until baked, then it grows */; ready: number; step(frame): boolean; destroy() }
@@ -370,6 +371,11 @@ presetFor(name, pixels): Preset;   plainName(name);          // the table below,
 inUse(): Preset;   isLowered();                              // the preset that counts now, and whether stepDown() was needed
 sharpness(pixelsOfTheWindow): number;   setSharpness(share); // the slider for the resolution: min(scale, sqrt(mostPixels / pixels))
 stepDown(): boolean;                                         // one preset lower until the page closes or the player picks. False = nothing lower
+ease(): boolean;                                             // for the guard: the next small step down, and after those stepDown(). Lasts as long
+isEased(); hasLower();                                       // whether small steps were taken; whether there is a lower preset
+
+// src/render/guard.ts, numbers in data/guard.json. No clock of its own: mapStage.ts hands it every picture
+createGuard(): { open(now); settle(now); saw(seen: Seen, times): boolean }   // true = too slow for a while
 // stored as eastern-front.graphics. E adds gpu, found, ms and pixels when it starts to measure
 { v: 1, preset: 'auto'|'low'|'medium'|'high'|'ultra', own: Partial<Quality> }
 ```
@@ -407,8 +413,15 @@ stepDown(): boolean;                                         // one preset lower
 - **Water off:** no waves, foam or glint. Ice stays, because it says what season it is. **Post off:** no bloom, night, vignette or bend.
 - **By name of the card** (`WEBGL_debug_renderer_info`, in `presetFor`): UHD, HD Graphics, Vega with "Graphics" behind it, `Radeon(TM) Graphics`, MX, Adreno, Mali → Low. GTX 9x0/10x0/16x0, RX 400-5600, RX Vega, Arc A, Apple M → High. The better ones that share their memory with the processor (Iris, Radeon 680M to 890M, `Arc(TM) Graphics`, Arc 140V) → Medium. RTX, RX 5700 and newer, Arc B → Ultra (High above 5 M pixels). Unknown → Medium.
 - **Measured once** for each card, size and version, on the first map of a campaign, never on the title: three cameras at High, then the best preset with `ms * [.25,.55,1,1.4] <= 9`. Moves the guess by one step at most.
-- **Guard,** only in Auto: after two bad windows of 3 s (card over 15 ms; without a timer, p75 of the interval over 21 ms while our own draw takes under 8 ms) → scale .85, .75, MSAA off, one preset down with `stepDown()`. The first three are E's own, and just as temporary. E writes it as `src/render/guard.ts`, and C calls it once a frame from `mapStage.ts`. With a chosen preset: one hint for each session.
-- **Menu:** a section "Graphics" before Sound: presets, the card that was found, switches for shadows, water, clouds and post-processing, a slider for the resolution, frame limit, and "Test again" once there is a test. Without WebGL it says so and hides the rest. Edge scrolling and motion are under "Screen", because they work without the card as well. `node scripts/look/settings.mjs <url> <outdir>` tries all of it with the keyboard.
+- **Guard** (`src/render/guard.ts`, done), acts only in Auto: after two bad windows of 3 s it calls `ease()`: sharpness .85, .75, MSAA off, then one preset down each time.
+  - **Bad** means that the card takes over 15 ms, as the median of a window, and is busy for a third of the time or more. Below that it has clocked down, and something else is slow. Without a timer: p75 of the interval over 21 ms, while p75 of our own draw is under 8 ms and the processor is free for half of the interval. Own draw alone is not enough, because the ticks of the campaign run before it.
+  - **Fewer pictures, more time:** with a limit of 30 both limits are twice as high. The same where the screen makes it fewer than the limit (60 on a screen with 75 Hz gives 37).
+  - **What does not count:** the first 8 s of a map, 5 s after any change, a gap over 1 s (hidden tab) or loading, frames of a map at rest, and the first 48 frames after a rest. So with reduced motion it only judges while the clock runs.
+  - **Never up again** while the page is open, as section 1 says. So it cannot go back and forth. A pick in the menu, also of a single part, forgets all steps.
+  - **The steps** .85 and .75 are shares of what the preset gives, of `scale` and (squared) of `mostPixels`, or nothing would happen on large screens. They stay when the preset goes down, because "medium" in full costs as much as a "high" without them [E]. A resolution that the player set is left alone, and a step that changes nothing is skipped.
+  - **With a chosen preset** nothing changes. The player gets one piece of news for each session, if there is a lower preset.
+  - **Known gap:** without a timer, a screen or browser that only shows 30 pictures a second (30 Hz, or saving power) looks like a slow card. Chrome and Edge have the timer.
+- **Menu:** a section "Graphics" before Sound: presets, the card that was found, switches for shadows, water, clouds and post-processing, a slider for the resolution, frame limit, and "Test again" once there is a test. The line below the presets says when the guard or a lost card has changed something. Without WebGL it says so and hides the rest. Edge scrolling and motion are under "Screen", because they work without the card as well. `node scripts/look/settings.mjs <url> <outdir>` tries all of it with the keyboard.
 
 ## 3. Who does what
 
@@ -438,7 +451,7 @@ Every file has exactly one owner. Wishes go to the owner, as a patch if you like
 **Done when:** flat land at 10:00 equals the palette within 2 of 255; all neighbors on the map 8 or more apart; no inverted relief at any phase; no cut at `uPixel` 1 or at the edge of the inset; time within the table in section 4.
 
 ### C. Frame
-**Order:** (1) one commit: targets, composite with the same look, `LINEAR = true`, `erase` in `offLakes`, `drawing` kept while nothing in it changes; (2) timer queries (one pass per frame in turn, results dropped after `GPU_DISJOINT_EXT`), warm-up into the real targets, idle pacing by counted frames; (3) sky and night; (4) clouds; (5) bloom; (6) `force_high_performance_gpu` (check the docs of Electron 45).
+**Order:** (1) one commit: targets, composite with the same look, `LINEAR = true`, `erase` in `offLakes`, `drawing` kept while nothing in it changes; (2) timer queries (one pass per frame in turn, results dropped after `GPU_DISJOINT_EXT`), warm-up into the real targets, idle pacing by counted frames; (3) sky and night; (4) clouds; (5) bloom; (6) `force_high_performance_gpu` in `desktop/main.js` (done: the docs of Electron 45.8.2 write it with underscores; `electron.exe` also has a switch with hyphens, which they do not name). The WebGL context asked for `high-performance` already.
 **Done when:** pictures before and after the split differ by under 2 levels on average; lines keep clear of lakes also while `drawing` is kept and the sea moves; after losing the card twice in a minute the map returns one preset lower and nothing leaks; at speed 5 for 10 s, means of neighboring frames differ by under 1 L; with reduced motion, two frames 5 s apart are identical.
 
 ### D. Camera and scenery
@@ -446,7 +459,7 @@ Every file has exactly one owner. Wishes go to the owner, as a patch if you like
 **Done when:** `toMap(toScreen(p)) = p` within 1e-6 at any bend, and the point under the cursor stays while zooming; the spring takes the same way within .1% at 30, 60 and 144 Hz; at every scale from .1 to 5 each army shows as something; `placeMark`, `reveal` and `cityUnder` use `toScreen`; nothing pops in a zoom of 10 s recorded frame by frame.
 
 ### E. Settings, pieces, proof
-**Order:** (1) first of all "before" pictures from commit `8718cad` (section 5), and results of the automatic campaigns with their seeds; marches compared before `orders.ts` says `drawing: true`; (2) menu; (3) leftovers for phones (section 8), help texts for changed keys; (4) `gather` in steps of 2^(1/12), counters easing to a new spot in 140 ms, discs alpha .25, plates 15% smaller up close, names of countries down to 25% there; formations (1/3/5/7/9 figures by units, the first one on `stand.at`) (all done, see below); (5) names of cards, guard and measuring when the costs are final; (6) service worker: leave out `inset-*`, cache it when used.
+**Order:** (1) first of all "before" pictures from commit `8718cad` (section 5), and results of the automatic campaigns with their seeds; marches compared before `orders.ts` says `drawing: true`; (2) menu; (3) leftovers for phones (section 8), help texts for changed keys; (4) `gather` in steps of 2^(1/12), counters easing to a new spot in 140 ms, discs alpha .25, plates 15% smaller up close, names of countries down to 25% there; formations (1/3/5/7/9 figures by units, the first one on `stand.at`) (all done, see below); (5) names of cards (done), guard (done) and measuring when the costs are final; (6) service worker: leave out `inset-*`, cache it when used.
 **What (4) has built:** `gather` makes one tree of who joins whom for each list of stands, and reads the counters of a zoom from it. `spread` puts counters aside that would lie on each other, also those of allies, so **a counter is at `counter.at` and not always at the `at` of its first stand**. `formations.ts` (E) says which models stand where, and what room they need. `armies.ts` tells `keepSeen` in `worldView.ts` what it has drawn, and `counterAt` finds a click in that. `campaign.ts` (D) asks `counterAt`, so a click anywhere on a formation finds it. Names and numbers of armies look for room at once when the map moves, and otherwise 10 times a second.
 **Done when:** 25 real names of cards, broken storage and the guard with a fake clock are tested; every control has a label; the menu works on the title and in a campaign, and changes show at once; `drawing` is not repainted while a march rests; 60 fps with 200 counters in view.
 
@@ -458,7 +471,7 @@ Every file has exactly one owner. Wishes go to the owner, as a patch if you like
 | 1, done | E1, A1, B1, C1 (B1 and C1 in either order), C2, D1, E2, E3 | new colors, smooth camera, menu |
 | 2, done | A2, A3, C3, B2, A deletes the painted pictures, B3, B4, A4, and A5 (data only) and E4 ahead of time | live light, seasons, night |
 | 3, done | B5, B6, A deletes the old tiles, B7, C4, C5, D2, D3, and A6 and E6 (inset) ahead of time | water, fire, rails, towns, trees, mountains of Europe |
-| 4 | D4, C6, E5 | bend, automatic quality |
+| 4, begun | C6 (done), E5 (names and guard done, measuring open), D4 (open) | bend, automatic quality |
 | 5 | everyone | score, fix, repeat |
 
 - Whoever comes later in a stage merges what is there first and proves again.
@@ -539,6 +552,7 @@ Vite allows one preview for each project, so the second one needs `--bypass-lock
 | `sheet.mjs <url> <outdir> [words]` | all pictures of section 5 in 2560x1440, always with the same cameras. About five minutes |
 | `clicks.mjs <url> <outdir>` | puts the mouse on every sign and every model at five zooms, and looks whether the army that is seen there is the one that is found. Saves pictures with a frame around each |
 | `settings.mjs <url> <outdir>` | the menu with the keyboard, in narrow windows, without a graphics card and without storage |
+| `guard.mjs <url>` | whether the guard acts on a slow card, and only then: the page is told how long the card takes. About three minutes. Written at night and not run yet |
 | `outcomes.mjs` | whether the rules and the computer player still do exactly what they did: plays seven campaigns for 400 days and compares the end with `outcomes.json`. Under a minute, no Chrome |
 
 - **The late war** is played by the computer on first use (about 15 s) and kept in `node_modules/.cache/look`. It always comes out the same. It changes when the rules or the computer player change, so take both sets of pictures with the same one.
