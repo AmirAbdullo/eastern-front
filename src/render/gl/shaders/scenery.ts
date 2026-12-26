@@ -128,6 +128,7 @@ uniform vec4 uGrid;
 uniform vec2 uCount;
 uniform vec4 uGrow;
 uniform float uDense;
+uniform float uDark;
 uniform sampler2D uBiomesA;
 uniform sampler2D uBiomesB;
 uniform sampler2D uCoast;
@@ -184,8 +185,8 @@ void main() {
   if (isAlone && (level == 0 || luck.z - wood > alone * (1.0 - wood))) { none(); return; }
   // Close up there is room between them, so that one still sees on whose land they stand.
   if (level == 2 && more.y > uDense) { none(); return; }
-  // In the middle of a wood, hardly any shadow would show between the other trees. Leaving most of them out makes the wood half as costly.
-  if (uShade > 0.5 && wood > 0.9 && more.y > 0.3) { none(); return; }
+  // In the middle of a wood, hardly any shadow would show between the other trees. Without most of them the wood costs half as much.
+  if (uShade > 0.5 && wood > 0.8 && more.y > 0.2) { none(); return; }
 
   /* ---------- What is in its way ---------- */
 
@@ -247,9 +248,9 @@ void main() {
   vSnow = snowOn(degrees, 0.5, 0.5, 0.0, 0.0, climate.a) * mix(0.45, 0.75, tone);
   float size = mix(0.82, 1.12, other) * (level == 2 ? 0.8 : 1.0) * (isAlone ? 0.85 : mix(0.75, 1.0, wood));
   // From farther away they are larger than in life, so that a wood is a wood and not a scatter of dots.
-  size *= 1.0 + 0.5 * smoothstep(0.3, 0.7, uPixel);
+  size *= 1.0 + (level == 0 ? 0.4 : 0.15) * smoothstep(0.3, 0.7, uPixel);
   // It comes out of the ground, and is there before it has all of its size.
-  standAt(at, mix(fill.xy, fill.zw, aCorner), vec4(box.xy, ${share(TREE.size, ATLAS.width)}, ${share(TREE.size, ATLAS.height * 2)}), box.z * size * mix(0.35, 1.0, come), smoothstep(0.0, 0.6, come) * mix(1.0, 0.5, uShade));
+  standAt(at, mix(fill.xy, fill.zw, aCorner), vec4(box.xy, ${share(TREE.size, ATLAS.width)}, ${share(TREE.size, ATLAS.height * 2)}), box.z * size * mix(0.35, 1.0, come), smoothstep(0.0, 0.6, come) * mix(1.0, uDark, uShade));
 }
 `);
 

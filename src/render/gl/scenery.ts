@@ -185,7 +185,7 @@ export function* createScenery(basis: Basis, pictures: Pictures): Generator<void
   /** How far the things have come up: houses, industry, ground plans, and by how much rivers are slimmer than from afar. */
   const grow = new UniformGroup({ uGrow: vec(0, 0, 0, 1) });
   const plansReach = new UniformGroup({ uReach: f32(1.75) });
-  const growTrees = new UniformGroup({ uGrow: vec(0, 0, 0, 0), uGrid: vec(0, 0, 1, 0), uCount: vec(0, 0), uDense: f32(1) });
+  const growTrees = new UniformGroup({ uGrow: vec(0, 0, 0, 0), uGrid: vec(0, 0, 1, 0), uCount: vec(0, 0), uDense: f32(1), uDark: f32(0) });
   const [shade, light] = [1, 0].map((value) => new UniformGroup({ uShade: f32(value) })) as [UniformGroup, UniformGroup];
   const look = new UniformGroup({ uLines: vec(0, 0, 0, 1), uWide: vec(RAIL.wide, RAIL.least) });
   let atlas: TextureSource = tableOf(new Uint8Array([128, 128, 128, 0]), 1, 1);
@@ -345,7 +345,7 @@ export function* createScenery(basis: Basis, pictures: Pictures): Generator<void
   }
 
   /** Lays the grid of the trees over the view. Its places belong to the land, so nothing moves with the camera. `dense` is how many of the young ones are there. */
-  function plantTrees({ left, top, width, height }: Area, levels: readonly number[], dense: number): void {
+  function plantTrees({ left, top, width, height }: Area, levels: readonly number[], dense: number, shadows: number): void {
     const finest = Math.max(levels.findLastIndex((level) => level > 0), 0);
     const apart = APART / 2 ** finest;
     // Tall ones below the view still show, and so do shadows from the left.
@@ -356,6 +356,7 @@ export function* createScenery(basis: Basis, pictures: Pictures): Generator<void
     (uniforms.uCount as Float32Array).set([lower - upper, 0]);
     (uniforms.uGrow as Float32Array).set(levels);
     uniforms.uDense = dense;
+    uniforms.uDark = 0.5 * shadows;
     batch.instanceCount = Math.ceil(((last - first) * (lower - upper)) / BATCH);
   }
 
@@ -390,8 +391,8 @@ export function* createScenery(basis: Basis, pictures: Pictures): Generator<void
         } else if (listedFor && !isIn(area, { at: { x: listedFor.area.left + listedFor.area.width / 2, y: listedFor.area.top + listedFor.area.height / 2 }, reach: 0 })) settled = 0;
         const woods = [see('trees'), see('singleTrees'), graphics.trees < 1 ? 0 : see('youngTrees')].slice(0, LEVELS);
         trees.visible = graphics.trees > 0 && woods[0]! > 0;
-        treeShades.visible = trees.visible && graphics.shadows;
-        if (trees.visible) plantTrees(area, woods, Math.min(graphics.trees * 0.75, 1));
+        treeShades.visible = trees.visible && graphics.shadows && share('treeShadows', scale) > 0;
+        if (trees.visible) plantTrees(area, woods, Math.min(graphics.trees * 0.75, 1), share('treeShadows', scale));
       }
       const settling = settled * settled * (3 - 2 * settled);
       (grow.uniforms.uGrow as Float32Array).set([see('houses') * settling, see('industry') * settling, plan, Math.min(1, RIVERS_WIDEST / scale)]);

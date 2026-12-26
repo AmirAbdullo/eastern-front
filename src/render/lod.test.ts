@@ -4,7 +4,7 @@ import { share, type LodName } from './lod';
 describe('what shows at which zoom', () => {
   // The names of towns fade by themselves, in names.ts.
   const names: readonly LodName[] = [
-    'stateBorders', 'provinceBorders', 'rivers', 'lanes', 'mainRails', 'rails', 'ties', 'footprints', 'houses', 'detail', 'trees', 'singleTrees', 'youngTrees', 'industry', 'smallModels', 'counters', 'counterBase', 'formations',
+    'stateBorders', 'provinceBorders', 'rivers', 'lanes', 'mainRails', 'rails', 'ties', 'footprints', 'houses', 'detail', 'trees', 'singleTrees', 'youngTrees', 'treeShadows', 'industry', 'smallModels', 'counters', 'counterBase', 'formations',
   ];
   /** Scales in steps that are as small as those of a slow zoom. */
   const scales = Array.from({ length: 1200 }, (_, i) => 0.1 * 1.0033 ** i);

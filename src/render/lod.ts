@@ -30,6 +30,8 @@ const table = {
   trees: { from: [1.3, 1.8] },
   singleTrees: { from: [1.4, 2.2] },
   youngTrees: { from: [2.6, 4] },
+  /** Shadows of trees. Before, they are not even a pixel long. */
+  treeShadows: { from: [1.9, 2.7] },
   industry: { from: [1.3, 1.9] },
   smallModels: { to: [0.43, 0.49] },
   counters: { from: [0.43, 0.49] },
