@@ -1,4 +1,5 @@
 import { GlProgram } from 'pixi.js';
+import { lights } from '../sky';
 
 /*
  * What the programs of the graphics card share. A program picks the parts it needs. All of them are handed the same groups of
@@ -59,6 +60,7 @@ ${scales}`;
 export const sky = `
 uniform float uDay;
 uniform float uPhase;
+uniform float uHome;
 uniform float uNight;
 uniform vec3 uSun;
 uniform float uSunTan;
@@ -72,6 +74,22 @@ uniform float uTime;
 uniform float uShadows;
 uniform float uWater;
 uniform float uClouds;
+`;
+
+const triple = (color: readonly number[]): string => `vec3(${color.map((part) => part.toFixed(3)).join(', ')})`;
+
+/**
+ * The time of the day at a place, for programs that have `sky`. `across` is where it lies, as a share of the width of the world:
+ * `(vAt.x + uOrigin.x) / uMap.x`. The world is cut once, so its whole width is one day. `nightAt` is 0 by day and 1 in the
+ * darkest night. `daylight` is the light that dusk and night leave. Only the composite uses it, for all of the ground at once.
+ */
+export const daylight = `
+float noonAt(float across) { return -cos(6.2831853 * (uPhase + across - uHome)); }
+float nightAt(float across) { return uNight * (1.0 - smoothstep(-0.55, 0.12, noonAt(across))); }
+vec3 daylight(float across) {
+  float low = uNight * (1.0 - smoothstep(0.1, 0.62, noonAt(across)));
+  return mix(mix(vec3(1.0), ${triple(lights.dusk)}, low), ${triple(lights.night)}, nightAt(across));
+}
 `;
 
 /** Between the colors of the screen, linear light, and OKLab, where distances are as large as they look. */
