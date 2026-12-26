@@ -1,7 +1,6 @@
 import { campaignRules } from '../../data/campaigns/campaignRules';
 import settings from '../../data/settings.json';
 import { loadMap } from '../../data/map';
-import { locate } from '../../data/map/projection';
 import { strategicWeights } from '../../data/strategicAi';
 import { playTick } from '../ai/strategic';
 import { count } from '../analytics';
@@ -14,7 +13,7 @@ import {
   areEnemies, areFriends, armyIn, createCampaign, dayOf, isThere, neighborsOf, onGround, provinceDef, regionOf, sharesVictory, suppliedProvinces,
   ticksPerDay,
 } from '../core/campaign/world';
-import { heightOf, liesInSnow } from '../render/battle/season';
+import { heightOf, liesInSnow, placeOn } from '../render/battle/season';
 import type { Point } from '../core/hex';
 import { createCampaignPanel, type News, type Tool } from '../render/campaignPanel';
 import { countDays, countFront, countUnits, dateOf, groupName, leanPercent, meanOrg, shortDate, splitText, totalHp } from '../render/campaignText';
@@ -290,6 +289,8 @@ document.addEventListener('visibilitychange', () => document.hidden && save());
 let frame = 0;
 /** What the panel was last told about the zoom. */
 let far = false;
+/** The camera has just come to rest, so another thing may lie under the mouse. */
+let cameraRests = false;
 const steering = listenForSteering({
   ready: () => !screen.hidden && player !== null && !document.querySelector('dialog[open]'),
   atEdge: scrollsAtEdge,
@@ -309,7 +310,7 @@ const viewport = createViewport(
     rested() {
       // From far away the panel is about states, and close up about provinces.
       if (far !== isFar(viewport.camera)) refresh();
-      pointer.again();
+      cameraRests = true;
     },
   },
 );
@@ -358,6 +359,11 @@ function redraw(): void {
       now,
     );
     placeMark();
+    // Only now: pieces are found where the last picture shows them.
+    if (cameraRests) {
+      cameraRests = false;
+      pointer.again();
+    }
     if (moving || !settled || more) redraw();
   });
 }
@@ -808,7 +814,7 @@ function prepareMatch(): void {
     title: t('battle.title', { region: placeName(province) }),
     place: placeName(province),
     date: dateOf(campaign.tick, world),
-    snow: liesInSnow(dayOf(world, campaign.tick), locate(centerOf(province).x, centerOf(province).y), heightOf(provinceDef(world, province).terrain)),
+    snow: liesInSnow(dayOf(world, campaign.tick), placeOn(shapes.origin, centerOf(province)), heightOf(provinceDef(world, province).terrain)),
     attacks: side === attacker,
     player: side,
     state: campaign.hexBattle!.state,
