@@ -21,7 +21,7 @@ const watchCamera = `(() => {
   const proto = WebGL2RenderingContext.prototype;
   // Weak, or this script would keep everything of a lost graphics card in memory, and it would look like a leak of the game.
   const names = new WeakMap(), values = new WeakMap();
-  let latest = null;
+  let latest = null, composite = null;
   const { getUniformLocation } = proto;
   proto.getUniformLocation = function (program, name) {
     const spot = getUniformLocation.call(this, program, name);
@@ -41,6 +41,8 @@ const watchCamera = `(() => {
         const own = values.get(known.program);
         own[known.name] = [...list];
         if (own.uOrigin && own.uTransformMatrix) latest = own;
+        // The one that puts the picture together, and bends it
+        if (known.name === 'uSheet') composite = own;
       }
       return real.call(this, spot, ...rest);
     };
@@ -50,7 +52,19 @@ const watchCamera = `(() => {
     if (!latest?.uPixel) return null;
     const [t, w, scale] = [latest.uTransformMatrix, latest.uWorldTransformMatrix ?? [1, 0, 0, 0, 1, 0, 0, 0, 1], 1 / latest.uPixel[0]];
     const grown = (t[0] * w[0]) / scale;
-    return { scale, x: (t[6] * w[0] + w[6]) / grown, y: (t[7] * w[4] + w[7]) / grown, origin: latest.uOrigin };
+    // While the world is bent, the picture that this program draws into is larger than the map on the screen, by as much on each side.
+    const [across, down] = [0, 4].map((i) => 2 / Math.abs(latest.uProjectionMatrix[i]) / grown);
+    const { width, height } = document.querySelector('#campaign .map').getBoundingClientRect();
+    const [x, y] = [(t[6] * w[0] + w[6]) / grown - (across - width) / 2, (t[7] * w[4] + w[7]) / grown - (down - height) / 2];
+    // As in render/camera.ts, without what is behind the horizon
+    const bend = composite?.uBend?.[0] ?? 0;
+    const toScreen = (point) => {
+      const [dx, dy] = [(point.x - latest.uOrigin[0]) * scale + x - width / 2, (point.y - latest.uOrigin[1]) * scale + y - height / 2];
+      const far = Math.hypot(dx, dy) * bend;
+      const share = far > 0 ? Math.sin(Math.min(far, Math.PI / 2)) / far : 1;
+      return { x: width / 2 + dx * share, y: height / 2 + dy * share };
+    };
+    return { scale, x, y, bend, toScreen, origin: latest.uOrigin };
   };
 })();`;
 
