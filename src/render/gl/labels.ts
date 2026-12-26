@@ -5,6 +5,7 @@ import type { Point } from '../../core/hex';
 import { t } from '../../text';
 import { landsOf, type Land } from '../overview';
 import { boxOf, isInside, type WorldShapes } from '../regionShapes';
+import { spreadOver, type Room } from './spread';
 
 /* Names as in a printed atlas: spaced capitals that follow the shape of the country, and seas in italics. */
 
@@ -19,6 +20,8 @@ export interface MapLabel {
   readonly scale: number;
   /** Height of the letters. */
   readonly size: number;
+  /** It shows only when another name with letters of this height has become too large to read. */
+  readonly instead?: number;
 }
 
 /** A line that bends once: y = a x² + b x + c, along an axis that is turned. */
@@ -30,14 +33,7 @@ interface Spine {
   readonly thick: number;
 }
 
-/** Spots all over a piece of land, on a grid. */
-interface Spots {
-  readonly points: readonly Point[];
-  readonly step: number;
-  readonly has: (at: Point) => boolean;
-}
-
-function spotsOf(shapes: WorldShapes, ids: readonly string[]): Spots {
+function spotsOf(shapes: WorldShapes, ids: readonly string[]): Room {
   const parts = ids.map((id) => shapes.regions.get(id)!);
   const boxes = parts.map(boxOf);
   const [left, top] = [Math.min(...boxes.map(({ x }) => x)), Math.min(...boxes.map(({ y }) => y))];
@@ -107,7 +103,7 @@ function fit(text: string, natural: number, { thick, long }: Spine): { size: num
 }
 
 /** Tries the whole land and parts of it, along its length and flat, and takes the largest name that stays inside. */
-function bestSpine(spots: Spots, text: string, natural: number): Spine | null {
+function bestSpine(spots: Room, text: string, natural: number): Spine | null {
   const { points, step, has } = spots;
   if (points.length < 6) return null;
   const turn = turnOf(points);
@@ -225,32 +221,56 @@ export function textureOf(canvas: HTMLCanvasElement): Texture {
 const COUNTRY = `400 SIZE ${SERIF}`;
 const SEA = `italic 400 SIZE ${SERIF}`;
 
-const known = new Map<string, MapLabel | null>();
+/** The name of a sea, or all names of a piece of land: the first one is the large one. */
+const known = new Map<string, readonly MapLabel[]>();
+/** Smaller names of very large countries. All of one country are the same picture, which stays when its borders move. */
+const repeated = new Map<string, { readonly texture: Texture; readonly scale: number; readonly width: number }>();
 
 /** Forgets all pictures of names, because the fonts have arrived. */
 export function forgetLabels(): void {
-  for (const label of known.values()) label?.texture.destroy(true);
+  for (const [label] of known.values()) label?.texture.destroy(true);
+  for (const { texture } of repeated.values()) texture.destroy(true);
   known.clear();
+  repeated.clear();
+}
+
+/** Letters of a repeated name, in map units, and the room between them. */
+const AGAIN = 66;
+const AGAIN_SPACING = AGAIN * 0.42;
+/** A country with letters as large as this gets them. Those of others can still be read where armies fight. */
+const HUGE = 130;
+
+function repeatsOf(room: Room, text: string, natural: number, instead: number): MapLabel[] {
+  let again = repeated.get(text);
+  if (!again) {
+    const width = natural * AGAIN + AGAIN_SPACING * (text.length - 1);
+    again = { width, ...engrave(text, COUNTRY, AGAIN, AGAIN_SPACING, { turn: 0, bend: 0, long: width }, '#fbf4e2', halos.country) };
+    repeated.set(text, again);
+  }
+  const { texture, scale, width } = again;
+  return spreadOver(room, width, AGAIN).map((at, i) => ({ key: `${text} ${i}`, texture, at, scale, size: AGAIN, instead }));
 }
 
 const keyOf = (shapes: WorldShapes, { side, ids }: Land): string => `${shapes.width} ${side} ${ids.toSorted().join()}`;
 
-/** The name of a country over its land, or null when there is no room. Land that did not change keeps the picture it had. */
-function labelOf(shapes: WorldShapes, land: Land): MapLabel | null {
+/** The names of a country over its land, or none when there is no room. Land that did not change keeps the picture it had. */
+function labelsOf(shapes: WorldShapes, land: Land): readonly MapLabel[] {
   const key = keyOf(shapes, land);
-  let label = known.get(key);
-  if (label === undefined) {
+  let labels = known.get(key);
+  if (labels === undefined) {
     const text = t(`side.${land.side}`).toUpperCase();
     const natural = advances(text, COUNTRY).reduce((sum, part) => sum + part, 0);
-    const spine = bestSpine(spotsOf(shapes, land.ids), text, natural);
-    if (!spine) label = null;
+    const room = spotsOf(shapes, land.ids);
+    const spine = bestSpine(room, text, natural);
+    if (!spine) labels = [];
     else {
       const { size, spacing } = fit(text, natural, spine);
-      label = { key, at: spine.at, size, ...engrave(text, COUNTRY, size, spacing, spine, '#fbf4e2', halos.country) };
+      const label = { key, at: spine.at, size, ...engrave(text, COUNTRY, size, spacing, spine, '#fbf4e2', halos.country) };
+      labels = [label, ...(size < HUGE ? [] : repeatsOf(room, text, natural, size))];
     }
-    known.set(key, label);
+    known.set(key, labels);
   }
-  return label;
+  return labels;
 }
 
 const namedLands = (state: CampaignState, shapes: WorldShapes, world: World): readonly Land[] =>
@@ -263,7 +283,7 @@ export function* prepareLabels(state: CampaignState, shapes: WorldShapes, world:
     yield;
   }
   for (const land of namedLands(state, shapes, world)) {
-    labelOf(shapes, land);
+    labelsOf(shapes, land);
     yield;
   }
 }
@@ -271,8 +291,8 @@ export function* prepareLabels(state: CampaignState, shapes: WorldShapes, world:
 export function countryLabels(state: CampaignState, shapes: WorldShapes, world: World): MapLabel[] {
   const lands = namedLands(state, shapes, world);
   const used = new Set(lands.map((land) => keyOf(shapes, land)));
-  const labels = lands.map((land) => labelOf(shapes, land)).filter((label) => label !== null);
-  for (const [key, label] of known) {
+  const labels = lands.flatMap((land) => labelsOf(shapes, land));
+  for (const [key, [label]] of known) {
     if (key.startsWith('sea') || used.has(key)) continue;
     label?.texture.destroy(true);
     known.delete(key);
@@ -286,11 +306,11 @@ function seaLabel(shapes: WorldShapes, id: string): MapLabel | null {
   const at = shapes.place(lon, lat);
   if (at.x < 0 || at.y < 0 || at.x > shapes.width || at.y > shapes.height) return null;
   const key = `sea ${id}`;
-  let label = known.get(key);
+  let label = known.get(key)?.[0];
   if (!label) {
     const spine = { turn: (turn * Math.PI) / 180, bend: size * 0.25, long: size * 8 };
     label = { key, at, size, ...engrave(t(`sea.${id}`), SEA, size, size * 0.16, spine, 'rgba(220, 237, 240, 0.86)', halos.sea) };
-    known.set(key, label);
+    known.set(key, [label]);
   }
   return { ...label, at };
 }

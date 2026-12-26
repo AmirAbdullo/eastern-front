@@ -118,6 +118,8 @@ export function createNames(bakery: Bakery): Names {
   large.addChild(seas, countries);
   let from: readonly unknown[] = [];
   const shown = new Map<string, Shown>();
+  /** Which name each sprite of a country or a sea shows. */
+  const written = new WeakMap<object, MapLabel>();
 
   const widthOf = (text: string, style: Style): number => {
     const key = `${style} ${text}`;
@@ -211,12 +213,13 @@ export function createNames(bakery: Bakery): Names {
 
   function putAll(container: Container, labels: readonly MapLabel[]): void {
     for (const old of container.removeChildren()) old.destroy();
-    for (const { texture, at, scale, size } of labels) {
+    for (const label of labels) {
+      const { texture, at, scale } = label;
       const sprite = new Sprite(texture);
       sprite.anchor.set(0.5);
       sprite.position.set(at.x, at.y);
       sprite.scale.set(scale);
-      sprite.label = String(size);
+      written.set(sprite, label);
       container.addChild(sprite);
     }
   }
@@ -240,12 +243,15 @@ export function createNames(bakery: Bakery): Names {
       const changed = now.some((part, i) => part !== from[i]);
       if (changed) putAll(countries, countryLabels(state, shapes, world));
       from = now;
-      // Close up the land is what counts, and the names of countries are only a breath on it.
-      const close = 1 - 0.75 * smooth(0.42, 0.78, scale);
+      // Close up the land is what counts, and the names of countries are paler on it. They still have to be read: far behind a
+      // front, they say whose land it is.
+      const close = 1 - 0.5 * smooth(0.42, 0.78, scale);
       for (const [container, most] of [[seas, 0.85], [countries, close]] as const) {
         for (const sprite of container.children) {
-          const pixels = Number(sprite.label) * scale;
-          sprite.alpha = smooth(6.5, 11, pixels) * (1 - smooth(75, 170, pixels)) * most;
+          const { size, instead } = written.get(sprite)!;
+          const pixels = size * scale;
+          const turn = instead === undefined ? 1 : smooth(75, 170, instead * scale);
+          sprite.alpha = smooth(6.5, 11, pixels) * (1 - smooth(75, 170, pixels)) * most * turn;
           sprite.visible = sprite.alpha > 0.01;
         }
       }

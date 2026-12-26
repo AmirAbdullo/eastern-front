@@ -1,6 +1,6 @@
 /*
- * Rails and towns, which only look good and never count for the rules. scripts/map/rails.mjs writes both files. (Package D draws
- * them. So far nothing does.)
+ * Rails and towns, which only look good and never count for the rules. scripts/map/rails.mjs writes both files, and
+ * gl/scenery.ts and gl/towns.ts draw them.
  */
 import { decodeLine } from './lines';
 

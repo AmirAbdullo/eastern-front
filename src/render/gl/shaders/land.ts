@@ -341,8 +341,12 @@ void main() {
   float narrow = mix(1.0, 0.7, white);
   float soft = max(1.0 - smoothstep(0.0, narrow, away.x / uWash.x), 0.85 * (1.0 - smoothstep(0.0, 0.6 * narrow, inland / uWash.x)));
   float rim = 1.0 - smoothstep(0.0, uWash.z, away.y);
-  // On snow the borders of states are inked as well, so nobody has to look far for whose it is.
-  float hold = max(max(edge, soft * uWash.y), white * 0.52 * rim * rim);
+  // A little red turns green land to leather and snow to candy, so of red they take less than of other colors.
+  float reddish = smoothstep(0.5, 0.8, country.y / max(length(country.yz), 0.0001));
+  // On snow the borders of states are inked as well, so nobody has to look far for whose it is. In a red country they always are,
+  // because its land shows so little of it. From far away they would be so close together that snow turns pink.
+  float inked = max(white * mix(0.52, 0.42, smoothstep(2.5, 5.0, uPixel)), 0.34 * reddish);
+  float hold = max(max(edge, soft * uWash.y), inked * rim * rim);
   // Inside, the land has its own color, only that the kinds of land differ a little less. Snow stays white: there the country is
   // in its bands and lines.
   const vec2 plain = vec2(${f(plainA)}, ${f(plainB)});
@@ -350,17 +354,15 @@ void main() {
   float desert = min(b.y + rocks * arid, 1.0) * (1.0 - white);
   vec2 own = mix(plain * uTint.w + (lab.yz - plain) * uTint.z, lab.yz, max(white, desert));
   float pale = smoothstep(0.5, 0.68, lab.x);
-  // A little red turns green land to leather and snow to candy, so of red they take less than of other colors.
-  float reddish = smoothstep(0.5, 0.8, country.y / max(length(country.yz), 0.0001));
   // A wood in frost is gray and half dark, so it can take more of a color than the white fields around it.
-  float dye = (uTint.x + uEdge.y * rim) * (1.0 - 0.25 * woods) * (1.0 - 0.2 * pale) * (1.0 - mix(0.38, 0.72, reddish) * white * (1.0 - 0.8 * woods));
+  float dye = (uTint.x + uEdge.y * rim) * (1.0 - 0.25 * woods) * (1.0 - 0.2 * pale) * (1.0 - mix(0.28, 0.72, reddish) * white * (1.0 - 0.8 * woods));
   dye *= (1.0 - reddish * (0.1 + 0.16 * pale + 0.2 * woods * (1.0 - white))) * (1.0 - 0.8 * desert) * (1.0 - 0.45 * reddish * white * woods);
   // A dark blue needs more of itself to be seen on a green meadow.
   dye *= 1.0 + 0.6 * smoothstep(0.0, 0.05, -country.z) * smoothstep(0.5, 0.38, country.x) * (1.0 - 0.7 * white);
   // Blue over young green would be the color of a lagoon.
   dye *= 1.0 + 0.35 * smoothstep(0.02, 0.06, -lab.y) * smoothstep(0.0, 0.04, -country.z) * (1.0 - white);
   // Red over young green is only mud. In spring the land may be green, whoever has it: the bands say the rest.
-  dye *= 1.0 - 0.55 * reddish * smoothstep(0.005, 0.045, -lab.y) * (1.0 - white) * (1.0 - 0.6 * woods);
+  dye *= 1.0 - 0.45 * reddish * smoothstep(0.005, 0.045, -lab.y) * (1.0 - white) * (1.0 - 0.6 * woods);
   // The breath of a red on snow is ivory, because a paler red is only pink. A wood in frost gets the same, and looks like bare twigs.
   // Over fields and steppe it is the red of clay: brick on gold would be salmon.
   float clay = reddish * mix(smoothstep(0.0, 0.03, country.z), 0.6, white);
