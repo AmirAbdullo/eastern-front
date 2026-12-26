@@ -10,7 +10,7 @@ void main() { color = vec4(texelFetch(uRegions, ivec2(vValue, 0), 0).r, texelFet
 
 /**
  * How close borders and enemies are: looks around every pixel and counts whose land it sees. That gives a soft edge
- * along every border at any zoom, and it is right at once when a region changes hands. In alpha it does the same for states.
+ * along every border at any zoom, and it is right at once when a region changes hands.
  */
 export const fieldProgram = () => program('field', plainVertex, `
 in vec2 vAt;
@@ -20,26 +20,24 @@ uniform vec2 uSize;
 uniform float uReach;
 out vec4 color;
 void main() {
-  vec3 here = texture(uOwner, vAt).rgb;
-  int own = int(here.r * 255.0 + 0.5);
-  float same = 0.0, state = 0.0, all = 0.0, foe = 0.0, ours = 0.0;
+  float here = textureLod(uOwner, vAt, 0.0).r;
+  int own = int(here * 255.0 + 0.5);
+  float same = 0.0, all = 0.0, foe = 0.0, ours = 0.0;
   for (int i = 0; i < 44; i++) {
     float r = sqrt((float(i) + 0.5) / 44.0);
     float turn = float(i) * 2.39996;
     vec2 to = vAt + vec2(cos(turn), sin(turn)) * r * uReach / uSize;
-    vec3 seen = texture(uOwner, to).rgb;
-    int other = int(seen.r * 255.0 + 0.5);
+    int other = int(textureLod(uOwner, to, 0.0).r * 255.0 + 0.5);
     float weight = 1.15 - r;
     if (other == 255) continue;
     all += weight;
-    state += weight * step(distance(here.gb, seen.gb), 0.002);
     if (other == own) { same += weight; continue; }
     float war = texelFetch(uWars, ivec2(own, other), 0).r;
     foe += weight * step(0.25, war);
     ours += weight * step(0.75, war);
   }
   all = max(all, 0.001);
-  color = vec4(same / all, foe / all, ours / all, state / all);
+  color = vec4(same / all, foe / all, ours / all, 1.0);
 }
 `);
 
@@ -72,13 +70,13 @@ in vec2 vAt;
 ${LOOK}
 out vec4 color;
 void main() {
-  vec3 here = texture(uOwner, vAt).rgb;
+  vec3 here = textureLod(uOwner, vAt, 0.0).rgb;
   vec2 found = vec2(uReach);
   vec3 left = here, right = here;
   for (int i = 1; i <= ${MOST_STEPS}; i++) {
     float away = float(i) * ${SPAN}.0;
     if (away - 1.0 > found.x) break;
-    vec3 a = texture(uOwner, vAt - vec2(away / uSize.x, 0.0)).rgb, b = texture(uOwner, vAt + vec2(away / uSize.x, 0.0)).rgb;
+    vec3 a = textureLod(uOwner, vAt - vec2(away / uSize.x, 0.0), 0.0).rgb, b = textureLod(uOwner, vAt + vec2(away / uSize.x, 0.0), 0.0).rgb;
     found = min(found, mix(vec2(uReach), vec2(away - 1.0), max(parted(left, a), parted(right, b))));
     left = a;
     right = b;
@@ -93,15 +91,15 @@ uniform sampler2D uAcross;
 ${LOOK}
 out vec4 color;
 void main() {
-  vec3 up = texture(uOwner, vAt).rgb, down = up;
-  vec2 found = texture(uAcross, vAt).rg * uReach;
+  vec3 up = textureLod(uOwner, vAt, 0.0).rgb, down = up;
+  vec2 found = textureLod(uAcross, vAt, 0.0).rg * uReach;
   for (int i = 1; i <= ${MOST_STEPS}; i++) {
     float away = float(i) * ${SPAN}.0;
     if (away - 1.0 > found.x) break;
     vec2 to = vec2(0.0, away / uSize.y);
-    vec3 a = texture(uOwner, vAt - to).rgb, b = texture(uOwner, vAt + to).rgb;
+    vec3 a = textureLod(uOwner, vAt - to, 0.0).rgb, b = textureLod(uOwner, vAt + to, 0.0).rgb;
     found = min(found, mix(vec2(uReach), vec2(away - 1.0), max(parted(up, a), parted(down, b))));
-    vec2 beside = min(texture(uAcross, vAt - to).rg, texture(uAcross, vAt + to).rg) * uReach;
+    vec2 beside = min(textureLod(uAcross, vAt - to, 0.0).rg, textureLod(uAcross, vAt + to, 0.0).rg) * uReach;
     found = min(found, sqrt(beside * beside + away * away));
     up = a;
     down = b;

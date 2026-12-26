@@ -118,7 +118,7 @@ export function* groundShapes({ shapes, coasts: shores }: Basis): Generator<Step
 export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictures, relief: Relief): Generator<Step, MapLayer> {
   const { shapes, surface: onSurface, drawing: onDrawing } = basis;
   const { regionFill, rivers, edges, borderLines, abroadLines, coasts } = made;
-  const { tiles, sea: depth, coast: shore } = pictures;
+  const { sea: depth, coast: shore } = pictures;
   const ids = [...shapes.provinces.keys()];
   const numberOf = new Map(ids.map((id, i) => [id, i + 1]));
 
@@ -175,12 +175,12 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
   let across = RenderTexture.create({ width: 4, height: 4, scaleMode: 'nearest' });
   let distance = RenderTexture.create({ width: 4, height: 4, scaleMode: 'linear' });
   const landState = new UniformGroup({
-    uFieldArea: vec(0, 0, 1, 1), uTint: vec(0, 0, 1, 0), uEdge: vec(0, 0), uWash: vec(1, 0, 0), uPull: f32(0), uBand: f32(1), uRelief: f32(1), uReady: vec(0, 0), uPulse: f32(1),
+    uFieldArea: vec(0, 0, 1, 1), uTint: vec(0, 0, 1, 0), uEdge: vec(0, 0), uWash: vec(1, 0, 0), uPull: f32(0), uBand: f32(1), uRelief: f32(1), uReady: vec(0, 0, 0, 0), uLayers: f32(3), uInsetArea: vec(...pictures.insetArea),
     uStripes: vec(occupied.apart, occupied.wide, occupied.share, occupied.step),
   });
   const landLook = {
     ...onSurface.shared, landState, uSlopes: pictures.slopes, uHeights: pictures.heights, uBiomesA: pictures.biomesA, uBiomesB: pictures.biomesB,
-    uClimate: pictures.climate, uHorizon: relief.source, uCoast: shore, uTiles: tiles, uField: field.source, uDistance: distance.source, uRegions: regionTable, uCountries: countryTable,
+    uClimate: pictures.climate, uHorizon: relief.source, uCoast: shore, uNoise: pictures.noise, uDetail: pictures.detail, uInset: pictures.inset, uField: field.source, uDistance: distance.source, uRegions: regionTable, uCountries: countryTable,
   };
   const landShader = new Shader({ glProgram: landProgram(), resources: landLook });
   const [dry, dryMask] = basis.onLand(onSurface);
@@ -359,7 +359,7 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
     surface,
     drawing,
     glow,
-    update(scene, { renderer, time, timing, area, pixel, graphics }) {
+    update(scene, { renderer, timing, area, pixel, graphics }) {
       const { state, camera: { scale }, player, focus, selected } = scene;
       const now = [state.holders, state.owners, state.homes, state.wars, player];
       if (!lanes) drawLanes(scene);
@@ -394,14 +394,15 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
       banks.mesh.visible = scale > 0.45;
       lanes!.uniforms.uColor4[3] = 0.1 + 0.4 * smooth(0.2, 0.7, scale);
 
-      landState.uniforms.uPulse = time === null ? 0 : 1;
       // From far away it is a political map, and close up mostly land.
       const { inside, edge, state: stateEdge, line, keep, common, pull, edgePull, band, reach, wash, relief: steeper } = zoomLook(scale);
       landState.uniforms.uTint.set([inside, pull, keep, common]);
       landState.uniforms.uWash.set([reach, wash, line]);
       landState.uniforms.uEdge.set([edge, stateEdge]);
       [landState.uniforms.uPull, landState.uniforms.uBand, landState.uniforms.uRelief] = [edgePull, band, steeper];
-      landState.uniforms.uReady.set([pictures.ready.slopes, relief.ready]);
+      const { slopes, detail, inset } = pictures.ready;
+      landState.uniforms.uReady.set([slopes, relief.ready, graphics.detail > 0 ? detail : 0, inset]);
+      landState.uniforms.uLayers = graphics.detail;
 
       const where = Object.values(area).join();
       if (!changed && where === seen) return said;

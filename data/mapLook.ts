@@ -23,7 +23,7 @@ export interface Seasons {
 
 /** See `turning` for when which of them shows. */
 export const palette: Readonly<Record<Biome, Seasons>> = {
-  conifer: { spring: '#36553f', summer: '#2f4c37', autumn: '#344a36', winter: '#2f4236', snow: '#7f969c' },
+  conifer: { spring: '#36553f', summer: '#2f4c37', autumn: '#344a36', winter: '#2f4236', snow: '#68878c' },
   broadleaf: { spring: '#5f7d3c', summer: '#3d572b', autumn: '#7d562a', winter: '#574d3c', snow: '#a3b1b8' },
   fields: { spring: '#74964a', summer: '#878a4a', autumn: '#94793f', winter: '#887d5d', snow: '#dde4ea' },
   steppe: { spring: '#8f9c55', summer: '#a08f52', autumn: '#a18a53', winter: '#9e8d65', snow: '#dfe5e9' },
@@ -83,7 +83,7 @@ export const patches = {
 
 export const mud: Readonly<Partial<Record<Biome, string>>> = { fields: '#66513b', steppe: '#75603f', broadleaf: '#5b4a35' };
 
-export const snow = { peak: '#e9eef2', shade: '#93a8c4', wetEdge: '#8f9088' } as const;
+export const snow = { peak: '#e9eef2', shade: '#93a8c4', crown: '#5d7b78', wetEdge: '#8f9088' } as const;
 
 /**
  * How a country colors its land, at five zooms. In between, mix over the logarithm of the scale; beyond them, keep the last one.
@@ -118,9 +118,9 @@ export interface ZoomLook {
 export const zooms: readonly [world: ZoomLook, ...ZoomLook[]] = [
   { scale: 0.16, inside: 0.62, edge: 0.84, state: 0.05, line: 8, keep: 0.5, common: 0.5, pull: 0.75, edgePull: 0.82, band: 17, reach: 52, wash: 0.6, relief: 7 },
   { scale: 0.3, inside: 0.54, edge: 0.84, state: 0.06, line: 10, keep: 0.55, common: 0.7, pull: 0.6, edgePull: 0.82, band: 20, reach: 70, wash: 0.64, relief: 6 },
-  { scale: 0.5, inside: 0.42, edge: 0.84, state: 0.1, line: 13, keep: 0.6, common: 0.9, pull: 0.48, edgePull: 0.82, band: 22, reach: 90, wash: 0.65, relief: 6 },
-  { scale: 0.8, inside: 0.36, edge: 0.84, state: 0.14, line: 16, keep: 0.62, common: 0.95, pull: 0.45, edgePull: 0.82, band: 26, reach: 120, wash: 0.7, relief: 6 },
-  { scale: 3, inside: 0.31, edge: 0.84, state: 0.16, line: 28, keep: 0.68, common: 0.95, pull: 0.4, edgePull: 0.8, band: 40, reach: 160, wash: 0.65, relief: 8 },
+  { scale: 0.5, inside: 0.5, edge: 0.84, state: 0.1, line: 13, keep: 0.6, common: 0.9, pull: 0.48, edgePull: 0.82, band: 22, reach: 90, wash: 0.65, relief: 6 },
+  { scale: 0.8, inside: 0.46, edge: 0.84, state: 0.14, line: 16, keep: 0.62, common: 0.95, pull: 0.45, edgePull: 0.82, band: 26, reach: 120, wash: 0.7, relief: 6 },
+  { scale: 3, inside: 0.42, edge: 0.84, state: 0.16, line: 28, keep: 0.68, common: 0.95, pull: 0.4, edgePull: 0.8, band: 40, reach: 160, wash: 0.65, relief: 8 },
 ];
 
 /** What all land in the green half of the year has in common. */
@@ -210,7 +210,7 @@ export const river = { color: '#3a6875', ice: '#a9bcc6', freezes: -4 } as const;
  * (OKLab x 100, see mapLook.test.ts). They need not go with white text, unlike those of the counters in look.ts.
  */
 export const mapColors: Readonly<Record<string, string>> = {
-  germany: '#344965', ussr: '#a72f2f', uk: '#783261', usa: '#537115', france: '#4365ae', italy: '#207d71', japan: '#c27f1b',
+  germany: '#2f4a72', ussr: '#a72f2f', uk: '#6c2c55', usa: '#537115', france: '#4365ae', italy: '#207d71', japan: '#c27f1b',
   china: '#93a160', poland: '#715391', czechoslovakia: '#368794', austria: '#ac7d54', hungary: '#629257', romania: '#b99232', bulgaria: '#774371',
   yugoslavia: '#6f6ea2', greece: '#559ac3', albania: '#955542', finland: '#877db5', sweden: '#9f9858', norway: '#84506e', denmark: '#ab6139',
   netherlands: '#c07425', belgium: '#9d9d59', estonia: '#578a90', latvia: '#805854', lithuania: '#80946d', luxembourg: '#866082', slovakia: '#588fb8',
