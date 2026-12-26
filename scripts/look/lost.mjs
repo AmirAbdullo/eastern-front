@@ -16,6 +16,7 @@ await withChrome(async (open) => {
   const page = await open(url, { size: [1920, 1080], storage: { 'eastern-front.campaign': save, 'eastern-front.graphics': JSON.stringify({ v: 1, preset: 'high', own: {} }) } });
   await page.goOn();
   await goTo(page, [32, 54.8], 0.8);
+  await page.rest();
   const shot = async (name) => {
     await page.shot(folder, name);
     return createHash('sha1').update(readFileSync(join(folder, `${name}.png`))).digest('hex');
@@ -30,7 +31,7 @@ await withChrome(async (open) => {
     await page.shot(folder, `lost-${turn}-plain`);
     await page.until("document.querySelector('#campaign .map.is-clear') !== null && document.querySelector('canvas.gl-map') !== window.old", 'the map after the loss', 40_000);
     const seconds = ((Date.now() - start) / 1000).toFixed(1);
-    await sleep(3000);
+    await page.rest();
     const same = await shot(`lost-${turn}`) === before;
     console.log(`loss ${turn}: back after ${seconds} s, the same picture: ${same}`);
     if (turn === 1 && !same) process.exitCode = 1;

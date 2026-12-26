@@ -145,6 +145,18 @@ export async function withChrome(work, seconds = 300) {
         mkdirSync(resolve(folder), { recursive: true });
         writeFileSync(join(resolve(folder), `${name}.png`), Buffer.from(data, 'base64'));
       },
+      /**
+       * Until the picture has stayed the same for three seconds: woods, houses and fine slopes are made or loaded only once the
+       * map is close. A map that moves by itself never stays the same, so there it waits for all of `ms`.
+       */
+      async rest(ms = 15_000) {
+        let [last, since] = ['', Date.now()];
+        for (const end = Date.now() + ms; Date.now() < end; await sleep(500)) {
+          const { data } = await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 40, clip: { x: 0, y: 0, width, height, scale: 0.5 } });
+          if (data !== last) [last, since] = [data, Date.now()];
+          else if (Date.now() - since >= 3000) return;
+        }
+      },
       /** Opens a new campaign from the title: its id and the side to play. */
       async start(campaign, side) {
         await page.press(`input[value=${campaign}]`);

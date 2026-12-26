@@ -90,6 +90,7 @@ async function places(open) {
         const name = [options.name ?? 'map', scale, date, preset].filter(Boolean).join('-');
         const at = options.at ? options.at.split(',').map(Number) : null;
         const { scale: real, off } = at ? await goTo(page, at, scale && Number(scale)) : { scale: Number(scale), off: 0 };
+        await page.rest(options.motion ? 6000 : undefined);
         if (options.run) {
           await page.press('#campaign .pause');
           await sleep(Number(options.run) * 1000);
