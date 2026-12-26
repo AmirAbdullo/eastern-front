@@ -53,7 +53,7 @@ const sceneOf = (state: typeof start, more: object = {}, part = 0) => ({
   camera: { x: 0, y: 0, scale: 1 }, view: { width: 1440, height: 900 }, when: { day: 1, days: 0, running: false }, ...more,
 }) as unknown as WorldScene;
 const area = { left: -1e5, top: -1e5, width: 2e5, height: 2e5 };
-const frame = { resolution: 1, still: false, passed: 16, area } as unknown as FrameInfo;
+const frame = { resolution: 1, still: false, passed: 16, now: 0, area, graphics: { formations: false } } as unknown as FrameInfo;
 
 describe('marches on the map', () => {
   it('cost a new picture only when something about them is new', () => {

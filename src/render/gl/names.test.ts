@@ -50,7 +50,7 @@ function look(army: Point | null): (what: string) => Point | null {
     state: { ...state, groups: [], training: [], battles: {}, factories: { [CITY]: 2 } }, world, shapes, stands, view, player: 'germany',
     camera: { scale: 1, x: view.width / 2 - place.x, y: view.height / 2 - place.y }, selected: null, chosen: new Set(), balances: new Map(),
   } as unknown as WorldScene;
-  createNames(bakery).update(scene, { resolution: 1, still: true } as FrameInfo);
+  createNames(bakery).update(scene, { resolution: 1, still: true, now: 0, graphics: { formations: false } } as FrameInfo);
   const near = written.map(({ key, x, y }) => ({ key, x: x - view.width / 2, y: y - view.height / 2 })).filter(({ x, y }) => Math.hypot(x, y) < 51);
   return (what) => near.find(({ key }) => key.startsWith(what)) ?? null;
 }

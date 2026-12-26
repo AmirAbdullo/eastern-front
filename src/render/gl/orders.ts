@@ -2,11 +2,12 @@ import { Container, Graphics, GraphicsContext } from 'pixi.js';
 import { sideLook } from '../../../data/look';
 import type { Point } from '../../core/hex';
 import { toScreen } from '../camera';
+import { roomsOn } from '../formations';
 import { isFar } from '../overview';
 import { FONT, PIECE } from '../pieces';
 import { BADGE, badgeSize, colorOf, evened, frontLines, marchesOf, meanOf, middleOf, placeBadges } from '../plans';
 import { wayThrough } from '../regionShapes';
-import { countersOn, marksOn, pieceSize, type WorldScene } from '../worldView';
+import { marksOn, pieceSize, type WorldScene } from '../worldView';
 import { bow, drawInkArrow, drawStaffLine, drawTrail, drawWedge, smoothLine, trailOf, type Trail } from './arrows';
 import type { Bakery } from './bakery';
 import type { FrameInfo, MapLayer } from './frame';
@@ -40,6 +41,9 @@ interface Ink {
   size: number;
   trail: Trail | null;
 }
+
+/** While the map rests, the numbers of armies look for other places so often, in milliseconds. */
+const REST = 100;
 
 export function createOrders(bakery: Bakery): Orders {
   const [plans, moves, pencil] = [new Graphics(), new Container(), new Graphics()];
@@ -188,6 +192,9 @@ export function createOrders(bakery: Bakery): Orders {
     return true;
   }
 
+  let badged: { since: number; scale: number; groups: unknown; shapes: unknown; spots: ReadonlyMap<string, Point> } =
+    { since: -Infinity, scale: 0, groups: null, shapes: null, spots: new Map() };
+
   return {
     drawing: container,
     top: badges.container,
@@ -195,7 +202,7 @@ export function createOrders(bakery: Bakery): Orders {
       for (const part of [container, badges.container]) part.destroy({ children: true });
       for (const wedge of wedges.values()) wedge.destroy();
     },
-    update(scene, { resolution, still, passed, area }) {
+    update(scene, { resolution, still, passed, area, graphics, now: time }) {
       const { state, shapes, player, group, camera } = scene;
       // Seen from far away, lines and arrows would be too thin, and close up too thick.
       const zoom = Math.max(Math.min(0.85 / camera.scale, 0.55 / camera.scale + 0.35), Math.min(1.32 / camera.scale, 0.6));
@@ -211,7 +218,12 @@ export function createOrders(bakery: Bakery): Orders {
       else if (scene.when.running) run = (run + passed * 0.00022) % 1;
       const moved = drawMoves(scene, wide, area, run !== before);
       badges.begin();
-      const spots = placeBadges(scene, countersOn(scene), marksOn(scene));
+      // Armies that march by are no reason to look for room in every frame.
+      const waits = !still && time - badged.since < REST && badged.scale === camera.scale && badged.groups === state.groups && badged.shapes === shapes;
+      if (!waits) {
+        badged = { since: time, scale: camera.scale, groups: state.groups, shapes, spots: placeBadges(scene, roomsOn(scene, graphics.formations), marksOn(scene)) };
+      }
+      const { spots } = badged;
       for (const army of state.groups) {
         const spot = spots.get(army.id);
         if (!spot) continue;
@@ -219,7 +231,7 @@ export function createOrders(bakery: Bakery): Orders {
         badges.take(badgeOf(army.number, colorOf(army), army.id === group, resolution), x, y, badgeSize(camera.scale) / resolution);
       }
       badges.end();
-      return { more: false, drawing: planned || moved };
+      return { more: waits, drawing: planned || moved };
     },
   };
 }
