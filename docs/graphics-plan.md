@@ -4,7 +4,7 @@ Five people build this side by side: **A** data, **B** surface, **C** frame, **D
 
 [M] is measured on the PC this was planned on, [E] is an estimate. Stage 4 replaces every [E] with a measured number.
 
-**Now (stage 2 is done):** the land is worked out live from its slopes, from what grows there and from the warmth of the day, with seasons, snow, mud and shadows of mountains. The light has its own clock, with dusk and night. Armies are formations. The painted pictures of land and sea are gone. Rails, towns and the detail for close up are ready, but nothing draws them yet: that is stage 3, with living water, foam, rivers, clouds and bloom. What is not built yet returns something neutral, and the comment at the top of each file says who fills it. Section 6 says how to prove your part, 7 what to do when something does not work, 8 what is left over from phones.
+**Now (stage 3 is done):** the land is worked out live from its slopes, from what grows there and from the warmth of the day, with seasons, snow, mud and shadows of mountains. Close up it has crowns, fields, drifts and crags, and the mountains of Europe have ridges and valleys of their own. The sea moves, breaks at the coasts and freezes, and rivers flow. Fronts and battles burn, with smoke and halos, and clouds pass. Rails, towns, trees, houses, factories and harbors stand on the land. The light has its own clock, with dusk and night, when towns are lit. Left for stage 4: the bend of the world, the choice of the graphics card, names of cards, the guard and measuring. Section 6 says how to prove your part, 7 what to do when something does not work, 8 what is left over from phones.
 
 ## 1. Decisions
 
@@ -19,7 +19,7 @@ Five people build this side by side: **A** data, **B** surface, **C** frame, **D
 | Night | A slowed clock, 24 s or more for each cycle | A game day lasts 0.09-4 s, so the true time would strobe |
 | Globe | A soft bend in the composite, last stage, can be switched off | Cheap, and picking stays exact |
 | Largest scale | 5 | Coordinates are in half units |
-| Switches | Uniform factors. Only `detail` is a `#define` | Switching never stalls |
+| Switches | Uniform factors, also for `detail` (`uLayers`) | Switching never stalls |
 
 **Not built:** a real sphere, displaced mesh, camera tilt, TAA/FXAA, SSAO, several render targets at once, WebGPU, KTX2/BCn, 16384 textures, roads, merchant ships, a worker for scenery, a separate street atlas, craters, albedo pictures, raising the quality during play.
 
@@ -37,14 +37,14 @@ In `src/art/map/`, all grey WebP. Planes in one file are stacked.
 | `coast-{0,1}.webp` | 2 halves of 4096x3733 | signed distance, land positive, companded, k = 24 map units | `uCoast` r8unorm 8192 | 41 |
 | `depth.webp` | 2048x933 | `sqrt(depth/11000)`, lossless | `uSea` r16float: 8 bits showed square blocks in shallow seas | 5 |
 | `climate.webp` | 512x932, 4 planes | mean `(M+30)/60`, swing `(amp+30)/60`, how well it turns to mud, how little snow falls | `uClimate` rgba8unorm | 1 |
-| `inset-{x,y}-*.webp` | lon -11..62, lat 34..71, 2 texels per unit, tiles of 2048 at most | like slopes, eroded | `uInset` rg8unorm, about 6600x6000. `uInsetArea`: where it lies | 106 |
+| `inset-{x,y}-{0..3}.webp` | lon -11..62, lat 34..71, 2 texels per unit, 4 strips of 1642x5160 each | what erosion adds to `slopes`, companded, k = .12. 0 on plains, at sea and along the rim, so it is **added** and never mixed | `uInset` rg8unorm, 6568x5160. `uInsetArea`: where it lies | 90 |
 | made in a worker | 1024² x 11 | rg normal, b tone (.5 = neutral), a height | `uDetail` rgba8 `2d-array`, with mips of its own: 0-7 in the order of the biomes, 8 rock, 9 snow, 10 town | 61 |
 | made in a worker | 512² | r noise and g clouds, both spread evenly (a share x is below x), ba wave normal | `uNoise` rgba8, repeat | 1 |
 | baked on the card | 4096x1866 (half pictures: 2048) | rg `sqrt(min(t,.5)/.5)`, t = true tangent of the horizon toward 285° and 345°. b sky seen. a `.5 + (h - mean)/1600` | `uHorizon` rgba8unorm | 41 |
 
 Companded: `v = 128 + 127*s/(abs(s)+k)`. Back, with v as the byte: `t = (v-128)/127; s = k*t/(1-min(abs(t),.985))`. In shaders these are `open1` and `open2` of `companded`. They take the texture's value (0 to 1).
 
-- **Size:** world set 7 MB or less, inset 7 MB or less and not precached.
+- **Size:** world set 7 MB or less, inset 7 MB or less. [M] The inset has 5.2 MB. The service worker leaves it out at the start and keeps it once it was used.
 - **Medium:** no inset, detail 512². **Low:** slopes and coast 4096, biomes 2048, bake 2048, no detail.
 - **What nobody reads is not loaded.** Slopes, detail and noise come once a layer has taken their texture. The title takes the slopes as well.
 - Rows are linear in map y (`locate`). The coast comes from land and lakes of `drawing.json` after `soften` (`src/render/soften.ts`, free of PixiJS so that scripts can use it). The field pass cannot give it: outlines of provinces run out into the sea.
@@ -55,7 +55,7 @@ Companded: `v = 128 + 127*s/(abs(s)+k)`. Back, with v as the byte: `t = (v-128)/
 - The desktop app does not serve `.bin`, and the service worker skips it. So every picture ships as WebP.
 - The depth of the sea is in `depth.webp`. The texture is called `sea` and `uSea`.
 
-**Rails, towns and the way rivers flow** are data, not pictures. The data is there, but nothing draws it yet.
+**Rails, towns and the way rivers flow** are data, not pictures.
 
 | File | What is in it | Read with |
 | --- | --- | --- |
@@ -76,7 +76,6 @@ interface Pictures {
   slopes, heights, biomesA, biomesB, coast, sea, climate, detail, noise, inset: TextureSource;
   insetArea: [left, top, width, height];                     // map units of the whole world
   ready: { slopes; detail; inset };                          // 0..1, eased over 400 ms
-  tiles: TextureSource;                                      // woods, rocks, fields and noise for close up, until B6 reads detail and noise
 }
 // Every TextureSource stays the same object for as long as the set is there. Only what is in it and its size change.
 interface PictureSet {
@@ -103,7 +102,7 @@ interface FrameInfo {
 }
 interface Change { more: boolean; drawing: boolean }
 interface MapLayer {
-  surface?, drawing?, glow?: Container;                      // map units
+  surface?, drawing?, glow?, flames?: Container;             // map units. glow: only the light around fires. flames: sharp, over the ground
   screen?, top?: Container;                                  // CSS pixels; top is above all names
   update(scene, frame): Change;
   destroy(): void;
@@ -117,7 +116,7 @@ createTarget(target: Target, { width, height }, quality): RenderTexture     // r
 // src/render/gl/view.ts (C): what the layers of one map share
 WHOLE; f32(value); vec(...values); rgbOf('#rrggbb');
 meshOf(geometry, program, resources): MapMesh
-interface Spot { target: Target; shared: { view, sky } }     // hand `shared` to every program
+interface Spot { target: Target; shared: { view, sky }; lines }   // hand `shared` to every program. lines: twins with fewer triangles for far away
 strokeOf(spot, geometry, color, alpha, { width, least?, soft?, sized?, glProgram? }): { mesh, uniforms }
 flatOf(spot, geometry, color, alpha): MapMesh
 interface Basis {
@@ -129,6 +128,13 @@ interface Basis {
 }
 createBasis(shapes, sky): Generator<Step, Basis>
 discard(parts, basis, others?)                               // destroys a layer but not the shapes of the basis
+
+// src/render/gl/post.ts (C): halos and clouds in one picture of 1/8 of the size, halo in rgb, cover of clouds in alpha
+createAir(renderer, sky): Air
+// src/render/gl/fire.ts (C): fires along fronts and in battles, smoke, and the lights of towns at night
+createFire(basis, made, pictures): MapLayer
+// src/render/gl/streams.ts (B): how wide each river is where it begins and ends. `packed` puts both into aValue
+// src/render/gl/{sceneryAtlas,towns,nearby}.ts (D): where each picture lies in scenery.webp; ground plans and houses; what is near a spot, so that no tree stands on a rail
 
 // src/render/gl/geometry.ts (C)
 interface Line { points; value?; closed?; grows? }           // grows: aShare runs from 0 (first point) to 1 (last). Else it is 1
@@ -191,13 +197,14 @@ interface Camera { scale; x; y; bend /* 1/px, 0 = flat */; mid: Point }
 
 **Making a map without a stall.** `programs()` in `worldMap.ts` names every program that the first picture needs. Whoever adds one puts it in that list, or the card compiles it in the middle of the first frame. `earcut` cuts the triangles in the worker: it comes with PixiJS and is imported directly. Lines of the world map are only put together when somebody asks for them, so never copy a `WorldShapes` with `{ ...shapes }`: that asks for all.
 
-**Shaders** (`src/render/gl/shaders/`). `common.ts` has the parts that programs put together: `view` (`uMap`, `uOrigin`, `uPixel`, `uTexel`), `scales` (only the last two), `sky`, `colorSpace` (`toLinear`, `toSrgb`, `toOklab`, `fromOklab`), `companded`, `place`. Then `field`, `land`, `water`, `river`, `relief` (B), `ribbon`, `post` (C), `scenery` (D). PixiJS skips uniforms and textures that a program does not name, so everybody gets the whole `view` and `sky` groups.
+**Shaders** (`src/render/gl/shaders/`). `common.ts` has the parts that programs put together: `view` (`uMap`, `uOrigin`, `uPixel`, `uTexel`), `scales` (only the last two), `sky`, `colorSpace` (`toLinear`, `toSrgb`, `toOklab`, `fromOklab`), `companded`, `place`. Then `field`, `land`, `water`, `river`, `relief` (B), `ribbon`, `post`, `fire` (C), `scenery` (D). `woodland` in `land.ts` says how dense a wood is at a spot: the land and the trees both ask it, so that trees stand exactly on dark ground. PixiJS skips uniforms and textures that a program does not name, so everybody gets the whole `view` and `sky` groups.
 
 **sRGB or linear light** is decided in one place, `LINEAR` in `common.ts`. It is `true` since stage 1.
 
 - **`surface`:** every program ends with `outColor = ground(lit, alpha)`, with `lit` in linear light. Whoever still has a color of the screen writes `ground(toLinear(color), alpha)`.
 - **`drawing`:** colors of the screen, as they are.
-- **`glow`:** colors of the screen, added. Until C5 the composite adds them on top of `drawing`. With C5, the first step of the bloom turns them into linear light, and they go under it.
+- **`glow`:** colors of the screen, added. The first step of the air turns them into linear light, and they go under `drawing`. Only what is softened afterwards belongs there. What has edges goes to `flames`.
+- **No hidden work:** the sea stops early under land, and the land under all provinces (`uUnder`) stops where a province or country covers it. [M] That took .4 ms of 2.6 off the card and changed no picture. It only works because `land.ts` and `water.ts` never call `texture()`, which needs its neighbors: always `textureLod` with `levelIn`.
 - **Ribbons and plain areas:** `ribbonProgram(target)` and `flatProgram(target)` have a variant for each. `strokeOf` and `flatOf` pick it by the spot. `color` is always one of the screen.
 
 **Formats of the targets.** `surface` as the setting says. `drawing` is `bgra8unorm` with 4 samples. `glow` is `rgba16float` without, and `bgra8unorm` when `surface` is not `rgba16float` (Low). **Trap:** never `rgba8unorm` with `antialias`. PixiJS 8.24 hands WebGL a format without a size, and the target stays empty. [M] All formats of `createTarget` were drawn into on the RX 9070 GRE, with a mask, blending and `erase`: complete, without an error.
@@ -206,13 +213,13 @@ interface Camera { scale; x; y; bend /* 1/px, 0 = flat */; mid: Point }
 
 **`uPixel` and `uTexel`.** `uPixel` is map units per CSS pixel: least widths, dashes, stripes, bands, fades. `uTexel` is map units per pixel of the target: only for soft edges of one pixel. All sizes given to the ribbon program are CSS pixels. Never multiply them with the resolution.
 
-**Order of a frame:** `begin` → `pictures.later`, `relief.step` → layers' `update` (ground makes owners and field in there, only on change) → `end`: `surface` → `glow` and bloom → `drawing` (only when the camera moved or a layer said `drawing: true`) → composite → `screen` at native pixels. From the bottom up:
+**Order of a frame:** `begin` → `pictures.later`, `relief.step` → layers' `update` (ground makes owners and field in there, only on change) → `end`: `surface` → `glow` and air → `drawing` (only when the camera moved or a layer said `drawing: true`) → composite → `flames` → `screen` at native pixels. From the bottom up:
 
 | Container | Layers |
 | --- | --- |
 | `surface` | ground, scenery |
 | `drawing` | ground (borders, sectors, fronts, marks, coast line), scenery, names of countries and seas, orders |
-| `glow` | ground, scenery, battles |
+| `glow`, `flames` | fire |
 | `screen` | counters, names of places, state of battles (`top`), numbers of armies (`top`) |
 
 Updates run in the order ground, scenery, orders, names, counters, because names keep clear of the numbers of armies.
@@ -223,7 +230,7 @@ Updates run in the order ground, scenery, orders, names, counters, because names
 
 **`drawing: true`** costs a repaint. `orders.ts` compares the marches and says it only when something about them is new. The wedges on them run only while the clock of the campaign does, so nothing is painted again on pause.
 
-**Sizes stop to grow close up,** or lines and pieces cover the land at scale 5: lines at 2.2 (`WIDEST` in `ground.ts`, and orders), pieces at 1.9 (`LARGE` in `worldView.ts`, which clicks follow as well), light and smoke of battles at 1.9 (`NEAR` in `armies.ts`). New things in `drawing` and `glow` do the same.
+**Sizes stop to grow close up,** or lines and pieces cover the land at scale 5: lines at 2.2 (`WIDEST` in `ground.ts`, and orders), and pieces at 1.9 (`LARGE` in `worldView.ts`, which clicks follow as well). Fires and smoke have limits of their own in `fire.ts`. New things in `drawing` and `glow` do the same.
 
 **Order of the callbacks:** `clock.ts` asks for its next frame before it tells the map that time has moved. The other way around, the map was drawn only in every second frame when nothing but time moved (tried in stage 1). So marches show the time of the frame before.
 
@@ -284,19 +291,21 @@ float sun = max(dot(n,uSun),0.)/uSun.z * mix(1., smoothstep(-.12,.12,uSunTan-hTa
 color = vec4(base*(uSunColor*sun + uSkyColor*mix(.55,1.,R.b)), 1.); // flat, open, 10:00 = exactly base
 ```
 
+- The inset is not mixed in as above but added: `rise += open2(textureLod(uInset, …), .12) * finer`. Where it is, there is less noise of gullies, and the shadows of the coarse horizons are a third weaker.
+- `uReady` is how far slopes, relief, detail and inset have faded in. `uLayers` is how many kinds of ground are mixed, and `uTrees` how many single trees stand there: under them the crowns in the ground are weaker, and along borders its floor is dark.
 - `uRelief` is the exaggeration of mountains, `uHorizon` the baked picture.
 - **Seasons go by warmth, not by date:** `turning` in `data/mapLook.ts` says at how many degrees things grow, ripen and lose their leaves, and `early` that spring turns green sooner. `seasonAt` there and `seasonsAt` in the shader do the same, so there is no `uPalette`.
-- **Close up, colors lie side by side.** Red over green is only brown, so on a wood, a rock or some of the fields (`wild`) the land shows its own color, and the open land between them that of its country. That fades in between scale 1.6 and 3.3. It costs ownership in woods and mountains: see the table at the end of this section.
+- **The country lives along its borders and coasts,** as on old atlases: a strong band, and a wide soft one behind it. Inside, land has the color of its season, moved a little toward its country. Red gives way to young green, or both would be mud, and blue does not, or it would be a lagoon.
 - Slopes count as `slope ** .7`, or the Alps would be a wall and hills nothing. Shadows reach 1.6 times as far as in life.
-- `uInside`, `uEdge`, `uPull`, `uRelief` and the width of the edge come from `zooms` in `data/mapLook.ts`: five zooms (scale .16, .3, .5, .8 and 3), mixed over log(scale). `state` comes on top of `inside` along borders of states, `edgePull` is `pull` along the edge, `keep` is how much of its own color the land keeps, and `gone` how much of the green that all land shares is taken off. The shader gets `uTint` = inside, pull, keep, gone, and `uEdge` = edge, state.
+- `uInside`, `uEdge`, `uPull`, `uRelief` and the width of the edge come from `zooms` in `data/mapLook.ts`: five zooms (scale .16, .3, .5, .8 and 3), mixed over log(scale). `state` comes on top of `inside` along borders of states, `edgePull` is `pull` along the edge, `keep` is how much of its own color the land keeps, and `common` how much of the green that all land shares stays. The shader gets `uTint` = inside, pull, keep, common, `uEdge` = edge, state, and `uWash` = reach, wash, line.
 - **Trap in these numbers:** `state` has to stay well below `edge`: at .56-.7 it was as strong as the front (criterion 1).
-- **Owners and field:** red of the owners' picture is the owner, green and blue the number of the state. Alpha of the field is the share of the same state around. `regionTable` has a second row for the states.
+- **Owners and field:** red of the owners' picture is the owner, green and blue the number of the state. Red of the field is how near the border is, green the heat of the front. `uDistance` has the way to the next country and to the next state for the soft bands.
 - Colors of countries: `mapColors`, or else the middle of `land` and `color` in `data/look.ts`. All neighbors are 8 or more apart (OKLab x100), with a test in `data/mapLook.test.ts`.
-- **Detail (stage 3):** `detailOf` in `gl/detail.ts` replaces the two periods planned here. It needs `uDetail` and `uNoise`, and says itself how it fades. No loops with `texture()`. `fieldProgram` moves to `textureLod`.
-- **Front:** `field.g` darkens a scorched band (land x .45, snow x .35). Today's added ember goes away, because fire comes from `glow`.
-- **Occupied land:** soft stripes 5 px wide every 16 px, hue only: `occupied` in `data/mapLook.ts`. **Outside the war:** chroma x .55, L -4.
+- **Detail:** `detailOf` in `gl/detail.ts` replaces the two periods planned here. It needs `uDetail` and `uNoise`, and says itself how it fades.
+- **Front:** `field.g` darkens a scorched band: `lit *= 1 - mix(.42, .46, white) * heat²`. No embers in the ground: the fire is in `glow` and `flames`.
+- **Occupied land:** soft stripes 4 px wide every 13 px, and a little darker, so nobody has to tell red from green: `occupied` in `data/mapLook.ts`. **Outside the war:** chroma x .55, L -4.
 
-**How often a point shows the hue of its owner** [M], in % of 4000-9000 points without lines, 15 January / April / July / October:
+**How often a point shows the hue of its owner** [M in stage 2, not again since], in % of 4000-9000 points without lines, 15 January / April / July / October:
 
 | View | Owner's hue |
 | --- | --- |
@@ -308,15 +317,15 @@ color = vec4(base*(uSunColor*sun + uSkyColor*mix(.55,1.,R.b)), 1.); // flat, ope
 | Alps 2 | 93 / 82 / 87 / 79 |
 | Alps 3 | 92 / 72 / 83 / 77 |
 
-The Alps were at 89-93 before woods and rocks got their own color. The lines and bands along the borders carry it there. Whoever turns `wild` up has to look at this first.
+Since stage 3 the inside of a large country shows its season on purpose, so points deep inside say less. Bands, lines and names carry it there.
 
 ### 2.5 Water, rivers, sky, composite
 
-- **Sea (B):** a ramp of 64x2 (rgba8unorm-srgb) from `seaStops`, indexed by `uSea`. The second row is the sea of the tropics (`sea.tropics`), and `sea.north` is mixed in toward the poles. The pale stop shows only within 4 units of the coast. Four sheets of waves in two sizes: `waves` in `data/mapLook.ts` says how far each reaches (`across`), where it goes and how fast. C turns that into `uFlow` and `uFlow2`, and the shader reads the picture at `vAt / across - uFlow.xy`. `clouds` and `uWind` work the same way. B owns the numbers. Each size is faded out before its period is under 8 px. Fresnel, glint (3% of the pixels at most at front zoom, none at world). Foam: two broken lines from `uCoast`, from scale .4. Ice where T < -4 and the depth is under 80 m.
-- **Rivers (B):** a program of their own on the ribbon geometry, width by rank, tapering with `smoothstep(0., .25, aShare)`, moving waves, glint only toward the sun, ice below -4 °C. `riverProgram` is the ribbon program until then.
+- **Sea (B):** a ramp of 64x2 (rgba8unorm-srgb) from `seaStops`, indexed by `uSea`. The second row is the sea of the tropics (`sea.tropics`), and `sea.north` is mixed in toward the poles. The pale stop shows only within 4 units of the coast. Four sheets of waves in two sizes: `waves` in `data/mapLook.ts` says how far each reaches (`across`), where it goes and how fast. C turns that into `uFlow` and `uFlow2`, and the shader turns the place first (`waves.turn`, so that no two sheets line up) and then reads the picture at `place / across - uFlow.xy`. `clouds` and `uWind` work the same way. B owns the numbers. Each size is faded out before its period is under 8 px. Fresnel, glint (3% of the pixels at most at front zoom, none at world). Foam: two broken lines from `uCoast`, from scale .4. Ice by `sea.freezes` (shallow water first, the deep much later) and `sea.open` (where a warm current keeps it open).
+- **Rivers (B):** a program of their own on the ribbon geometry, width by rank, tapering with `smoothstep(0., .25, aShare)`, moving waves, glint only toward the sun, ice from `river.freezes` on. All of them `grow`, and aValue holds two widths, for the beginning and the end (`gl/streams.ts`).
 - **Clock of the light (C):** `phase += Δdays / N`, N the smallest of 1, 2, 4, 8, 16... that gives 24 s or more for each cycle. Holds on pause, starts at 10:00, stands at `when.hour` if there is one. Azimuth 285-345°, height 24-50°, never from the south. Sun and sky together are white on flat land at every hour: night and dusk only come in the composite, by `daylight` in `common.ts`. The light can begin at 10:00 wherever the player is, because `uHome` is the longitude of that clock. Night `vec3(.52,.62,.86)` is the darkest, dusk `vec3(1.06,.93,.82)`, the line between day and night runs by longitude.
 - **Composite (C):** surface x shadow of clouds (14% at most) x night + bloom → 12% less color at night → soft shoulder above .8, hue kept → sRGB → `drawing` over it → fire → vignette .18 of the light → fixed dither of 1/255. Fire gives pale ground its hue (`inFire`), because added to snow it was only white. `uPost` turns night, fire and vignette off. A light that stands still (`when.hour`) stays when `post` is off. No grain. `texelFetch` when flat and at scale 1, sharpening with five taps below 1.
-- **Bloom (C):** front ribbons, lights of battles, towns at night. A quarter of the size, dual Kawase to 1/16. Strength .35 by day, .55 at night. Flicker .5-1.5 Hz, ±15%.
+- **Air (C):** halos of fronts, battles and towns at night, in a picture of 1/8 of the size, with the clouds in its alpha. Not drawn while there is nothing in the air.
 - **Reduced motion:** waves, clouds, flicker and wind stand still, the light stays at 10:00, the season steps twice a month, the camera jumps. C does that step in `uDay`. Everybody else reads `uDay` or `frame.sky.day`.
 
 ### 2.6 Zoom and bend (D)
@@ -331,18 +340,18 @@ The Alps were at 89-93 before woods and rocks got their own color. The lines and
 | borders of provinces | `provinceBorders` | .30-.60, and 14-42 px of the province |
 | rivers | `rivers` | .35-.9 of width x scale |
 | sea lanes | `lanes` | .2-.7 |
-| rails: main, others, ties | `mainRails`, `rails`, `ties` | .42-.70, .9-1.2, 2.0-2.6 |
+| rails: main, others, ties | `mainRails`, `rails`, `ties` | .5-.85, .9-1.2, 2.0-2.6 |
 | ground plans of towns, houses | `footprints`, `houses` | .55-.85, 1.6-2.4 |
 | names of towns | `mainTowns`, `towns` | from .95, from 1.35 |
 | crowns and furrows in the land | `detail` | .48-1.67, crowns down to 35% under trees |
-| trees | `trees` | 1.5-2.3 |
+| trees: groups, single ones, young ones, shadows | `trees`, `singleTrees`, `youngTrees`, `treeShadows` | 1.3-1.8, 1.4-2.2, 2.6-4, 1.9-2.7 |
 | factories, harbors | `industry` | 1.3-1.9 |
 | small models, counters | `smallModels`, `counters` | out, in at .43-.49 |
 | base of counters, formations | `counterBase`, `formations` | out, in at 1.6-2.2 |
 
 `FAR` = .46 stays, because the panel depends on it.
 
-**Trees and houses:** one instanced draw over a grid of 8 units that snaps to the view. PixiJS hands `geometry.instanceCount` on, so `gl_InstanceID` gives position, kind and size, and the vertex shader reads biomes and coast and drops empty cells. Rows run from north to south, so they overlap correctly. About 26,000 cells at scale 1.5 and 1440p.
+**Trees and houses:** one instanced draw each, and one more for their shadows. Trees stand on a grid that snaps to the view, 6 units wide for groups and 3 and 1.5 for what comes closer up. `trees` in the settings chooses how many of these grids there are and how dense. PixiJS hands `geometry.instanceCount` on, so `gl_InstanceID` gives position, kind and size, and the vertex shader reads biomes and coast and drops empty cells. Rows run from north to south, so they overlap correctly.
 
 ### 2.7 Settings (E)
 
@@ -381,7 +390,7 @@ stepDown(): boolean;                                         // one preset lower
 | Setting | Needs | Who, where |
 | --- | --- | --- |
 | `scale`, `mostPixels`, `format`, `msaa` | new targets | C, next `frame.fit` (works) |
-| `detail` | another program, one stall after the click is fine | B, `ground.ts` |
+| `detail` | a uniform, `uLayers` | B, `ground.ts` (works) |
 | `detail`, `pictures`, `inset` | other pictures in the same `TextureSource` | A, `PictureSet.change` (`pictures` works) |
 | `shadows`, `water`, `clouds` | uniforms | C, `sky.update` (works) |
 | `post` | uniform of the composite; bend 0 | C (glow and vignette work); D for the bend |
@@ -392,10 +401,10 @@ stepDown(): boolean;                                         // one preset lower
 
 **Not in `Quality`:** edge scrolling is `scrollsAtEdge()` in `src/screens/steering.ts` (the switch is there, D reads it). Motion (system, reduced, full) is in `src/render/motion.ts` with a key of its own, and `reducedMotion()` stays as it is for everybody else. Styles never ask the computer themselves: they use `:where([data-motion='full'])` and `:where([data-motion='reduced'])`. `whenMotionChanges()` tells who has to draw once more: `mapStage.ts` for every map, and `battle.ts` for the diorama.
 
-**Say "soon" no longer than it is true.** The menu is `src/screens/graphicsSettings.ts`. The list `SOON` in it has every setting that the map does not follow yet, and those say "soon" in the menu. Whoever builds one takes it off the list in the same commit. Left is `clouds` (C). `water` takes away the waves there are now, and `post` night, the glow and the dark corners. That one line may be changed by everybody.
+**Say "soon" no longer than it is true.** The menu is `src/screens/graphicsSettings.ts`. The list `SOON` in it has every setting that the map does not follow yet, and those say "soon" in the menu. Whoever builds one takes it off the list in the same commit. Since stage 3 it is empty. `water` takes away waves, foam and glint, and `post` night, halos and the dark corners. That one line may be changed by everybody.
 
 - `drawing` always has MSAA 4. Without MSAA in `surface`, the coast line is at least 1.6 px wide. Snow, mud and the color of the depth stay on in Low.
-- **Water off:** no waves, foam or glint. **Post off:** no bloom, night, vignette or bend.
+- **Water off:** no waves, foam or glint. Ice stays, because it says what season it is. **Post off:** no bloom, night, vignette or bend.
 - **By name of the card** (`WEBGL_debug_renderer_info`, in `presetFor`): UHD, HD Graphics, Vega with "Graphics" behind it, `Radeon(TM) Graphics`, MX, Adreno, Mali → Low. GTX 9x0/10x0/16x0, RX 400-5600, RX Vega, Arc A, Apple M → High. The better ones that share their memory with the processor (Iris, Radeon 680M to 890M, `Arc(TM) Graphics`, Arc 140V) → Medium. RTX, RX 5700 and newer, Arc B → Ultra (High above 5 M pixels). Unknown → Medium.
 - **Measured once** for each card, size and version, on the first map of a campaign, never on the title: three cameras at High, then the best preset with `ms * [.25,.55,1,1.4] <= 9`. Moves the guess by one step at most.
 - **Guard,** only in Auto: after two bad windows of 3 s (card over 15 ms; without a timer, p75 of the interval over 21 ms while our own draw takes under 8 ms) → scale .85, .75, MSAA off, one preset down with `stepDown()`. The first three are E's own, and just as temporary. E writes it as `src/render/guard.ts`, and C calls it once a frame from `mapStage.ts`. With a chosen preset: one hint for each session.
@@ -407,10 +416,10 @@ Every file has exactly one owner. Wishes go to the owner, as a patch if you like
 
 | Owner | Files |
 | --- | --- |
-| **A** | `src/art/map/*`, `scripts/map/paint/*`, `scripts/map/{flows,rails,climate,fetch}.mjs`, `scripts/map/{railways,rails.test}.ts`, `data/map/{index,flows,scenery,climate,climate.test}.ts`, `data/map/{rails,places}.json`, `src/render/gl/{pictures,pictureWorker,detail,detail.test,detailWorker,tiles,tileWorker}.ts`, `src/render/{soften,soften.test}.ts`, `src/render/battle/{season,season.test}.ts` (tests of the pictures: `scripts/map/paint/pictures.test.ts`), `docs/map.md` |
-| **B** | `src/render/gl/{ground,relief}.ts`, `src/render/gl/shaders/{field,land,water,river,relief}.ts`, `data/{mapLook,mapLook.test,look,look.test}.ts` |
-| **C** | `src/render/gl/{frame,targets,view,post,sky,sky.test,timing,worldMap,geometry,geometry.test,pool,steps,steps.test,ahead,triangles,triangleWorker}.ts`, `src/render/outline.ts`, `src/render/gl/shaders/{common,ribbon,post}.ts`, `src/render/{mapStage,mapStage.test}.ts`, `desktop/main.js` |
-| **D** | `src/render/{camera,camera.test,viewport,viewport.test,input,input.test,lod,lod.test,regionShapes}.ts`, `src/screens/{campaign,battle,titleMap,clock}.ts`, `src/render/battle/rig.ts`, `src/render/gl/scenery.ts`, `src/render/gl/shaders/scenery.ts`, `scripts/art/scenery.mjs`, `src/art/scenery.webp` |
+| **A** | `src/art/map/*`, `scripts/map/paint/*`, `scripts/map/{flows,rails,climate,fetch}.mjs`, `scripts/map/{railways,rails.test}.ts`, `data/map/{index,flows,scenery,climate,climate.test}.ts`, `data/map/{rails,places}.json`, `src/render/gl/{pictures,pictureWorker,detail,detail.test,detailWorker}.ts`, `src/render/{soften,soften.test}.ts`, `src/render/battle/{season,season.test}.ts` (tests of the pictures: `scripts/map/paint/pictures.test.ts`), `docs/map.md` |
+| **B** | `src/render/gl/{ground,relief,streams,streams.test}.ts`, `src/render/gl/shaders/{field,land,water,river,relief}.ts`, `data/{mapLook,mapLook.test,look,look.test}.ts` |
+| **C** | `src/render/gl/{fire,fire.test,frame,targets,view,post,sky,sky.test,timing,worldMap,geometry,geometry.test,pool,steps,steps.test,ahead,triangles,triangleWorker}.ts`, `src/render/outline.ts`, `src/render/gl/shaders/{common,ribbon,post,fire}.ts`, `src/render/{mapStage,mapStage.test}.ts`, `desktop/main.js` |
+| **D** | `src/render/{camera,camera.test,viewport,viewport.test,input,input.test,lod,lod.test,regionShapes}.ts`, `src/screens/{campaign,battle,titleMap,clock}.ts`, `src/render/battle/rig.ts`, `src/render/gl/{scenery,sceneryAtlas,towns,towns.test,nearby,nearby.test}.ts`, `src/render/gl/shaders/scenery.ts`, `scripts/art/scenery.mjs`, `src/art/scenery.webp` |
 | **E** | `src/render/{graphics,graphics.test,guard,guard.test,when,when.test,worldView,worldView.test,motion,motion.test,layer,stands,stands.test,overview,pieces,plans,plans.test,mover,mover.test,formations,formations.test,trace,toasts}.ts`, `src/render/gl/{armies,names,names.test,labels,orders,orders.test,arrows,bakery,bakery.test}.ts`, `src/render/models/sprites.ts`, `src/screens/{settings,graphicsSettings,steering,title,help}.ts`, `src/styles/*`, `src/art/title-map.webp`, `data/{graphics,textEnglish}.json`, `index.html`, `vite.config.ts`, `scripts/look/*`, `README.md`, `STYLE.md`, `NEXT_STEPS.md`, `docs/*` except `map.md` |
 
 ### A. Data
@@ -448,8 +457,8 @@ Every file has exactly one owner. Wishes go to the owner, as a patch if you like
 | 0 | the structure | same as before |
 | 1, done | E1, A1, B1, C1 (B1 and C1 in either order), C2, D1, E2, E3 | new colors, smooth camera, menu |
 | 2, done | A2, A3, C3, B2, A deletes the painted pictures, B3, B4, A4, and A5 (data only) and E4 ahead of time | live light, seasons, night |
-| 3 | B5, B6, A deletes the old tiles, B7, C4, C5, D2, D3 | water, fire, rails, towns, trees |
-| 4 | A6, D4, C6, E5, E6 | inset, bend, automatic quality |
+| 3, done | B5, B6, A deletes the old tiles, B7, C4, C5, D2, D3, and A6 and E6 (inset) ahead of time | water, fire, rails, towns, trees, mountains of Europe |
+| 4 | D4, C6, E5 | bend, automatic quality |
 | 5 | everyone | score, fix, repeat |
 
 - Whoever comes later in a stage merges what is there first and proves again.

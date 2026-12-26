@@ -15,7 +15,7 @@ export interface Quality {
   /** Of the ground: linear light with room above white, or 8 bits on weak cards. */
   readonly format: 'rgba16float' | 'rgba8unorm-srgb';
   readonly msaa: 0 | 4;
-  /** How many kinds of ground are mixed close up at one spot. The only one that makes the card learn another program. */
+  /** How many kinds of ground are mixed close up at one spot. */
   readonly detail: 0 | 2 | 3;
   readonly pictures: 'half' | 'full';
   /** The finer mountains of Europe. */
