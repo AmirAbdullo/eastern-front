@@ -189,3 +189,18 @@ describe('what drifts', () => {
     expect([...(calm.sky.group.uniforms.uFlow as Float32Array)]).toEqual([0, 0, 0, 0]);
   });
 });
+
+describe('how dark it is at a place', () => {
+  it('is nothing at noon and all of it at midnight, on the other side of the world', () => {
+    const { sky, show } = open({ hour: 12 });
+    const { uHome, uNight } = show(16);
+    expect(uNight).toBeGreaterThan(0);
+    expect(sky.night(uHome!)).toBe(0);
+    expect(sky.night(uHome! + 0.5)).toBeCloseTo(uNight!, 5);
+  });
+
+  it('is nothing anywhere for those who want less motion', () => {
+    const { sky } = open({ still: true });
+    for (const across of [0, 0.25, 0.5, 0.75]) expect(sky.night(across)).toBe(0);
+  });
+});

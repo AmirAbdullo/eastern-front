@@ -19,6 +19,9 @@ const looks: Readonly<Record<Target, (quality: Quality) => { readonly format: TE
 /** How much smaller than the screen the target of `glow` is. */
 export const GLOW_SHARE = 1 / 4;
 
+/** At least one pixel. */
+export const shareOf = ({ width, height }: Size, share: number): Size => ({ width: Math.max(Math.round(width * share), 1), height: Math.max(Math.round(height * share), 1) });
+
 /** `width` and `height` are its real pixels. */
 export const createTarget = (target: Target, { width, height }: Size, quality: Quality): RenderTexture =>
   RenderTexture.create({ width, height, resolution: 1, scaleMode: 'linear', autoGenerateMipmaps: false, ...looks[target](quality) });
