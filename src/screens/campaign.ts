@@ -13,7 +13,7 @@ import {
   areEnemies, areFriends, armyIn, createCampaign, dayOf, isThere, neighborsOf, onGround, provinceDef, regionOf, sharesVictory, suppliedProvinces,
   ticksPerDay,
 } from '../core/campaign/world';
-import { heightOf, liesInSnow, placeOn } from '../render/battle/season';
+import { heightOf, placeOn, seasonOn } from '../render/battle/season';
 import type { Point } from '../core/hex';
 import { createCampaignPanel, type News, type Tool } from '../render/campaignPanel';
 import { countDays, countFront, countUnits, dateOf, groupName, leanPercent, meanOrg, shortDate, splitText, totalHp } from '../render/campaignText';
@@ -818,7 +818,7 @@ function prepareMatch(): void {
     title: t('battle.title', { region: placeName(province) }),
     place: placeName(province),
     date: dateOf(campaign.tick, world),
-    snow: liesInSnow(dayOf(world, campaign.tick), placeOn(shapes.origin, centerOf(province)), heightOf(provinceDef(world, province).terrain)),
+    season: seasonOn(dayOf(world, campaign.tick), placeOn(shapes.origin, centerOf(province)), heightOf(provinceDef(world, province).terrain)),
     attacks: side === attacker,
     player: side,
     state: campaign.hexBattle!.state,

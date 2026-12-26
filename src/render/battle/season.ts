@@ -70,9 +70,6 @@ export function seasonOn(day: string, [lon, lat]: LonLat, meters = PLAINS): Seas
   };
 }
 
-/** The name that screens/campaign.ts knows. */
-export const liesInSnow = seasonOn;
-
 /** A color or a number for each part of the year. */
 export interface Year<T> { readonly summer: T; readonly spring: T; readonly autumn: T; readonly winter: T }
 export type Tint = readonly [number, number, number];

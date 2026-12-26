@@ -20,6 +20,7 @@ import { createRelief, type Relief } from './relief';
 import { createScenery } from './scenery';
 import { acrossProgram, distanceProgram, fieldProgram, ownerProgram } from './shaders/field';
 import { fireLineProgram, flameProgram, lightProgram, smokeProgram } from './shaders/fire';
+import { frontProgram } from './shaders/front';
 import { landProgram } from './shaders/land';
 import { airProgram, compositeProgram, hazeProgram } from './shaders/post';
 import { reliefProgram } from './shaders/relief';
@@ -83,7 +84,7 @@ const programs = ({ limits }: WebGLRenderer) => [
   // Of everything that PixiJS draws by itself, such as counters and names
   new DefaultShader(limits.maxBatchableTextures).glProgram,
   waterProgram(), landProgram(), ownerProgram(), fieldProgram(), acrossProgram(), distanceProgram(), riverProgram(), reliefProgram(),
-  hazeProgram(), airProgram(), compositeProgram(), fireLineProgram(), flameProgram(), smokeProgram(), lightProgram(),
+  hazeProgram(), airProgram(), compositeProgram(), fireLineProgram(), flameProgram(), smokeProgram(), lightProgram(), frontProgram(),
   railProgram(), planProgram(), treesProgram(), buildingsProgram(),
   ...(['surface', 'drawing'] as const).flatMap((target) => [ribbonProgram(target), flatProgram(target)]),
 ];

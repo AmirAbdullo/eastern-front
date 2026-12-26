@@ -63,8 +63,8 @@ export interface Match {
   /** For the title before the battle and the report after it. */
   readonly place: string;
   readonly date: string;
-  /** What time of the year the ground shows, of which snow is only a part. */
-  readonly snow: Season;
+  /** What time of the year the ground shows. */
+  readonly season: Season;
   /** The player wants to take the place, and does not hold it. */
   readonly attacks: boolean;
   play(action: BattleAction): ActionResult;
@@ -244,7 +244,7 @@ function newBattleState(): BattleState {
 
 /** The practice battle has no date, and is fought in summer. */
 function seasonNow(): Season {
-  return match?.snow ?? SUMMER;
+  return match?.season ?? SUMMER;
 }
 
 function isPlayersTurn(): boolean {
