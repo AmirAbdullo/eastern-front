@@ -102,6 +102,12 @@ describe('the seasons', () => {
     expect([15, 105, 196, 288].map((day) => mostOf(place, day))).toEqual(seasons);
   });
 
+  it('are greener in spring than they are colorful in autumn, when both days are as warm', () => {
+    const [spring, autumn] = [1, 0].map((rising) => seasonAt(5, 19, -6, rising));
+    expect(spring!.winter).toBeLessThan(0.05);
+    expect(autumn!.winter).toBeGreaterThan(0.2);
+  });
+
   it('leave no autumn leaves on the trees in the middle of a mild winter, and turn around south of the equator', () => {
     for (const place of [[0, 51.5, 20], [2.3, 48.9, 40], [12.5, 41.9, 30]] as const) expect(mostOf(place, 28)).toBe('winter');
     expect([mostOf([151, -33.9, 10], 15), mostOf([151, -33.9, 10], 210)]).toEqual(['summer', 'winter']);

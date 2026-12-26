@@ -27,7 +27,7 @@ vec4 seasonsAt(vec4 climate, float degrees, float warmest, float day) {
   float summer = smoothstep(full - ${f(turning.steps)}, full, degrees);
   float coldest = warmest - 2.0 * abs(climate.g * 60.0 - 30.0);
   float bare = min(max(${f(turning.bare[0])}, coldest + ${f(turning.mild.near)}), ${f(turning.mild.most)});
-  float winter = (1.0 - smoothstep(bare, max(${f(turning.bare[1])}, bare + ${f(turning.mild.green)}), degrees)) * (1.0 - summer);
+  float winter = (1.0 - smoothstep(bare, max(${f(turning.bare[1])} - ${f(turning.early)} * rising, bare + ${f(turning.mild.green)}), degrees)) * (1.0 - summer);
   float rest = 1.0 - summer - winter;
   return vec4(rest * rising, summer, rest * (1.0 - rising), winter);
 }
@@ -127,7 +127,7 @@ void main() {
 
   // On plains the picture has more noise than hills, so there a smoother level of it counts.
   vec2 rise = open2(texture(uSlopes, uv, 2.0).rg, 0.06);
-  rise = mix(rise, open2(texture(uSlopes, uv).rg, 0.06), smoothstep(0.006, 0.03, length(rise))) * uReady.x;
+  rise = mix(rise * 0.45, open2(texture(uSlopes, uv).rg, 0.06), smoothstep(0.01, 0.045, length(rise))) * uReady.x;
   // Close up, one pixel of that picture is as wide as a valley. Ridges and gullies of noise go between, the more the steeper it is.
   if (near > 0.0) {
     float here = gully(vAt);
@@ -144,14 +144,25 @@ void main() {
   /* ---------- Close up: crowns of trees, rocks and fields ---------- */
 
   float fields = a.z;
+  // How much a spot shows its own color and not that of its country. Red over green would only be brown, so close up they lie side
+  // by side: woods, rocks and some of the fields are as in life, and the open land between them says whose it is.
+  float nearest = 1.0 - smoothstep(0.3, 0.62, uPixel);
+  float close = mix(0.15, 1.0, nearest) * (1.0 - smoothstep(1.3, 2.6, uPixel));
+  float wild = max(woods * 0.65, rocks * 0.5);
   if (near > 0.0) {
-    float farm = clamp((texture(uTiles, (vAt + bend) / 105.0).b - 0.4) * 5.0, -0.35, 1.0);
+    float farm = clamp((texture(uTiles, (vAt + bend) / 84.0).b - 0.4) * 5.0, -0.35, 1.0);
     float crowns = texture(uTiles, vAt / 118.0).r;
     float crags = texture(uTiles, vAt / 210.0 + 0.3).g;
-    // One in three stands ripe in summer. Before and after, one in three is ploughed.
-    vec3 field = mix(${light(patches.ripe)}, ${light(patches.ploughed)}, season.x + season.z + season.w);
-    float whichOne = mix(smoothstep(0.6, 0.66, farm), 1.0 - smoothstep(0.3, 0.36, farm), season.x + season.z + season.w);
-    base = mix(base, field, near * fields * 0.6 * (1.0 - rocks) * whichOne);
+    // In a third of them something stands high, and another third lies low: ripe grain and meadows in summer, young corn and plowed
+    // earth in spring, stubble and plowed earth in autumn. In winter only what was plowed looks different.
+    float high = smoothstep(0.6, 0.66, farm) * (1.0 - season.w);
+    float low = 1.0 - smoothstep(0.3, 0.36, farm);
+    vec3 tall = (${light(patches.ripe)} * season.y + ${light(patches.young)} * season.x + ${light(patches.stubble)} * season.z) / max(1.0 - season.w, 0.001);
+    vec3 lying = mix(${light(patches.ploughed)}, ${light(patches.meadow)}, season.x + season.y);
+    float farmed = near * fields * (1.0 - rocks);
+    base = mix(mix(base, tall, 0.55 * farmed * high), lying, 0.55 * farmed * low);
+    // Meadows and grain keep some of the country, or the land would look like the coat of a soldier.
+    wild = max(wild, farmed * max(high * 0.6, low * 0.35));
     float tone = mix(1.0, 0.87 + farm * 0.33, clamp(fields + 0.4 * (a.w + b.x), 0.0, 1.0) * (1.0 - rocks));
     tone *= mix(1.0, 0.62 + crowns * 0.66, woods * 0.8);
     tone *= mix(1.0, 0.55 + crags * 0.9, rocks);
@@ -170,7 +181,7 @@ void main() {
   white = max(white, (1.0 - smoothstep(3.5 * summit - 1.0, 7.0 * summit, warmest + (fine - 0.5) * 7.0 - north * 1.5)) * (1.0 - 0.75 * climate.a) * 0.9);
   float wet = mudOn(degrees, white, climate.b) * smoothstep(0.25, 0.75, small * 0.6 + large * 0.4 + 0.12);
   vec3 earth = (a.z * ${light(mud.fields!)} + (a.w + b.w) * ${light(mud.steppe!)} + a.y * ${light(mud.broadleaf!)}) / max(a.z + a.w + b.w + a.y, 0.001);
-  base = mix(base, earth, min(wet, 1.0) * 0.7 * (1.0 - a.x));
+  base = mix(base, earth, min(wet, 1.0) * mix(0.7, 0.45, near) * (1.0 - a.x));
   // Where it melts, the ground is dark and wet between the patches.
   base = mix(base, ${light(snow.wetEdge)}, 0.35 * smoothstep(0.02, 0.3, white) * (1.0 - smoothstep(0.3, 0.75, white)));
   vec3 cover = mix(snowed(a, b), mix(${light(snow.peak)}, ${light(rock.snow)}, smoothstep(0.12, 0.3, steep)), clamp(rocks + smoothstep(1800.0, 2800.0, meters), 0.0, 1.0));
@@ -189,10 +200,12 @@ void main() {
   float inland = open1(texture(uCoast, uv).r, 24.0) / uPixel;
   edge = max(edge, 0.7 * (1.0 - smoothstep(0.0, uBand * 0.6, inland)));
   // The land has its own light and the hue of its country. Of its own color only that part stays by which it differs from other land.
-  vec2 own = (lab.yz - vec2(${f(plainA)}, ${f(plainB)}) * uTint.w * (1.0 - white)) * uTint.z;
+  // Snow hides the fields, but woods stand out of it.
+  wild = close * mix(wild, woods * 0.7, white);
+  vec2 own = (lab.yz - vec2(${f(plainA)}, ${f(plainB)}) * uTint.w * (1.0 - max(white, wild))) * mix(uTint.z, 1.0, wild);
   // Pale land and snow take less of it, as paper does, or they would look like candy.
-  vec2 dye = country.yz * mix(1.0, 0.5, smoothstep(0.55, 0.9, lab.x));
-  vec3 deep = vec3(lab.x + (country.x - ${f(middleLight)}) * uTint.y, own + dye * (uTint.x + uEdge.y * rim));
+  vec2 dye = country.yz * mix(1.0, mix(0.52, 0.4, nearest), smoothstep(0.55, 0.9, lab.x)) * (1.0 - 0.3 * wild);
+  vec3 deep = vec3(lab.x + (country.x - ${f(middleLight)}) * uTint.y * (1.0 - wild), own + dye * (uTint.x + uEdge.y * rim));
   vec3 rimmed = vec3(mix(lab.x, country.x, uPull), own * 0.4 + country.yz * uEdge.x);
   vec3 whose = mix(deep, rimmed, edge);
   // Land outside the war steps back.

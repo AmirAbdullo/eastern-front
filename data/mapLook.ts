@@ -24,8 +24,8 @@ export interface Seasons {
 /** See `turning` for when which of them shows. */
 export const palette: Readonly<Record<Biome, Seasons>> = {
   conifer: { spring: '#3a5640', summer: '#38513c', autumn: '#3a4e38', winter: '#33483a', snow: '#566a64' },
-  broadleaf: { spring: '#64803f', summer: '#4c6237', autumn: '#8f6636', winter: '#6a5e48', snow: '#8e9592' },
-  fields: { spring: '#869a52', summer: '#8e9056', autumn: '#8c7a4e', winter: '#8a7f5e', snow: '#c6d0da' },
+  broadleaf: { spring: '#64803f', summer: '#4c6237', autumn: '#96622c', winter: '#6a5e48', snow: '#8e9592' },
+  fields: { spring: '#80a04c', summer: '#8e9056', autumn: '#94783f', winter: '#8a7f5e', snow: '#c6d0da' },
   steppe: { spring: '#93a059', summer: '#a99a5e', autumn: '#ab935a', winter: '#a08f66', snow: '#ccd3d8' },
   scrub: { spring: '#8f9a5a', summer: '#9a9560', autumn: '#9a8c5a', winter: '#8f8c5c', snow: '#ccd3d8' },
   sand: { spring: '#cbb47c', summer: '#cdb27c', autumn: '#cdb27c', winter: '#c6ac7a', snow: '#ccd3d8' },
@@ -43,6 +43,8 @@ export const rock: Seasons = { spring: '#8a847a', summer: '#8a847a', autumn: '#8
 export const turning = {
   /** Below the first everything is bare, and above the second nothing is. */
   bare: [0, 8],
+  /** In spring everything is green by so many degrees less than it takes to lose its leaves in autumn. */
+  early: 4.5,
   /** Where winters are mild, it is bare within `near` degrees of the coldest day, and `green` degrees above that nothing is. Beyond `most` nothing loses its leaves. */
   mild: { near: 0.5, green: 3.5, most: 12 },
   /** It is full summer from here on, or `below` the warmest day where that is colder. It takes `steps` degrees to get there. */
@@ -64,14 +66,17 @@ export function seasonAt(degrees: number, warmest: number, coldest: number, risi
   const full = Math.min(turning.summer, warmest - turning.below);
   const summer = climb(full - turning.steps, full, degrees);
   const bare = Math.min(Math.max(turning.bare[0], coldest + turning.mild.near), turning.mild.most);
-  const winter = (1 - climb(bare, Math.max(turning.bare[1], bare + turning.mild.green), degrees)) * (1 - summer);
+  const winter = (1 - climb(bare, Math.max(turning.bare[1] - turning.early * rising, bare + turning.mild.green), degrees)) * (1 - summer);
   const rest = 1 - summer - winter;
   return { spring: rest * rising, summer, autumn: rest * (1 - rising), winter };
 }
 
 /** What grows on single fields and in single woods, for the detail close up. `share` is how much of the biome it covers. */
 export const patches = {
-  ripe: '#b5a05a',
+  ripe: '#bfa552',
+  meadow: '#6c8a42',
+  young: '#7fa544',
+  stubble: '#b59a5c',
   ploughed: '#6e5a41',
   lateLeaves: { color: '#5f6a38', share: 0.3 },
 } as const;
@@ -109,9 +114,9 @@ export interface ZoomLook {
 export const zooms: readonly [world: ZoomLook, ...ZoomLook[]] = [
   { scale: 0.16, inside: 0.64, edge: 0.8, state: 0.05, keep: 0.4, gone: 0.9, pull: 0.5, edgePull: 0.75, band: 14, relief: 7 },
   { scale: 0.3, inside: 0.62, edge: 0.8, state: 0.05, keep: 0.4, gone: 0.8, pull: 0.48, edgePull: 0.75, band: 20, relief: 6 },
-  { scale: 0.5, inside: 0.61, edge: 0.8, state: 0.06, keep: 0.41, gone: 0.7, pull: 0.45, edgePull: 0.75, band: 26, relief: 6 },
-  { scale: 0.8, inside: 0.59, edge: 0.8, state: 0.08, keep: 0.42, gone: 0.75, pull: 0.42, edgePull: 0.75, band: 32, relief: 6 },
-  { scale: 3, inside: 0.51, edge: 0.78, state: 0.08, keep: 0.5, gone: 0.85, pull: 0.35, edgePull: 0.75, band: 44, relief: 8.5 },
+  { scale: 0.5, inside: 0.61, edge: 0.8, state: 0.06, keep: 0.6, gone: 0.7, pull: 0.45, edgePull: 0.75, band: 26, relief: 6 },
+  { scale: 0.8, inside: 0.58, edge: 0.8, state: 0.08, keep: 0.75, gone: 0.75, pull: 0.42, edgePull: 0.75, band: 32, relief: 6 },
+  { scale: 3, inside: 0.5, edge: 0.8, state: 0.12, keep: 0.75, gone: 0.8, pull: 0.35, edgePull: 0.7, band: 72, relief: 8 },
 ];
 
 /** What all land in the green half of the year has in common: `gone` takes it off. */
