@@ -821,11 +821,44 @@ export function countersOn(scene: WorldScene): readonly Rect[] {
   return [...modelsFor(scene, counters)].map(({ at }) => smallOutlineOf(at, SMALL / PIECE / scale));
 }
 
-/** The same of every mark of a battle. */
+/** No mark goes farther from its battle than this many times its own width. */
+const ASTRAY = 1.6;
+
+/**
+ * Where the marks of battles are drawn. From far away that is the middle of the land that is fought over, and there mostly stands
+ * an army. So the mark makes way for its plate, with the flag and the number, but never for so much that it would lie on another.
+ */
+export function placedMarks(scene: WorldScene): ReadonlyMap<string, Point> {
+  const { scale } = scene.camera;
+  const marks = battleMarks(scene);
+  if (!isFar(scene.camera) || marks.size === 0) return marks;
+  const wide = (MARK * markSize(scale)) / scale;
+  const plates = countersOn(scene).map(plateIn);
+  const placed = new Map(marks);
+  for (const [id, at] of marks) {
+    const near = plates.filter(({ x, y, width, height }) => x < at.x + 3 * wide && x + width > at.x - 3 * wide && y < at.y + 3 * wide && y + height > at.y - 3 * wide);
+    const isClear = (spot: Point) => near.every(({ x, y, width, height }) => {
+      const [right, down] = [Math.max(x - spot.x, 0, spot.x - x - width), Math.max(y - spot.y, 0, spot.y - y - height)];
+      return Math.hypot(right, down) >= (wide / 2) * 0.999;
+    });
+    if (isClear(at)) continue;
+    const others = [...placed].filter(([other]) => other !== id).map(([, spot]) => spot);
+    // Right above, below or beside one of the plates, whichever is the closest
+    const [spot] = near.flatMap(({ x, y, width, height }): Point[] => [
+      { x: at.x, y: y - wide / 2 }, { x: at.x, y: y + height + wide / 2 }, { x: x - wide / 2, y: at.y }, { x: x + width + wide / 2, y: at.y },
+    ]).map((point) => ({ ...point, away: Math.hypot(point.x - at.x, point.y - at.y) }))
+      .filter((point) => point.away <= ASTRAY * wide && isClear(point) && others.every((other) => Math.hypot(other.x - point.x, other.y - point.y) >= wide))
+      .toSorted((a, b) => a.away - b.away);
+    if (spot) placed.set(id, { x: spot.x, y: spot.y });
+  }
+  return placed;
+}
+
+/** The room of every mark of a battle, in map units. */
 export function marksOn(scene: WorldScene): Rect[] {
   const { scale } = scene.camera;
   const wide = (MARK * markSize(scale)) / scale;
-  return [...battleMarks(scene).values()].map(({ x, y }) => ({ x: x - wide / 2, y: y - wide / 2, width: wide, height: wide }));
+  return [...placedMarks(scene).values()].map(({ x, y }) => ({ x: x - wide / 2, y: y - wide / 2, width: wide, height: wide }));
 }
 
 /** Green when it goes well for the player, red when it goes badly, with the odds in it. */

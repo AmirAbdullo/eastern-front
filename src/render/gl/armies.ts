@@ -14,7 +14,7 @@ import {
   AT_EASE, drawFigure, drawPane, drawRing, drawSign, drawSmallPiece, drawWings, FONT, muzzlesOf, PIECE, RING, RING_HIGH, SIGN_HIGH, SIGN_TOP, smallOutlineOf, type Piece,
 } from '../pieces';
 import { gather, type Counter } from '../stands';
-import { battleMarks, keepSeen, markSize, pieceOf, wingsOf, type SeenCounter, type WorldScene } from '../worldView';
+import { keepSeen, markSize, pieceOf, placedMarks, wingsOf, type SeenCounter, type WorldScene } from '../worldView';
 import type { Bakery } from './bakery';
 import type { FrameInfo, MapLayer } from './frame';
 import { createPool } from './pool';
@@ -290,7 +290,7 @@ export function createArmies(bakery: Bakery): Armies {
       }
       keepSeen(scene.stands, scale, drawn);
 
-      const shown = battleMarks(scene);
+      const shown = placedMarks(scene);
       for (const province of Object.keys(state.battles)) {
         const { center } = shapes.provinces.get(province)!;
         const middle = toScreen(camera, center);
