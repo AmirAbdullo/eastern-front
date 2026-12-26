@@ -46,6 +46,8 @@ export interface GlMap {
   setQuality(next: Quality): void;
   /** Milliseconds of the graphics card for each part of a frame. Empty when it does not say. */
   times(): ReadonlyMap<Pass, number>;
+  /** Whether pictures were still on their way in the last frame. That is work for the card, but not for long. */
+  isLoading(): boolean;
   /** New pictures of models are there, or of flags. */
   renew(all: boolean): void;
   /** Something went wrong with the graphics card, and nothing will show any more. */
@@ -352,6 +354,7 @@ export async function createGlMap(first: WorldScene): Promise<GlMap | null> {
       bakery.setMost(next.bakery);
     },
     times: frame.times,
+    isLoading: () => wasLoading,
     renew: bakery.renew,
     whenLost(callback) {
       onLost = callback;

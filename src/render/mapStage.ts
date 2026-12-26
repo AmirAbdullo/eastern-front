@@ -1,6 +1,7 @@
 import { reducedMotion, whenMotionChanges } from './motion';
 import type { GlMap } from './gl/worldMap';
 import type { Quality } from './graphics';
+import type { Guard } from './guard';
 import { whenFlagLoads } from './flags';
 import { whenBaked } from './models/sprites';
 import { drawWorld, type WorldScene } from './worldView';
@@ -22,6 +23,13 @@ const PATIENCE = 5000;
 let loading = false;
 /** The settings, as soon as the map is loaded. */
 let settings: () => Pick<Quality, 'fps' | 'idle'> = () => ({ fps: 0, idle: 30 });
+/** Watches whether the graphics card keeps up, and what to do when it does not. Both come with the map. */
+let guard: Guard | null = null;
+let relieve: (advise?: () => void) => void = () => {};
+/** The player has heard that another preset would be faster. Once is enough, until the page closes. */
+let advised = false;
+/** A second has 60 pictures at least, if nobody wants fewer. */
+const SMOOTH = 1000 / 60;
 const redraws = new Set<() => void>();
 const redrawAll = (): void => redraws.forEach((redraw) => redraw());
 whenBaked(() => shared?.renew(false));
@@ -64,21 +72,31 @@ function load(scene: WorldScene): void {
     loading = false;
   };
   setTimeout(done, PATIENCE);
-  asked = Promise.all([import('./gl/worldMap'), import('./graphics')])
-    .then(async ([{ createGlMap }, { graphics, stepDown, whenGraphicsChange }]) => {
+  asked = Promise.all([import('./gl/worldMap'), import('./graphics'), import('./guard')])
+    .then(async ([{ createGlMap }, { ease, graphics, hasLower, picked, stepDown, whenGraphicsChange }, { createGuard }]) => {
       const map = await createGlMap(scene);
       if (!map) return;
       shared = map;
       settings = graphics;
+      const watch = guard = createGuard();
+      relieve = (advise) => {
+        // What the player picked stays as it is. They only hear that it could be faster.
+        if (picked().preset === 'auto') ease();
+        else if (advise && !advised && hasLower()) {
+          advised = true;
+          advise();
+        }
+      };
       const stopListening = whenGraphicsChange((next) => {
         map.setQuality(next);
+        watch.settle(performance.now());
         redrawAll();
       });
       // They may have changed while it was made.
       map.setQuality(graphics());
       since = performance.now();
       map.whenLost(() => {
-        shared = null;
+        [shared, guard] = [null, null];
         stopListening();
         map.canvas.remove();
         redrawAll();
@@ -125,12 +143,21 @@ export function createBeat() {
   };
 }
 
-/** `say` hears whether the place of the map has been empty for a while, and when it no longer is. */
-export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void, say: (empty: boolean) => void = () => {}): MapStage {
+/**
+ * `say` hears whether the place of the map has been empty for a while, and when it no longer is. `advise` is called when the
+ * graphics card is too slow for the preset that the player picked, once at most.
+ */
+export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void, say: (empty: boolean) => void = () => {}, advise?: () => void): MapStage {
   let clear = false;
   const beat = createBeat();
   /** When the last picture was drawn, how many frames of the screen nothing happens from now on, and whether they are being counted. */
   let [drawn, left, counting] = [-Infinity, 0, false];
+  /** The first frame of the screen since the last picture in which nobody wanted another one, and when somebody last did. */
+  let [idleAt, askedAt]: [number | null, number] = [null, -Infinity];
+  /** The last picture was to be followed by another one at once. */
+  let goesOn = false;
+  /** The map on this canvas is not the one that the guard knows. */
+  let isNew = true;
   /** The plain map is on the canvas. */
   let plain = false;
   let [saying, said] = [0, false];
@@ -149,6 +176,7 @@ export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void, sa
   /** Counts the frames that are left out while only the sea moves. That costs next to nothing, other than asking the screen for its next picture. */
   function countDown(now: number): void {
     beat.saw(now);
+    if (now !== askedAt) idleAt ??= now;
     if (--left > 0) {
       requestAnimationFrame(countDown);
       return;
@@ -160,6 +188,8 @@ export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void, sa
   return {
     draw(scene, now) {
       beat.saw(now);
+      askedAt = now;
+      if (idleAt === now) idleAt = null;
       // On a screen that is closed. The picture is with the open one.
       if (canvas.offsetParent === null) {
         setEmpty(false);
@@ -179,6 +209,7 @@ export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void, sa
       }
       // Until this map can show, what is there stays: the one before, the plain one, or nothing.
       if (!shared.prepare(scene)) {
+        isNew = true;
         // The title and the campaign share one picture, so it may still be with the other one.
         setEmpty(!plain && shared.canvas.nextElementSibling !== canvas);
         // Not in the very next frame, or clicks and timers would have to wait after all.
@@ -190,7 +221,7 @@ export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void, sa
       let fresh = !clear;
       if (picture.nextElementSibling !== canvas) {
         canvas.before(picture);
-        fresh = true;
+        [fresh, isNew] = [true, true];
       }
       const { style } = picture;
       const box = [canvas.offsetLeft, canvas.offsetTop, canvas.offsetWidth, canvas.offsetHeight].map((value) => `${value}px`);
@@ -210,7 +241,18 @@ export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void, sa
       if (!fresh && apart > 1 && Math.round(beat.count(now - drawn)) < apart) return true;
       drawn = now;
       const still = reducedMotion();
-      if (shared.draw(scene, now, still)) return true;
+      if (isNew) guard?.open(now);
+      const began = performance.now();
+      const more = shared.draw(scene, now, still);
+      const done = performance.now();
+      const follows = goesOn && !isNew && idleAt === null;
+      // On a screen with 75 Hz, a limit of 60 leaves out every second picture. That is not the card's fault either.
+      const wanted = Math.max(SMOOTH, fps === 0 ? 0 : 1000 / fps, apart === 1 ? 0 : (apart * 1000) / beat.count(1000));
+      const seen = { now, follows, wanted, work: done - began, busy: done - now, loading: shared.isLoading() };
+      // While time runs, the clock asks for every frame, also when the map itself would not.
+      [goesOn, isNew, idleAt] = [more || !still || scene.when.running, false, null];
+      if (guard?.saw(seen, shared.times)) relieve(advise);
+      if (more) return true;
       if (still) return false;
       // While nothing happens, the sea still moves, but not at the full rate of the screen.
       left = Math.max(Math.round(beat.count(1000 / idle)), apart) - 1;

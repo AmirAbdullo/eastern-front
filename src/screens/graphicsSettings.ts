@@ -1,5 +1,5 @@
 import {
-  found, foundCard, graphics, inUse, isLowered, picked, plainName, setPart, setPreset, setSharpness, sharpness, whenGraphicsChange, type Preset, type Quality,
+  found, foundCard, graphics, inUse, isEased, isLowered, picked, plainName, setPart, setPreset, setSharpness, sharpness, whenGraphicsChange, type Preset, type Quality,
 } from '../render/graphics';
 import { part, showSwitch } from '../render/parts';
 import { t } from '../text';
@@ -57,7 +57,7 @@ function show(): void {
   // The limit of frames has nothing to do with the preset, so there is nothing to undo about it.
   const changed = Object.keys(own).some((key) => key !== 'fps');
   const text = [
-    isLowered() ? t('graphics.lowered', { preset: nameOf(inUse()) }) : t(`graphics.about.${preset}`, { preset: nameOf(found().preset) }),
+    isLowered() ? t('graphics.lowered', { preset: nameOf(inUse()) }) : isEased() ? t('graphics.eased', { preset: nameOf(inUse()) }) : t(`graphics.about.${preset}`, { preset: nameOf(found().preset) }),
     ...(changed ? [t('graphics.changed')] : []),
   ].join(' ');
   // The same words again would be read out again.
