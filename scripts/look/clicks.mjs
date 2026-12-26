@@ -21,12 +21,18 @@ const inject = `{
 }`;
 /** The boxes of all counters in pixels of the page, from the one at the back to the one in front, the sign of each first. */
 const boxes = `(() => {
-  const { scale, x, y, origin } = lookCamera();
+  const { scale, toScreen } = lookCamera();
   const { left, top, width, height } = document.querySelector('#campaign .map').getBoundingClientRect();
-  return lookSeen.counters.map(({ counter, parts }) => ({
-    side: counter.side, units: counter.units.length,
-    parts: parts().map((box) => ({ x: (box.x - origin[0]) * scale + x + left, y: (box.y - origin[1]) * scale + y + top, width: box.width * scale, height: box.height * scale })),
-  })).filter(({ parts }) => parts.every((box) => box.x > left && box.y > top && box.x + box.width < left + width - 60 && box.y + box.height < top + height));
+  // With only dots on the map, these are the counters of an earlier zoom.
+  if (Math.abs(lookSeen.scale / scale - 1) > 1e-4) return [];
+  // Counters keep their size where the world is bent, so only the spot they stand on moves with it.
+  return lookSeen.counters.map(({ counter, at, parts }) => {
+    const spot = toScreen(at);
+    return {
+      side: counter.side, units: counter.units.length,
+      parts: parts().map((box) => ({ x: spot.x + (box.x - at.x) * scale + left, y: spot.y + (box.y - at.y) * scale + top, width: box.width * scale, height: box.height * scale })),
+    };
+  }).filter(({ parts }) => parts.every((box) => box.x > left && box.y > top && box.x + box.width < left + width - 60 && box.y + box.height < top + height));
 })()`;
 const tip = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
   const card = document.querySelector('#campaign .tip');

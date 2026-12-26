@@ -12,7 +12,8 @@ export interface MapInput {
   stroke?(at: Point | null | 'drop'): void;
   /** The mouse is over the map, or null when it left. */
   hover(at: Point | null): void;
-  pan(dx: number, dy: number): void;
+  /** `at` is where the mouse is after that, or the middle between two fingers. */
+  pan(dx: number, dy: number, at: Point): void;
   /** `direct` when fingers pinch, so that the map stays under them. */
   zoom(factor: number, at: Point, direct?: boolean): void;
   /** The mouse or finger that moved the map is up. */
@@ -116,12 +117,13 @@ export function listenToMap(canvas: HTMLCanvasElement, input: MapInput): MapPoin
     const other = [...down].find(([id]) => id !== event.pointerId)?.[1];
     down.set(event.pointerId, at);
     if (!other) {
-      input.pan(at.x - last.x, at.y - last.y);
+      input.pan(at.x - last.x, at.y - last.y, at);
       return;
     }
     const spread = (point: Point) => Math.max(Math.hypot(point.x - other.x, point.y - other.y), 1);
-    input.pan((at.x - last.x) / 2, (at.y - last.y) / 2);
-    input.zoom(spread(at) / spread(last), { x: (at.x + other.x) / 2, y: (at.y + other.y) / 2 }, true);
+    const middle = { x: (at.x + other.x) / 2, y: (at.y + other.y) / 2 };
+    input.pan((at.x - last.x) / 2, (at.y - last.y) / 2, middle);
+    input.zoom(spread(at) / spread(last), middle, true);
   });
 
   canvas.addEventListener('pointerup', (event) => {

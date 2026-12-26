@@ -37,6 +37,7 @@ import { ask } from '../render/question';
 import { provinceAtSpot } from '../render/provinceFinder';
 import { seenFrom, type WorldShapes } from '../render/regionShapes';
 import { standsOf, type Stand } from '../render/stands';
+import { beside } from '../render/camera';
 import { createMapStage } from '../render/mapStage';
 import { createViewport } from '../render/viewport';
 import { whenOf } from '../render/when';
@@ -296,9 +297,17 @@ const steering = listenForSteering({
   atEdge: scrollsAtEdge,
   wake: () => viewport.wake(),
 });
+// Before the camera, which asks it whether the world is a globe.
+const stage = createMapStage(canvas, redraw, (waiting) => {
+  screen.querySelector('.map-wait')!.textContent = waiting ? t('map.drawing') : '';
+}, () => {
+  const text = t('graphics.slow');
+  toasts.show([{ kind: 'info', text, province: null }]);
+  panel.announce(text);
+});
 const viewport = createViewport(
   canvas,
-  () => ({ x: 0, y: 0, width: shapes.width, height: shapes.height, cover: true, most: CLOSEST }),
+  () => ({ x: 0, y: 0, width: shapes.width, height: shapes.height, cover: true, most: CLOSEST, globe: shapes.isWhole ? stage.globe() : undefined }),
   middleOfInterest,
   redraw,
   {
@@ -314,14 +323,6 @@ const viewport = createViewport(
     },
   },
 );
-
-const stage = createMapStage(canvas, redraw, (waiting) => {
-  screen.querySelector('.map-wait')!.textContent = waiting ? t('map.drawing') : '';
-}, () => {
-  const text = t('graphics.slow');
-  toasts.show([{ kind: 'info', text, province: null }]);
-  panel.announce(text);
-});
 
 /** Moves the pieces to where they belong, and remembers where they are seen. */
 const mover = createMover();
@@ -432,12 +433,11 @@ export async function startTutorial(): Promise<void> {
 }
 
 function reveal(region: string, card: DOMRect): void {
-  const { width, height } = viewport.size;
   const box = canvas.getBoundingClientRect();
   const at = viewport.toScreen(centerOf(region));
   const onMap = ({ x: left, y: top, width: wide, height: high }: DOMRect) => ({ x: left - box.x, y: top - box.y, width: wide, height: high });
   const to = inSight(at, viewport.size, RIM * viewport.camera.scale, onMap(card), onMap(screen.querySelector('.zoom')!.getBoundingClientRect()));
-  if (to.x !== at.x || to.y !== at.y) viewport.center(viewport.toMap({ x: at.x + width / 2 - to.x, y: at.y + height / 2 - to.y }));
+  if (to.x !== at.x || to.y !== at.y) viewport.center(centerOf(region), to);
 }
 
 /** Takes the campaign off the table. The one that this browser keeps stays where it is. */
@@ -1010,7 +1010,7 @@ function groupUnder(at: Point): string | null {
   const point = viewport.toMap(at);
   const found = campaign.groups.find((group) => {
     const spot = group.side === player && badgeSpot(campaign, shapes, group);
-    return spot && near(point, spot, badgeBox(spot, viewport.camera.scale).width / 2);
+    return spot && near(beside(viewport.camera, point, spot), spot, badgeBox(spot, viewport.camera.scale).width / 2);
   });
   return found?.id ?? null;
 }
@@ -1074,9 +1074,9 @@ const pointer = listenToMap(canvas, {
     focus = id;
     refresh();
   },
-  pan(dx, dy) {
+  pan(dx, dy, at) {
     moveByHand();
-    viewport.pan(dx, dy);
+    viewport.pan(dx, dy, at);
   },
   zoom,
   release: viewport.release,

@@ -4,6 +4,7 @@ import { applyOrder } from '../../core/campaign/orders';
 import { createCampaign } from '../../core/campaign/world';
 import { shapesOf } from '../../screens/shapes';
 import { worldOf } from '../../screens/worlds';
+import { FLAT } from '../camera';
 import { standsOf } from '../stands';
 import type { WorldScene } from '../worldView';
 import type { Bakery } from './bakery';
@@ -50,7 +51,7 @@ const marching = applyOrder(start, world, 'germany', { type: 'move', unitIds: [m
 const sceneOf = (state: typeof start, more: object = {}, part = 0) => ({
   // A new list each time, as in a campaign with reduced motion
   state, world, shapes, stands: [...standsOf(state, world, shapes, part)], player: 'germany', chosen: new Set(), selected: null, group: null, drawn: [], path: [],
-  camera: { x: 0, y: 0, scale: 1 }, view: { width: 1440, height: 900 }, when: { day: 1, days: 0, running: false }, ...more,
+  camera: { ...FLAT, x: 0, y: 0, scale: 1 }, view: { width: 1440, height: 900 }, when: { day: 1, days: 0, running: false }, ...more,
 }) as unknown as WorldScene;
 const area = { left: -1e5, top: -1e5, width: 2e5, height: 2e5 };
 const frame = { resolution: 1, still: false, passed: 16, now: 0, area, graphics: { formations: false } } as unknown as FrameInfo;
@@ -66,8 +67,8 @@ describe('marches on the map', () => {
     for (let i = 0; i < 5; i++) expect(draws(sceneOf(marching))).toBe(false);
     expect(wiped).toBe(before);
     // Moving the map changes nothing on it, but coming closer makes arrows thinner.
-    expect(draws(sceneOf(marching, { camera: { x: 50, y: 9, scale: 1 } }))).toBe(false);
-    expect(draws(sceneOf(marching, { camera: { x: 0, y: 0, scale: 1.4 } }))).toBe(true);
+    expect(draws(sceneOf(marching, { camera: { ...FLAT, x: 50, y: 9, scale: 1 } }))).toBe(false);
+    expect(draws(sceneOf(marching, { camera: { ...FLAT, x: 0, y: 0, scale: 1.4 } }))).toBe(true);
     expect(draws(sceneOf(marching))).toBe(true);
     // Less than a pixel farther does not show, but a longer way does.
     expect(draws(sceneOf(marching, {}, 0.01))).toBe(false);

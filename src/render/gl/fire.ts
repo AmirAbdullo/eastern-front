@@ -11,7 +11,7 @@ import type { GroundShapes } from './ground';
 import type { Pictures } from './pictures';
 import { fireLineProgram, flameProgram, lightProgram, smokeProgram } from './shaders/fire';
 import { LINE_CORNER } from './triangles';
-import { discard, f32, meshOf, WHOLE, type Basis, type MapMesh, type Spot } from './view';
+import { discard, f32, meshOf, vec, WHOLE, type Basis, type MapMesh, type Spot } from './view';
 
 /*
  * What burns on the map: fronts, battles with fires and smoke, and at night the lights of towns. (Package C, with
@@ -180,7 +180,7 @@ export function createFire(basis: Basis, { edges }: Pick<GroundShapes, 'edges'>,
   const { shapes, drawing } = basis;
   const [flames, glow] = [new Container(), new Container()];
   /** The same shape twice: with sharp edges onto the picture, and soft into the target that the halo is made from. */
-  const [sharp, soft] = [0, 1].map((uSoft) => new UniformGroup({ uSoft: f32(uSoft), uWide: f32(10), uSize: f32(1), uShare: f32(1), uShine: f32(1), uThick: f32(0) })) as [UniformGroup, UniformGroup];
+  const [sharp, soft] = [0, 1].map((uSoft) => new UniformGroup({ uSoft: f32(uSoft), uWide: f32(10), uSize: f32(1), uShare: f32(1), uShine: f32(1), uThick: f32(0), uBend: f32(0), uHalf: vec(1, 1) })) as [UniformGroup, UniformGroup];
   const both = (geometry: Geometry, program: Parameters<typeof meshOf>[1]): [MapMesh, MapMesh] => {
     const pair = ([[drawing, sharp], [basis.glow, soft]] as [Spot, UniformGroup][]).map(([{ shared }, fire]) => meshOf(geometry, program, { ...shared, fire, uNoise: noise, uCoast: coast })) as [MapMesh, MapMesh];
     pair[1].blendMode = 'add';
@@ -271,7 +271,7 @@ export function createFire(basis: Basis, { edges }: Pick<GroundShapes, 'edges'>,
     flames,
     glow,
     update(scene, { area, graphics: { post }, now, still, sky, pixel }) {
-      const { state, camera: { scale }, when } = scene;
+      const { state, camera: { scale, bend }, view, when } = scene;
       if (!post) {
         flames.visible = glow.visible = false;
         return { more: false, drawing: false };
@@ -309,6 +309,9 @@ export function createFire(basis: Basis, { edges }: Pick<GroundShapes, 'edges'>,
         uniforms.uShine = 0.45 + 0.55 * smooth(0.2, 0.7, scale);
         uniforms.uThick = isThick;
       }
+      // The halo is bent later, with the rest of the picture. What is drawn onto that has to bend by itself.
+      sharp.uniforms.uBend = bend;
+      (sharp.uniforms.uHalf as Float32Array).set([view.width / 2, view.height / 2]);
       return { more: isOld && !isTime, drawing: false };
     },
     destroy: () => discard([flames, glow], basis),

@@ -1,5 +1,6 @@
 import type { CampaignState, World } from '../core/campaign/types';
 import { createCampaign } from '../core/campaign/world';
+import { FLAT } from '../render/camera';
 import { whenFlagLoads } from '../render/flags';
 import { createMapStage, fetchMap } from '../render/mapStage';
 import { whenBaked } from '../render/models/sprites';
@@ -62,7 +63,7 @@ function drawNow(now: number): void {
       state,
       world,
       shapes,
-      camera: { scale, x: (width - shapes.width * scale) / 2, y: (height - shapes.height * scale) / 2 },
+      camera: { ...FLAT, scale, x: (width - shapes.width * scale) / 2, y: (height - shapes.height * scale) / 2 },
       view: { width, height },
       when: { ...whenOf(world, state.tick), hour: HOUR },
       stands,

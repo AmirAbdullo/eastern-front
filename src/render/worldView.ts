@@ -4,7 +4,7 @@ import type { CampaignState, CampaignUnit, World } from '../core/campaign/types'
 import { areEnemies } from '../core/campaign/world';
 import type { Point } from '../core/hex';
 import { t } from '../text';
-import type { Camera, Rect, Size } from './camera';
+import { beside, type Camera, type Rect, type Size } from './camera';
 import { drawFlash } from './effects';
 import { placeName } from './placeNames';
 import { AT_EASE, FONT, PIECE, drawCounter, drawWings, muzzlesOf, outlineOf, plateIn, smallOutlineOf, type Piece } from './pieces';
@@ -623,6 +623,8 @@ export function wingsOf({ world }: Pick<WorldScene, 'world'>, { units }: Counter
 /** A counter as it was drawn, for clicks on it: where each of its parts is, in map units. */
 export interface SeenCounter {
   readonly counter: Counter;
+  /** Where it stands on the map in this picture, which is not yet `counter.at` while it slides there. */
+  readonly at: Point;
   /** The first one is its sign, which lies above the models of all others. */
   readonly parts: () => readonly Rect[];
 }
@@ -641,18 +643,24 @@ const CLOSE_TO = 2;
  * The counter that is seen at a point of the map: of those that lie on each other, the one in front. From far away there are dots
  * as well. They are small, so whatever is closest counts, and the player's own come first.
  */
-export function counterAt(stands: readonly Stand[], point: Point, { scale }: Pick<Camera, 'scale'>, player: string | null): Counter | null {
+export function counterAt(stands: readonly Stand[], point: Point, camera: Camera, player: string | null): Counter | null {
+  const { scale } = camera;
   const drawn = seen.get(stands);
   const all = gather(stands, scale);
-  const isHere = ({ x, y, width, height }: Rect, rim = 0): boolean =>
-    point.x > x - rim && point.y > y - rim && point.x < x + width + rim && point.y < y + height + rim;
-  const isClose = (box: Rect) => isHere(box, CLOSE_TO / scale);
-  const inFront = (list: readonly SeenCounter[]) => list.findLast(({ parts }) => isHere(parts()[0]!)) ?? list.findLast(({ parts }) => parts().some((box) => isHere(box)))
-    ?? list.findLast(({ parts }) => parts().some(isClose));
+  const isIn = (spot: Point, { x, y, width, height }: Rect, rim = 0): boolean =>
+    spot.x > x - rim && spot.y > y - rim && spot.x < x + width + rim && spot.y < y + height + rim;
+  const inFront = (counters: readonly SeenCounter[]) => {
+    const list = counters.map(({ counter, at, parts }) => ({ counter, spot: beside(camera, point, at), parts }));
+    return list.findLast(({ spot, parts }) => isIn(spot, parts()[0]!)) ?? list.findLast(({ spot, parts }) => parts().some((box) => isIn(spot, box)))
+      ?? list.findLast(({ spot, parts }) => parts().some((box) => isIn(spot, box, CLOSE_TO / scale)));
+  };
   const front = drawn?.scale === scale ? inFront(drawn.counters)?.counter
-    : isFar({ scale }) ? undefined : all.toSorted((a, b) => a.at.y - b.at.y).findLast(({ at }) => isClose(outlineOf(at, pieceSize(scale))));
+    : isFar({ scale }) ? undefined : all.toSorted((a, b) => a.at.y - b.at.y).findLast(({ at }) => isIn(beside(camera, point, at), outlineOf(at, pieceSize(scale)), CLOSE_TO / scale));
   if (front || !isFar({ scale })) return front ?? null;
-  const away = ({ at }: Counter) => Math.hypot(at.x - point.x, at.y - point.y);
+  const away = ({ at }: Counter) => {
+    const spot = beside(camera, point, at);
+    return Math.hypot(at.x - spot.x, at.y - spot.y);
+  };
   const [dot] = all.filter((counter) => away(counter) < DOT_REACH / scale)
     .toSorted((a, b) => Number(b.side === player) - Number(a.side === player) || away(a) - away(b));
   return dot ?? null;
@@ -775,7 +783,10 @@ export function battleMarks(scene: BattleScene): ReadonlyMap<string, Point> {
 /** The battle whose mark is at a point of the map, if there is one. */
 export function battleAt(scene: BattleScene, point: Point): string | null {
   const reach = (MARK / 2) * (markSize(scene.camera.scale) / scene.camera.scale);
-  return [...battleMarks(scene)].find(([, at]) => Math.hypot(at.x - point.x, at.y - point.y) <= reach)?.[0] ?? null;
+  return [...battleMarks(scene)].find(([, at]) => {
+    const spot = beside(scene.camera, point, at);
+    return Math.hypot(at.x - spot.x, at.y - spot.y) <= reach;
+  })?.[0] ?? null;
 }
 
 function allMarks({ state: { battles }, stands, shapes, balances, selected, player }: BattleScene): readonly Mark[] {

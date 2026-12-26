@@ -1,5 +1,6 @@
 import { reducedMotion, whenMotionChanges } from './motion';
 import type { GlMap } from './gl/worldMap';
+import type { Globe } from './camera';
 import type { Quality } from './graphics';
 import type { Guard } from './guard';
 import { whenFlagLoads } from './flags';
@@ -14,6 +15,8 @@ import { drawWorld, type WorldScene } from './worldView';
 export interface MapStage {
   /** Returns whether there is more to draw soon, even if nothing in the game changes. */
   draw(scene: WorldScene, now: number): boolean;
+  /** How the map of the whole world looks from far away, or nothing as long as it is flat: on the plain map, and without `post`. */
+  globe(): Globe | undefined;
 }
 
 let asked: Promise<void> | null = null;
@@ -22,7 +25,8 @@ let shared: GlMap | null = null;
 const PATIENCE = 5000;
 let loading = false;
 /** The settings, as soon as the map is loaded. */
-let settings: () => Pick<Quality, 'fps' | 'idle'> = () => ({ fps: 0, idle: 30 });
+let settings: () => Pick<Quality, 'fps' | 'idle' | 'post'> = () => ({ fps: 0, idle: 30, post: false });
+let farAway: Globe | undefined;
 /** Watches whether the graphics card keeps up, and what to do when it does not. Both come with the map. */
 let guard: Guard | null = null;
 let relieve: (isFar: boolean, advise?: () => void) => void = () => {};
@@ -73,11 +77,12 @@ function load(scene: WorldScene): void {
   };
   setTimeout(done, PATIENCE);
   asked = Promise.all([import('./gl/worldMap'), import('./graphics'), import('./guard')])
-    .then(async ([{ createGlMap }, { ease, graphics, hasLower, picked, stepDown, whenGraphicsChange }, { createGuard }]) => {
+    .then(async ([{ createGlMap }, { ease, globe, graphics, hasLower, picked, stepDown, whenGraphicsChange }, { createGuard }]) => {
       const map = await createGlMap(scene);
       if (!map) return;
       shared = map;
       settings = graphics;
+      farAway = globe;
       const watch = guard = createGuard();
       relieve = (isFar, advise) => {
         // What the player picked stays as it is. They only hear that it could be faster.
@@ -189,6 +194,8 @@ export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void, sa
   }
 
   return {
+    // Whoever sees another map than this one has to find things where that one shows them.
+    globe: () => (clear && shared && settings().post ? farAway : undefined),
     draw(scene, now) {
       beat.saw(now);
       askedAt = now;
@@ -221,7 +228,8 @@ export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void, sa
       }
       setEmpty(false);
       const { canvas: picture } = shared;
-      let fresh = !clear;
+      const isFirst = !clear;
+      let fresh = isFirst;
       if (picture.nextElementSibling !== canvas) {
         canvas.before(picture);
         [fresh, isNew] = [true, true];
@@ -258,7 +266,8 @@ export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void, sa
       [goesOn, isNew, idleAt] = [more || !still || scene.when.running, false, null];
       const verdict = guard?.saw(seen, shared.times) ?? 'fine';
       if (verdict !== 'fine') relieve(verdict === 'far', advise);
-      if (more) return true;
+      // From the next picture on, the world may be a globe.
+      if (more || isFirst) return true;
       if (still) return false;
       // While nothing happens, the sea still moves, but not at the full rate of the screen.
       left = Math.max(Math.round(beat.count(1000 / idle)), apart) - 1;

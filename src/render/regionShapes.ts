@@ -68,6 +68,8 @@ export interface WorldShapes {
   /** Size of the part that shows. Land outside it has coordinates below 0 or beyond this. */
   readonly width: number;
   readonly height: number;
+  /** It is the map of the whole world, and not of a single front. */
+  readonly isWhole: boolean;
   readonly provinces: ReadonlyMap<string, ProvinceShape>;
   readonly regions: ReadonlyMap<string, RegionShape>;
   /** Lands that are not in the war, and the borders of their countries. */
@@ -276,7 +278,7 @@ export function buildShapes(view: Edges = mapEdges, played: (id: string) => bool
   const layers = later((): readonly Layer[] => [{ is: 'land', shapes: near(world.land) }, { is: 'water', shapes: near(world.lakes) }]);
   const rivers = later(() => world.rivers.flatMap(({ rank, line, source }) => near([line]).map((seen) => ({ rank, line: seen, source }))));
   return {
-    origin: { x: left, y: top }, width, height, provinces, regions,
+    origin: { x: left, y: top }, width, height, isWhole, provinces, regions,
     abroad: namesAbroad(regionIds.filter((id) => !played(id)).map((id) => (
       { country: regionFacts[id]!.owners.split(' ').at(-1)!, at: move(middleOf(ids.indexOf(id))) }
     )).filter(({ at }) => shows(at))),

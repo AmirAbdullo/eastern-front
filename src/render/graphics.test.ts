@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import presets from '../../data/graphics.json';
+import data from '../../data/graphics.json';
 import { ease, found, foundCard, graphics, hasLower, inUse, isEased, isLowered, picked, plainName, presetFor, setPart, setPreset, setSharpness, sharpness, stepDown, whenGraphicsChange } from './graphics';
+
+const { globe: _, ...presets } = data;
 
 afterEach(() => {
   setPart('fps', 0);

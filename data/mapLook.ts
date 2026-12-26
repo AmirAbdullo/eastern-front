@@ -202,6 +202,14 @@ export const waves: readonly [Wave, Wave, Wave, Wave] = [
 /** Two sheets of clouds, in `uWind.xy` and `uWind.zw`. Their shadows go with them. */
 export const clouds: readonly [Drift, Drift] = [{ across: 5200, toward: 12, speed: 14 }, { across: 2100, toward: -8, speed: 19 }];
 
+/**
+ * The haze around the world, which shows above and below it from the farthest away. Sizes in CSS pixels. By day it is pale where
+ * the world ends and gets deeper within `fades` pixels, and at night it is as dark as the land. The world itself disappears in it
+ * within `over` pixels, with a thin veil of `veil` that reaches `wide` pixels. Toward the rim of the view `far` of it lies over
+ * everything, because the way through the air is longer there.
+ */
+export const haze = { rim: '#c4d9e3', color: '#8fb0c8', deep: '#4d7189', thin: 14, fades: 90, over: 10, wide: 70, veil: 0.4, far: 0.2 } as const;
+
 /** Rivers, and lakes as well, freeze below `freezes` degrees. */
 export const river = { color: '#3a6875', ice: '#a9bcc6', freezes: -4 } as const;
 
