@@ -4,7 +4,7 @@ Five people build this side by side: **A** data, **B** surface, **C** frame, **D
 
 [M] is measured on the PC this was planned on, [E] is an estimate. Stage 4 replaces every [E] with a measured number.
 
-**Now (stage 3 is done, stage 4 has begun):** the land is worked out live from its slopes, from what grows there and from the warmth of the day, with seasons, snow, mud and shadows of mountains. Close up it has crowns, fields, drifts and crags, and the mountains of Europe have ridges and valleys of their own. The sea moves, breaks at the coasts and freezes, and rivers flow. Fronts and battles burn, with smoke and halos, and clouds pass. Rails, towns, trees, houses, factories and harbors stand on the land. The light has its own clock, with dusk and night, when towns are lit. Of stage 4, the desktop app asks for the strong graphics card, cards are known by their names, and on automatic a guard makes the map plainer when the card is too slow. All three have tests or were checked in the documentation, but none has been tried in the running game yet. Left: the bend of the world (D4), measuring each card once with "Test again" (rest of E5), and every [E] in section 4. Section 6 says how to prove your part, 7 what to do when something does not work, 8 what is left over from phones.
+**Now (stage 3 is done, stage 4 has begun):** the land is worked out live from its slopes, from what grows there and from the warmth of the day, with seasons, snow, mud and shadows of mountains. Close up it has crowns, fields, drifts and crags, and the mountains of Europe have ridges and valleys of their own. The sea moves, breaks at the coasts and freezes, and rivers flow. Fronts and battles burn, with smoke and halos, and clouds pass. Rails, towns, trees, houses, factories and harbors stand on the land. The light has its own clock, with dusk and night, when towns are lit. Of stage 4, the desktop app asks for the strong graphics card, cards are known by their names, and on automatic a guard makes the map plainer when the card is too slow. All three have tests or were checked in the documentation, but none has been tried in the running game yet. From far away the world bends like a globe (D4): seen in pictures without motion, not measured and not seen moving yet. Left: that look and those numbers for D4, measuring each card once with "Test again" (rest of E5), and every [E] in section 4. Section 6 says how to prove your part, 7 what to do when something does not work, 8 what is left over from phones.
 
 ## 1. Decisions
 
@@ -188,12 +188,20 @@ interface Viewport {                                         // the new parts of
   step(now): boolean;                                        // first of all in each frame. True = still on its way
   wake();                                                    // somebody begins to steer
   toScreen(point): Point;
+  pan(dx, dy, at?);                                          // with a spot, what lies under the hand stays under it, on the globe as well
+  center(on, at?);                                           // shows a point at a spot of the screen
 }
 interface ViewportWork { steering?(): Point; rested?() }     // -1, 0 or 1 to the right and down; the camera came to rest
-interface Rect { x; y; width; height; cover?; most? }        // most: the largest scale, 5 on the campaign map, else 2.5
+interface Rect { x; y; width; height; cover?; most?; globe? } // most: the largest scale, 5 on the campaign map, else 2.5
 
 // src/render/camera.ts (D, stage 4)
-interface Camera { scale; x; y; bend /* 1/px, 0 = flat */; mid: Point }
+interface Camera { scale; x; y; bend /* 1/px, 0 = flat */; mid: Point; rim /* 0..1, how much of the haze */ }
+FLAT                                                         // bend, mid and rim of a camera that never bends (battles, title, tests)
+interface Globe { bend; radius; height; flat }               // `globe` in data/graphics.json. MapStage.globe() has it only while it applies
+toMap(camera, at); toScreen(camera, point)                   // with the bend. `scale * x + camera.x` is only right on the flat picture
+flatten(camera, at): Point                                   // where a spot of the screen would be if the map was flat
+beside(camera, point, thing): Point                          // for picking what keeps its size on the screen, like counters
+holdAt(point, at, ...); holdFlat(point, at, ...)             // the same point at a spot of the screen, or of the flat picture
 ```
 
 **Making a map without a stall.** `programs()` in `worldMap.ts` names every program that the first picture needs. Whoever adds one puts it in that list, or the card compiles it in the middle of the first frame. `earcut` cuts the triangles in the worker: it comes with PixiJS and is imported directly. Lines of the world map are only put together when somebody asks for them, so never copy a `WorldShapes` with `{ ...shapes }`: that asks for all.
@@ -331,7 +339,14 @@ Since stage 3 the inside of a large country shows its season on purpose, so poin
 
 ### 2.6 Zoom and bend (D)
 
-`bend = w/R`, R = 1.25 x half the diagonal, `w = 1 - smoothstep(1, 1.9, scale/least)`. World campaigns only, and 0 when `post` is off or on the 2D map. Flat distance `ρ = asin(r*bend)/bend`, distance on the screen `r = sin(ρ*bend)/bend`, with the same formula in `camera.ts` and in the composite. `zoomAt` takes the map point with the old bend and places it with the new one. Targets are 1.16x larger while bent, switched at 1.9/2.1 x least scale. Least scale of the world = .92 x the one that covers the height, so a rim of haze (`#8fb0c8`) shows above and below.
+`rim = w = 1 - smoothstep(1, 1.9, scale/least)` and `bend = w * globe.bend / R`, R = 1.25 x half the diagonal. World campaigns only, and 0 when `post` is off, on the 2D map, and until the first WebGL picture shows: `MapStage.globe()` decides that. Flat distance `ρ = asin(r*bend)/bend`, distance on the screen `r = sin(ρ*bend)/bend`, with the same formula in `camera.ts` and in the composite. No spot of the view is beyond a sine of .8. Points outside of it can be, so from .9 on `camera.ts` goes straight on, and every point has a spot and the way back. `zoomAt` takes the map point with the old bend and places it with the new one. A bend is not a motion: with reduced motion it is there too, and stands still.
+
+- **Numbers:** `globe` in `data/graphics.json`. `"bend": 0` leaves the world flat with only the haze, the simpler version of section 7. Colors and widths of the haze are `haze` in `data/mapLook.ts`.
+- **Least scale:** .97 x the one that covers the height, and never so small that the bent world is narrower than the view. It was planned as .92, but then the haze took a tenth of the height, and at 1080p the scale fell under `DOTS_ONLY` (.13), so that all small models became dots.
+- **Targets:** while bent, all of them show a sheet that is 1.16x wider and higher than the canvas (`Sizes.sheet` in `gl/frame.ts`). They grow as soon as there is a bend, and shrink when the map was flat and at rest for a second, not at 2.1 x least scale: so no zoom makes them twice.
+- **Sharpness:** the composite reads `surface` and `drawing` with Catmull-Rom (five looks) while bent, and with `texelFetch` when flat.
+- **What is drawn after the composite bends by itself:** `flames` in their vertex shader (`onGlobe`), `screen` by `toScreen`. Counters and names keep their size and stay upright.
+- **Not bent:** who has room beside whom is still worked out on the flat map. In the corners counters stand closer together than that allows for.
 
 **What shows when** is the table in `src/render/lod.ts`. D owns the table, and each owner puts it in place of the numbers in their own files: B in `ground.ts`, E in `names.ts`, `armies.ts`, `orders.ts` and `overview.ts` (scale; a fade is a smoothstep between two scales):
 
@@ -471,7 +486,7 @@ Every file has exactly one owner. Wishes go to the owner, as a patch if you like
 | 1, done | E1, A1, B1, C1 (B1 and C1 in either order), C2, D1, E2, E3 | new colors, smooth camera, menu |
 | 2, done | A2, A3, C3, B2, A deletes the painted pictures, B3, B4, A4, and A5 (data only) and E4 ahead of time | live light, seasons, night |
 | 3, done | B5, B6, A deletes the old tiles, B7, C4, C5, D2, D3, and A6 and E6 (inset) ahead of time | water, fire, rails, towns, trees, mountains of Europe |
-| 4, begun | C6 (done), E5 (names and guard done, measuring open), D4 (open) | bend, automatic quality |
+| 4, begun | C6 (done), E5 (names and guard done, measuring open), D4 (built; its speed and its look in motion open) | bend, automatic quality |
 | 5 | everyone | score, fix, repeat |
 
 - Whoever comes later in a stage merges what is there first and proves again.
@@ -585,7 +600,7 @@ Everyone, before every merge: `node scripts/look/outcomes.mjs`, `npx tsc --noEmi
 | Stalls while programs compile | link ahead with `KHR_parallel_shader_compile`. If that misses the cache, keep `warmUp` at one part per frame | C |
 | The bake is too slow on weak cards | Low: 2048 and no horizons; more strips | B |
 | Erosion looks artificial or comes late | the inset without erosion, or no inset. The detail carries close zoom | A |
-| The bend breaks picking or looks odd | one flag in `data/graphics.json`: only the rim of haze | D |
+| The bend breaks picking or looks odd | did neither in the pictures of D4. If it does: `globe.bend` = 0, one flag in `data/graphics.json`: only the rim of haze | D |
 | Lossy planes show blocks in the slopes | quality 90 (about 50% larger [E]), or a blur of .7 texel before encoding | A |
 | The title gets slow | it waits only for climate, depth, coast, biomes and heights. Slopes, bake and detail come after idle, and so does the service worker. Below 95: `title-map.webp` instead | A; E for the title |
 | Memory on cards with 4 GB | `stepDown()` when an allocation fails (`OUT_OF_MEMORY`) | C |
