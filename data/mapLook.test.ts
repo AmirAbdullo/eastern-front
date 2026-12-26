@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { campaigns, tutorial } from './campaigns';
-import { mapColorOf, mapColors, oklab, palette, seaRamp, seaStops, seasonAt, zoomLook, zooms, type ZoomLook } from './mapLook';
+import { bands, mapColorOf, mapColors, occupied, oklab, palette, seaRamp, seaStops, seasonAt, zoomLook, zooms, type ZoomLook } from './mapLook';
 import { climateAt, CLIMATE_OFFSET, CLIMATE_RANGE, yearlyAt } from './map/climate';
 import { growth } from '../src/render/gl/shaders/land';
 
@@ -33,12 +33,57 @@ function apart(a: string, b: string, { edge, edgePull }: Pick<ZoomLook, 'edge' |
 const tooClose = (pairs: readonly (readonly [string, string])[], zoom: Pick<ZoomLook, 'edge' | 'edgePull'>, least: number): string[] =>
   pairs.filter(([a, b]) => apart(a, b, zoom) < least).map(([a, b]) => `${a} and ${b}: ${apart(a, b, zoom).toFixed(1)}`);
 
+type Lab = readonly [light: number, a: number, b: number];
+
+/** On what kinds of land countries meet, how white it is, and how much of it is wood. */
+const grounds: Readonly<Record<string, readonly [color: string, white: number, woods: number]>> = {
+  'fields of July': [palette.fields.summer, 0, 0], 'fields of October': [palette.fields.autumn, 0, 0], 'woods of July': [palette.broadleaf.summer, 0, 1],
+  'firs in frost': [palette.conifer.snow, 1, 1], desert: [palette.sand.summer, 0, 0], snow: [palette.fields.snow, 1, 0],
+};
+
+/** What gl/shaders/land.ts makes of a red that is so light that it would be pink. */
+function noPink([light, a, b]: Lab): Lab {
+  const step = (from: number, to: number, x: number): number => {
+    const share = Math.min(Math.max((x - from) / (to - from), 0), 1);
+    return share * share * (3 - 2 * share);
+  };
+  const strong = Math.max(Math.hypot(a, b), 0.0001);
+  const excess = Math.max(strong - 0.028 + 0.016 * step(0.6, 0.78, light) - 1.35 * Math.max(0.575 - light, 0), 0) * step(0.5, 0.8, a / strong);
+  const cut = (0.85 * excess) / strong;
+  return [light - excess, a * (1 - cut), b * (1 - cut * (b > 0 ? 0.4 : 1))];
+}
+
+/** The color of a country right at its border, as gl/shaders/land.ts mixes it. On land that is somebody else's by right, with the stripes in it, as the eye mixes them from afar. */
+function atBorder(side: string, home: string, [ground, white, woods]: (typeof grounds)[string], zoom: ZoomLook): Lab {
+  const [own, country, theirs] = [oklab(ground), oklab(mapColorOf(side)), oklab(mapColorOf(home))];
+  const pull = zoom.edgePull + (bands.onPale - zoom.edgePull) * (ground === palette.sand.summer ? 1 : white);
+  const [fromLight, fromColor] = bands.underCrowns.map((share) => 1 - share * woods * (1 - white)) as [number, number];
+  const lies = home === side ? 0 : (occupied.wide / occupied.apart) * (white ? 0.44 : 1) * (1 - occupied.clear);
+  const light = (own[0] + (country[0] - own[0]) * pull) * fromLight;
+  const color = (i: 1 | 2): number => {
+    const plain = (own[i] * 0.2 + country[i] * zoom.edge) * fromColor;
+    return plain + (own[i] * 0.5 + theirs[i] * Math.max(zoom.inside, 0.6) - plain) * lies * occupied.share;
+  };
+  return noPink([white ? light + (theirs[0] - light) * 0.45 * lies : light - occupied.step * lies, color(1), color(2)]);
+}
+
+const far = (a: Lab, b: Lab): number => 100 * Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
 describe('colors of the land', () => {
   it('has woods far darker than the open land around them, in every season', () => {
     for (const season of ['spring', 'summer', 'autumn', 'winter', 'snow'] as const) {
       const light = (biome: keyof typeof palette): number => 100 * oklab(palette[biome][season])[0];
       expect(light('fields') - light('conifer'), season).toBeGreaterThan(15);
       expect(light('steppe') - light('conifer'), season).toBeGreaterThan(15);
+    }
+  });
+
+  it('has green summers and brown autumns', () => {
+    for (const biome of ['fields', 'steppe', 'broadleaf'] as const) {
+      const [summer, autumn] = [oklab(palette[biome].summer), oklab(palette[biome].autumn)];
+      expect(summer[1], biome).toBeLessThan(-0.03);
+      expect(autumn[1], biome).toBeGreaterThan(0.01);
+      expect(far(summer, autumn), biome).toBeGreaterThan(6);
     }
   });
 
@@ -60,6 +105,21 @@ describe('colors of countries on the map', () => {
   it('are 8 or more apart for all neighbors, at every zoom', () => {
     expect(neighbors.length).toBeGreaterThan(80);
     for (const zoom of zooms) expect(tooClose(neighbors, zoom, 8), `scale ${zoom.scale}`).toEqual([]);
+  });
+
+  it('are still 8 or more apart on snow, on sand and between trees', () => {
+    for (const zoom of zooms) for (const [name, ground] of Object.entries(grounds)) {
+      const close = neighbors.map(([a, b]) => [a, b, far(atBorder(a, a, ground, zoom), atBorder(b, b, ground, zoom))] as const).filter(([, , apart]) => apart < 8);
+      expect(close, `${name}, scale ${zoom.scale}`).toEqual([]);
+    }
+  });
+
+  it('are 8 or more apart where one of the large countries holds land of another one, up to the front between them', () => {
+    const large = ['germany', 'ussr', 'uk', 'france', 'italy', 'japan', 'china'];
+    for (const zoom of zooms) for (const [name, ground] of Object.entries(grounds)) {
+      const close = large.flatMap((holder) => large.filter((home) => home !== holder).map((home) => [holder, home, far(atBorder(holder, home, ground, zoom), atBorder(home, home, ground, zoom))] as const));
+      expect(close.filter(([, , apart]) => apart < 8), `${name}, scale ${zoom.scale}`).toEqual([]);
+    }
   });
 
   it('are never pink: a red or a magenta is deep', () => {
@@ -197,6 +257,12 @@ describe('the ramp of the sea', () => {
   it('keeps the shelf and the deep sea apart', () => {
     const lightAt = (depth: number): number => oklab(at(0, Math.round(Math.sqrt(depth / 11000) * (width - 1))))[0] * 100;
     expect(lightAt(60) - lightAt(5000)).toBeGreaterThan(15);
+  });
+
+  it('gives the shallow North Sea another color than its deep north, and coasts something dark to stand out from', () => {
+    const lightAt = (depth: number): number => oklab(at(0, Math.round(Math.sqrt(depth / 11000) * (width - 1))))[0] * 100;
+    expect(lightAt(25) - lightAt(300)).toBeGreaterThan(10);
+    expect(lightAt(25)).toBeLessThan(45);
   });
 
   it('is only another one for warm seas where they are shallow', () => {

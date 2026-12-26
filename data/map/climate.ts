@@ -98,9 +98,12 @@ const day = {
   underTrees: 0.45,
   dry: 0.75,
   /** The ground is softest at this warmth, and firm some way from it. */
-  softest: 4,
-  firm: 3.2,
+  softest: 4.4,
+  firm: 4.2,
 } as const;
+
+/** How much less snow lies under firs, and where it is dry. */
+export const snowThins = { underTrees: day.underTrees, dry: day.dry } as const;
 
 /** `day` is the day of the year, from 1, and `meters` the height above the sea. As it is on open fields. */
 export function climateAt(lon: number, lat: number, meters: number, dayOfYear: number): Climate {
