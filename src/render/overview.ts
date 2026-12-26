@@ -2,9 +2,10 @@ import { sideLook } from '../../data/look';
 import type { CampaignState, World } from '../core/campaign/types';
 import type { Point } from '../core/hex';
 import { t } from '../text';
-import type { Camera, Rect } from './camera';
+import { toScreen, type Camera, type Rect } from './camera';
 import { drawSmallPiece, FONT, PIECE } from './pieces';
 import { meet } from './layer';
+import { share } from './lod';
 import { COLOR } from './mapView';
 import type { WorldShapes } from './regionShapes';
 import { gather, type Counter } from './stands';
@@ -23,6 +24,39 @@ export const isFar = ({ scale }: Pick<Camera, 'scale'>): boolean => scale < FAR;
 /** The cities that decide a campaign. */
 export function goalCities({ scenario: { goals, victory } }: World): ReadonlySet<string> {
   return new Set(Object.values(victory ?? goals).flat());
+}
+
+/** A city that decides the campaign, as it was drawn: the boxes of its star and its name in pixels, as seen from the city. */
+export interface SeenCity {
+  readonly id: string;
+  readonly boxes: readonly Rect[];
+}
+
+const seenCities = new WeakMap<WorldShapes, readonly SeenCity[]>();
+
+/** Whoever draws the names from far away says where they are, and which ones there are at all. */
+export function keepCities(shapes: WorldShapes, cities: readonly SeenCity[]): void {
+  seenCities.set(shapes, cities);
+}
+
+/** So close to a star or a name still counts, in pixels. That also closes the gap between the two. */
+const CLOSE_TO = 2;
+
+/**
+ * The city whose star or name is seen at a spot of the screen. Both keep their size and lie beside their city wherever the camera
+ * goes, also on a bent map, so only the city itself has to be found.
+ */
+export function cityAt(shapes: WorldShapes, camera: Camera, at: Point): string | null {
+  let closest: { id: string | null; away: number } = { id: null, away: CLOSE_TO };
+  for (const { id, boxes } of seenCities.get(shapes) ?? []) {
+    const city = toScreen(camera, shapes.regions.get(id)!.city);
+    for (const { x, y, width, height } of boxes) {
+      // Less than nothing inside of the box
+      const away = Math.max(Math.abs(at.x - city.x - x - width / 2) - width / 2, Math.abs(at.y - city.y - y - height / 2) - height / 2);
+      if (away < closest.away) closest = { id, away };
+    }
+  }
+  return closest.id;
 }
 
 export interface Land {
@@ -83,27 +117,31 @@ export function landsOf({ owners }: CampaignState, shapes: WorldShapes, { scenar
 /** The names of the countries, as many as there is room for, and the cities that decide the campaign. Says where they are, also without writing them. */
 export function drawCountries(ctx: CanvasRenderingContext2D, { state, shapes, world, camera: { scale } }: WorldScene, visible = true): Rect[] {
   const taken: Rect[] = [];
-  const write = (text: string, at: Point, pixels: number, weight: number): void => {
+  const cities: SeenCity[] = [];
+  /** Returns the room that the text takes, or null when there is none for it. */
+  const write = (text: string, at: Point, pixels: number, weight: number): Rect | null => {
     const size = pixels / scale;
     ctx.font = `${weight} ${size}px ${FONT}`;
     const width = ctx.measureText(text).width;
     const box = { x: at.x - width / 2, y: at.y - size * 0.6, width, height: size * 1.2 };
-    if (taken.some((other) => meet(other, box))) return;
+    if (taken.some((other) => meet(other, box))) return null;
     taken.push(box);
-    if (!visible) return;
+    if (!visible) return box;
     ctx.strokeStyle = 'rgba(236, 235, 205, 0.8)';
     ctx.lineWidth = 3 / scale;
     ctx.strokeText(text, at.x, at.y);
     ctx.fillStyle = '#23281b';
     ctx.fillText(text, at.x, at.y);
+    return box;
   };
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  // With the whole world on the screen there is only room for countries.
-  if (scale > 0.1) for (const id of goalCities(world)) {
+  if (share('goalCities', scale) > 0) for (const id of goalCities(world)) {
     const { city } = shapes.regions.get(id)!;
-    write(`★ ${t(`region.${id}`)}`, { x: city.x, y: city.y - 11 / scale }, 12, 750);
+    const box = write(`★ ${t(`region.${id}`)}`, { x: city.x, y: city.y - 11 / scale }, 12, 750);
+    if (box) cities.push({ id, boxes: [{ x: (box.x - city.x) * scale, y: (box.y - city.y) * scale, width: box.width * scale, height: box.height * scale }] });
   }
+  if (visible) keepCities(shapes, cities);
   for (const { side, at, ids } of landsOf(state, shapes, world)) {
     write(t(`side.${side}`), at, Math.min(11 + 1.6 * Math.sqrt(ids.length - 1), 22), ids.length > 3 ? 700 : 600);
   }

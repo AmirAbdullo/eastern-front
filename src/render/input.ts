@@ -189,6 +189,9 @@ const STEER_KEYS: Readonly<Record<string, Point>> = {
   KeyD: { x: 1, y: 0 },
 };
 
+/** Whether a key lies where one steers. Whatever letter is on it there, it is no shortcut as well. */
+export const isSteeringKey = ({ code }: Pick<KeyboardEvent, 'code'>): boolean => Object.hasOwn(STEER_KEYS, code);
+
 /** Which way the mouse pushes at the edge of a window of this size: -1, 0 or 1 to the right and down. */
 export function edgePush({ x, y }: Point, width: number, height: number): Point {
   const push = (at: number, length: number): number => (at <= 1 ? -1 : at >= length - 2 ? 1 : 0);
@@ -219,8 +222,9 @@ export function listenForSteering({ ready, atEdge, wake }: SteeringWork): () => 
     wake();
   };
 
-  document.addEventListener('keydown', ({ code, target, repeat, ctrlKey, metaKey, altKey }) => {
-    if (!(code in STEER_KEYS) || repeat || ctrlKey || metaKey || altKey || !ready()) return;
+  document.addEventListener('keydown', (event) => {
+    const { code, target, repeat, ctrlKey, metaKey, altKey } = event;
+    if (!isSteeringKey(event) || repeat || ctrlKey || metaKey || altKey || !ready()) return;
     // There, letters are letters.
     if (target instanceof Element && target.closest('input, select, textarea')) return;
     held.add(code);

@@ -1,6 +1,7 @@
 import type { CampaignState, World } from '../core/campaign/types';
 import { createCampaign } from '../core/campaign/world';
 import { FLAT } from '../render/camera';
+import { whenDensityChanges } from '../render/density';
 import { whenFlagLoads } from '../render/flags';
 import { createMapStage, fetchMap } from '../render/mapStage';
 import { whenBaked } from '../render/models/sprites';
@@ -75,6 +76,7 @@ function drawNow(now: number): void {
 }
 
 new ResizeObserver(draw).observe(canvas);
+whenDensityChanges(draw);
 whenBaked(draw);
 whenFlagLoads(draw);
 void document.fonts.load('700 13px "Sofia Sans Condensed Variable"').then(draw);

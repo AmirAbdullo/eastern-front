@@ -1,4 +1,5 @@
 import type { Point } from '../core/hex';
+import { whenDensityChanges } from './density';
 import { reducedMotion } from './motion';
 import {
   allowedScale, centerOn, FLAT, flatten, holdAt, holdFlat, openingCamera, pan, relax, runOn, toMap, toScreen, zoomAt, type Camera, type Globe, type Rect, type Size, type Spring,
@@ -349,10 +350,6 @@ export function createViewport(
   fit();
   new ResizeObserver(fit).observe(canvas);
   // The same size may need more pixels, as when the window moves to a sharper screen.
-  const watchPixels = (): void => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => {
-    fit();
-    watchPixels();
-  }, { once: true });
-  watchPixels();
+  whenDensityChanges(fit);
   return viewport;
 }

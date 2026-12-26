@@ -9,7 +9,7 @@ import type { Rect } from '../camera';
 import { meet } from '../layer';
 import { roomsOn } from '../formations';
 import { share } from '../lod';
-import { goalCities, isFar } from '../overview';
+import { goalCities, isFar, keepCities, type SeenCity } from '../overview';
 import { gather } from '../stands';
 import { FONT, plateIn } from '../pieces';
 import { badgeBox, badgeSpot } from '../plans';
@@ -252,8 +252,8 @@ function namedAt(scale: number, state: CampaignState, world: World, shapes: Worl
   const goals = goalCities(world);
   const { place } = ranksOf(state, world, shapes);
   const most = share('cityNames', scale) * place.size;
-  // With the whole world on the screen there is only room for countries.
-  return (id) => place.get(id)! < most || (scale > 0.1 && goals.has(id));
+  const hasGoals = share('goalCities', scale) > 0;
+  return (id) => place.get(id)! < most || (hasGoals && goals.has(id));
 }
 
 /** Brings a name closer to showing or not. Returns whether that changed anything. */
@@ -330,6 +330,8 @@ export function createNames(bakery: Bakery): Names {
     }
     return width;
   };
+  /** The room of a name around its middle. */
+  const boxOf = (text: string, style: Style, x: number, y: number): Rect => around(x, y, widthOf(text, style) + 4, styles[style].size * 1.05);
 
   const write = (text: string, style: Style, resolution: number): Texture => {
     const { font, size, color, halo, spacing, heavier } = styles[style];
@@ -785,9 +787,19 @@ export function createNames(bakery: Bakery): Names {
         pool.take(texture, Math.round(x * resolution) / resolution, Math.round(y * resolution) / resolution, 1 / resolution, left);
       }
       pool.end();
+      keepCities(shapes, isFar(camera) ? seenGoals(scene) : []);
       return { more: moving, drawing: changed };
     },
   };
+
+  /** The cities that decide the campaign, with what shows of each. What fades out counts no more, and what waits for room not yet. */
+  function seenGoals({ shapes, world, camera }: WorldScene): SeenCity[] {
+    return [...goalCities(world)].map((id) => {
+      const city = toScreen(camera, shapes.regions.get(id)!.city);
+      const [star, name] = [shown.get(`mark ${id}`), shown.get(`region ${id}`)].map((one) => (one && one.aim > 0 && one.alpha > 0 ? { x: one.x - city.x, y: one.y - city.y } : null));
+      return { id, boxes: [...(star ? [around(star.x, star.y, STAR, STAR)] : []), ...(name ? [boxOf(t(`region.${id}`), 'goal', name.x, name.y)] : [])] };
+    });
+  }
 
   /** Every name that has room, and the mark and the plate of its place. */
   function findPlaces(scene: WorldScene, resolution: number, formations: boolean, day: number, time: number, atOnce: boolean, isUnsettled: boolean): Map<string, Wanted> {
@@ -863,7 +875,7 @@ export function createNames(bakery: Bakery): Names {
       if (stay.since !== null) isWaiting = true;
       return stay.place;
     };
-    const placeOf = (text: string, style: Style, x: number, y: number, side: number, star: Point): Place => ({ x, y, side, box: around(x, y, widthOf(text, style) + 4, styles[style].size * 1.05), star });
+    const placeOf = (text: string, style: Style, x: number, y: number, side: number, star: Point): Place => ({ x, y, side, box: boxOf(text, style, x, y), star });
     const show = (key: string, texture: () => Texture, { x, y }: Point): void => {
       if (onScreen({ x, y })) wanted.set(key, { texture: texture(), x, y });
     };

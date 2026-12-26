@@ -4,8 +4,10 @@ import { createCampaign } from '../../core/campaign/world';
 import { shapesOf } from '../../screens/shapes';
 import { worldOf } from '../../screens/worlds';
 import type { Point } from '../../core/hex';
-import { FLAT } from '../camera';
+import data from '../../../data/graphics.json';
+import { centerOn, FLAT, toScreen, type Rect } from '../camera';
 import { meet } from '../layer';
+import { cityAt, goalCities } from '../overview';
 import { outlineOf } from '../pieces';
 import { standsOf, type Stand } from '../stands';
 import { pieceSize, type WorldScene } from '../worldView';
@@ -176,6 +178,63 @@ describe('the name of an important city', () => {
     names.update(sceneOf([]), frame(0, true));
     for (let now = 100; now < 4000; now += 100) names.update(sceneOf([away]), frame(now, false, 100));
     expect(written.some(({ key }) => key === 'name goal 1 Paris')).toBe(true);
+  });
+});
+
+describe('a city that decides the campaign, from far away', () => {
+  const goals = [...goalCities(world)];
+  const bounds: Rect = { x: 0, y: 0, width: shapes.width, height: shapes.height, cover: true, most: 5, globe: data.globe };
+  const berlin = shapes.regions.get('berlin')!.city;
+  const farScene = (scale: number, stands: WorldScene['stands'] = [], globe: Rect['globe'] = data.globe): WorldScene =>
+    ({ ...sceneOf([]), stands, camera: centerOn(berlin, scale, { ...bounds, globe }, view) });
+  /** The names and stars of the last picture: the middle of each, and how wide and high it is. */
+  const drawn = () => written.flatMap(({ key, x, y }): (Rect & { name: string | null })[] => {
+    if (key === 'mark true 1') return [{ name: null, x, y, width: 16, height: 16 }];
+    const name = /^name goal 1 (.*)/.exec(key)?.[1];
+    return name ? [{ name, x, y, width: 6 * name.length, height: 15 }] : [];
+  });
+
+  it('is found where its star and its name are, and nowhere else', () => {
+    // Every army of the campaign is there, so names and stars go aside.
+    const stands = standsOf(state, world, shapes);
+    let aside = 0;
+    for (const globe of [data.globe, undefined]) for (const scale of [0.115, 0.14, 0.2, 0.3, 0.44]) {
+      const scene = farScene(scale, stands, globe);
+      const { camera } = scene;
+      createNames(bakery).update(scene, frame(0, true));
+      const things = drawn();
+      expect(things.some(({ name }) => name === 'Berlin')).toBe(true);
+      for (const { name, x, y, width, height } of things) {
+        const found = [[0, 0], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]].map(([across, down]) => cityAt(shapes, camera, { x: x + across! * width, y: y + down! * height }));
+        expect(new Set(found).size).toBe(1);
+        expect(goals).toContain(found[0]);
+        if (name === null) continue;
+        expect(found[0]).toBe(name.toLowerCase());
+        const city = toScreen(camera, shapes.regions.get(found[0]!)!.city);
+        if (Math.abs(x - city.x) > width / 2) aside++;
+      }
+      for (let x = 0; x < view.width; x += 9) for (let y = 0; y < view.height; y += 9) {
+        if (cityAt(shapes, camera, { x, y }) === null) continue;
+        expect(things.some((thing) => Math.abs(thing.x - x) < thing.width / 2 + 5 && Math.abs(thing.y - y) < thing.height / 2 + 5)).toBe(true);
+      }
+    }
+    // Or this would not have shown what it is about.
+    expect(aside).toBeGreaterThan(5);
+  });
+
+  it('is found no longer when its name fades out or the map is close', () => {
+    const names = createNames(bakery);
+    names.update(farScene(0.12), frame(0, true));
+    const scene = farScene(0.095);
+    names.update(scene, frame(16, false, 16));
+    // They are still there, but on their way out.
+    const things = drawn();
+    expect(things.length).toBeGreaterThan(0);
+    for (const at of things) expect(cityAt(shapes, scene.camera, at)).toBeNull();
+    const close = farScene(1);
+    names.update(close, frame(5000, true));
+    expect(drawn().length).toBeGreaterThan(0);
+    for (const at of drawn()) expect(cityAt(shapes, close.camera, at)).toBeNull();
   });
 });
 
