@@ -4,7 +4,7 @@ import { colorSpace, daylight, plainVertex, program, sky } from './common';
 
 /**
  * Puts the targets together on the canvas. Dusk and night fall on the ground, which then becomes colors of the screen. The
- * drawing lies over it and stays as it is, so names and borders are as clear at night as by day, and fire is added.
+ * drawing lies over it and stays as it is, so names and borders are as clear at night as by day, and fire comes last.
  *
  * `drawing` always has the pixels of the canvas, and so does `surface` as long as `uSharpen` is 0. A smaller ground is made
  * larger, and gets back some of the sharpness that this takes. It never gets brighter or darker than what is around, or every
@@ -23,6 +23,12 @@ uniform vec2 uAcross;
 ${sky}${colorSpace}${daylight}
 out vec4 color;
 vec4 pixelOf(sampler2D picture) { return texelFetch(picture, ivec2(vAt * vec2(textureSize(picture, 0))), 0); }
+/** Fire on what is seen. It makes dark ground bright, and gives pale ground its color: added to snow, it would only be white. */
+vec3 inFire(vec3 seen, vec3 fire) {
+  float most = max(max(fire.r, fire.g), fire.b);
+  vec3 hue = fire / max(most, 0.001);
+  return seen * mix(vec3(1.0), hue, min(most, 1.0) * 0.55 * smoothstep(0.3, 0.9, dot(seen, vec3(0.3333)))) + fire * (1.0 - 0.75 * clamp(seen, 0.0, 1.0));
+}
 // What is brighter than .8 comes ever closer to white and never gets there. All three parts shrink alike, so the hue stays.
 vec3 shoulder(vec3 c) {
   float most = max(max(c.r, c.g), max(c.b, 0.8));
@@ -44,7 +50,7 @@ void main() {
   lit = mix(lit, vec3(dot(lit, vec3(0.2126, 0.7152, 0.0722))), 0.12 * nightAt(across));
   lit = shoulder(lit * daylight(across));
   vec4 drawn = pixelOf(uDrawing);
-  vec3 seen = toSrgb(lit) * (1.0 - drawn.a) + drawn.rgb + textureLod(uGlow, vAt, 0.0).rgb * uPost;
+  vec3 seen = inFire(toSrgb(lit) * (1.0 - drawn.a) + drawn.rgb, textureLod(uGlow, vAt, 0.0).rgb * uPost);
   // The corners get 18% less light. To the eye that is 8%: enough to lead it to the middle, and nothing gets lost there.
   vec2 away = vAt * 2.0 - 1.0;
   seen *= pow(1.0 - 0.18 * uPost * smoothstep(0.35, 1.0, dot(away, away) * 0.5), 1.0 / 2.4);
