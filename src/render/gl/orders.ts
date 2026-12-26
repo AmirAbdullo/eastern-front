@@ -1,13 +1,13 @@
-import { Container, Graphics } from 'pixi.js';
+import { Container, Graphics, GraphicsContext } from 'pixi.js';
 import { sideLook } from '../../../data/look';
 import type { Point } from '../../core/hex';
 import { toScreen } from '../camera';
 import { isFar } from '../overview';
 import { FONT, PIECE } from '../pieces';
-import { BADGE, badgeSize, colorOf, evened, frontLines, marchesOf, meanOf, middleOf, placeBadges, type March } from '../plans';
+import { BADGE, badgeSize, colorOf, evened, frontLines, marchesOf, meanOf, middleOf, placeBadges } from '../plans';
 import { wayThrough } from '../regionShapes';
 import { countersOn, marksOn, pieceSize, type WorldScene } from '../worldView';
-import { bow, drawInkArrow, drawMarch, drawStaffLine, smoothLine } from './arrows';
+import { bow, drawInkArrow, drawStaffLine, drawTrail, drawWedge, smoothLine, trailOf, type Trail } from './arrows';
 import type { Bakery } from './bakery';
 import type { FrameInfo, MapLayer } from './frame';
 import { createPool } from './pool';
@@ -24,10 +24,27 @@ export interface Orders extends MapLayer {
 
 const PENCIL = '#ffe14d';
 
+/**
+ * An arrow is drawn anew when its way is off by more than this many pixels. An army walks on in every frame, and what is new
+ * about its way lies under its own counter.
+ */
+const NEW = 0.6;
+
+/** The arrow of one march. What is costly about it, its line, stays until something about it changes. */
+interface Ink {
+  readonly line: Graphics;
+  readonly wedges: Container;
+  points: readonly Point[];
+  /** Everything else that its line depends on. */
+  look: string;
+  size: number;
+  trail: Trail | null;
+}
+
 export function createOrders(bakery: Bakery): Orders {
-  const [plans, moves] = [new Graphics(), new Graphics()];
+  const [plans, moves, pencil] = [new Graphics(), new Container(), new Graphics()];
   const container = new Container();
-  container.addChild(plans, moves);
+  container.addChild(plans, moves, pencil);
   const badges = createPool();
   let known: readonly unknown[] = [];
 
@@ -74,34 +91,99 @@ export function createOrders(bakery: Bakery): Orders {
     }
   }
 
-  /** What the last arrows were made of, as text. Empty means that nothing is drawn. */
-  let inked = '';
+  /** The arrows by the keys of their marches, in the order in which they lie on each other. */
+  let inks = new Map<string, Ink>();
   /** How far the wedges have run along their marches, counted in the room between two of them. */
   let run = 0;
+  /** What the player draws right now, as text. Empty means nothing. */
+  let penciled = '';
+  /** A wedge in each color. */
+  const wedges = new Map<string, GraphicsContext>();
+  const wedgeOf = (color: string): GraphicsContext => {
+    let wedge = wedges.get(color);
+    if (!wedge) {
+      wedges.set(color, (wedge = new GraphicsContext()));
+      drawWedge(wedge, color);
+    }
+    return wedge;
+  };
 
-  /** Draws the marches, but only when something about them is new. Returns whether it did: that costs a new picture of all lines on the map. */
-  function drawMoves(scene: WorldScene, zoom: number): boolean {
+  const isNear = (a: readonly Point[], b: readonly Point[], reach: number): boolean =>
+    a.length === b.length && a.every(({ x, y }, i) => Math.abs(x - b[i]!.x) < reach && Math.abs(y - b[i]!.y) < reach);
+
+  /** Draws the marches of which something is new. Returns whether there was any: that costs a new picture of all lines on the map. */
+  function drawMoves(scene: WorldScene, zoom: number, { left, top, width, height }: FrameInfo['area'], ran: boolean): boolean {
     const { state, shapes, drawn, path, camera } = scene;
     const reach = (PIECE / 2) * pieceSize(camera.scale);
     const marches = marchesOf(scene, isFar(camera)).filter(({ picked }) => picked || camera.scale >= 0.13);
-    const isFought = ({ attacks }: March) => attacks !== null && state.battles[attacks] !== undefined;
-    // The lists are new ones in every frame, so what is in them counts. Attacks have no wedges that run.
-    const now = marches.length + drawn.length > 0 || path.length > 1 ? JSON.stringify([
-      marches, drawn, path, zoom, shapes.width, marches.map(isFought), marches.some(isFought) && reach, marches.some(({ attacks }) => attacks === null) && run,
-    ]) : '';
-    if (now === inked) return false;
-    inked = now;
-    moves.clear();
-    for (const march of marches) {
-      const { side, points, count, picked, attacks, joins } = march;
+    let fresh = marches.length !== inks.size;
+    const kept = new Map<string, Ink>();
+    for (const { key, side, points, count, picked, attacks, joins } of marches) {
       const color = picked ? PENCIL : sideLook[side]!.color;
-      if (attacks !== null) drawInkArrow(moves, bow(points[0]!, points[1]!), { width: 10 * zoom, color, gap: isFought(march) ? reach * 0.5 : 0, rim: picked ? '#3a2f08' : '#f6ecd2' });
-      else drawMarch(moves, points.length === 2 ? bow(points[0]!, points[1]!, 0.05) : smoothLine(points), Math.min(9 + count * 0.25, 14) * zoom, color, run, !joins);
+      const isFought = attacks !== null && state.battles[attacks] !== undefined;
+      const size = attacks !== null ? 10 * zoom : Math.min(9 + count * 0.25, 14) * zoom;
+      const gap = isFought ? reach * 0.5 : 0;
+      const look = `${color} ${attacks} ${size} ${gap} ${joins} ${shapes.width}`;
+      const known = inks.get(key);
+      const ink: Ink = known ?? { line: new Graphics(), wedges: new Container(), points: [], look: '', size, trail: null };
+      kept.set(key, ink);
+      inks.delete(key);
+      if (look !== ink.look || !isNear(points, ink.points, NEW / camera.scale)) {
+        fresh = true;
+        ink.line.clear();
+        [ink.look, ink.points, ink.size] = [look, points, size];
+        if (attacks !== null) {
+          drawInkArrow(ink.line, bow(points[0]!, points[1]!), { width: size, color, gap, rim: picked ? '#3a2f08' : '#f6ecd2' });
+          ink.trail = null;
+        } else {
+          const line = points.length === 2 ? bow(points[0]!, points[1]!, 0.05) : smoothLine(points);
+          drawTrail(ink.line, line, size);
+          ink.trail = trailOf(line, size);
+        }
+      }
+      let used = 0;
+      const spots = ink.wedges.children as Graphics[];
+      for (const { at, turn, large, alpha } of ink.trail?.wedges(run, !joins) ?? []) {
+        // Marches go through half the world, and most of it is not on the screen.
+        const rim = 2 * size;
+        if (at.x < left - rim || at.y < top - rim || at.x > left + width + rim || at.y > top + height + rim) continue;
+        const wedge = spots[used] ?? ink.wedges.addChild(new Graphics(wedgeOf(color)));
+        used++;
+        wedge.context = wedgeOf(color);
+        wedge.position.set(at.x, at.y);
+        wedge.rotation = turn;
+        wedge.scale.set(size * large);
+        wedge.alpha = alpha;
+        wedge.visible = true;
+        fresh ||= ran;
+      }
+      for (let i = used; i < spots.length; i++) spots[i]!.visible = false;
     }
-    if (drawn.length > 0) drawStaffLine(moves, evened(wayThrough(shapes, drawn)), PENCIL, 6 * zoom, true, null);
+    fresh ||= inks.size > 0;
+    for (const { line, wedges: old } of inks.values()) {
+      line.destroy();
+      old.destroy({ children: true });
+    }
+    inks = kept;
+    const order = [...kept.values()].flatMap(({ line, wedges: own }) => [line, own]);
+    if (order.length !== moves.children.length || order.some((part, i) => part !== moves.children[i])) {
+      moves.removeChildren();
+      if (order.length > 0) moves.addChild(...order);
+      fresh = true;
+    }
+    return drawPencil(shapes, drawn, path, zoom) || fresh;
+  }
+
+  /** What the player is drawing, and the way to the province under the cursor. */
+  function drawPencil(shapes: WorldScene['shapes'], drawn: readonly string[], path: readonly string[], zoom: number): boolean {
+    const now = drawn.length > 0 || path.length > 1 ? JSON.stringify([drawn, path, zoom, shapes.width]) : '';
+    if (now === penciled) return false;
+    penciled = now;
+    pencil.clear();
+    if (drawn.length > 0) drawStaffLine(pencil, evened(wayThrough(shapes, drawn)), PENCIL, 6 * zoom, true, null);
     if (path.length > 1) {
       const points = evened(wayThrough(shapes, path));
-      drawInkArrow(moves, points.length === 2 ? bow(points[0]!, points[1]!, 0.05) : smoothLine(points), { width: 8 * zoom, color: PENCIL, rim: '#2c2408' });
+      drawInkArrow(pencil, points.length === 2 ? bow(points[0]!, points[1]!, 0.05) : smoothLine(points), { width: 8 * zoom, color: PENCIL, rim: '#2c2408' });
     }
     return true;
   }
@@ -111,8 +193,9 @@ export function createOrders(bakery: Bakery): Orders {
     top: badges.container,
     destroy() {
       for (const part of [container, badges.container]) part.destroy({ children: true });
+      for (const wedge of wedges.values()) wedge.destroy();
     },
-    update(scene, { resolution, still, passed }) {
+    update(scene, { resolution, still, passed, area }) {
       const { state, shapes, player, group, camera } = scene;
       // Seen from far away, lines and arrows would be too thin, and close up too thick.
       const zoom = Math.max(Math.min(0.85 / camera.scale, 0.55 / camera.scale + 0.35), Math.min(1.32 / camera.scale, 0.6));
@@ -123,9 +206,10 @@ export function createOrders(bakery: Bakery): Orders {
       if (planned) drawPlans(scene, wide);
       known = now;
       // Nobody marches while the clock of the campaign stands still.
+      const before = run;
       if (still) run = 0;
       else if (scene.when.running) run = (run + passed * 0.00022) % 1;
-      const moved = drawMoves(scene, wide);
+      const moved = drawMoves(scene, wide, area, run !== before);
       badges.begin();
       const spots = placeBadges(scene, countersOn(scene), marksOn(scene));
       for (const army of state.groups) {

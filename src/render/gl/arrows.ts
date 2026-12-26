@@ -1,4 +1,4 @@
-import type { Graphics } from 'pixi.js';
+import type { Graphics, GraphicsContext } from 'pixi.js';
 import type { Point } from '../../core/hex';
 
 /* Arrows and lines of orders, as polygons that look inked onto the map: they swell from the tail to the head. */
@@ -92,27 +92,57 @@ export function drawInkArrow(ink: Graphics, line: readonly Point[], { width, col
   ink.poly(shape).stroke({ color: rim, width: rimWidth, alpha: alpha * 0.95, join: 'round' });
 }
 
-/** A thin line and small wedges that run along it: somebody marches there. `shift` moves them. A line that joins another one has no head. */
-export function drawMarch(ink: Graphics, line: readonly Point[], size: number, color: string, shift: number, head = true): void {
-  const total = lengthOf(line);
-  if (total < size) return;
+/** A small wedge that points to the right, as large as a march of size 1 has them. It is drawn once for each color and then only moved. */
+export function drawWedge(ink: Graphics | GraphicsContext, color: string): void {
+  for (const [grow, fill, strong] of [[1.5, '#f6ecd2', 0.9], [1, color, 1]] as const) {
+    const s = 0.5 * grow;
+    ink.poly([{ x: s, y: 0 }, { x: -s * 0.9, y: s }, { x: -s * 0.35, y: 0 }, { x: -s * 0.9, y: -s }]).fill({ color: fill, alpha: strong });
+  }
+}
+
+/** Where a wedge is, which way it points, how large it is next to others, and how much of it shows. */
+export interface Wedge {
+  readonly at: Point;
+  readonly turn: number;
+  readonly large: number;
+  readonly alpha: number;
+}
+
+/** The way of a march, measured once, so that its wedges can run along it in every frame. */
+export interface Trail {
+  /** The wedges when they have run so far, from 0 to 1 for the room between two of them. A line that joins another one has none at its end. */
+  wedges(shift: number, head: boolean): Generator<Wedge>;
+}
+
+export function trailOf(line: readonly Point[], size: number): Trail {
+  const ends = [0];
+  for (let i = 1; i < line.length; i++) ends.push(ends[i - 1]! + Math.hypot(line[i]!.x - line[i - 1]!.x, line[i]!.y - line[i - 1]!.y));
+  const total = ends.at(-1)!;
+  const apart = size * 6;
+  return {
+    * wedges(shift, head) {
+      if (total < size) return;
+      // They come in their order, so nobody has to look for the right piece of the line from its start each time.
+      let i = 1;
+      const wedge = (far: number, large: number, alpha: number): Wedge => {
+        while (i < line.length - 1 && far > ends[i]!) i++;
+        const [a, b] = [line[i - 1]!, line[i]!];
+        const part = (far - ends[i - 1]!) / (ends[i]! - ends[i - 1]! || 1);
+        return { at: { x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part }, turn: Math.atan2(b.y - a.y, b.x - a.x), large, alpha };
+      };
+      for (let far = apart * (shift % 1); far < total; far += apart) yield wedge(far, 0.8, Math.min(far / apart, (total - far) / apart, 1));
+      if (head) yield wedge(total, 1.3, 1);
+    },
+  };
+}
+
+/** The thin line of a march, on which its wedges run. */
+export function drawTrail(ink: Graphics, line: readonly Point[], size: number): void {
+  if (lengthOf(line) < size) return;
   for (const [stroke, width, alpha] of [['#0c0d08', 0.42, 0.26], ['#f6ecd2', 0.2, 0.62]] as const) {
     line.forEach(({ x, y }, i) => (i === 0 ? ink.moveTo(x, y) : ink.lineTo(x, y)));
     ink.stroke({ color: stroke, width: size * width, alpha, cap: 'round', join: 'round' });
   }
-  const wedge = (far: number, large: number, alpha: number): void => {
-    const { at, dx, dy } = along(line, far);
-    for (const [grow, fill, strong] of [[1.5, '#f6ecd2', 0.9], [1, color, 1]] as const) {
-      const s = size * 0.5 * grow * large;
-      ink.poly([
-        { x: at.x + dx * s, y: at.y + dy * s }, { x: at.x - dx * s * 0.9 - dy * s, y: at.y - dy * s * 0.9 + dx * s },
-        { x: at.x - dx * s * 0.35, y: at.y - dy * s * 0.35 }, { x: at.x - dx * s * 0.9 + dy * s, y: at.y - dy * s * 0.9 - dx * s },
-      ]).fill({ color: fill, alpha: strong * alpha });
-    }
-  };
-  const apart = size * 6;
-  for (let far = apart * (shift % 1); far < total; far += apart) wedge(far, 0.8, Math.min(far / apart, (total - far) / apart, 1));
-  if (head) wedge(total, 1.3, 1);
 }
 
 /** A line to be reached or held, with teeth toward the enemy as on staff maps. */

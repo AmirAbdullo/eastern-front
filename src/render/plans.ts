@@ -70,6 +70,8 @@ export function evened(points: readonly Point[]): readonly Point[] {
 
 /** An arrow for everybody who goes the same way. */
 export interface March {
+  /** The one of its stands that has the longest way. */
+  readonly key: string;
   readonly side: string;
   readonly points: readonly Point[];
   /** How many units go there. */
@@ -112,7 +114,7 @@ export function marchesOf({ shapes, stands, player, chosen, camera: { scale } }:
     if (main && meets === 0) continue;
     const meeting = main && main.points.reduce((best, at) => (distance(at, points[meets]!) < distance(best, points[meets]!) ? at : best));
     const way = meeting ? [...points.slice(0, meets), meeting] : points;
-    marches.push({ side: stand.side, points: evened(way), count: stand.units.length, picked, attacks, joins: main !== null });
+    marches.push({ key: stand.key, side: stand.side, points: evened(way), count: stand.units.length, picked, attacks, joins: main !== null });
   }
   // Of those that nobody has picked, only the largest.
   const least = marches.filter(({ picked, attacks }) => !picked && attacks === null).toSorted((a, b) => b.count - a.count).slice(MOST);
