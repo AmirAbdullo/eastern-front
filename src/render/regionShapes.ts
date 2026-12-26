@@ -89,7 +89,7 @@ export interface WorldShapes {
 }
 
 /** Cuts the corners off a line twice, which makes it a curve. Its ends stay where they are. */
-function round(line: readonly Point[], times = 2): readonly Point[] {
+export function roundLine(line: readonly Point[], times = 2): readonly Point[] {
   if (times === 0 || line.length < 3) return line;
   const curve = [line[0]!];
   for (let i = 1; i < line.length; i++) {
@@ -97,7 +97,7 @@ function round(line: readonly Point[], times = 2): readonly Point[] {
     if (i > 1) curve.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 });
     if (i < line.length - 1) curve.push({ x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
   }
-  return round([...curve, line.at(-1)!], times - 1);
+  return roundLine([...curve, line.at(-1)!], times - 1);
 }
 
 /** All provinces in the order of their numbers, which count from 1, and all regions the same way. */
@@ -151,7 +151,7 @@ export function* readWorld(): Generator<void, Whole> {
   if (whole) return whole;
   const arcs = decodeArcs(map.borders);
   yield;
-  const borders = yield* each(arcs, (arc) => (arc.dry ? { ...arc, line: round(arc.line) } : arc));
+  const borders = yield* each(arcs, (arc) => (arc.dry ? { ...arc, line: roundLine(arc.line) } : arc));
   yield;
   const provinceRings = ringsOf(borders);
   yield;
@@ -162,7 +162,7 @@ export function* readWorld(): Generator<void, Whole> {
   const lakes = yield* each(map.lakes, decodeLine);
   yield;
   const rivers = yield* each(map.rivers, ([rank, text], i) => {
-    const [line, { source, backward }] = [round(decodeLine(text)), flowOf(i)];
+    const [line, { source, backward }] = [roundLine(decodeLine(text)), flowOf(i)];
     return { rank, line: backward ? line.toReversed() : line, source };
   });
   yield;

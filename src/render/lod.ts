@@ -17,7 +17,7 @@ const table = {
   /** Ask with the width of the river times the scale. */
   rivers: { from: [0.35, 0.9] },
   lanes: { from: [0.2, 0.7] },
-  mainRails: { from: [0.42, 0.7] },
+  mainRails: { from: [0.5, 0.85] },
   rails: { from: [0.9, 1.2] },
   ties: { from: [2, 2.6] },
   footprints: { from: [0.55, 0.85] },
@@ -26,7 +26,12 @@ const table = {
   towns: { from: [1.35, 1.35] },
   /** Crowns, furrows and rocks in the texture of the land. Under trees that stand by themselves, only 35% of the crowns are left. */
   detail: { from: [0.48, 1.67] },
-  trees: { from: [1.5, 2.3] },
+  /** Groups of trees come first, single ones between them later, and young ones and bushes last. */
+  trees: { from: [1.3, 1.8] },
+  singleTrees: { from: [1.4, 2.2] },
+  youngTrees: { from: [2.6, 4] },
+  /** Shadows of trees. Before, they are not even a pixel long. */
+  treeShadows: { from: [1.9, 2.7] },
   industry: { from: [1.3, 1.9] },
   smallModels: { to: [0.43, 0.49] },
   counters: { from: [0.43, 0.49] },
