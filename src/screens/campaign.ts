@@ -307,7 +307,7 @@ const stage = createMapStage(canvas, redraw, (waiting) => {
 });
 const viewport = createViewport(
   canvas,
-  () => ({ x: 0, y: 0, width: shapes.width, height: shapes.height, cover: true, most: CLOSEST }),
+  () => ({ x: 0, y: 0, width: shapes.width, height: shapes.height, cover: true, most: CLOSEST, globe: shapes.isWhole ? stage.globe() : undefined }),
   middleOfInterest,
   redraw,
   {

@@ -1,6 +1,6 @@
 import { Container, Mesh, RenderTexture, Shader, Texture, UniformGroup, type Renderer, type TextureSource, type WebGLRenderer } from 'pixi.js';
 import type { Camera, Size } from '../camera';
-import { graphics, type Quality } from '../graphics';
+import { globe, graphics, type Quality } from '../graphics';
 import type { WorldScene } from '../worldView';
 import { quad } from './geometry';
 import { createAir } from './post';
@@ -96,7 +96,7 @@ export interface Frame {
   /** Other settings. What depends on them is made anew by the next `fit`, and layers find them in `FrameInfo`. */
   setQuality(next: Quality): void;
   /** Makes the targets as large as the view. If the graphics card has no room for them, the settings go down until it has. */
-  fit(view: Size): void;
+  fit(view: Size, isBent?: boolean): void;
   /** Starts a frame that will show: size, time and light. Then the layers get their update. */
   begin(scene: WorldScene, now: number, still: boolean): FrameInfo;
   /** Draws it. `changed` is what the layers said, all together. */
@@ -122,20 +122,31 @@ interface Sizes {
   /** Pixels of the canvas for each CSS pixel. */
   readonly resolution: number;
   readonly canvas: Size;
+  /** How much farther the targets reach than the canvas, to each side. */
+  readonly more: Size;
+  /** The canvas with that around it: what all targets show. */
+  readonly sheet: Size;
   readonly targets: Readonly<Record<Target, Size>>;
 }
 
-function sizesFor(view: Size, { scale, mostPixels }: Quality): Sizes {
+/** Bent as much as it can be, the corners of the view show land that would be this much farther out on a flat map. */
+const WIDER = globe.bend > 0 ? globe.radius * Math.asin(1 / globe.radius) - 1 : 0;
+const NONE: Size = { width: 0, height: 0 };
+
+function sizesFor(view: Size, { scale, mostPixels }: Quality, isBent: boolean): Sizes {
   const resolution = Math.min(devicePixelRatio, SHARPEST);
   const canvas = shareOf(view, resolution);
+  // Whole pixels, so that a flat map looks the same with it. And a few for the softest looks at the targets.
+  const more = isBent && WIDER > 0 ? { width: Math.ceil((canvas.width * WIDER) / 2) + 4, height: Math.ceil((canvas.height * WIDER) / 2) + 4 } : NONE;
+  const sheet = { width: canvas.width + 2 * more.width, height: canvas.height + 2 * more.height };
   const share = Math.min(scale, Math.sqrt(mostPixels / (canvas.width * canvas.height)));
-  return { resolution, canvas, targets: { surface: shareOf(canvas, share), drawing: canvas, glow: shareOf(canvas, GLOW_SHARE) } };
+  return { resolution, canvas, more, sheet, targets: { surface: shareOf(sheet, share), drawing: sheet, glow: shareOf(sheet, GLOW_SHARE) } };
 }
 
-const isSame = (a: Size, b: Size): boolean => a.width === b.width && a.height === b.height;
+/** Larger targets are given back only when the map has been flat and at rest for so many milliseconds, and not in the middle of a zoom. */
+const FLAT_FOR = 1000;
 
-/** Which part of the world shows from left to right: where it begins and how wide it is, as shares of its width. */
-const partOf = ({ shapes: { origin } }: WorldScene, { area }: FrameInfo): [left: number, width: number] => [(origin.x + area.left) / WHOLE.width, area.width / WHOLE.width];
+const isSame = (a: Size, b: Size): boolean => a.width === b.width && a.height === b.height;
 
 export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
   const { gl } = renderer;
@@ -149,7 +160,8 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
   const [surface, drawing, glow, flames, screen] = Array.from({ length: 5 }, () => new Container({ eventMode: 'none' })) as [Container, Container, Container, Container, Container];
   const roots = { surface, drawing, glow } as const;
 
-  const look = new UniformGroup({ uSharpen: f32(0), uPost: f32(1), uAir: f32(0), uAcross: vec(0, 1) });
+  const look = new UniformGroup({ uSharpen: f32(0), uPost: f32(1), uAir: f32(0), uArea: vec(0, 0, 1, 1), uView: vec(8, 8), uSheet: vec(8, 8), uWorld: vec(1, 1), uBend: f32(0), uRim: f32(0) });
+  const { uArea, uView, uSheet, uWorld } = look.uniforms as unknown as Readonly<Record<'uArea' | 'uView' | 'uSheet' | 'uWorld', Float32Array>>;
   const EMPTY = Texture.EMPTY.source;
   const composite = new Mesh({ geometry: quad(0, 0, 1, 1), shader: new Shader({ glProgram: compositeProgram(), resources: { look, sky: sky.group, uSurface: EMPTY, uDrawing: EMPTY, uHaze: EMPTY } }) });
   composite.eventMode = 'none';
@@ -157,10 +169,20 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
 
   let targets: Record<Target, RenderTexture> | null = null;
   /** What the targets were made for. */
-  let [made, madeFor]: [Sizes, Quality] = [sizesFor({ width: 8, height: 8 }, quality), usable(quality)];
+  let [made, madeFor]: [Sizes, Quality] = [sizesFor({ width: 8, height: 8 }, quality, false), usable(quality)];
   let last = 0;
   /** Where the camera was when `drawing` was painted, or null when it has to be painted again in any case. */
   let kept: Camera | null = null;
+  /** The targets have room for the bend. */
+  let isWide = false;
+  /** Since when the map is flat, and at which scale. */
+  let [flatSince, flatAt] = [0, 0];
+
+  /** Whether the targets have to be larger than the view. While they need not, but are, they stay so for a moment. */
+  function needsMore({ bend, scale }: Camera, now: number): boolean {
+    if (bend > 0 || scale !== flatAt) [flatSince, flatAt] = [now, scale];
+    return bend > 0 || (isWide && now - flatSince < FLAT_FOR);
+  }
 
   function makeTargets(sizes: Sizes): void {
     const now = usable(quality);
@@ -173,7 +195,7 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
       const next = createTarget(target, sizes.targets[target], now);
       const { resources } = composite.shader!;
       if (target === 'glow') {
-        const forget = air.fit(next, sizes.canvas, now);
+        const forget = air.fit(next, sizes.sheet, now);
         resources.uHaze = air.source;
         forget();
       } else resources[target === 'surface' ? 'uSurface' : 'uDrawing'] = next.source;
@@ -182,7 +204,7 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
       return next;
     };
     targets = { surface: make('surface'), drawing: make('drawing'), glow: make('glow') };
-    look.uniforms.uSharpen = isSame(sizes.targets.surface, sizes.canvas) ? 0 : SHARPEN;
+    look.uniforms.uSharpen = isSame(sizes.targets.surface, sizes.sheet) ? 0 : SHARPEN;
     [made, madeFor] = [sizes, now];
   }
 
@@ -209,10 +231,11 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
 
   /** Lays the map on its targets, whose pixels are not always those of the screen. */
   function place({ scale, x, y }: Camera): void {
+    const { sheet, more, resolution } = made;
     for (const target of ['surface', 'drawing', 'glow'] as const) {
-      const [across, down] = [made.targets[target].width / made.canvas.width, made.targets[target].height / made.canvas.height].map((share) => share * made.resolution) as [number, number];
+      const [across, down] = [made.targets[target].width / sheet.width, made.targets[target].height / sheet.height].map((share) => share * resolution) as [number, number];
       roots[target].scale.set(scale * across, scale * down);
-      roots[target].position.set(x * across, y * down);
+      roots[target].position.set((x + more.width / resolution) * across, (y + more.height / resolution) * down);
     }
     // On the canvas PixiJS counts in CSS pixels.
     flames.scale.set(scale);
@@ -245,19 +268,21 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
     setQuality(next) {
       quality = next;
     },
-    look({ camera: { scale, x, y }, view }, now, still) {
-      const { resolution, canvas, targets: { surface: ground, glow: fire } } = sizesFor(view, quality);
+    look({ camera: { scale, x, y, bend }, view }, now, still) {
+      const { resolution, more, sheet, targets: { surface: ground, glow: fire } } = sizesFor(view, quality, bend > 0 || isWide);
       const pixel = 1 / scale;
+      const [right, down] = [more.width / resolution, more.height / resolution];
       const texel = pixel / resolution;
       return {
         renderer, now, passed: Math.min(Math.max(now - last, 0), 100), still, time: still ? null : (now / 1000) % 3600,
         sky, graphics: quality, timing, resolution, pixel,
-        surfaceTexel: (texel * canvas.width) / ground.width, drawingTexel: texel, glowTexel: (texel * canvas.width) / fire.width,
-        area: { left: -x / scale, top: -y / scale, width: view.width / scale, height: view.height / scale },
+        surfaceTexel: (texel * sheet.width) / ground.width, drawingTexel: texel, glowTexel: (texel * sheet.width) / fire.width,
+        area: { left: -(x + right) / scale, top: -(y + down) / scale, width: (view.width + 2 * right) / scale, height: (view.height + 2 * down) / scale },
       };
     },
-    fit(view) {
-      const sizes = sizesFor(view, quality);
+    fit(view, isBent = false) {
+      isWide = isBent;
+      const sizes = sizesFor(view, quality, isBent);
       const now = usable(quality);
       if (!targets || !isSame(sizes.canvas, made.canvas) || sizes.resolution !== made.resolution) {
         renderer.resize(view.width, view.height, sizes.resolution);
@@ -265,20 +290,22 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
       } else if (now.format === madeFor.format && now.msaa === madeFor.msaa && isSame(sizes.targets.surface, made.targets.surface)) return;
       // A picture that came before these found no room, so there is even less for them.
       if (ranOut(gl) && askForLess(gl)) quality = graphics();
-      makeTargets(sizesFor(view, quality));
+      makeTargets(sizesFor(view, quality, isBent));
       while (!fill() && !gl.isContextLost() && askForLess(gl)) {
         dropTargets();
         quality = graphics();
-        makeTargets(sizesFor(view, quality));
+        makeTargets(sizesFor(view, quality, isBent));
       }
     },
     begin(scene, now, still) {
       timing.begin();
-      frame.fit(scene.view);
+      frame.fit(scene.view, needsMore(scene.camera, now));
       const info = frame.look(scene, now, still);
       last = now;
-      const [left, width] = partOf(scene, info);
-      sky.update(scene.when, info, left + width / 2);
+      const { origin } = scene.shapes;
+      const { left, top, width, height } = info.area;
+      uArea.set([(origin.x + left) / WHOLE.width, (origin.y + top) / WHOLE.height, width / WHOLE.width, height / WHOLE.height]);
+      sky.update(scene.when, info, uArea[0]! + uArea[2]! / 2);
       return info;
     },
     end(scene, info, changed) {
@@ -286,7 +313,11 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
       const { post } = info.graphics;
       place(camera);
       look.uniforms.uPost = Number(post);
-      (look.uniforms.uAcross as Float32Array).set(partOf(scene, info));
+      [look.uniforms.uBend, look.uniforms.uRim] = [camera.bend, camera.rim];
+      const { sheet, canvas, resolution } = made;
+      uView.set([canvas.width / resolution, canvas.height / resolution]);
+      uSheet.set([sheet.width / resolution, sheet.height / resolution]);
+      uWorld.set([WHOLE.width * camera.scale, WHOLE.height * camera.scale]);
       paint('surface');
       const burns = post && isUsed(glow);
       if (burns) paint('glow');

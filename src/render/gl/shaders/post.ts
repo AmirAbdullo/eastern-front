@@ -1,9 +1,27 @@
-import { clouds } from '../../../../data/mapLook';
+import { bytesOf, clouds, haze, toLinear } from '../../../../data/mapLook';
 import { colorSpace, daylight, plainVertex, program, sky } from './common';
 
 /* The steps that make one picture of the targets: first the air, small and soft, and then all of it together. */
 
 const float = (value: number): string => value.toFixed(1);
+/** A color of the screen as linear light. */
+const light = (color: string): string => `vec3(${bytesOf(color).map((part) => toLinear(part / 255).toFixed(4)).join(', ')})`;
+
+/**
+ * The bend of the world, as in render/camera.ts: `uBend` is 1 / the radius of the ball in CSS pixels, or 0 for a flat map. Both
+ * take pixels from the middle of the view. Only for spots that show, because behind the horizon the camera does it in another way.
+ */
+export const bend = `
+uniform float uBend;
+vec2 flatten(vec2 at) {
+  float far = length(at) * uBend;
+  return far > 0.0 ? at * (asin(min(far, 1.0)) / far) : at;
+}
+vec2 bent(vec2 at) {
+  float far = length(at) * uBend;
+  return far > 0.0 ? at * (sin(min(far, 1.5708)) / far) : at;
+}
+`;
 
 /**
  * Half as large and softer: the way down of a dual Kawase blur. The first step (`uFirst` is 1) turns the colors of the screen,
@@ -79,8 +97,13 @@ const shade = 'vec3(0.14, 0.133, 0.105)';
  * larger, and gets back some of the sharpness that this takes. It never gets brighter or darker than what is around, or every
  * coast would have a halo.
  *
- * `uAcross` says which part of the world shows from left to right: where it begins and how wide it is, as shares of its width.
+ * `uArea` says which part of the world is on the targets: where it begins and how large it is, as shares of the whole world.
  * `uAir` is 1 when there is something in the picture of the air.
+ *
+ * From far away the world is bent here, and everything that is drawn on it with it. Then the targets are a little larger than the
+ * view: `uView` and `uSheet` are the sizes of both in CSS pixels. A bent picture has its pixels between those of the targets, and
+ * a plain look at them would be blurred, so it takes five of them that together are as sharp (Catmull-Rom). `uRim` is how much of
+ * the haze around the world there is, and `uWorld` the size of the whole world in CSS pixels.
  */
 export const compositeProgram = () => program('composite', plainVertex, `
 in vec2 vAt;
@@ -90,10 +113,32 @@ uniform sampler2D uHaze;
 uniform float uAir;
 uniform float uSharpen;
 uniform float uPost;
-uniform vec2 uAcross;
-${sky}${colorSpace}${daylight}
+uniform vec4 uArea;
+uniform vec2 uView;
+uniform vec2 uSheet;
+uniform vec2 uWorld;
+uniform float uRim;
+${sky}${colorSpace}${daylight}${bend}
 out vec4 color;
-vec4 pixelOf(sampler2D picture) { return texelFetch(picture, ivec2(vAt * vec2(textureSize(picture, 0))), 0); }
+vec4 pixelOf(sampler2D picture, vec2 at) {
+  vec2 size = vec2(textureSize(picture, 0));
+  if (uBend == 0.0) return texelFetch(picture, ivec2(at * size), 0);
+  vec2 spot = at * size;
+  vec2 middle = floor(spot - 0.5) + 0.5;
+  vec2 f = spot - middle;
+  vec2 before = f * (-0.5 + f * (1.0 - 0.5 * f));
+  vec2 one = 1.0 + f * f * (-2.5 + 1.5 * f);
+  vec2 two = f * (0.5 + f * (2.0 - 1.5 * f));
+  vec2 after = f * f * (-0.5 + 0.5 * f);
+  vec2 both = one + two;
+  // The card mixes the two in the middle by itself. The corners count so little that they are left out.
+  vec2 a = (middle - 1.0) / size, b = (middle + two / both) / size, c = (middle + 2.0) / size;
+  vec4 core = textureLod(picture, b, 0.0);
+  vec4 sum = core * both.x * both.y
+    + textureLod(picture, vec2(b.x, a.y), 0.0) * both.x * before.y + textureLod(picture, vec2(b.x, c.y), 0.0) * both.x * after.y
+    + textureLod(picture, vec2(a.x, b.y), 0.0) * before.x * both.y + textureLod(picture, vec2(c.x, b.y), 0.0) * after.x * both.y;
+  return max(sum / (both.x * both.y + both.x * (before.y + after.y) + both.y * (before.x + after.x)), vec4(0.0));
+}
 /** The light of fires on the ground. It makes dark ground bright, and gives pale ground its color: added to snow, it would only be white. */
 vec3 inFire(vec3 seen, vec3 fire) {
   float most = max(max(fire.r, fire.g), fire.b);
@@ -105,27 +150,44 @@ vec3 shoulder(vec3 c) {
   float most = max(max(c.r, c.g), max(c.b, 0.8));
   return c * ((1.0 - 0.2 * exp((0.8 - most) / 0.2)) / most);
 }
+/** The haze around the world and over its rim. "at" is a place as a share of the world, and "off" how far the spot is from the middle of the view, 1 in the corners. */
+vec3 inHaze(vec3 seen, vec2 at, float off) {
+  // Pixels from the rim of the world, and below 0 inside of it
+  vec2 over = max(-at, at - 1.0) * uWorld;
+  float beyond = max(over.x, over.y);
+  vec3 air = mix(${light(haze.rim)}, ${light(haze.color)}, 1.0 - exp(-abs(beyond) / ${float(haze.thin)}));
+  air = mix(air, ${light(haze.deep)}, 1.0 - exp(-max(beyond, 0.0) / ${float(haze.fades)}));
+  // Closer up it draws back to the rim, so nothing of it is left on a flat map.
+  float thick = beyond > 0.0 ? 1.0 : mix(exp(beyond / (${float(haze.over)} * uRim)), exp(beyond / (${float(haze.wide)} * uRim)), ${haze.veil.toFixed(2)});
+  thick = max(thick, ${haze.far.toFixed(2)} * uRim * smoothstep(0.3, 1.0, off));
+  return mix(seen, toSrgb(air * daylight(at.x)), thick);
+}
 void main() {
+  vec2 off = (vAt - 0.5) * uView;
+  // Where the spot is on the targets
+  vec2 on = 0.5 + flatten(off) / uSheet;
   vec3 lit;
   if (uSharpen > 0.0) {
     vec2 one = 1.0 / vec2(textureSize(uSurface, 0));
-    lit = textureLod(uSurface, vAt, 0.0).rgb;
-    vec3 a = textureLod(uSurface, vAt - vec2(one.x, 0.0), 0.0).rgb;
-    vec3 b = textureLod(uSurface, vAt + vec2(one.x, 0.0), 0.0).rgb;
-    vec3 c = textureLod(uSurface, vAt - vec2(0.0, one.y), 0.0).rgb;
-    vec3 d = textureLod(uSurface, vAt + vec2(0.0, one.y), 0.0).rgb;
+    lit = textureLod(uSurface, on, 0.0).rgb;
+    vec3 a = textureLod(uSurface, on - vec2(one.x, 0.0), 0.0).rgb;
+    vec3 b = textureLod(uSurface, on + vec2(one.x, 0.0), 0.0).rgb;
+    vec3 c = textureLod(uSurface, on - vec2(0.0, one.y), 0.0).rgb;
+    vec3 d = textureLod(uSurface, on + vec2(0.0, one.y), 0.0).rgb;
     lit = clamp(lit + (lit * 4.0 - a - b - c - d) * uSharpen, min(min(a, b), min(c, d)), max(max(a, b), max(c, d)));
-  } else lit = pixelOf(uSurface).rgb;
-  float across = uAcross.x + vAt.x * uAcross.y;
+  } else lit = pixelOf(uSurface, on).rgb;
+  vec2 at = uArea.xy + on * uArea.zw;
+  float across = at.x;
   float night = nightAt(across);
   // Eyes see less color in the dark. Not much less, or nobody could tell the countries apart.
   lit = mix(lit, vec3(dot(lit, vec3(0.2126, 0.7152, 0.0722))), 0.12 * night);
-  vec4 air = uAir > 0.0 ? textureLod(uHaze, vAt, 0.0) : vec4(0.0);
+  vec4 air = uAir > 0.0 ? textureLod(uHaze, on, 0.0) : vec4(0.0);
   // The moon throws hardly any shadows, but fires reach farther in the dark.
   lit *= daylight(across) * (1.0 - air.a * (1.0 - 0.55 * night) * ${shade});
   lit = shoulder(inFire(lit, air.rgb * mix(0.35, 0.55, night)));
-  vec4 drawn = pixelOf(uDrawing);
-  vec3 seen = toSrgb(lit) * (1.0 - drawn.a) + drawn.rgb;
+  vec4 drawn = pixelOf(uDrawing, on);
+  vec3 seen = toSrgb(lit) * (1.0 - min(drawn.a, 1.0)) + drawn.rgb;
+  if (uRim > 0.0) seen = inHaze(seen, at, length(off) / (0.5 * length(uView)));
   // The corners get 18% less light. To the eye that is 8%: enough to lead it to the middle, and nothing gets lost there.
   vec2 away = vAt * 2.0 - 1.0;
   seen *= pow(1.0 - 0.18 * uPost * smoothstep(0.35, 1.0, dot(away, away) * 0.5), 1.0 / 2.4);

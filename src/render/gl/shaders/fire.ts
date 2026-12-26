@@ -1,4 +1,5 @@
-import { daylight, place, program, scales, sky, view } from './common';
+import { daylight, place as flat, program, scales, sky, view } from './common';
+import { bend } from './post';
 
 /*
  * Everything that burns or shines by itself: fronts, fires, their smoke, and the lights of towns. (Package C, with gl/fire.ts.)
@@ -8,6 +9,16 @@ import { daylight, place, program, scales, sky, view } from './common';
  * halo comes from there.
  */
 
+/** Flames are drawn onto the finished picture, in which the world may be bent. `uHalf` is half the size of the view in CSS pixels. */
+const place = `
+${flat}${bend}
+uniform vec2 uHalf;
+vec4 onGlobe(vec2 at) {
+  vec4 spot = toScreen(at);
+  if (uBend > 0.0) spot.xy = bent(spot.xy * uHalf) / uHalf;
+  return spot;
+}
+`;
 /**
  * The colors of a flame from its rim to its heart: 0 is nothing and 1 the hottest. Not even that is white, or it would be a lamp.
  * The rim is a dark red, which sets the flame off from snow.
@@ -52,7 +63,7 @@ void main() {
   vAway = aOffset * aSide * uWide;
   vSpot = aPosition + vAway * uPixel;
   vHeat = aValue;
-  gl_Position = toScreen(vSpot);
+  gl_Position = onGlobe(vSpot);
 }
 `, `
 in vec2 vSpot;
@@ -115,7 +126,7 @@ void main() {
   vSeed = aLook.z;
   // On the picture it is a little wider than high, with its foot a quarter above the lower edge.
   vec2 to = uSoft > 0.0 ? aCorner * max(size * 1.4, step(0.001, size) * uTexel / uPixel * 2.4) : vec2(aCorner.x * 1.25, aCorner.y - 0.5) * size;
-  gl_Position = toScreen(aPosition + to * uPixel);
+  gl_Position = onGlobe(aPosition + to * uPixel);
 }
 `, `
 in vec2 vCorner;
@@ -164,7 +175,7 @@ void main() {
   vSeed = aLook.z;
   vec2 way = normalize(vec2(0.84, -0.54 + (aLook.z - 0.5) * 0.3));
   vec2 to = way * vCorner.y * 7.0 + vec2(-way.y, way.x) * aCorner.x * 1.7;
-  gl_Position = toScreen(aPosition + to * 9.5 * uSize * aLook.y * uPixel);
+  gl_Position = onGlobe(aPosition + to * 9.5 * uSize * aLook.y * uPixel);
 }
 `, `
 in vec2 vCorner;
@@ -208,7 +219,7 @@ void main() {
   vLight = vec4(mix(vec3(1.0, 0.62, 0.26), vec3(1.0, 0.84, 0.56), fract(aLook.z * 7.3)), aLook.y * shown);
   float wide = uSoft > 0.0 ? uTexel / uPixel * 2.0 : (0.8 + 0.6 * sqrt(uSize)) * (0.75 + 0.5 * aLook.y);
   // What does not shine takes no pixels.
-  gl_Position = toScreen(aPosition + aCorner * wide * step(0.004, shown) * uPixel);
+  gl_Position = onGlobe(aPosition + aCorner * wide * step(0.004, shown) * uPixel);
 }
 `, `
 in vec2 vCorner;
