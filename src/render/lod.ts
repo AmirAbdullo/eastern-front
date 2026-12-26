@@ -22,6 +22,8 @@ const table = {
   ties: { from: [2, 2.6] },
   footprints: { from: [0.55, 0.85] },
   houses: { from: [1.6, 2.4] },
+  /** So many of all cities have their name, the most important ones first. Those that decide the campaign have it before. */
+  cityNames: { from: [0.4, 0.65] },
   mainTowns: { from: [0.95, 0.95] },
   towns: { from: [1.35, 1.35] },
   /** Crowns, furrows and rocks in the texture of the land. Under trees that stand by themselves, only 35% of the crowns are left. */

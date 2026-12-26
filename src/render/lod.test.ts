@@ -4,7 +4,7 @@ import { share, type LodName } from './lod';
 describe('what shows at which zoom', () => {
   // The names of towns fade by themselves, in names.ts.
   const names: readonly LodName[] = [
-    'stateBorders', 'provinceBorders', 'rivers', 'lanes', 'mainRails', 'rails', 'ties', 'footprints', 'houses', 'detail', 'trees', 'singleTrees', 'youngTrees', 'treeShadows', 'industry', 'marches', 'smallModels', 'counters', 'counterBase', 'formations',
+    'stateBorders', 'provinceBorders', 'rivers', 'lanes', 'mainRails', 'rails', 'ties', 'footprints', 'houses', 'detail', 'trees', 'singleTrees', 'youngTrees', 'treeShadows', 'industry', 'marches', 'smallModels', 'counters', 'counterBase', 'formations', 'cityNames',
   ];
   /** Scales in steps that are as small as those of a slow zoom. */
   const scales = Array.from({ length: 1200 }, (_, i) => 0.1 * 1.0033 ** i);
@@ -15,6 +15,13 @@ describe('what shows at which zoom', () => {
       const most = Math.max(...shares.map((now, i) => (i ? Math.abs(now - shares[i - 1]!) : 0)));
       expect(most, name).toBeLessThan(0.08);
     }
+  });
+
+  it('brings names of cities one after the other, before the towns', () => {
+    expect(share('cityNames', 0.4)).toBe(0);
+    expect(share('cityNames', 0.5)).toBeLessThan(0.5);
+    expect(share('cityNames', 0.65)).toBe(1);
+    expect(share('mainTowns', 0.65)).toBe(0);
   });
 
   it('lets trees come as groups first and young ones last', () => {
