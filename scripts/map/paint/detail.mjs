@@ -34,7 +34,7 @@ async function sheet(file, bytes, size, name, width, height) {
         if (name === 'fields') {
           // As the shader is meant to: plowed earth, ripe grain and hedges by the height.
           const top = bytes[at + 3] / 255;
-          const kinds = [['#6e5a41', top < 0.22], ['#b5a05a', top > 0.55 && top < 0.8], ['#4c6237', top >= 0.8]].find(([, holds]) => holds);
+          const kinds = [['#b5a05a', top < 0.18], ['#6e5a41', top < 0.41], ['#4c6237', top >= 0.75]].find(([, holds]) => holds);
           if (kinds) own = part + (linearOf(kinds[0])[c] - part) * 0.75;
         }
         pixels[(y * width + x) * 3 + c] = Math.round(Math.min(toScreen(own * light * (bytes[at + 2] / 127.5)), 1) * 255);

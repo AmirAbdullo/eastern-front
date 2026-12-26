@@ -136,19 +136,28 @@ void main() {
     // As far out as it ever gets
     float reach = max(5.5, uPixel * 5.0);
     if (surf > 0.0 && away < reach * 1.3) {
+      // Between two banks that are close, the lines of both would meet and close to a loop. So look out to the sea twice as far
+      // as they reach: where the other bank is nearer than that, they stay on the first half of the way to the middle.
+      vec2 side = 1.5 / vec2(textureSize(uCoast, 0));
+      vec2 inland = shore + vec2(open1(textureLod(uCoast, uv + vec2(side.x, 0.0), 0.0).r, 24.0), open1(textureLod(uCoast, uv + vec2(0.0, side.y), 0.0).r, 24.0));
+      float beyond = -open1(textureLod(uCoast, uv - inland / max(length(inland), 0.0001) * reach * 2.0 / uMap, 0.0).r, 24.0);
+      float room = min(reach, 0.5 * max((away + beyond) * 0.5 + reach, away));
+      float wideOpen = smoothstep(0.3, 0.8, room / reach);
       // Two lines that come in one after the other, not everywhere at the same time
       float when = cloudOf(uNoise, spot, 760.0, 3.0) * 3.0;
       float ragged = (cloudOf(uNoise, spot.yx, 90.0, 2.0) - 0.5) * 0.4;
+      float broken = cloudOf(uNoise, spot + 33.0, 120.0, 0.0) * 0.65 + cloudOf(uNoise, spot.yx, 29.0, 0.0) * 0.35;
       float foam = 0.0;
       for (int i = 0; i < 2; i++) {
         float part = fract(uTime * 0.045 + when + float(i) * 0.5);
         // Sharp toward the land, and trailing off toward the sea
-        float behind = away - reach * (1.05 - part + ragged * (1.0 - part));
+        float behind = away - room * (1.05 - part + ragged * (1.0 - part));
         float wide = max(0.5, uPixel * 0.9) * (0.5 + part);
-        foam = max(foam, smoothstep(-0.5 * max(uPixel, 0.3), 0.0, behind) * (1.0 - smoothstep(0.0, wide * 2.0, behind)) * smoothstep(0.0, 0.25, part) * (1.0 - smoothstep(0.86, 1.0, part)));
+        // Where one of them is whole the other one has a gap, so they never run side by side for long.
+        float here = i == 0 ? smoothstep(0.46, 0.72, broken) : smoothstep(0.52, 0.3, broken) * 0.8;
+        foam = max(foam, here * smoothstep(-0.5 * max(uPixel, 0.3), 0.0, behind) * (1.0 - smoothstep(0.0, wide * 2.0, behind)) * smoothstep(0.0, 0.25, part) * (1.0 - smoothstep(0.86, 1.0, part)));
       }
-      foam *= smoothstep(0.4, 0.75, cloudOf(uNoise, spot + 33.0, 120.0, 0.0) * 0.65 + cloudOf(uNoise, spot.yx, 29.0, 0.0) * 0.35);
-      lit = mix(lit, ${light(sea.foam)}, foam * surf * mix(0.6, 0.25, uLake));
+      lit = mix(lit, ${light(sea.foam)}, foam * surf * wideOpen * mix(0.6, 0.25, uLake));
     }
   }
   if (ice > 0.0) {

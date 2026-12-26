@@ -49,7 +49,7 @@ void main() {
  * needs a single look at them.
  *
  * Two sheets of clouds go their own ways, and the larger one is bent a little by a third, so nobody sees that they repeat. The
- * second one is turned as well. What they are made of is soft, with some of the wisps of real clouds in it.
+ * second one is turned as well.
  */
 export const airProgram = () => program('air', plainVertex, `
 in vec2 vAt;
@@ -75,11 +75,14 @@ void main() {
     vec2 at = uArea.xy + vAt * uArea.zw;
     vec2 bend = vec2(textureLod(uNoise, at / 7100.0, 2.0).r, textureLod(uNoise, at / 7100.0 + vec2(0.37, 0.61), 2.0).r) - 0.5;
     float large = textureLod(uNoise, at / ${float(clouds[0].across)} + bend * 0.1 - uWind.xy, 1.0).r;
-    float small = textureLod(uNoise, mat2(0.91, 0.41, -0.41, 0.91) * at / ${float(clouds[1].across)} - uWind.zw, 1.0).r;
-    float wisps = textureLod(uNoise, mat2(0.8, -0.6, 0.6, 0.8) * at / 2600.0 - uWind.zw, 2.0).g;
+    // Nothing finer than a pixel of this small picture, or its edges would have steps and flicker on their way. \`uFar\` is two of them.
+    float finest = max(log2(uArea.z * uFar.x * 512.0 / ${float(clouds[1].across)}), 0.0);
+    float heaps = textureLod(uNoise, mat2(0.91, 0.41, -0.41, 0.91) * at / ${float(clouds[1].across)} - uWind.zw, finest).g;
     // Some parts of the world have more clouds than others, so from far away they are weather and not an even pattern.
-    float weather = bend.x * 0.55;
-    cover = smoothstep(0.47, 0.98, large * 0.58 + small * 0.27 + wisps * 0.15 + weather) * uCover;
+    float weather = bend.x * 0.5;
+    // The large sheet says where they gather, and the heaps give them their round, firm edges. In the middle they are thickest.
+    float thick = large * 0.52 + heaps * 0.48 + weather;
+    cover = (0.8 * smoothstep(0.53, 0.64, thick) + 0.2 * smoothstep(0.62, 0.85, thick)) * uCover;
   }
   color = vec4(halo, cover);
 }
