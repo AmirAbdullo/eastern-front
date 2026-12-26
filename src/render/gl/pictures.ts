@@ -1,4 +1,9 @@
 import { BufferImageSource, ImageSource, TextureSource, type Renderer, type Texture, type WebGLRenderer } from 'pixi.js';
+import biomes0Url from '../../art/map/biomes-0.webp?url';
+import biomes1Url from '../../art/map/biomes-1.webp?url';
+import biomes2Url from '../../art/map/biomes-2.webp?url';
+import biomes3Url from '../../art/map/biomes-3.webp?url';
+import climateUrl from '../../art/map/climate.webp?url';
 import coast0Url from '../../art/map/coast-0.webp?url';
 import coast1Url from '../../art/map/coast-1.webp?url';
 import coastUrl from '../../art/map/coast.webp?url';
@@ -15,13 +20,12 @@ import slopesY1Url from '../../art/map/slopes-y-1.webp?url';
 import type { Quality } from '../graphics';
 import type { WorldScene } from '../worldView';
 import type { FrameInfo } from './frame';
-import { cut, type Order, type Picture, type Sheet } from './pictureWorker';
+import { cut, halves, type Order, type Picture, type Sheet } from './pictureWorker';
 import { detailTile, SIZE } from './tiles';
 
 /*
- * Everything that the shaders know about the world, as textures. (Package A. Slopes, heights, coast and the depth of the sea are
- * there. The other new ones are still single pixels that say "nothing special here". The old, painted pictures are what the
- * map shows until the shaders change over.)
+ * Everything that the shaders know about the world, as textures. (Package A. `detail`, `noise` and `inset` are still single
+ * pixels that say "nothing special here". The old, painted pictures are what the map shows until the shaders change over.)
  */
 
 /**
@@ -30,18 +34,24 @@ import { detailTile, SIZE } from './tiles';
  * settings ask for another one, only what is in them and their size change.
  */
 export interface Pictures {
-  /** Slopes to the right and down, as meters of height for each meter of the way. Read with `open2(v, 0.06)`. */
+  /**
+   * Slopes to the right and down, as meters of height for each meter of the way. Read with `open2(v, 0.06)`. They are half of
+   * all that the map loads, so they only come once a layer has taken this texture, and the page has nothing else to do.
+   */
   readonly slopes: TextureSource;
   /** The square root of the height, as a share of 9000 meters. */
   readonly heights: TextureSource;
-  /** How much of what grows there: conifer, broadleaf, fields, steppe, and then scrub, sand, tundra, marsh. */
+  /**
+   * How much of what grows there: conifer, broadleaf, fields, steppe, and then scrub, sand, tundra, marsh. Together they are
+   * about 1, and up to a quarter more or less, so divide by the sum.
+   */
   readonly biomesA: TextureSource;
   readonly biomesB: TextureSource;
   /** Map units to the coast, positive on land. Read with `open1(v, 24.0)`. */
   readonly coast: TextureSource;
-  /** The square root of the depth, as a share of 11000 meters. */
+  /** The square root of the depth, as a share of 11000 meters. With 16 bits, because shallow seas would show the steps of 8. */
   readonly sea: TextureSource;
-  /** Yearly mean and swing of the warmth, readiness for mud, and how little snow falls. For data/map/climate.ts. */
+  /** Yearly mean and swing of the warmth, readiness for mud, and how little snow falls. For `climateGlsl` of data/map/climate.ts. */
   readonly climate: TextureSource;
   /** A `2d-array`: normal, tone and height of eight kinds of ground in the order of `biomes`, then rock, snow and town. */
   readonly detail: TextureSource;
@@ -106,15 +116,18 @@ async function tileFrom(): Promise<BufferImageSource> {
 
 /** One pixel for a picture that is not there yet. */
 const plain = (format: Format, ...pixel: number[]): BufferImageSource => new BufferImageSource({
-  resource: new Uint8Array(pixel), width: 1, height: 1, format, alphaMode: 'no-premultiply-alpha',
+  resource: format === 'r16float' ? halves(Float32Array.from(pixel)) : new Uint8Array(pixel), width: 1, height: 1, format, alphaMode: 'no-premultiply-alpha',
   addressMode: 'clamp-to-edge', scaleMode: 'linear', mipmapFilter: 'linear', autoGenerateMipmaps: true,
 });
 
-type Format = 'r8unorm' | 'rg8unorm' | 'rgba8unorm';
+type Format = 'r8unorm' | 'r16float' | 'rg8unorm' | 'rgba8unorm';
 const one = (url: string): readonly Sheet[] => [{ url, planes: 1 }];
 
 /* What the new pictures are made of. Those with halves have files of 4096 pixels, left and right. */
 const files = {
+  biomesA: [[{ url: biomes0Url, planes: 2 }, { url: biomes1Url, planes: 2 }]],
+  biomesB: [[{ url: biomes2Url, planes: 2 }, { url: biomes3Url, planes: 2 }]],
+  climate: [[{ url: climateUrl, planes: 4 }]],
   coast: [one(coast0Url), one(coast1Url)],
   heights: [one(heightsUrl)],
   sea: [one(depthUrl)],
@@ -122,7 +135,9 @@ const files = {
 } satisfies Partial<Record<keyof Pictures, readonly (readonly Sheet[])[]>>;
 type Name = keyof typeof files;
 /** Large enough to be worth it on weak cards. */
-const halved: readonly Name[] = ['coast', 'slopes'];
+const halved: readonly Name[] = ['biomesA', 'biomesB', 'coast', 'slopes'];
+/** What the first map waits for. */
+const first: readonly Name[] = ['biomesA', 'biomesB', 'climate', 'coast', 'heights', 'sea'];
 
 /** Has a worker read a picture. When there is none, the page has to do it. */
 const readPicture = (order: Order): Promise<Picture> => new Promise<Picture>((done, fail) => {
@@ -142,7 +157,8 @@ const readPicture = (order: Order): Promise<Picture> => new Promise<Picture>((do
  */
 function* fill(renderer: WebGLRenderer, source: TextureSource, { width, height, pieces }: Picture): Generator<void> {
   const { gl, texture: textures } = renderer;
-  const format = { r8unorm: gl.RED, rg8unorm: gl.RG, rgba8unorm: gl.RGBA }[source.format as Format];
+  const format = { r8unorm: gl.RED, r16float: gl.RED, rg8unorm: gl.RG, rgba8unorm: gl.RGBA }[source.format as Format];
+  const type = source.format === 'r16float' ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
   /** PixiJS leaves another texture active when this one was bound to its place before, so it is taken off first. */
   const bind = (some: TextureSource): void => {
     textures.unbind(some);
@@ -156,7 +172,7 @@ function* fill(renderer: WebGLRenderer, source: TextureSource, { width, height, 
       const before = [gl.UNPACK_ALIGNMENT, gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL].map((name) => [name, gl.getParameter(name) as number] as const);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, piece.x, piece.y, piece.width, piece.height, format, gl.UNSIGNED_BYTE, piece.data);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, piece.x, piece.y, piece.width, piece.height, format, type, piece.data);
       for (const [name, value] of before) gl.pixelStorei(name, value);
       yield;
     }
@@ -204,7 +220,7 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
     biomesA: plain('rgba8unorm', 0, 0, 0, 255),
     biomesB: plain('rgba8unorm', 0, 0, 0, 0),
     coast: plain('r8unorm', 1),
-    sea: plain('r8unorm', 133),
+    sea: plain('r16float', 0.52),
     climate: plain('rgba8unorm', 191, 128, 0, 0),
     detail: new BufferImageSource({
       resource: new Uint8Array(DETAILS * 4).fill(128), width: 1, height: 1, arrayLayerCount: DETAILS, viewDimension: '2d-array',
@@ -227,7 +243,7 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
     asked.set(name, small);
     coming++;
     try {
-      const picture = await readPicture({ parts: files[name], half: small });
+      const picture = await readPicture({ parts: files[name], half: small, fine: name === 'sea' });
       // Changed again meanwhile, or the graphics card is gone
       if (asked.get(name) === small && !gone) waiting.push({ name, picture });
     } catch (error) {
@@ -255,12 +271,18 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
   }
 
   const [land, cover, sea, coast, tiles] = await Promise.all([
-    pictureFrom(wanted), pictureFrom(coverUrl), pictureFrom(seaUrl), pictureFrom(coastUrl), tileFrom(),
-    bring('coast'), bring('heights'), bring('sea'),
+    pictureFrom(wanted), pictureFrom(coverUrl), pictureFrom(seaUrl), pictureFrom(coastUrl), tileFrom(), ...first.map(bring),
   ]);
   const old = { land, cover, sea, coast, tiles };
-  const pictures: Pictures = { ...fresh, insetArea: [0, 0, 1, 1], ready, old };
-  let [begun, shown] = [false, 0];
+  /** Whether a layer has taken the slopes, and whether they were asked for since. */
+  let [taken, begun, shown] = [false, false, 0];
+  const pictures: Pictures = {
+    ...fresh, insetArea: [0, 0, 1, 1], ready, old,
+    get slopes() {
+      taken = true;
+      return fresh.slopes;
+    },
+  };
   return {
     pictures,
     * steps(renderer) {
@@ -287,7 +309,7 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
       }).catch((error: unknown) => console.warn('The other picture of the land did not come.', error)).finally(() => { coming--; });
     },
     later(_, { renderer, passed, still }) {
-      if (!begun) {
+      if (taken && !begun) {
         begun = true;
         coming++;
         whenIdle(() => {

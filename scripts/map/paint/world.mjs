@@ -1,13 +1,13 @@
 // Makes the pictures that the light, the sea and the coast of the map are worked out from: node scripts/map/paint/world.mjs
 // With names behind it only these: `slopes`, `heights`, `coast`, `depth`, `biomes`, `climate`. Section 2.1 of docs/graphics-plan.md says what each
 // holds, and docs/map.md where the numbers come from. Run fetch.mjs first.
-import { readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import sharp from 'sharp';
 import { CLIMATE_OFFSET, CLIMATE_RANGE, yearlyAt } from '../../../data/map/climate.ts';
 import { locate } from '../../../data/map/projection.ts';
 import { biomesIn, readBiomes, thinIn } from './biomes.mjs';
 import { COAST, compand, DEEPEST, HIGHEST, rootOf, shareOf, sizes, SLOPE } from './encode.ts';
-import { colOf, COLS, readSurface, rowOf, ROWS, slopeOf } from './relief.mjs';
+import { between, blur, colOf, readSurface, rowOf, ROWS, slopeOf } from './relief.mjs';
 import { HEIGHT, readShore, squareTo, WIDTH } from './shore.ts';
 
 const OUT = 'src/art/map/';
@@ -33,6 +33,10 @@ async function saveHalves(name, pixels, { width, height }, options) {
     await save(`${name}-${part}`, own, { width: half, height }, options);
   }
 }
+
+/** Several planes in one picture, one below the other. */
+const saveStack = (name, planes, { width, height }, options) =>
+  save(name, Buffer.concat(planes.map((plane) => Buffer.from(plane))), { width, height: height * planes.length }, options);
 
 /** Map units from every pixel to the coast, positive on land. */
 function distances(shore, { width, height }) {
@@ -135,34 +139,25 @@ if (['slopes', 'heights', 'depth'].some(wants)) {
   if (wants('depth')) {
     const size = sizes.depth;
     const pixels = Buffer.alloc(size.width * size.height);
+    // The source has whole meters at every twentieth of a degree. In shallow water that looks like stairs, so it is softened.
+    const soft = blur(depths, 3);
     const [toX, toY] = placeIn(size);
     for (let y = 0; y < size.height; y++) {
-      const [from, to] = [-0.5, 0.5].map((by) => Math.min(Math.max(Math.round(rowOf(latOf(toY(y + by)))), 0), ROWS - 1));
-      for (let x = 0; x < size.width; x++) {
-        const [left, right] = [-0.5, 0.5].map((by) => Math.round(colOf(lonOf(toX(x + by)))));
-        let [sum, count] = [0, 0];
-        for (let row = from; row <= Math.max(to - 1, from); row++) {
-          for (let col = left; col < right; col++) {
-            sum += depths[row * COLS + ((col + COLS) % COLS)];
-            count++;
-          }
-        }
-        pixels[y * size.width + x] = rootOf((sum / count) ** 2, DEEPEST);
-      }
+      const row = Math.min(Math.max(rowOf(latOf(toY(y))), 0), ROWS - 1.001);
+      for (let x = 0; x < size.width; x++) pixels[y * size.width + x] = rootOf(between(soft, colOf(lonOf(toX(x))), row) ** 2, DEEPEST);
     }
-    await save('depth', pixels, size, { quality: 85 });
+    // Between 20 and 60 meters there are only eight steps, so one that is off shows as a square. The game rounds the steps
+    // off (`withoutSteps` in src/render/gl/pictureWorker.ts), which needs every one of them where it is.
+    await save('depth', pixels, size, { lossless: true });
   }
 }
-/** Several planes in one picture, one below the other. */
-const saveStack = (name, planes, { width, height }, options) =>
-  save(name, Buffer.concat(planes.map((plane) => Buffer.from(plane))), { width, height: height * planes.length }, options);
 
 if (['biomes', 'climate'].some(wants)) {
   const biomes = readBiomes();
 
   if (wants('biomes')) {
     const planes = biomesIn(biomes, sizes.biomes).map((shares) => Uint8Array.from(shares, shareOf));
-    for (let i = 0; i < planes.length; i += 2) await saveStack(`biomes-${i / 2}`, planes.slice(i, i + 2), sizes.biomes, { quality: 80 });
+    for (let i = 0; i < planes.length; i += 2) await saveStack(`biomes-${i / 2}`, planes.slice(i, i + 2), sizes.biomes, { quality: 70 });
   }
 
   if (wants('climate')) {
@@ -180,4 +175,6 @@ if (['biomes', 'climate'].some(wants)) {
     await saveStack('climate', planes, size, { lossless: true });
   }
 }
+const all = readdirSync(OUT).filter((name) => /^(slopes-|coast-|heights|depth|biomes-|climate)/.test(name)).reduce((sum, name) => sum + statSync(OUT + name).size, 0);
+console.log(`all pictures of the world: ${(all / 2 ** 20).toFixed(2)} MB, and 7 is the most`);
 console.timeEnd('all');

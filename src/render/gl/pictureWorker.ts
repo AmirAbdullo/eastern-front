@@ -14,6 +14,8 @@ export interface Order {
   readonly parts: readonly (readonly Sheet[])[];
   /** Half as wide and as high as the files. */
   readonly half: boolean;
+  /** One plane whose steps would show: gives numbers for a texture of 16 bits, from 0 to 1, with the steps taken out. */
+  readonly fine?: boolean;
 }
 
 export interface Piece {
@@ -21,7 +23,7 @@ export interface Piece {
   readonly y: number;
   readonly width: number;
   readonly height: number;
-  readonly data: Uint8Array<ArrayBuffer>;
+  readonly data: Uint8Array<ArrayBuffer> | Uint16Array<ArrayBuffer>;
 }
 
 export interface Picture {
@@ -58,7 +60,58 @@ function canvasOf(width: number, height: number): OffscreenCanvasRenderingContex
   return pen;
 }
 
-export async function cut({ parts, half }: Order): Promise<Picture> {
+/** Pixels to each side that take part in rounding off a step, and how often that is done. */
+const [REACH, ROUNDS] = [2, 6];
+
+/**
+ * A picture with whole numbers turns a gentle slope into stairs. This gives the slope back: it blurs, but never moves a number
+ * by more than the half that was lost when it was rounded. So nothing gets less exact, and what is steep stays as it is.
+ */
+export function withoutSteps(steps: Uint8Array, width: number): Float32Array {
+  const height = steps.length / width;
+  let [now, next] = [Float32Array.from(steps), new Float32Array(steps.length)];
+  const blur = (start: number, step: number, count: number): void => {
+    const at = (i: number): number => now[start + Math.min(Math.max(i, 0), count - 1) * step]!;
+    let sum = 0;
+    for (let i = -REACH; i <= REACH; i++) sum += at(i);
+    for (let i = 0; i < count; i++) {
+      next[start + i * step] = sum / (2 * REACH + 1);
+      sum += at(i + REACH + 1) - at(i - REACH);
+    }
+  };
+  for (let round = 0; round < ROUNDS; round++) {
+    for (let y = 0; y < height; y++) blur(y * width, 1, width);
+    [now, next] = [next, now];
+    for (let x = 0; x < width; x++) blur(x, width, height);
+    [now, next] = [next, now];
+    for (let i = 0; i < steps.length; i++) now[i] = Math.min(Math.max(now[i]!, steps[i]! - 0.5), steps[i]! + 0.5);
+  }
+  return now;
+}
+
+/** Numbers from 0 to 1 as the 16 bits that graphics cards call half a float. */
+export function halves(values: Float32Array): Uint16Array<ArrayBuffer> {
+  const bits = new Uint32Array(values.buffer, values.byteOffset, values.length);
+  // The same parts in fewer bits, and 0 for what is smaller than its smallest power of two
+  return Uint16Array.from(bits, (value) => Math.max(((value + 0x1000) >>> 13) - (112 << 10), 0));
+}
+
+/** The one plane of a picture, for a texture of 16 bits. */
+function refine({ width, height, pieces }: Picture): Picture {
+  const steps = new Uint8Array(width * height);
+  for (const { y, data } of pieces) steps.set(data, y * width);
+  const all = halves(withoutSteps(steps, width).map((value) => Math.max(value, 0) / 255));
+  const rows = Math.max(Math.floor(MOST / (width * 2)), 1);
+  return {
+    width, height,
+    pieces: Array.from({ length: Math.ceil(height / rows) }, (_, i) => {
+      const data = all.slice(i * rows * width, (i + 1) * rows * width);
+      return { x: 0, y: i * rows, width, height: data.length / width, data };
+    }),
+  };
+}
+
+export async function cut({ parts, half, fine = false }: Order): Promise<Picture> {
   // All files at once, but one part after the other as pixels: each sheet takes 60 MB of memory then.
   const files = await Promise.all(parts.map((sheets) => Promise.all(sheets.map(load))));
   const pieces: Piece[] = [];
@@ -86,7 +139,8 @@ export async function cut({ parts, half }: Order): Promise<Picture> {
     for (const bitmap of bitmaps) bitmap.close();
     left += width;
   }
-  return { width: left, height: high, pieces };
+  const picture = { width: left, height: high, pieces };
+  return fine ? refine(picture) : picture;
 }
 
 // The page imports `cut` as well, for when there are no workers.

@@ -87,6 +87,35 @@ function smooth(nodes) {
   };
 }
 
+/** Takes the mean of the nodes up to `far` steps away, three times, which is close to a bell curve. */
+export function blur(nodes, far) {
+  let from = nodes;
+  for (let i = 0; i < 3; i++) {
+    for (const [next, along] of [[(row, col, by) => row * COLS + turn(col + by), COLS], [(row, col, by) => Math.min(Math.max(row + by, 0), ROWS - 1) * COLS + col, ROWS]]) {
+      const to = new Float32Array(from.length);
+      for (let other = 0; other < from.length / along; other++) {
+        const at = along === COLS ? (place, by) => from[next(other, place, by)] : (place, by) => from[next(place, other, by)];
+        let sum = 0;
+        for (let by = -far; by <= far; by++) sum += at(0, by);
+        for (let place = 0; place < along; place++) {
+          to[along === COLS ? other * COLS + place : place * COLS + other] = sum / (2 * far + 1);
+          sum += at(place, far + 1) - at(place, -far);
+        }
+      }
+      from = to;
+    }
+  }
+  return from;
+}
+
+/** Between the nodes, in a straight line from one to the next. */
+export function between(nodes, col, row) {
+  const [c, r] = [Math.floor(col), Math.floor(row)];
+  const [u, v] = [col - c, row - r];
+  const across = (start) => nodes[start * COLS + turn(c)] * (1 - u) + nodes[start * COLS + turn(c + 1)] * u;
+  return across(r) * (1 - v) + across(r + 1) * v;
+}
+
 /** Calls `visit(node, other)` for the nodes around a node, up to `far` steps away. */
 function around(node, far, visit) {
   const [row, col] = [Math.floor(node / COLS), node % COLS];
