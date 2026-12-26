@@ -26,6 +26,13 @@ export const shareOf = ({ width, height }: Size, share: number): Size => ({ widt
 export const createTarget = (target: Target, { width, height }: Size, quality: Quality): RenderTexture =>
   RenderTexture.create({ width, height, resolution: 1, scaleMode: 'linear', autoGenerateMipmaps: false, ...looks[target](quality) });
 
+/**
+ * Whether the graphics card can draw into pictures that hold more than 8 bits of a color. Every computer that runs the game can, but
+ * nobody promises it. Some only say so for 16 bits, and the map needs no more than that. A card has to be asked before it does it.
+ */
+export const drawsFloats = (gl: WebGL2RenderingContext): boolean =>
+  (gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float')) !== null;
+
 /** Whether the graphics card had no memory left for something since this was last asked. The page waits for the card, so not in every frame. */
 export function ranOut(gl: WebGL2RenderingContext): boolean {
   let out = false;

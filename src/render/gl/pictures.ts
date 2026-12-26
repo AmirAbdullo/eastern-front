@@ -27,6 +27,7 @@ import { layers, noisePicture } from './detail';
 import type { Layer, Wish } from './detailWorker';
 import type { FrameInfo } from './frame';
 import { cut, halves, MOST, type Order, type Picture, type Sheet } from './pictureWorker';
+import { drawsFloats } from './targets';
 
 /*
  * Everything that the shaders know about the world, as textures. (Package A)
@@ -145,9 +146,9 @@ function handOver(gl: WebGL2RenderingContext, upload: () => void): void {
 }
 
 /** Makes a texture larger, with nothing in it yet. The levels for far away come later, because there is nothing to make them from. */
-function empty(source: TextureSource, width: number, height: number): void {
+function empty(source: TextureSource, width: number, height: number, levels = Math.floor(Math.log2(Math.max(width, height))) + 1): void {
   source.autoGenerateMipmaps = false;
-  source.mipLevelCount = Math.floor(Math.log2(Math.max(width, height))) + 1;
+  source.mipLevelCount = levels;
   source.resource = null;
   source.resize(width, height);
   // Now that it has more than one level, the card has to be told how to use them.
@@ -156,19 +157,23 @@ function empty(source: TextureSource, width: number, height: number): void {
 
 /**
  * Puts a picture into a texture, which may show already. So it first goes into another one, piece by piece, and then the
- * graphics card copies all of it at once.
+ * graphics card copies all of it at once. Few cards can neither copy the depth of the sea nor make smaller levels of it. There it
+ * goes straight into its texture, which does not show before the first map, and the water never reads the smaller levels.
  */
 function* fill(renderer: WebGLRenderer, source: TextureSource, { width, height, pieces }: Picture): Generator<void> {
   const { gl, texture: textures } = renderer;
   const format = { r8unorm: gl.RED, r16float: gl.RED, rg8unorm: gl.RG, rgba8unorm: gl.RGBA }[source.format as Format];
   const type = source.format === 'r16float' ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
-  const beside = new TextureSource({ width, height, format: source.format, alphaMode: 'no-premultiply-alpha' });
+  const straight = type === gl.HALF_FLOAT && !drawsFloats(gl);
+  const beside = straight ? source : new TextureSource({ width, height, format: source.format, alphaMode: 'no-premultiply-alpha' });
   try {
+    if (straight) empty(source, width, height, 1);
     for (const piece of pieces) {
       bind(renderer, beside);
       handOver(gl, () => gl.texSubImage2D(gl.TEXTURE_2D, 0, piece.x, piece.y, piece.width, piece.height, format, type, piece.data));
       yield;
     }
+    if (straight) return;
     empty(source, width, height);
     textures.unbind(source);
     renderer.renderTarget.copyToTexture(beside, source as unknown as Texture, { x: 0, y: 0 }, { width, height }, { x: 0, y: 0 });
@@ -176,7 +181,7 @@ function* fill(renderer: WebGLRenderer, source: TextureSource, { width, height, 
     bind(renderer, source);
     source.updateMipmaps();
   } finally {
-    beside.destroy();
+    if (!straight) beside.destroy();
   }
 }
 

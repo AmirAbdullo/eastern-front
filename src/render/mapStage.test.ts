@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import presets from '../../data/graphics.json';
 import type { WorldScene } from './worldView';
 
+/** What the map says when the card went away while it was made. The modules are loaded anew for each test, and it has to be the same class. */
+const cardGone = async () => new (await import('./gl/lost')).CardGone();
+
 const createGlMap = vi.fn();
 const drawWorld = vi.fn();
 vi.mock('./gl/worldMap', () => ({ createGlMap }));
@@ -352,7 +355,54 @@ describe('the map on the graphics card', () => {
     await open();
     map.lose();
     await vi.advanceTimersByTimeAsync(600_000);
-    expect(createGlMap).toHaveBeenCalledTimes(4);
+    // The last time is late, because a browser gives no graphics card for two minutes after two crashes.
+    expect(createGlMap).toHaveBeenCalledTimes(5);
+  });
+
+  it('asks again when the card went away while the very first map was made', async () => {
+    const map = glMap();
+    createGlMap.mockImplementationOnce(async () => { throw await cardGone(); }).mockResolvedValue(map);
+    await open();
+    expect(drawWorld).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(createGlMap).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(createGlMap).toHaveBeenCalledTimes(2);
+    expect(map.draw).toHaveBeenCalled();
+  });
+
+  it('has the map back after the two minutes in which the browser refuses a card that crashed twice', async () => {
+    const map = glMap();
+    const began = performance.now();
+    const gone = async () => { throw await cardGone(); };
+    // The second crash comes a second after the first one.
+    createGlMap.mockImplementationOnce(gone).mockImplementationOnce(gone)
+      .mockImplementation(async () => (performance.now() - began > 122_000 ? map : null));
+    await open();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(map.draw).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(map.draw).toHaveBeenCalled();
+    expect(createGlMap).toHaveBeenCalledTimes(5);
+  });
+
+  it('gives up on a card that goes away every time, and asks for less when it does so again', async () => {
+    createGlMap.mockImplementation(async () => { throw await cardGone(); });
+    await open();
+    const { graphics } = await import('./graphics');
+    expect(graphics()).toEqual(presets.medium);
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(graphics()).toEqual(presets.low);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(createGlMap).toHaveBeenCalledTimes(5);
+  });
+
+  it('does not ask again after another error', async () => {
+    createGlMap.mockRejectedValue(new Error('offline'));
+    await open();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(createGlMap).toHaveBeenCalledTimes(1);
+    expect(drawWorld).toHaveBeenCalled();
   });
 
   it('does not ask again when there never was one', async () => {
