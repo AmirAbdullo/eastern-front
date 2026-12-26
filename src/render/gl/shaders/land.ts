@@ -169,7 +169,10 @@ void main() {
   float steep = length(rise);
   vec4 around = mix(vec4(0.0, 0.0, 1.0, 0.5), texture(uHorizon, uv), uReady.y);
   float ridge = (around.a - 0.5) * 2.0;
-  float rocks = smoothstep(0.05, 0.15, steep + (small - 0.5) * 0.05 + max(ridge, 0.0) * 0.06) * smoothstep(500.0, 1700.0, meters + (large - 0.5) * 500.0);
+  // Nothing covers the rock of dry mountains, so it begins on lower and gentler slopes.
+  float arid = smoothstep(0.3, 0.8, b.x + b.y + 0.6 * a.w);
+  float rocks = smoothstep(0.05 - 0.02 * arid, 0.15 - 0.04 * arid, steep + (small - 0.5) * 0.05 + max(ridge, 0.0) * 0.06)
+    * smoothstep(500.0 - 300.0 * arid, 1700.0 - 700.0 * arid, meters + (large - 0.5) * 500.0);
   rocks *= 0.9 - woods * 0.7;
 
   /* ---------- Close up: crowns of trees, plots of farms, dunes and crags ---------- */
@@ -217,6 +220,10 @@ void main() {
     a = mix(a * (1.0 - rocks), vec4(share[0], share[1], share[2], share[3]), close);
     b = mix(b * (1.0 - rocks), vec4(share[4], share[5], share[6], share[7]), close);
     rocks = mix(rocks, stones, close);
+    // Dunes lie on plains. On a slope they would hide the shape of the mountain, and from higher up they are only a breath.
+    float calm = 1.0 - b.y * (1.0 - (1.0 - 0.8 * smoothstep(0.012, 0.05, steep)) * mix(0.3, 1.0, single));
+    lean *= calm;
+    tone = mix(1.0, tone, calm);
   } else {
     a *= 1.0 - rocks;
     b *= 1.0 - rocks;
@@ -294,19 +301,22 @@ void main() {
   float soft = max(1.0 - smoothstep(0.0, narrow, away.x / uWash.x), 0.85 * (1.0 - smoothstep(0.0, 0.6 * narrow, inland / uWash.x)));
   float rim = 1.0 - smoothstep(0.0, uWash.z, away.y);
   // On snow the borders of states are inked as well, so nobody has to look far for whose it is.
-  float hold = max(max(edge, soft * uWash.y), white * 0.42 * rim * rim);
+  float hold = max(max(edge, soft * uWash.y), white * 0.52 * rim * rim);
   // Inside, the land has its own color, only that the kinds of land differ a little less. Snow stays white: there the country is
   // in its bands and lines.
   const vec2 plain = vec2(${f(plainA)}, ${f(plainB)});
   // A desert stays a desert, whoever has it.
-  float desert = b.y * (1.0 - white);
+  float desert = min(b.y + rocks * arid, 1.0) * (1.0 - white);
   vec2 own = mix(plain * uTint.w + (lab.yz - plain) * uTint.z, lab.yz, max(white, desert));
   float pale = smoothstep(0.5, 0.68, lab.x);
   // A little red turns green land to leather and snow to candy, so of red they take less than of other colors.
   float reddish = smoothstep(0.5, 0.8, country.y / max(length(country.yz), 0.0001));
-  float dye = (uTint.x + uEdge.y * rim) * (1.0 - 0.25 * woods) * (1.0 - 0.2 * pale) * (1.0 - mix(0.5, 0.86 - 0.16 * woods, reddish) * white);
-  dye *= (1.0 - reddish * (0.26 + 0.2 * pale + 0.3 * woods)) * (1.0 - 0.8 * desert);
-  vec3 deep = vec3(lab.x + (country.x - ${f(middleLight)}) * uTint.y * (1.0 - 0.9 * white) * (1.0 - 0.6 * desert), own * (1.0 - dye) + country.yz * dye);
+  // A wood in frost is gray and half dark, so it can take more of a color than the white fields around it.
+  float dye = (uTint.x + uEdge.y * rim) * (1.0 - 0.25 * woods) * (1.0 - 0.2 * pale) * (1.0 - mix(0.38, 0.72, reddish) * white * (1.0 - 0.8 * woods));
+  dye *= (1.0 - reddish * (0.1 + 0.16 * pale + 0.2 * woods * (1.0 - white))) * (1.0 - 0.8 * desert);
+  // The breath of a red on snow is ivory, because a paler red is only pink, and in a wood in frost it is the brown of bare twigs.
+  vec2 breath = mix(country.yz * mix(vec2(1.0), vec2(0.8, 1.15), reddish * white), length(country.yz) * vec2(0.42, 0.9), reddish * white * (1.0 - woods));
+  vec3 deep = vec3(lab.x + (country.x - ${f(middleLight)}) * uTint.y * (1.0 - 0.9 * white) * (1.0 - 0.6 * desert) * (1.0 - 0.35 * arid), own * (1.0 - dye) + breath * dye);
   // Yellow land of a yellow country would shine like mustard.
   deep.yz /= 1.0 + 4.0 * max(length(deep.yz) - 0.07, 0.0);
   // Color on white would be pastel, so there the bands are as deep as ink.
@@ -338,8 +348,9 @@ void main() {
 
   // Hills are hardly to be seen from so high above, so gentle slopes are made much steeper, and steep ones less so.
   // Dry mountains have no woods, snow or meadows that would show their shape, so there the light has to say all of it.
-  float barren = (b.x + b.y + 0.5 * a.w + rocks) * (1.0 - white) * smoothstep(250.0, 900.0, meters);
-  vec3 normal = normalize(vec3(-rise * raised(steep) * (1.0 + 0.8 * min(barren, 1.0)) + lean * close * 0.85, 1.0));
+  float barren = min(b.x + b.y + 0.6 * a.w + rocks, 1.0) * (1.0 - white) * smoothstep(150.0, 700.0, meters);
+  base *= 1.0 - 0.3 * barren * smoothstep(0.03, 0.14, steep);
+  vec3 normal = normalize(vec3(-rise * raised(steep) * (1.0 + 1.5 * barren) + lean * close * 0.85, 1.0));
   float wall = mix(around.r, around.g, uBearing);
   wall *= wall * 0.5;
   // Shadows reach farther than such mountains would throw them, or there would be none before the evening.

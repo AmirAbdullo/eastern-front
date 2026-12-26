@@ -118,9 +118,9 @@ export interface ZoomLook {
 export const zooms: readonly [world: ZoomLook, ...ZoomLook[]] = [
   { scale: 0.16, inside: 0.62, edge: 0.84, state: 0.05, line: 8, keep: 0.5, common: 0.5, pull: 0.75, edgePull: 0.82, band: 17, reach: 52, wash: 0.6, relief: 7 },
   { scale: 0.3, inside: 0.54, edge: 0.84, state: 0.06, line: 10, keep: 0.55, common: 0.7, pull: 0.6, edgePull: 0.82, band: 20, reach: 70, wash: 0.64, relief: 6 },
-  { scale: 0.5, inside: 0.5, edge: 0.84, state: 0.1, line: 13, keep: 0.6, common: 0.9, pull: 0.48, edgePull: 0.82, band: 22, reach: 90, wash: 0.65, relief: 6 },
-  { scale: 0.8, inside: 0.46, edge: 0.84, state: 0.14, line: 16, keep: 0.62, common: 0.95, pull: 0.45, edgePull: 0.82, band: 26, reach: 120, wash: 0.7, relief: 6 },
-  { scale: 3, inside: 0.42, edge: 0.84, state: 0.16, line: 28, keep: 0.68, common: 0.95, pull: 0.4, edgePull: 0.8, band: 40, reach: 160, wash: 0.65, relief: 8 },
+  { scale: 0.5, inside: 0.5, edge: 0.84, state: 0.1, line: 16, keep: 0.6, common: 0.9, pull: 0.48, edgePull: 0.82, band: 22, reach: 90, wash: 0.65, relief: 6 },
+  { scale: 0.8, inside: 0.46, edge: 0.84, state: 0.14, line: 20, keep: 0.62, common: 0.95, pull: 0.45, edgePull: 0.82, band: 26, reach: 120, wash: 0.7, relief: 6 },
+  { scale: 3, inside: 0.42, edge: 0.84, state: 0.16, line: 34, keep: 0.68, common: 0.95, pull: 0.4, edgePull: 0.8, band: 40, reach: 160, wash: 0.65, relief: 8 },
 ];
 
 /** What all land in the green half of the year has in common. */
