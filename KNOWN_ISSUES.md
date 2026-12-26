@@ -67,14 +67,15 @@ The causes come from reading the code. Where one is only a guess, it says so. Li
 
 37. **Zooming all the way out can stutter:** in one or two moments of each way out a frame takes 40 to 97 ms at 2560 × 1440. On the way in it is 20 to 56 ms.
 38. **With the processor slowed 4 times** the map of the start screen appears after about 14 seconds, moving the map runs at about 40 frames a second and a late war at the highest speed at about 12.
+39. **The preset Low is too slow for very small graphics chips:** 39 to 51 frames a second at 1920 × 1080 on the Radeon in the processor of this PC, and 18 to 25 ms for each frame. The goal was 12 ms. `LOOK_CARD` in `scripts/look/chrome.mjs` measures it again.
 
 ## Found by the code review, not by the judges
 
-39. **A page that is opened in the two minutes after two crashes of the graphics driver keeps the plain map** until it is loaded again, because the browser refuses WebGL for that long.
+40. **A page that is opened in the two minutes after two crashes of the graphics driver keeps the plain map** until it is loaded again, because the browser refuses WebGL for that long.
 
 ## Not checked
 
-- Other graphics cards. Everything was looked at and measured on one PC.
+- Graphics cards of the middle class. Everything was looked at on one PC, with a Radeon RX 9070 GRE.
 - Shots and marches on the ice of the battle map.
 - Flicker of fires that is faster than about 5 times a second.
 - The preset Low was not looked at for the numbers of air wings.

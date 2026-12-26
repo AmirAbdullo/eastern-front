@@ -27,6 +27,7 @@ Later, with the rules unchanged:
   - a desktop app for Windows, see [BUILD_DESKTOP.md](../BUILD_DESKTOP.md)
   - a checklist for Steam, see [STEAM_PREP.md](../STEAM_PREP.md)
 - [x] **provinces-1. Two-level map**: 345 states cut into more than 2,500 provinces along rivers, ridges and coasts. Armies, fronts, battles and supply work by province, factories and ownership by state. Computer, campaigns, saves and balance moved over. See [decisions.md](decisions.md).
+- [x] **pc-graphics-1. Graphics for PCs**: goals for phones dropped, land, water, air, seasons and night lit by the graphics card, a zoom from a globe to single houses, presets and switches in the settings. The last scoring did not pass; see [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) and [graphics-plan.md](graphics-plan.md).
 
 Out of scope: multiplayer, a 3D map, naval combat, and air combat beyond the wings.
 

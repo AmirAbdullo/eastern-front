@@ -513,6 +513,7 @@ Milliseconds of the graphics card on a GTX 1660 or RX 5600, province zoom in a f
 | **limit** | 5 / 7 | 7 / 10 | 8 / 12 |
 
 - **Measured after stage 3** [M]: High at 1440p on the RX 9070 GRE while the map moves, medians of three runs in turn with stage 2: 1.7 ms at scale .2, 2.25 at .8, 2.3 at 2.4 and 2.1 at 5 (stage 2: 1.9, 1.9, 1.7 and 1.6). So the middle zooms are up to .3 ms over the goal of 2. Above 2.6 something has to become cheaper.
+- **Measured at the end** [M]: High at 1440p 2.2 ms at scale .2, 2.3 to 2.9 at .8 and 3.2 to 3.5 at 2.4, so it is over the goal of 2, most of all close up. The Radeon in the processor needs 18 to 25 ms for Low at 1080p, which is 39 to 51 fps and not 60.
 - **Low:** 12 ms or less at 1080p and 60 fps on the Radeon in the processor. At 1440p, 30 fps are accepted.
 - **Processor for each frame:** median 4 ms or less, 95th percentile 8 ms or less, at speed 3 with a full war. [M] After E4, `speed.mjs` says 2.5 and 6.5 (before 3.9 and 8.2; medians of three runs in turn, one of them had 9.3 at the 95th percentile). What is left in the slow frames is mostly the tick of the campaign itself, about 4 ms.
 - **Memory of the card at 1440p** [E]: Low 170 MB, Medium 430, High 780 (355 of it targets), Ultra 800.

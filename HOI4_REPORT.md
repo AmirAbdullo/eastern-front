@@ -393,8 +393,80 @@ Three rounds of reviewers played, measured and tried to break the rules, the map
 
 ### Limits
 
-- **Lighthouse misses its goal for speed.** Measured again on a quiet PC, the start screen gets 83 to 90 on a computer (five runs, 87 in the middle); the goal is 95. The page shows within a second, but then it is blocked for about .3 seconds while it builds the map. Accessibility, best practices and SEO are at 100. On the same quiet PC the map runs at 180 frames a second when it moves and at 163 in a war at the highest speed.
+- **Lighthouse misses its goal for speed** (repaired since, see PC graphics below). Measured again on a quiet PC, the start screen gets 83 to 90 on a computer (five runs, 87 in the middle); the goal is 95. The page shows within a second, but then it is blocked for about .3 seconds while it builds the map. Accessibility, best practices and SEO are at 100. On the same quiet PC the map runs at 180 frames a second when it moves and at 163 in a war at the highest speed.
 - **Slow processors have more to do.** This PC shows the map as fast as before. With the processor slowed 4 times, the start screen's map appears about 2.5 seconds later, and a war at the highest speed runs at about 14 frames a second instead of 26.
 - **Arrows in the first days of Barbarossa are more careful than before the last round:** 20 of 40 attacked within 60 days instead of 28, because the front keeps more units. As many reached their goal within one.
 - **Arrows to Africa** can wait for months until somebody has sailed there.
 - **Some large rivers cross a province** instead of bordering it, for example the Mekong at Can Tho. [docs/map.md](docs/map.md) has the list.
+
+## PC graphics (tag `pc-graphics-1`)
+
+The game is made for PCs from now on. Goals for phones are gone, and the map is lit by the graphics card. Rules and balance are untouched: seven automatic campaigns end exactly as before.
+
+**The last scoring did not pass.** Two judges who did not know of each other gave 20 and 22 of 24 points. That is enough points, but both gave "names can be read" only 1 of 2, and that one needs full marks. It was agreed beforehand to publish after that round in any case. [KNOWN_ISSUES.md](KNOWN_ISSUES.md) lists every finding, and none of them has been repaired.
+
+### Before and after
+
+Left before, right after, always in July 1942. The whole world, the front and a few provinces:
+
+![The world before and after](docs/graphics/pc/world-before-after.jpg)
+
+![The front before and after](docs/graphics/pc/front-before-after.jpg)
+
+![Provinces before and after](docs/graphics/pc/province-before-after.jpg)
+
+Mountains, coast, a battle and the night:
+
+![The Alps before and after](docs/graphics/pc/alps-before-after.jpg)
+
+![A coast before and after](docs/graphics/pc/coast-before-after.jpg)
+
+![A battle before and after](docs/graphics/pc/battle-before-after.jpg)
+
+![Night before and after](docs/graphics/pc/night-before-after.jpg)
+
+### Four seasons at three zooms
+
+January and April above, July and October below. Snow comes and goes with the warmth of the day at each place.
+
+![The world in four seasons](docs/graphics/pc/world-seasons.jpg)
+
+![The front in four seasons](docs/graphics/pc/front-seasons.jpg)
+
+![Provinces in four seasons](docs/graphics/pc/province-seasons.jpg)
+
+### The presets
+
+Low, Medium, High and Ultra. Here High and Ultra look the same: Ultra adds trees when you come closer, and more pixels on large screens.
+
+![The four presets](docs/graphics/pc/presets.jpg)
+
+### What is in
+
+- **Land:** light and shadows from real heights, and forest, fields, steppe, desert and tundra where they really are. Close up there are crowns of trees, plots of farms and rocks. Snow and mud follow the season.
+- **Water:** depth, waves, foam along the coast, ice in winter, and rivers that flow.
+- **Air:** shadows of clouds, a gentle night with lit towns, and fires that glow along the front and in battles. All of it rests with reduced motion.
+- **Zoom:** from a world that bends like a globe down to single houses. Rails, towns, trees and formations appear step by step, and the camera eases.
+- **Settings:** four presets, and switches for shadows, water, clouds and post-processing. The game picks a preset for your graphics card, and goes one lower when the card is too slow.
+- **A crash of the graphics driver** no longer freezes the page, and the map comes back by itself with all its armies.
+
+### Compared with Hearts of Iron IV
+
+Both judges gave full marks for this one, but from what they know of that game: no picture of it lay beside ours. They found the ground, the water, the seasons and the lettering better. One of them said that Hearts of Iron IV is still ahead in some points.
+
+### Speed
+
+Measured on one PC with a Radeon RX 9070 GRE, in the war of 1942 with the preset High, two to five times each on a quiet computer.
+
+| | 1920 × 1080 | 2560 × 1440 |
+|---|---|---|
+| Moving the map | 146 to 150 frames a second | 149 to 150 |
+| The clock running | 126 to 129 | 118 to 125 |
+| The graphics card, for each frame | 1.3 to 4 ms | 2.1 to 3.5 ms |
+
+- **About 150 is the most that the measuring browser shows,** also for the old map. The map may be faster than that.
+- **A mid-range card was not measured.** If one is four times slower than this one, a frame takes it 5 to 16 ms, so 60 frames a second is likely but tight close up. For such cards there is Medium.
+- **On the small graphics chip in this PC's processor** the preset Low runs at 39 to 51 frames a second at 1920 × 1080. That is playable, but not the 60 that were hoped for.
+- **Lighthouse reaches its goal of 95 for the first time:** 97 to 98 for speed on a computer in five runs, and 100 for accessibility, best practices and SEO. It was 83 to 90 before.
+- **Slow processors have more to do than before.** With the processor slowed 4 times, the map of the start screen appears after 14 seconds instead of 7, and moving the map runs at about 40 frames a second instead of 95. A war at the highest speed runs at 12 to 13 instead of 16.
+- **Zooming all the way out can stutter** for one or two frames, 40 to 97 ms at 2560 × 1440.

@@ -64,6 +64,8 @@ await withChrome(async (open) => {
     await goTo(page, place, scale);
     results[`moving at ${scale}`] = await page.js(`(${measure})(3000, true)`);
   }
+  // Whoever compares two cards wants to know which one it was.
+  console.log(await page.js(`(() => { const gl = document.querySelector('canvas.gl-map').getContext('webgl2'); return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER); })()`));
   await page.press('#campaign .pause');
   await sleep(500);
   results['clock running'] = await page.js(`(${measure})(3000, false)`);

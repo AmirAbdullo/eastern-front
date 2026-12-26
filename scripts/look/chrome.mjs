@@ -76,7 +76,9 @@ export async function withChrome(work, seconds = 300) {
   const profile = mkdtempSync(join(tmpdir(), 'eastern-front-look-'));
   const chrome = spawn(findChrome(), [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--mute-audio', '--enable-gpu', '--ignore-gpu-blocklist',
-    ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), 'about:blank',
+    ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []),
+    // On a computer with two graphics cards, `LOOK_CARD=0,69000` takes the one with this number (LUID).
+    ...(process.env.LOOK_CARD ? [`--use-adapter-luid=${process.env.LOOK_CARD}`] : []), 'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
   const address = await new Promise((done) => {
     let text = '';
