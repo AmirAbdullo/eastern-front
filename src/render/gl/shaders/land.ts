@@ -357,6 +357,8 @@ void main() {
   dye *= (1.0 - reddish * (0.1 + 0.16 * pale + 0.2 * woods * (1.0 - white))) * (1.0 - 0.8 * desert) * (1.0 - 0.45 * reddish * white * woods);
   // A dark blue needs more of itself to be seen on a green meadow.
   dye *= 1.0 + 0.6 * smoothstep(0.0, 0.05, -country.z) * smoothstep(0.5, 0.38, country.x) * (1.0 - 0.7 * white);
+  // Blue over young green would be the color of a lagoon.
+  dye *= 1.0 + 0.35 * smoothstep(0.02, 0.06, -lab.y) * smoothstep(0.0, 0.04, -country.z) * (1.0 - white);
   // Red over young green is only mud. In spring the land may be green, whoever has it: the bands say the rest.
   dye *= 1.0 - 0.55 * reddish * smoothstep(0.005, 0.045, -lab.y) * (1.0 - white) * (1.0 - 0.6 * woods);
   // The breath of a red on snow is ivory, because a paler red is only pink. A wood in frost gets the same, and looks like bare twigs.
@@ -372,6 +374,8 @@ void main() {
   vec3 rimmed = vec3(mix(lab.x, country.x, mix(uPull, 0.93, white)), own * 0.2 + country.yz * uEdge.x);
   // On snow the color ends sooner than the shade, or there would be pink between red and white.
   vec3 whose = vec3(mix(deep.x, rimmed.x, pow(hold, mix(0.7 - 0.2 * reddish, 1.0, white))), mix(deep.yz, rimmed.yz, pow(hold, 1.0 + 0.6 * white)));
+  // Between trees one sees the floor of the wood, which is dark. Bright red under green crowns would only flicker.
+  whose *= 1.0 - vec3(0.24, 0.4, 0.4) * uTrees * woods * hold * (1.0 - white);
   // Land outside the war steps back.
   lab = mix(vec3(lab.x - 0.04, lab.yz * 0.55), whose, country.a);
   // Occupied land: stripes in the color of the country it belongs to. They keep their size on the screen, and stay on the land

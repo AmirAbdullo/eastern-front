@@ -59,7 +59,7 @@ interface Style {
 }
 
 const styles = {
-  tiles: { roofs: ['#b0644a', '#a3573f', '#94503e', '#ab7052', '#8a4a3a'], walls: ['#d8cbb0', '#cfc0a2', '#e0d6c0'], small: 'gable', large: 'block', landmark: 'church' },
+  tiles: { roofs: ['#936350', '#875846', '#7c5345', '#8f6b55', '#725045'], walls: ['#d8cbb0', '#cfc0a2', '#e0d6c0'], small: 'gable', large: 'block', landmark: 'church' },
   slate: { roofs: ['#7a7c80', '#6b6f75', '#8d6a58', '#77706a', '#9a5b48'], walls: ['#cdc3b0', '#b99e84', '#d6cdbb'], small: 'gable', large: 'block', landmark: 'church' },
   timber: { roofs: ['#76695a', '#6a7460', '#87604a', '#7d7466', '#94614a'], walls: ['#b69c76', '#a58a66', '#cbbf9f'], small: 'hut', large: 'block', landmark: 'onion' },
   clay: { roofs: ['#cdb48c', '#c3a87f', '#d6c19b', '#bfa27a'], walls: ['#dcc9a2', '#d2bb90', '#e4d6b6'], small: 'flat', large: 'flat', landmark: 'dome' },

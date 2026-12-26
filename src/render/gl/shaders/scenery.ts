@@ -239,7 +239,7 @@ void main() {
   vec3 leaves = grown(only, nothing, own, isSpruce ? 0.0 : tropical);
   leaves *= isSpruce ? vec3(1.12, 1.18, 1.1) : vec3(1.2, 1.2, 1.1);
   leaves *= mix(0.78, 1.22, tone);
-  if (!isSpruce) leaves *= mix(vec3(1.0), mix(vec3(1.25, 0.8, 0.7), vec3(1.1, 1.25, 0.9), other), season.z);
+  if (!isSpruce) leaves *= mix(vec3(1.0), mix(vec3(1.0, 0.72, 0.75), vec3(0.98, 1.12, 0.95), other), season.z);
   vMain = leaves;
   vOther = vec3(0.10, 0.075, 0.05);
   // Not as much as on roofs: a wood in winter is still darker than the fields around it.
@@ -389,7 +389,7 @@ void main() {
   float green = step(0.55, chance(vec2(block, lot.y) + 11.0));
   vec3 yard = mix(vec3(0.25, 0.215, 0.165), vec3(0.12, 0.15, 0.065), green * 0.8) * mix(0.85, 1.15, luck);
   yard = mix(yard, vec3(0.55, 0.61, 0.70), vSnow * 0.8);
-  vec3 paved = mix(vec3(0.40, 0.36, 0.29), vec3(0.45, 0.47, 0.50), vSnow * 0.7);
+  vec3 paved = mix(vec3(0.34, 0.325, 0.28), vec3(0.45, 0.47, 0.50), vSnow * 0.7);
   vec3 close = mix(mix(yard, tiles, roofs * (1.0 - uGrow.x)), paved, street * 0.8);
   vec3 far = mix(mix(vRoof, vec3(0.34, 0.32, 0.28), 0.86), vec3(0.46, 0.50, 0.56), vSnow * 0.45);
   // Only the blocks and the streets between them can be told apart. In the middle the houses stand closest, so it is darkest there.
