@@ -1,10 +1,11 @@
 // All pictures for the scoring sheet, section 5 of docs/graphics-plan.md: node scripts/look/sheet.mjs <url> <outdir> [words]
 //   npx vite build --outDir <folder> && npx vite preview --outDir <folder> --port 4180 --strictPort
-//   node scripts/look/sheet.mjs http://localhost:4180/ <outdir>              takes about five minutes
+//   node scripts/look/sheet.mjs http://localhost:4180/ <outdir>              three at a time, about two minutes
 //   node scripts/look/sheet.mjs http://localhost:4180/ <outdir> front,alps   only those whose names have one of the words
 // Always the same places, dates and armies, so that two builds can be laid side by side. The light is that of ten in the morning,
 // except where it says night. Builds before there was a night, seasons or a scale of 3 show what they have.
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 
 const [, , url, folder, only] = process.argv;
@@ -30,8 +31,13 @@ const pictures = {
 };
 
 const shots = fileURLToPath(new URL('./shots.mjs', import.meta.url));
-for (const [name, options] of Object.entries(pictures)) {
-  if (only && !only.split(',').some((word) => name.includes(word))) continue;
-  const { status } = spawnSync(process.execPath, [shots, url, folder, '--size', '2560x1440', '--name', name, ...options], { stdio: 'inherit' });
-  if (status !== 0) process.exitCode = 1;
+const waiting = Object.entries(pictures).filter(([name]) => !only || only.split(',').some((word) => name.includes(word)));
+/** Takes one kind of picture after the other until none is left. */
+async function work() {
+  for (let next = waiting.shift(); next; next = waiting.shift()) {
+    const [name, options] = next;
+    const [status] = await once(spawn(process.execPath, [shots, url, folder, '--size', '2560x1440', '--name', name, ...options], { stdio: 'inherit' }), 'exit');
+    if (status !== 0) process.exitCode = 1;
+  }
 }
+await Promise.all([work(), work(), work()]);
