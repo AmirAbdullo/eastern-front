@@ -8,8 +8,9 @@ import type { Area, FrameInfo, MapLayer } from './frame';
 import { ribbons, ribbonSteps } from './geometry';
 import { createNearby, drawNear, type Nearby, type NearPictures, type Way } from './nearby';
 import type { Pictures } from './pictures';
-import { boxes, ATLAS } from './sceneryAtlas';
+import { ATLAS, boxes } from './sceneryAtlas';
 import { APART, BATCH, buildingsProgram, LEVELS, lightsProgram, NEAR_REACH, NEAR_SQUARE, planProgram, railProgram, treesProgram } from './shaders/scenery';
+import type { Step } from './steps';
 import { depthIn, harborOf, housesOf, roofOf, townOf, worksFor, worksOf, type Building, type IsFree, type Town } from './towns';
 import { discard, f32, meshOf, vec, type Basis, type MapMesh } from './view';
 
@@ -31,8 +32,15 @@ const riverHalf = (rank: number): number => (Math.max(5.4 - rank * 0.55, 1) * RI
 const [TURN, FADE] = [3, 500];
 /** Harbors belong to cities that are this close to the coast, in map units from the edge of the city. */
 const SHORE = 11;
+/** More buildings than there can ever be in view. */
+const MOST = 2 ** 20;
 /** How far beyond the screen buildings are ready, as a share of it. */
 const AROUND = 0.3;
+
+/** The view and the land around it. */
+const grown = ({ left, top, width, height }: Area): Area => ({ left: left - width * AROUND, top: top - height * AROUND, width: width * (1 + 2 * AROUND), height: height * (1 + 2 * AROUND) });
+const isIn = ({ left, top, width, height }: Area, { at: { x, y }, reach }: Pick<Town, 'at' | 'reach'>): boolean =>
+  x > left - reach * 1.6 && y > top - reach * 1.6 && x < left + width + reach * 1.6 && y < top + height + reach * 1.6;
 
 /** Four corners from 0 to 1 and their two triangles. */
 const CORNERS = [0, 0, 1, 0, 1, 1, 0, 1] as const;
@@ -121,7 +129,7 @@ interface Land {
 }
 
 /** Everything that takes time, in small steps. */
-function* prepare({ shapes, coasts }: Basis, { rails, places }: Awaited<ReturnType<typeof loadScenery>>): Generator<void | 'wait' | 'enough', Land> {
+function* prepare({ shapes, coasts }: Basis, { rails, places }: Awaited<ReturnType<typeof loadScenery>>): Generator<Step, Land> {
   const { origin, width, height } = shapes;
   const isOnMap = ({ x, y }: Point): boolean => x > -100 && y > -100 && x < width + 100 && y < height + 100;
   const lines: { readonly rank: number; readonly points: readonly Point[] }[] = [];
@@ -209,8 +217,13 @@ export function* createScenery(basis: Basis, pictures: Pictures): Generator<void
   let [isAsked, isLoading, isGone] = [false, false, false];
   /** From 0 to 1 while everything that has come fades in. */
   let shown = 0;
-  /** The houses of each town, ready for the card. The large towns come first, as in `land.towns`. */
-  const built: Float32Array<ArrayBuffer>[] = [];
+  /** The houses of each town in `land.towns`, ready for the card, and how many towns have theirs. */
+  const built: (Float32Array<ArrayBuffer> | undefined)[] = [];
+  let done = 0;
+  /** The next town in the list that may still need its houses. */
+  let next = 0;
+  /** From 0 to 1 while the houses in view fade in, once all of them are there. */
+  let settled = 0;
   let works: { readonly from: unknown; readonly data: Float32Array<ArrayBuffer> } | null = null;
 
   async function load(): Promise<void> {
@@ -237,18 +250,33 @@ export function* createScenery(basis: Basis, pictures: Pictures): Generator<void
     }
   }
 
+  /** The towns around the view that have no houses so far, by their places in the list. */
+  function missingIn(area: Area): number[] {
+    if (done === land!.towns.length) return [];
+    const around = grown(area);
+    return land!.towns.flatMap((town, i) => (!built[i] && isIn(around, town) ? [i] : []));
+  }
+
   /** Goes on with what takes time. Returns whether there is more of it. */
-  function goOn(): boolean {
+  function goOn(area: Area): boolean {
     const until = performance.now() + TURN;
     while (work && performance.now() < until) {
-      const { done, value } = work.next();
-      if (done) {
+      const { done: isDone, value } = work.next();
+      if (isDone) {
         work = null;
         arrive(value as Land);
-      } else if (value === 'wait') return true;
+      }
     }
-    while (land && built.length < land.towns.length && performance.now() < until) built.push(pack(housesOf(land.towns[built.length]!, land.isFreeFor(built.length)), false));
-    return work !== null || (land !== null && built.length < land.towns.length);
+    if (!land || done === land.towns.length) return work !== null;
+    // First where somebody looks, and then the large ones
+    const seen = missingIn(area);
+    while (done < land.towns.length && performance.now() < until) {
+      while (built[next]) next++;
+      const index = seen.pop() ?? next;
+      built[index] = pack(housesOf(land.towns[index]!, land.isFreeFor(index)), false);
+      done++;
+    }
+    return done < land.towns.length;
   }
 
   function arrive(next: Land): void {
@@ -269,7 +297,7 @@ export function* createScenery(basis: Basis, pictures: Pictures): Generator<void
   /* ---------- What stands in view ---------- */
 
   /** The part of the map whose buildings the card has, and what it was made from. */
-  let listedFor: { readonly area: Area; readonly from: unknown; readonly count: number } | null = null;
+  let listedFor: { readonly area: Area; readonly from: unknown } | null = null;
 
   /** Factories and harbors beside the cities that have industry. */
   function industry(factories: Readonly<Record<string, number>>): Float32Array<ArrayBuffer> {
@@ -291,14 +319,13 @@ export function* createScenery(basis: Basis, pictures: Pictures): Generator<void
 
   /** Hands the buildings in view and around it to the card, from north to south. */
   function listBuildings({ left, top, width, height }: Area, factories: Readonly<Record<string, number>>): void {
-    const isKnown = listedFor !== null && listedFor.from === factories && listedFor.count === built.length
+    const isKnown = listedFor !== null && listedFor.from === factories
       && left >= listedFor.area.left && top >= listedFor.area.top && left + width <= listedFor.area.left + listedFor.area.width && top + height <= listedFor.area.top + listedFor.area.height;
     if (isKnown) return;
-    const area = { left: left - width * AROUND, top: top - height * AROUND, width: width * (1 + 2 * AROUND), height: height * (1 + 2 * AROUND) };
-    listedFor = { area, from: factories, count: built.length };
-    const isIn = (x: number, y: number, rim: number) => x > area.left - rim && y > area.top - rim && x < area.left + area.width + rim && y < area.top + area.height + rim;
+    const area = grown({ left, top, width, height });
+    listedFor = { area, from: factories };
     const own = industry(factories);
-    const parts = land!.towns.flatMap(({ at, reach }, i) => (built[i] && isIn(at.x, at.y, reach * 1.6) ? [built[i]] : []));
+    const parts = land!.towns.flatMap((town, i) => (built[i] && isIn(area, town) ? [built[i]] : []));
     parts.push(own);
     const count = parts.reduce((sum, { length }) => sum + length / BUILDING, 0);
     const all = new Float32Array(Math.max(count, 1) * BUILDING);
@@ -308,19 +335,19 @@ export function* createScenery(basis: Basis, pictures: Pictures): Generator<void
       used += part.length;
     }
     // Sorted by a number that has both the height of the map and where in the list it is
-    const order = Float64Array.from({ length: count }, (_, i) => Math.round((all[i * BUILDING + 1]! + 1000) * 16) * 65536 + i).sort();
+    const order = Float64Array.from({ length: count }, (_, i) => Math.round((all[i * BUILDING + 1]! + 1000) * 16) * MOST + i).sort();
     const sorted = new Float32Array(all.length);
     // As bytes, because the colors are no numbers and may not be changed by reading them as some.
     const [from, to] = [new Uint32Array(all.buffer), new Uint32Array(sorted.buffer)];
     order.forEach((key, i) => {
-      const at = (key % 65536) * BUILDING;
+      const at = (key % MOST) * BUILDING;
       for (let k = 0; k < BUILDING; k++) to[i * BUILDING + k] = from[at + k]!;
     });
     listed.data = sorted;
     list.instanceCount = Math.max(count, 1);
   }
 
-  /** Lays the grid of the trees over the view. Its places belong to the land, so nothing moves with the camera. */
+  /** Lays the grid of the trees over the view. Its places belong to the land, so nothing moves with the camera. `dense` is how many of the young ones are there. */
   function plantTrees({ left, top, width, height }: Area, levels: readonly number[], dense: number): void {
     const finest = Math.max(levels.findLastIndex((level) => level > 0), 0);
     const apart = APART / 2 ** finest;
@@ -345,7 +372,7 @@ export function* createScenery(basis: Basis, pictures: Pictures): Generator<void
         isAsked = true;
         void load();
       }
-      const isBusy = isPlayed && goOn();
+      const isBusy = isPlayed && goOn(area);
       if (land && shown < 1) shown = still ? 1 : Math.min(shown + passed / FADE, 1);
       const eased = shown * shown * (3 - 2 * shown);
       const see = (what: Parameters<typeof share>[0]): number => share(what, scale) * eased;
@@ -355,20 +382,25 @@ export function* createScenery(basis: Basis, pictures: Pictures): Generator<void
       // Until then they show nothing, but the card gets to know them.
       if (land) rails.visible = main > 0;
 
-      const [standing, busy, plan] = [see('houses'), see('industry'), see('footprints')];
-      (grow.uniforms.uGrow as Float32Array).set([standing, busy, plan, Math.min(1, RIVERS_WIDEST / scale)]);
+      const plan = see('footprints');
       if (land) {
         plans.visible = plan > 0;
         lights.visible = graphics.post && scale > 0.1;
-        houses.visible = standing > 0 || busy > 0;
+        houses.visible = share('industry', scale) > 0;
         houseShades.visible = houses.visible && graphics.shadows;
-        if (houses.visible) listBuildings(area, state.factories);
-        const woods = [see('trees'), see('singleTrees'), see('youngTrees')].slice(0, LEVELS);
+        // Houses that come late fade in, all at the same time. Those that are there already stay until then.
+        if (houses.visible && missingIn(area).length === 0) {
+          listBuildings(area, state.factories);
+          settled = still ? 1 : Math.min(settled + passed / FADE, 1);
+        } else if (listedFor && !isIn(area, { at: { x: listedFor.area.left + listedFor.area.width / 2, y: listedFor.area.top + listedFor.area.height / 2 }, reach: 0 })) settled = 0;
+        const woods = [see('trees'), see('singleTrees'), graphics.trees < 1 ? 0 : see('youngTrees')].slice(0, LEVELS);
         trees.visible = graphics.trees > 0 && woods[0]! > 0;
         treeShades.visible = trees.visible && graphics.shadows;
-        if (trees.visible) plantTrees(area, woods, graphics.trees);
+        if (trees.visible) plantTrees(area, woods, Math.min(graphics.trees * 0.75, 1));
       }
-      return { more: isLoading || isBusy || (land !== null && shown < 1), drawing: false };
+      const settling = settled * settled * (3 - 2 * settled);
+      (grow.uniforms.uGrow as Float32Array).set([see('houses') * settling, see('industry') * settling, plan, Math.min(1, RIVERS_WIDEST / scale)]);
+      return { more: isLoading || isBusy || (land !== null && (shown < 1 || (houses.visible && settled < 1))), drawing: false };
     },
     destroy() {
       isGone = true;

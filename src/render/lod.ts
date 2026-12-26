@@ -27,8 +27,8 @@ const table = {
   /** Crowns, furrows and rocks in the texture of the land. Under trees that stand by themselves, only 35% of the crowns are left. */
   detail: { from: [0.48, 1.67] },
   /** Groups of trees come first, single ones between them later, and young ones and bushes last. */
-  trees: { from: [1.35, 2] },
-  singleTrees: { from: [1.5, 2.4] },
+  trees: { from: [1.3, 1.8] },
+  singleTrees: { from: [1.4, 2.2] },
   youngTrees: { from: [2.6, 4] },
   industry: { from: [1.3, 1.9] },
   smallModels: { to: [0.43, 0.49] },

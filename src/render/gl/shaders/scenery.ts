@@ -1,7 +1,7 @@
 import { turning } from '../../../../data/mapLook';
 import { climateGlsl } from '../../../../data/map/climate';
 import { ATLAS, boxes, fills, FOOT, LOOK_DOWN, type Kind } from '../sceneryAtlas';
-import { companded, ground, place, program, scales, sky, view } from './common';
+import { companded, daylight, ground, place, program, scales, sky, view } from './common';
 import { growth } from './land';
 
 /* What stands on the land: rails, the ground plans of towns, trees, houses and factories, and the lights of towns at night. */
@@ -183,9 +183,9 @@ void main() {
   bool isAlone = luck.z > wood;
   if (isAlone && (level == 0 || luck.z - wood > alone * (1.0 - wood))) { none(); return; }
   // Close up there is room between them, so that one still sees on whose land they stand.
-  if (more.y > uDense * (level == 2 ? 0.8 : 1.0)) { none(); return; }
+  if (level == 2 && more.y > uDense) { none(); return; }
   // In the middle of a wood, hardly any shadow would show between the other trees. Leaving most of them out makes the wood half as costly.
-  if (uShade > 0.5 && wood > 0.9 && more.y > uDense * 0.3) { none(); return; }
+  if (uShade > 0.5 && wood > 0.9 && more.y > 0.3) { none(); return; }
 
   /* ---------- What is in its way ---------- */
 
@@ -246,6 +246,8 @@ void main() {
   // Not as much as on roofs: a wood in winter is still darker than the fields around it.
   vSnow = snowOn(degrees, 0.5, 0.5, 0.0, 0.0, climate.a) * mix(0.45, 0.75, tone);
   float size = mix(0.82, 1.12, other) * (level == 2 ? 0.8 : 1.0) * (isAlone ? 0.85 : mix(0.75, 1.0, wood));
+  // From farther away they are larger than in life, so that a wood is a wood and not a scatter of dots.
+  size *= 1.0 + 0.5 * smoothstep(0.3, 0.7, uPixel);
   // It comes out of the ground, and is there before it has all of its size.
   standAt(at, mix(fill.xy, fill.zw, aCorner), vec4(box.xy, ${share(TREE.size, ATLAS.width)}, ${share(TREE.size, ATLAS.height * 2)}), box.z * size * mix(0.35, 1.0, come), smoothstep(0.0, 0.6, come) * mix(1.0, 0.5, uShade));
 }
@@ -313,8 +315,10 @@ out vec2 vSpot;
 flat out vec4 vTown;
 flat out vec3 vRoof;
 flat out float vSnow;
-${view}${sky}${place}${climate}
+flat out float vNight;
+${view}${sky}${place}${climate}${daylight}
 void main() {
+  vNight = nightAt((aAt.x + uOrigin.x) / uMap.x);
   vec2 corner = (aCorner * 2.0 - 1.0) * aTown.x * uReach;
   vec2 along = vec2(cos(aTown.y), sin(aTown.y));
   vSpot = vec2(dot(corner, along), dot(corner, vec2(-along.y, along.x)));
@@ -353,7 +357,8 @@ void main() {
   float fine = 1.0 - smoothstep(0.5, 1.3, uPixel);
   vec2 judged = mix(vSpot, middle, fine * 0.75);
   float inside = 1.0 - length(judged / vec2(${f(LONGER)}, 1.0)) / (size * outlineAt(judged, vTown.z));
-  float cover = smoothstep(-0.02, 0.02 + min(1.2 * uPixel / size, 0.3), inside);
+  float fringe = uPixel / size;
+  float cover = smoothstep(-0.6 * fringe, 0.6 * fringe, inside);
 
   // Water runs through it, and keeps its banks.
   vec2 uv = (vAt + uOrigin) / uMap;
@@ -390,11 +395,13 @@ void main() {
   vec3 paved = mix(vec3(0.40, 0.36, 0.29), vec3(0.45, 0.47, 0.50), vSnow * 0.7);
   vec3 close = mix(mix(yard, tiles, roofs * (1.0 - uGrow.x)), paved, street * 0.8);
   vec3 far = mix(mix(vRoof, vec3(0.36, 0.32, 0.26), 0.68), vec3(0.46, 0.50, 0.56), vSnow * 0.45);
-  // In the middle the houses stand closest, so it is darkest there.
-  far *= mix(1.12, 0.86, smoothstep(0.0, 0.7, inside));
+  // Only the blocks and the streets between them can be told apart. In the middle the houses stand closest, so it is darkest there.
+  far *= mix(1.0, 0.7, smoothstep(0.0, 0.7, inside)) * mix(0.85, 1.12, chance(vec2(block, floor(lot.y / 2.0)) + 5.0));
+  float lane = max(1.0 - smoothstep(0.0, 1.0, side / uPixel - 0.1), 1.0 - smoothstep(0.0, 1.0, main / uPixel - 0.1));
+  far = mix(far, paved * 1.1, lane * 0.55 * smoothstep(1.3, 0.9, uPixel));
   vec3 base = mix(far, close, smoothstep(0.95, 0.42, uPixel));
   // A dark rim, so that the shape of a town reads on any land
-  base *= mix(0.42, 1.0, smoothstep(0.05, 0.05 + max(0.12, 1.6 * uPixel / size), inside));
+  base *= mix(0.3, 1.0, smoothstep(0.4 * fringe, max(0.08, 2.2 * fringe), inside));
   float alpha = cover * shown * 0.88;
   color = ground(base, alpha);
 }
@@ -405,15 +412,15 @@ export const lightsProgram = () => program('lights', townVertex, `
 in vec2 vAt;
 in vec2 vSpot;
 flat in vec4 vTown;
+flat in float vNight;
 uniform vec4 uGrow;
-${view}${sky}
+${scales}
 out vec4 color;
-float noonAt(float across) { return -cos(6.2831853 * (uPhase + across - uHome)); }
 void main() {
-  float night = uNight * (1.0 - smoothstep(-0.5, 0.0, noonAt((vAt.x + uOrigin.x) / uMap.x)));
+  if (vNight <= 0.0) discard;
   float away = length(vSpot / vec2(${f(LONGER)}, 1.0)) / vTown.x;
   float light = exp(-away * away * 2.2) * smoothstep(1.6, 1.1, away);
-  color = vec4(vec3(1.0, 0.62, 0.27) * light * night * uGrow.z * smoothstep(0.8, 2.5, vTown.x / uPixel) * 0.34, 0.0);
+  color = vec4(vec3(1.0, 0.56, 0.22) * light * vNight * uGrow.z * smoothstep(0.8, 2.5, vTown.x / uPixel) * 0.3, 0.0);
 }
 `);
 
