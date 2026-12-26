@@ -150,7 +150,7 @@ void main() {
   float close = mix(0.15, 1.0, nearest) * (1.0 - smoothstep(1.3, 2.6, uPixel));
   float wild = max(woods * 0.65, rocks * 0.5);
   if (near > 0.0) {
-    float farm = clamp((texture(uTiles, (vAt + bend) / 84.0).b - 0.4) * 5.0, -0.35, 1.0);
+    float farm = clamp((texture(uTiles, (vAt + bend) / 46.0).b - 0.4) * 5.0, -0.35, 1.0);
     float crowns = texture(uTiles, vAt / 118.0).r;
     float crags = texture(uTiles, vAt / 210.0 + 0.3).g;
     // In a third of them something stands high, and another third lies low: ripe grain and meadows in summer, young corn and plowed
@@ -160,10 +160,10 @@ void main() {
     vec3 tall = (${light(patches.ripe)} * season.y + ${light(patches.young)} * season.x + ${light(patches.stubble)} * season.z) / max(1.0 - season.w, 0.001);
     vec3 lying = mix(${light(patches.ploughed)}, ${light(patches.meadow)}, season.x + season.y);
     float farmed = near * fields * (1.0 - rocks);
-    base = mix(mix(base, tall, 0.55 * farmed * high), lying, 0.55 * farmed * low);
+    base = mix(mix(base, tall, 0.42 * farmed * high), lying, 0.36 * farmed * low);
     // Meadows and grain keep some of the country, or the land would look like the coat of a soldier.
-    wild = max(wild, farmed * max(high * 0.6, low * 0.35));
-    float tone = mix(1.0, 0.87 + farm * 0.33, clamp(fields + 0.4 * (a.w + b.x), 0.0, 1.0) * (1.0 - rocks));
+    wild = max(wild, farmed * max(high * 0.5, low * 0.35));
+    float tone = mix(1.0, 0.92 + farm * 0.2, clamp(fields + 0.4 * (a.w + b.x), 0.0, 1.0) * (1.0 - rocks));
     tone *= mix(1.0, 0.62 + crowns * 0.66, woods * 0.8);
     tone *= mix(1.0, 0.55 + crags * 0.9, rocks);
     base *= mix(1.0, tone, near);
