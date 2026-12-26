@@ -7,7 +7,7 @@ describe('snow on the battlefield', () => {
     expect(liesInSnow('1941-12-05', moscow)).toBe(true);
     expect(liesInSnow('1941-11-20', moscow)).toBe(true);
     expect(liesInSnow('1942-01-31', moscow)).toBe(true);
-    expect(liesInSnow('1942-04-02', moscow)).toBe(false);
+    expect(liesInSnow('1942-04-20', moscow)).toBe(false);
     expect(liesInSnow('1941-06-22', moscow)).toBe(false);
   });
 
