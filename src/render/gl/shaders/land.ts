@@ -87,6 +87,9 @@ uniform float uLayers;
 uniform vec4 uStripes;
 /** How much of the wood stands there as trees. The crowns in the ground below make way for them. */
 uniform float uTrees;
+/** 1 for the land below all provinces and countries, which only shows where none of them reaches: at some coasts. */
+uniform float uUnder;
+uniform sampler2D uOwner;
 ${woodland}${view}${sky}${companded}${ground}${climateGlsl}${growth}${detailGlsl}
 out vec4 color;
 /**
@@ -96,6 +99,17 @@ out vec4 color;
 float spots(float across, vec2 turn, vec2 off) {
   vec2 at = vAt + uOrigin;
   return textureLod(uNoise, vec2(at.x * turn.x - at.y * turn.y, at.x * turn.y + at.y * turn.x) / across + off, log2(uTexel * 512.0 / across)).r;
+}
+/**
+ * Which of its smaller pictures to read, for one of the whole world. The card finds that out by itself as well, but not after a
+ * return, and without that one all land would be worked out twice.
+ */
+float levelIn(sampler2D picture) { return log2(uTexel * float(textureSize(picture, 0).x) / uMap.x); }
+/** Whether a province or a country lies over this spot and around it. */
+bool isCovered() {
+  vec2 at = (vAt - uFieldArea.xy) / uFieldArea.zw, one = 1.5 / vec2(textureSize(uOwner, 0));
+  return max(max(textureLod(uOwner, at + one, 0.0).r, textureLod(uOwner, at - one, 0.0).r),
+    max(textureLod(uOwner, at + vec2(one.x, -one.y), 0.0).r, textureLod(uOwner, at + vec2(-one.x, one.y), 0.0).r)) < 0.999;
 }
 /** Heights of ridges and gullies, made of noise. */
 float gully(vec2 off) { return -abs(textureLod(uNoise, (vAt + uOrigin + off) / 143.0, log2(uTexel * 512.0 / 143.0)).r - 0.5); }
@@ -115,18 +129,20 @@ vec3 noPink(vec3 lab) {
   return vec3(lab.x - excess, lab.y * (1.0 - cut), lab.z * (1.0 - cut * (lab.z > 0.0 ? 0.4 : 1.0)));
 }
 void main() {
+  if (uUnder > 0.5 && isCovered()) { color = ground(vec3(0.05, 0.06, 0.04), 1.0); return; }
   vec2 uv = (vAt + uOrigin) / uMap;
 
-  vec4 climate = texture(uClimate, uv);
-  float root = texture(uHeights, uv).r;
+  vec4 climate = textureLod(uClimate, uv, levelIn(uClimate));
+  float root = textureLod(uHeights, uv, levelIn(uHeights)).r;
   float meters = root * root * 9000.0;
   float degrees = degreesAt(climate, meters, uDay);
   float warmest = warmestAt(climate, degrees, uDay);
 
   /* ---------- What grows there ---------- */
 
-  vec4 a = texture(uBiomesA, uv);
-  vec4 b = texture(uBiomesB, uv);
+  float level = levelIn(uBiomesA);
+  vec4 a = textureLod(uBiomesA, uv, level);
+  vec4 b = textureLod(uBiomesB, uv, level);
   float coldest = (climate.r - abs(climate.g - 0.5)) * 60.0 - 30.0;
   // No plain is of one color: soil, dew and grass differ from place to place.
   float large = spots(2300.0, vec2(0.9553, 0.2955), vec2(0.13, 0.71));
@@ -135,7 +151,6 @@ void main() {
   if (coldest > 6.0 && b.x + b.y + a.w > 0.3) {
     vec2 lost = (vec2(large, spots(1130.0, vec2(-0.4161, 0.9093), vec2(0.6, 0.27))) - 0.5) * vec2(60.0, 130.0);
     vec2 to = uv + lost / uMap;
-    float level = log2(uTexel * float(textureSize(uBiomesA, 0).x) / uMap.x);
     float dry = smoothstep(0.3, 0.8, b.x + b.y + a.w);
     a = mix(a, textureLod(uBiomesA, to, level), dry);
     b = mix(b, textureLod(uBiomesB, to, level), dry);
@@ -165,8 +180,9 @@ void main() {
   /* ---------- How it lies ---------- */
 
   // On plains the picture has more noise than hills, so there a smoother level of it counts.
-  vec2 rise = open2(texture(uSlopes, uv, 2.0).rg, 0.06);
-  rise = mix(rise * 0.45, open2(texture(uSlopes, uv).rg, 0.06), smoothstep(0.01, 0.045, length(rise))) * uReady.x;
+  float hill = levelIn(uSlopes);
+  vec2 rise = open2(textureLod(uSlopes, uv, hill + 2.0).rg, 0.06);
+  rise = mix(rise * 0.45, open2(textureLod(uSlopes, uv, hill).rg, 0.06), smoothstep(0.01, 0.045, length(rise))) * uReady.x;
   float slant = length(rise);
   // Europe has ridges and valleys that water has worn, in a picture that is four times as fine. It only holds what they add, and
   // nothing at its rim, so nobody sees where it begins.
@@ -184,7 +200,7 @@ void main() {
   // Rock shows on whole mountainsides, and not only where one pixel is steep.
   float steep = length(rise);
   slant = mix(slant, steep, 0.5);
-  vec4 around = mix(vec4(0.0, 0.0, 1.0, 0.5), texture(uHorizon, uv), uReady.y);
+  vec4 around = mix(vec4(0.0, 0.0, 1.0, 0.5), textureLod(uHorizon, uv, levelIn(uHorizon)), uReady.y);
   float ridge = (around.a - 0.5) * 2.0;
   // Nothing covers the rock of dry mountains, so it begins on lower and gentler slopes.
   float arid = smoothstep(0.3, 0.8, b.x + b.y + 0.6 * a.w);
@@ -201,7 +217,6 @@ void main() {
   vec2 lean = vec2(0.0);
   float tone = 1.0, top = 0.4, plot = 0.4;
   vec2 place = vec2(0.0);
-  float level = 0.0;
   if (close > 0.0) {
     float share[9] = float[9](a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w, 0.0);
     // The three strongest
@@ -312,11 +327,11 @@ void main() {
   vec4 region = texelFetch(uRegions, ivec2(vValue, 0), 0);
   vec4 country = texelFetch(uCountries, ivec2(int(region.r * 255.0 + 0.5), 0), 0);
   vec2 there = (vAt - uFieldArea.xy) / uFieldArea.zw;
-  vec4 field = texture(uField, there);
-  vec2 away = texture(uDistance, there).rg * uWash.x;
+  vec4 field = textureLod(uField, there, 0.0);
+  vec2 away = textureLod(uDistance, there, 0.0).rg * uWash.x;
   // The strong band: 1 on a border. The same along the coast, as in old atlases: an island has no other border that could say
   // whose it is.
-  float inland = open1(texture(uCoast, uv).r, 24.0) / uPixel;
+  float inland = open1(textureLod(uCoast, uv, levelIn(uCoast)).r, 24.0) / uPixel;
   float edge = max(1.0 - smoothstep(0.5, 0.99, field.r), 0.75 * (1.0 - smoothstep(0.0, uBand * 0.7, inland)));
   // The soft one behind it, wider at borders than at coasts
   float narrow = mix(1.0, 0.7, white);
@@ -355,15 +370,15 @@ void main() {
   // while the map moves. When zooming in makes too much room between them, new ones come up in the middle.
   int home = int(region.b * 255.0 + 0.5);
   if (home > 0) {
-    float level = log2(uStripes.x * uPixel);
-    float apart = exp2(floor(level) + 1.0);
+    float zoom = log2(uStripes.x * uPixel);
+    float apart = exp2(floor(zoom) + 1.0);
     float across = (vAt.x + vAt.y) * 0.7071 / apart;
     vec2 off = abs(fract(vec2(across + 0.5, across)) - 0.5) * apart / uPixel;
     // On snow they are thin and dark, as if they were engraved. Wide pale ones would be pink.
     float thick = uStripes.y * mix(0.5, 0.22, white);
     vec2 stripe = 1.0 - smoothstep(vec2(thick - 0.7), vec2(thick + 0.7), off);
     vec3 theirs = texelFetch(uCountries, ivec2(home, 0), 0).xyz;
-    float lies = max(stripe.x, stripe.y * (1.0 - smoothstep(0.35, 0.95, fract(level)))) * region.a;
+    float lies = max(stripe.x, stripe.y * (1.0 - smoothstep(0.35, 0.95, fract(zoom)))) * region.a;
     lab.x = mix(lab.x - uStripes.w * lies, theirs.x, 0.45 * lies * white);
     lab.yz = mix(lab.yz, own * 0.5 + theirs.yz * max(uTint.x, 0.6), lies * uStripes.z);
   }

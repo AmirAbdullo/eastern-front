@@ -57,7 +57,10 @@ void main() {
   vec2 spot = vAt + uOrigin;
   vec2 uv = clamp(spot / uMap, 0.001, 0.999);
   // Map units to the coast
-  float away = max(-open1(textureLod(uCoast, uv, 0.0).r, 24.0), 0.0);
+  float shore = -open1(textureLod(uCoast, uv, 0.0).r, 24.0);
+  // Land covers this. Nobody sees it, so nobody has to work it out.
+  if (uLake < 0.5 && shore < -8.0) { color = ground(vec3(0.05, 0.06, 0.04), 1.0); return; }
+  float away = max(shore, 0.0);
 
   /* ---------- How deep it is ---------- */
 

@@ -181,16 +181,17 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
   });
   const landLook = {
     ...onSurface.shared, landState, uSlopes: pictures.slopes, uHeights: pictures.heights, uBiomesA: pictures.biomesA, uBiomesB: pictures.biomesB,
-    uClimate: pictures.climate, uHorizon: relief.source, uCoast: shore, uNoise: pictures.noise, uDetail: pictures.detail, uInset: pictures.inset, uField: field.source, uDistance: distance.source, uRegions: regionTable, uCountries: countryTable,
+    uClimate: pictures.climate, uHorizon: relief.source, uCoast: shore, uNoise: pictures.noise, uDetail: pictures.detail, uInset: pictures.inset, uField: field.source, uDistance: distance.source, uOwner: owners.source, uRegions: regionTable, uCountries: countryTable,
   };
-  const landShader = new Shader({ glProgram: landProgram(), resources: landLook });
+  // The land below the provinces has the same look, and leaves out what they cover.
+  const [baseShader, landShader] = [1, 0].map((under) => new Shader({ glProgram: landProgram(), resources: { ...landLook, under: new UniformGroup({ uUnder: f32(under) }) } })) as [Shader, Shader];
   const [dry, dryMask] = basis.onLand(onSurface);
   const [banks, river] = [1, 0].map((bank) => {
     const state = new UniformGroup({ uBank: f32(bank), uWidth: f32(1), uLeast: f32(1), uAlpha: f32(1) });
     const looks = { ...onSurface.shared, state, uNoise: pictures.noise, uHeights: pictures.heights, uClimate: pictures.climate };
     return { mesh: meshOf(rivers.geometry, riverProgram(), looks), uniforms: state.uniforms as { uWidth: number; uLeast: number; uAlpha: number } };
   }) as [Waters, Waters];
-  dry.addChild(new Mesh({ geometry: basis.land, shader: landShader }), new Mesh({ geometry: regionFill.geometry, shader: landShader }), banks.mesh, river.mesh);
+  dry.addChild(new Mesh({ geometry: basis.land, shader: baseShader }), new Mesh({ geometry: regionFill.geometry, shader: landShader }), banks.mesh, river.mesh);
   const coastShade = strokeOf(onSurface, coasts.geometry, '#0c2230', 0.3, { width: 6, least: 3.4, soft: 1.4 });
   // Sea lanes under the land, from one province's middle to the other's
   let lanes: Stroke | null = null;
@@ -421,8 +422,7 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
         distance = RenderTexture.create({ width: wide / SPAN, height: high / SPAN, scaleMode: 'linear' });
         for (const shader of [fieldShader, acrossShader, distanceShader]) shader.resources.uOwner = owners.source;
         distanceShader.resources.uAcross = across.source;
-        landShader.resources.uField = field.source;
-        landShader.resources.uDistance = distance.source;
+        for (const { resources } of [baseShader, landShader]) [resources.uField, resources.uDistance, resources.uOwner] = [field.source, distance.source, owners.source];
         for (const texture of old) texture.destroy(true);
       }
       ownerStage.scale.set(scale * HALF);
