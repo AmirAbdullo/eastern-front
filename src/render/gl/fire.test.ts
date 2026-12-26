@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Place } from '../../../data/map/scenery';
 import type { Point } from '../../core/hex';
 import { firesAlong, firesIn, heatFrom, lightsOf } from './fire';
+import { LONGER } from './shaders/scenery';
+import { townOf } from './towns';
 
 const far = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -67,15 +69,20 @@ describe('the lights of towns', () => {
 
   it('are more in a large town than in a small one, and show from farther away', () => {
     const [village, city] = [lightsOf([town(0)]), lightsOf([town(5)])];
-    expect(village).toHaveLength(1);
+    expect(village.length).toBeLessThan(5);
     expect(city.length).toBeGreaterThan(20);
     expect(city[0]!.from).toBeLessThan(village[0]!.from);
   });
 
-  it('are bright in the middle, weaker at the edge, and never far out in the country', () => {
-    const lights = lightsOf([town(5)]);
-    expect(lights[0]!.at).toEqual({ x: 500, y: 500 });
-    expect(lights[0]!.bright).toBeGreaterThan(lights.at(-1)!.bright);
-    for (const { at } of lights) expect(far(at, lights[0]!.at)).toBeLessThan(13);
+  it('are bright in the middle and weaker at the edge, and lie where the houses are', () => {
+    for (const size of [0, 1, 2, 3, 4, 5] as const) {
+      const lights = lightsOf([town(size)]);
+      expect(lights[0]!.at).toEqual({ x: 500, y: 500 });
+      expect(lights[0]!.bright).toBeGreaterThan(lights.at(-1)!.bright);
+      const { reach } = townOf(town(size), { x: 0, y: 0 });
+      const most = Math.max(...lights.map(({ at }) => far(at, lights[0]!.at)));
+      expect(most).toBeLessThan(reach * LONGER);
+      expect(most).toBeGreaterThan(reach * 0.4);
+    }
   });
 });

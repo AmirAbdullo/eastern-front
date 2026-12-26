@@ -15,6 +15,19 @@ const year = ({ spring, summer, autumn, winter }: Seasons): string => `mat4x3(${
 const weights = ['a.x', 'a.y', 'a.z', 'a.w', 'b.x', 'b.y', 'b.z', 'b.w'];
 const sumOf = (part: (name: (typeof biomes)[number]) => string): string => biomes.map((name, i) => `${weights[i]} * ${part(name)}`).join('\n    + ');
 
+/**
+ * Where exactly a wood ends, which the pictures are too coarse to say. The trees of shaders/scenery.ts ask the same, so they stand
+ * on the dark ground and nowhere else. `at` is a place on the map of the whole world, and `texel` map units under a pixel.
+ */
+export const woodland = `
+uniform sampler2D uNoise;
+float woodOf(float woods, vec2 at, float texel) {
+  float level = max(log2(texel * 512.0 / 260.0), 0.0);
+  float spots = textureLod(uNoise, at / 260.0, level).r * 0.65 + textureLod(uNoise, at / 71.0 + 0.4, level + 1.87).r * 0.35;
+  return smoothstep(0.34, 0.56, woods + (spots - 0.5) * 0.7);
+}
+`;
+
 /** What grows there by itself: what \`palette\` says for the season, where \`a\` and \`b\` are how much of each biome there is. */
 export const growth = `
 /** The warmest day of the year at a spot, by how warm it is there today. */
@@ -55,7 +68,6 @@ uniform sampler2D uBiomesB;
 uniform sampler2D uClimate;
 uniform sampler2D uHorizon;
 uniform sampler2D uCoast;
-uniform sampler2D uNoise;
 uniform mediump sampler2DArray uDetail;
 uniform sampler2D uInset;
 uniform vec4 uInsetArea;
@@ -73,7 +85,9 @@ uniform float uRelief;
 uniform vec4 uReady;
 uniform float uLayers;
 uniform vec4 uStripes;
-${view}${sky}${companded}${ground}${climateGlsl}${growth}${detailGlsl}
+/** How much of the wood stands there as trees. The crowns in the ground below make way for them. */
+uniform float uTrees;
+${woodland}${view}${sky}${companded}${ground}${climateGlsl}${growth}${detailGlsl}
 out vec4 color;
 /**
  * Soft noise: a share x of the land is below x. Its largest spots are an eighth of \`across\`, and it goes down to the pixels. The picture
@@ -140,7 +154,7 @@ void main() {
   float fine = small;
   if (near > 0.0) {
     fine = mix(small, spots(97.0, vec2(-0.2272, 0.9738), vec2(0.4, 0.7)), 0.55 * near);
-    float now = mix(woods, smoothstep(0.3, 0.7, woods + (fine - 0.5) * 0.8), near);
+    float now = mix(woods, woodOf(woods, vAt + uOrigin, uTexel), near);
     float open = (1.0 - now) / max(1.0 - woods, 0.001);
     if (woods > 0.001) a.xy *= now / woods;
     if (woods < 0.999) { a.zw *= open; b *= open; }
@@ -233,6 +247,10 @@ void main() {
     b *= 1.0 - rocks;
   }
   woods = a.x + a.y;
+  // Two kinds of crowns on top of each other would only be noise.
+  float under = 0.65 * uTrees * woods;
+  lean *= 1.0 - under;
+  tone = mix(tone, 1.0, under);
 
   /* ---------- Its colors on this day ---------- */
 

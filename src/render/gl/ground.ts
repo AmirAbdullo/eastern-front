@@ -3,6 +3,7 @@ import { mapColorOf, occupied, oklab, sea as seaLook, seaRamp, zoomLook, zooms }
 import { project } from '../../../data/map/projection';
 import { areEnemies } from '../../core/campaign/world';
 import type { Point } from '../../core/hex';
+import { share } from '../lod';
 import { colorOf, facedBy } from '../plans';
 import { boxOf, seenFrom } from '../regionShapes';
 import type { WorldScene } from '../worldView';
@@ -175,7 +176,7 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
   let across = RenderTexture.create({ width: 4, height: 4, scaleMode: 'nearest' });
   let distance = RenderTexture.create({ width: 4, height: 4, scaleMode: 'linear' });
   const landState = new UniformGroup({
-    uFieldArea: vec(0, 0, 1, 1), uTint: vec(0, 0, 1, 0), uEdge: vec(0, 0), uWash: vec(1, 0, 0), uPull: f32(0), uBand: f32(1), uRelief: f32(1), uReady: vec(0, 0, 0, 0), uLayers: f32(3), uInsetArea: vec(...pictures.insetArea),
+    uFieldArea: vec(0, 0, 1, 1), uTint: vec(0, 0, 1, 0), uEdge: vec(0, 0), uWash: vec(1, 0, 0), uPull: f32(0), uBand: f32(1), uRelief: f32(1), uReady: vec(0, 0, 0, 0), uLayers: f32(3), uTrees: f32(0), uInsetArea: vec(...pictures.insetArea),
     uStripes: vec(occupied.apart, occupied.wide, occupied.share, occupied.step),
   });
   const landLook = {
@@ -386,13 +387,13 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
       ];
       for (const [{ uniforms }, width, least] of widths) [uniforms.uWidth, uniforms.uLeast] = [width * slim, least];
       // Provinces come up as they get large enough on the screen, each in its own time. With the whole world to see there are none.
-      innerLine.uniforms.uColor4[3] = 0.4 * smooth(0.13, 0.4, scale);
-      innerLine.mesh.visible = scale > 0.13;
-      stateLine.uniforms.uColor4[3] = 0.3 + 0.38 * smooth(0.1, 0.5, scale);
+      innerLine.uniforms.uColor4[3] = 0.4 * share('provinceBorders', scale);
+      innerLine.mesh.visible = scale > 0.3;
+      stateLine.uniforms.uColor4[3] = 0.3 + 0.38 * share('stateBorders', scale);
       river.uniforms.uAlpha = 0.4 + 0.58 * smooth(0.1, 0.5, scale);
       banks.uniforms.uAlpha = smooth(0.45, 0.9, scale);
       banks.mesh.visible = scale > 0.45;
-      lanes!.uniforms.uColor4[3] = 0.1 + 0.4 * smooth(0.2, 0.7, scale);
+      lanes!.uniforms.uColor4[3] = 0.1 + 0.4 * share('lanes', scale);
 
       // From far away it is a political map, and close up mostly land.
       const { inside, edge, state: stateEdge, line, keep, common, pull, edgePull, band, reach, wash, relief: steeper } = zoomLook(scale);
@@ -403,6 +404,7 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
       const { slopes, detail, inset } = pictures.ready;
       landState.uniforms.uReady.set([slopes, relief.ready, graphics.detail > 0 ? detail : 0, inset]);
       landState.uniforms.uLayers = graphics.detail;
+      landState.uniforms.uTrees = graphics.trees > 0 ? share('singleTrees', scale) : 0;
 
       const where = Object.values(area).join();
       if (!changed && where === seen) return said;

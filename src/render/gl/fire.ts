@@ -91,7 +91,7 @@ export function firesIn({ outline, center }: Pick<ProvinceShape, 'outline' | 'ce
 }
 
 /** Of each size of `Place`: how far its lights reach, in map units, and how many they are. */
-const LIGHTS: readonly (readonly [reach: number, count: number])[] = [[1.1, 1], [1.8, 2], [3, 5], [4.6, 10], [6.5, 18], [9, 30]];
+const LIGHTS: readonly (readonly [reach: number, count: number])[] = [[1.8, 2], [3, 4], [5, 10], [7.2, 20], [9.8, 36], [13, 60]];
 /** From these scales on the first light of a town of each size shows. */
 const FIRST = [0.75, 0.45, 0.24, 0.1, 0.05, 0.05];
 /** So many pixels lie between two lights of a town, or it would only be a blot. */

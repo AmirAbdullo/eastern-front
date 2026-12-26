@@ -2,7 +2,7 @@ import { turning } from '../../../../data/mapLook';
 import { climateGlsl } from '../../../../data/map/climate';
 import { ATLAS, boxes, fills, FOOT, LOOK_DOWN, type Kind } from '../sceneryAtlas';
 import { companded, ground, place, program, scales, sky, view } from './common';
-import { growth } from './land';
+import { growth, woodland } from './land';
 
 /* What stands on the land: rails, the ground plans of towns, trees, houses and factories. */
 
@@ -132,11 +132,10 @@ uniform float uDark;
 uniform sampler2D uBiomesA;
 uniform sampler2D uBiomesB;
 uniform sampler2D uCoast;
-uniform sampler2D uNoise;
 flat out vec3 vMain;
 flat out vec3 vOther;
 flat out float vSnow;
-${view}${sky}${place}${companded}${climate}${growth}${near}${stand}
+${view}${sky}${place}${companded}${climate}${growth}${woodland}${near}${stand}
 uvec3 mixed(uvec3 v) {
   v = v * 1664525u + 1013904223u;
   v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
@@ -177,8 +176,7 @@ void main() {
   float degrees = degreesAt(climate, meters, uDay);
   float warmest = warmestAt(climate, degrees, uDay);
   float woods = (a.x + a.y) * (1.0 - smoothstep(900.0, 1500.0, meters) * (1.0 - smoothstep(9.0, 12.5, warmest)));
-  float spots = textureLod(uNoise, at / 260.0, 0.0).r * 0.65 + textureLod(uNoise, at / 71.0 + 0.4, 0.0).r * 0.35;
-  float wood = smoothstep(0.34, 0.56, woods + (spots - 0.5) * 0.7);
+  float wood = woodOf(woods, at + uOrigin, uTexel);
   // Outside of the woods there is a tree here and there, by a field or a stream.
   float alone = 0.05 * a.z + 0.012 * a.w + 0.10 * b.x + 0.12 * b.w + 0.03 * b.z + 0.10 * woods;
   bool isAlone = luck.z > wood;
