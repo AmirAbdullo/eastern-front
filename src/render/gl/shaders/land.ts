@@ -197,8 +197,9 @@ void main() {
       else if (much > most.z) { most.z = much; which.z = i; }
       share[i] = 0.0;
     }
-    if (most.y < 0.05) most.y = -1.0;
-    if (most.z < 0.08 || uLayers < 3.0) most.z = -1.0;
+    // From higher up, where the detail is only a grain, one or two are enough. That saves a third of the work on what is on the screen most of the time.
+    if (most.y < 0.05 + 0.15 * (1.0 - close)) most.y = -1.0;
+    if (most.z < 0.08 + 0.4 * (1.0 - close) || uLayers < 3.0) most.z = -1.0;
     place = spotOf(uNoise, vAt + uOrigin);
     // A little sharper than the card would choose: from so high up everything is small.
     level = max(levelOf(uDetail, uTexel) - 0.4 * single, 0.0);
