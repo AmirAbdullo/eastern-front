@@ -73,8 +73,8 @@ function waterOf(fields: Fields, seed: number): Water {
   return water;
 }
 
-/** Streaks that swim down a river */
-function drawFlow(ctx: CanvasRenderingContext2D, river: readonly Point[], time: number): void {
+/** Streaks that swim down a river. `open` is how much of its width has no ice. */
+function drawFlow(ctx: CanvasRenderingContext2D, river: readonly Point[], time: number, open: number): void {
   const far: number[] = [0];
   for (let i = 1; i < river.length; i++) far.push(far[i - 1]! + Math.hypot(river[i]!.x - river[i - 1]!.x, river[i]!.y - river[i - 1]!.y));
   const long = far.at(-1)!;
@@ -90,7 +90,7 @@ function drawFlow(ctx: CanvasRenderingContext2D, river: readonly Point[], time: 
   for (let i = 0; i < count; i++) {
     const speed = 7 + 5 * hash(i, 1, 50);
     const way = (hash(i, 2, 50) * long + time * speed) % long;
-    const aside = (hash(i, 3, 50) - 0.5) * 2 * (RIVER - 2.5);
+    const aside = (hash(i, 3, 50) - 0.5) * 2 * (RIVER - 2.5) * open;
     const near = Math.min(way, long - way) / 14;
     const [a, b, c] = [at(way, aside), at(Math.min(way + 4, long), aside), at(Math.min(way + 8, long), aside)];
     ctx.beginPath();
@@ -102,7 +102,7 @@ function drawFlow(ctx: CanvasRenderingContext2D, river: readonly Point[], time: 
 }
 
 /** `time` is in seconds. */
-export function drawWater(ctx: CanvasRenderingContext2D, { map, layout, fields }: Diorama, time: number): void {
+export function drawWater(ctx: CanvasRenderingContext2D, { map, layout, fields, season }: Diorama, time: number): void {
   if (!fields) return;
   const area = groundArea(map);
   ctx.save();
@@ -142,7 +142,9 @@ export function drawWater(ctx: CanvasRenderingContext2D, { map, layout, fields }
     }
   }
   ctx.lineWidth = 0.9;
-  for (const river of layout.rivers) drawFlow(ctx, river, time);
+  // Between ice, the water is too dark and too narrow to see it run.
+  const open = 1 - 4 * season.ice;
+  if (open > 0) for (const river of layout.rivers) drawFlow(ctx, river, time, open);
   ctx.restore();
 }
 

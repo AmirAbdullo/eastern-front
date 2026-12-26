@@ -341,7 +341,8 @@ Dates with provinces, in 4 games from 1936 and 7 each from 1939 and 1941 (the mi
 - **Losses can be told apart without color:** the player's stand on a red tag with notches, the enemy's are plain numbers.
 - **The report counts next to the rules.** `src/render/battle/tally.ts` watches the events. The browser keeps the count of an open battle, so it survives a reload. Without it, the report counts from the reload on.
 - **Medals are invented.** They copy no real decoration on purpose, and none is a cross. Nobody has compared the ribbon colors with a list of real ones.
-- **Snow** lies where winters are cold, by date and place. It changes nothing in the rules.
+- **A battlefield shows its season** (`src/render/battle/season.ts`), by date and place, with the climate and the seasons of the campaign map (`climateAt`, `seasonAt`). So nobody comes from a map in autumn colors to a battle in July. Snow, mud, ice and the share of each season are numbers from 0 to 1 in steps of 0.05, and what was drawn for one season is kept by them. None of it changes the rules: units cross a frozen river as slowly as an open one. Battles without a date are fought in summer.
+- **A frozen river keeps some dark, open water.** In white snow, an all white river could not be found any more, and it still slows everybody down.
 
 ## Sound
 

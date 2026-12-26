@@ -4,6 +4,7 @@ import type { BattleState } from '../../core/types';
 import { HEX_SIZE, type Rect } from '../camera';
 import { groundArea, RIVER, type Layout } from './layout';
 import { hash, layeredNoise, mix, smoothstep, valueNoise } from './random';
+import { mixTint, numberIn, SUMMER, tintIn, type Season, type Tint, type Year } from './season';
 
 /*
  * The bare ground of a battle, painted pixel by pixel like the base of a diorama: light and shade on the hills,
@@ -153,18 +154,41 @@ interface Farm extends Point {
 }
 
 const FARM = 176;
-type Tint = readonly [number, number, number];
-/** What grows there, and how clearly its rows show. */
-const CROPS: readonly { readonly color: Tint; readonly rows: number }[] = [
-  { color: [198, 178, 108], rows: 0.04 }, // Ripe wheat
-  { color: [184, 170, 114], rows: 0.06 }, // Stubble
-  { color: [156, 163, 98], rows: 0.04 }, // Young rye
-  { color: [160, 134, 94], rows: 0.09 }, // Plowed
-  { color: [142, 156, 90], rows: 0.03 }, // Clover
-  { color: [172, 167, 106], rows: 0.02 }, // Meadow
-  { color: [172, 148, 102], rows: 0.07 }, // Harrowed
-  { color: [160, 165, 102], rows: 0.02 }, // Pasture
+/** Grass holds the ground together, and bare earth turns to mud. */
+const [GROWN, BARE] = [0.34, 0.6];
+/** What is on a field through the year, how clearly its rows show, and how much of it can turn to mud. */
+const CROPS: readonly { readonly color: Year<Tint>; readonly rows: Year<number>; readonly soft: number }[] = [
+  // Ripe wheat. In spring it is young, and in autumn it is stubble.
+  { color: { summer: [198, 178, 108], spring: [128, 154, 82], autumn: [184, 158, 98], winter: [158, 142, 104] }, rows: { summer: 0.04, spring: 0.06, autumn: 0.07, winter: 0.06 }, soft: GROWN },
+  // Stubble, which is plowed before the winter
+  { color: { summer: [184, 170, 114], spring: [128, 102, 72], autumn: [118, 92, 64], winter: [128, 108, 82] }, rows: { summer: 0.06, spring: 0.1, autumn: 0.13, winter: 0.11 }, soft: BARE },
+  // Young rye. That of the next year comes up in autumn.
+  { color: { summer: [156, 163, 98], spring: [150, 166, 92], autumn: [138, 142, 80], winter: [134, 132, 90] }, rows: { summer: 0.04, spring: 0.05, autumn: 0.07, winter: 0.06 }, soft: GROWN },
+  // Plowed
+  { color: { summer: [160, 134, 94], spring: [120, 94, 66], autumn: [108, 83, 58], winter: [118, 98, 75] }, rows: { summer: 0.09, spring: 0.11, autumn: 0.13, winter: 0.12 }, soft: BARE },
+  // Clover
+  { color: { summer: [142, 156, 90], spring: [112, 140, 72], autumn: [150, 142, 86], winter: [142, 131, 95] }, rows: { summer: 0.03, spring: 0.03, autumn: 0.04, winter: 0.04 }, soft: GROWN },
+  // Meadow
+  { color: { summer: [172, 167, 106], spring: [154, 162, 98], autumn: [176, 155, 97], winter: [158, 144, 106] }, rows: { summer: 0.02, spring: 0.02, autumn: 0.03, winter: 0.02 }, soft: GROWN },
+  // Harrowed
+  { color: { summer: [172, 148, 102], spring: [142, 116, 82], autumn: [132, 105, 73], winter: [136, 116, 88] }, rows: { summer: 0.07, spring: 0.09, autumn: 0.1, winter: 0.09 }, soft: BARE },
+  // Pasture
+  { color: { summer: [160, 165, 102], spring: [138, 152, 88], autumn: [163, 149, 91], winter: [150, 137, 101] }, rows: { summer: 0.02, spring: 0.02, autumn: 0.02, winter: 0.02 }, soft: GROWN },
 ];
+/** Grass where it is lush, and how much of each color comes on top where it is dry. */
+const GRASS: Year<Tint> = { summer: [138, 146, 84], spring: [122, 140, 74], autumn: [150, 134, 80], winter: [136, 122, 88] };
+const DRY: Year<Tint> = { summer: [40, 16, 16], spring: [36, 16, 16], autumn: [34, 22, 20], winter: [28, 24, 20] };
+/** Between two fields */
+const STRIP: Year<Tint> = { summer: [112, 124, 70], spring: [102, 130, 60], autumn: [130, 114, 66], winter: [114, 101, 72] };
+const HILLS: Year<Tint> = { summer: [158, 143, 88], spring: [142, 146, 80], autumn: [162, 134, 82], winter: [146, 128, 92] };
+const WOODS: Year<Tint> = { summer: [70, 86, 50], spring: [90, 98, 56], autumn: [116, 80, 42], winter: [92, 77, 57] };
+/** Where the river waters it, and right at the water */
+const LUSH: Year<Tint> = { summer: [104, 128, 70], spring: [96, 134, 62], autumn: [126, 116, 66], winter: [116, 104, 74] };
+const BANK: Year<Tint> = { summer: [168, 150, 108], spring: [140, 118, 84], autumn: [134, 111, 78], winter: [138, 120, 92] };
+const YARD: Year<Tint> = { summer: [134, 140, 90], spring: [126, 140, 82], autumn: [140, 122, 82], winter: [130, 117, 90] };
+/** Rain and melted snow stand on wet earth, and the sky is in them. */
+const WET: Tint = [94, 73, 51];
+const PUDDLE: Tint = [142, 150, 152];
 
 const farms = new Map<string, Farm>();
 function farmAt(i: number, j: number, seed: number): Farm {
@@ -256,7 +280,7 @@ export interface Band {
 export const pictureSize = (area: Rect, pixels: number): readonly [number, number] => [Math.round(area.width * pixels), Math.round(area.height * pixels)];
 
 /** Paints the ground with so many pixels for each map unit, a band at a time, so that others get their turn in between. */
-export function* paintGround(fields: Fields, seed: number, pixels: number, snow = false): Generator<Band> {
+export function* paintGround(fields: Fields, seed: number, pixels: number, season: Season = SUMMER): Generator<Band> {
   const { area, cols } = fields;
   const [width, height] = pictureSize(area, pixels);
   const { grain, cloud } = noiseTiles();
@@ -265,6 +289,19 @@ export function* paintGround(fields: Fields, seed: number, pixels: number, snow 
   const lines = layers.map(() => new Float32Array(cols));
   const [forests, hills, cities, seas, rivers, lights, heights, slopes] = lines as [Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array];
   const BAND = 24;
+  const { snow, ice } = season;
+  /** A little rain is enough to make fields dark. */
+  const wetness = season.mud ** 0.7;
+  const crops = CROPS.map(({ color, rows, soft }) => ({
+    color: mixTint(tintIn(season, color), WET, soft * wetness), rows: numberIn(season, rows) * (1 + 0.5 * wetness), bare: soft === BARE,
+  }));
+  /** The color of something in this season, and in wet earth. */
+  const seasonal = (year: Year<Tint>, soft = 0): Tint => mixTint(tintIn(season, year), WET, soft * wetness);
+  const [grass, dries, strips, hilly] = [seasonal(GRASS, 0.2), seasonal(DRY), seasonal(STRIP, 0.2), seasonal(HILLS, 0.2)];
+  const [woods, lushes, banks, yards] = [seasonal(WOODS), seasonal(LUSH), seasonal(BANK), seasonal(YARD, 0.4)];
+  /** The river is gray under the sky of autumn, and brown from the earth that the rain washes into it. Its colors at the bank and in the middle. */
+  const [shallow, middle] = ([[[110, 152, 152], [96, 118, 119]], [[58, 108, 126], [62, 87, 97]]] as const).map(([bright, gray]) =>
+    mixTint(mixTint(bright, gray, 0.85 * Math.min(season.autumn + season.winter, 1)), [112, 104, 84], 0.45 * wetness)) as [Tint, Tint];
   const unit = 1 / pixels;
 
   for (let top = 0; top < height; top += BAND) {
@@ -286,7 +323,7 @@ export function* paintGround(fields: Fields, seed: number, pixels: number, snow 
       let farm: Farm | null = null;
       let until = -Infinity;
       let margin = 0;
-      let crop = CROPS[0]!;
+      let crop = crops[0]!;
       let parcel = NaN;
       let lane = 0;
       let offset = 0;
@@ -308,9 +345,11 @@ export function* paintGround(fields: Fields, seed: number, pixels: number, snow 
 
         // Grass, greener here and drier there
         const dry = 0.5 + 0.42 * wide + 0.16 * c;
-        let r = 138 + 40 * dry;
-        let gr = 146 + 16 * dry;
-        let b = 84 + 16 * dry;
+        let r = grass[0] + dries[0] * dry;
+        let gr = grass[1] + dries[1] * dry;
+        let b = grass[2] + dries[2] * dry;
+        /** Snow lies thinner on what the plow has thrown up. */
+        let ridge = 0;
 
         // Fields
         let fields_ = 1;
@@ -340,7 +379,7 @@ export function* paintGround(fields: Fields, seed: number, pixels: number, snow 
           const now = row * 1000 + col;
           if (now !== parcel) {
             parcel = now;
-            crop = CROPS[Math.floor(hash(col, row, (farm!.x + farm!.y) | 0) * CROPS.length)]!;
+            crop = crops[Math.floor(hash(col, row, (farm!.x + farm!.y) | 0) * crops.length)]!;
           }
           const [p, q] = [shifted - col * long, across - row * high];
           const edge = Math.min(p, long - p, q, high - q, Math.max(until - x, margin / 2) + 0.4);
@@ -353,9 +392,24 @@ export function* paintGround(fields: Fields, seed: number, pixels: number, snow 
           // A grassy strip between two fields
           if (edge < 1.8) {
             const strip = (1 - smoothstep(0.5, 1.8, edge + 0.5 * g)) * fields_ * 0.75;
-            r += (112 - r) * strip;
-            gr += (124 - gr) * strip;
-            b += (70 - b) * strip;
+            r += (strips[0] - r) * strip;
+            gr += (strips[1] - gr) * strip;
+            b += (strips[2] - b) * strip;
+          }
+          if (snow > 0) ridge = rows * fields_ * 0.8;
+          // Where a field is low, it is soaked, and in the middle of that water stands on it.
+          if (wetness > 0 && edge > 1) {
+            const low = 0.28 * wetness - 0.55 * wide - 0.5 * c - 0.02 * edge * (edge < 6 ? 6 - edge : 0);
+            const damp = smoothstep(0.3, 0.62, low) * fields_ * (crop.bare ? 0.6 : 0.4) * Math.min(wetness * 1.7, 1);
+            r += (WET[0] - r) * damp;
+            gr += (WET[1] - gr) * damp;
+            b += (WET[2] - b) * damp;
+            // The ridges between the furrows look out of it.
+            const pool = smoothstep(0.66, 0.76, low - 0.035 * Math.sin(across * 1.75 + 0.6 * c) + 0.02 * g) * fields_ * 0.8 * Math.min(wetness * 1.7, 1);
+            const sky = 0.94 + 0.2 * smoothstep(0.76, 1, low);
+            r += (PUDDLE[0] * sky - r) * pool;
+            gr += (PUDDLE[1] * sky - gr) * pool;
+            b += (PUDDLE[2] * sky - b) * pool;
           }
         }
 
@@ -366,9 +420,9 @@ export function* paintGround(fields: Fields, seed: number, pixels: number, snow 
           const rock = smoothstep(0.5, 1.05, slope + 0.35 * c + 0.12 * g) * part;
           const high = heights[i]! + (heights[i + 1]! - heights[i]!) * f;
           const [warm, crest] = [1 + 0.12 * c, smoothstep(14, 26, high)];
-          r += ((158 + 26 * crest) * warm - r) * part * 0.9;
-          gr += ((143 + 10 * crest) * warm - gr) * part * 0.9;
-          b += ((88 + 16 * crest) * warm - b) * part * 0.9;
+          r += ((hilly[0] + 26 * crest) * warm - r) * part * 0.9;
+          gr += ((hilly[1] + 10 * crest) * warm - gr) * part * 0.9;
+          b += ((hilly[2] + 16 * crest) * warm - b) * part * 0.9;
           r += (163 - r) * rock * 0.6;
           gr += (150 - gr) * rock * 0.6;
           b += (128 - b) * rock * 0.6;
@@ -380,24 +434,33 @@ export function* paintGround(fields: Fields, seed: number, pixels: number, snow 
         // Under the trees it is dark.
         if (forest > 0.25) {
           const part = smoothstep(0.32, 0.55, forest + 0.05 * g + 0.05 * c);
-          r += (70 + 12 * c - r) * part;
-          gr += (86 + 12 * c - gr) * part;
-          b += (50 + 6 * c - b) * part;
+          r += (woods[0] + 12 * c - r) * part;
+          gr += (woods[1] + 12 * c - gr) * part;
+          b += (woods[2] + 6 * c - b) * part;
         }
 
         if (city > 0.25) {
           const part = smoothstep(0.36, 0.62, city + 0.06 * c);
           const yard = smoothstep(0.1, 0.5, c);
-          r += (mix(170, 134, yard) + 6 * g - r) * part;
-          gr += (mix(157, 140, yard) + 6 * g - gr) * part;
-          b += (mix(130, 90, yard) + 6 * g - b) * part;
+          r += (mix(170, yards[0], yard) + 6 * g - r) * part;
+          gr += (mix(157, yards[1], yard) + 6 * g - gr) * part;
+          b += (mix(130, yards[2], yard) + 6 * g - b) * part;
           light = mix(light, 1, part * 0.6);
         }
 
-        if (snow) {
+        let white = 0;
+        if (snow > 0) {
           // The wind has left it thin on furrows, crests and yards, and thick in the hollows. What is below still shows a little.
           const thin = smoothstep(0.35, 0.9, 0.5 - 0.5 * wide + 0.3 * g) * 0.35 + 0.3 * smoothstep(0.4, 0.7, city) + 0.34 * smoothstep(0.35, 0.6, forest);
-          const cover = 0.85 - thin - 0.18 * c * (hill > 0.1 ? 1.6 : 1);
+          // When there is only a little, it lies in patches, and longest in the shade of the woods.
+          const patch = 0.5 + 0.34 * wide + 0.24 * c - 0.2 * Math.min(forest * 2, 1);
+          white = smoothstep(patch - 0.14, patch + 0.14, snow * 1.3 - 0.15);
+          const cover = (0.85 - thin - 0.18 * c * (hill > 0.1 ? 1.6 : 1) - ridge) * white;
+          // Around a patch that melts the ground is dark.
+          const melts = 1.2 * white * (1 - white);
+          r += (WET[0] - r) * melts;
+          gr += (WET[1] - gr) * melts;
+          b += (WET[2] - b) * melts;
           const deep = 0.965 + 0.035 * wide;
           r += (232 * deep - r) * cover;
           gr += (238 * deep - gr) * cover;
@@ -407,24 +470,40 @@ export function* paintGround(fields: Fields, seed: number, pixels: number, snow 
         // The river: a dark green bank, mud, then water that is deeper in the middle
         if (river < 26) {
           const half = RIVER + 1.6 * c;
-          if (!snow) {
-            const lush = 1 - smoothstep(half + 2, half + 12, river + 3 * c);
-            r += (104 - r) * lush * 0.75;
-            gr += (128 - gr) * lush * 0.75;
-            b += (70 - b) * lush * 0.75;
-          }
-          // Mud along the water, or ice
-          const mud = 1 - smoothstep(half + 0.8, half + 3.2, river);
-          r += ((snow ? 196 : 168) - r) * mud * 0.9;
-          gr += ((snow ? 212 : 150) - gr) * mud * 0.9;
-          b += ((snow ? 222 : 108) - b) * mud * 0.9;
+          const lush = (1 - smoothstep(half + 2, half + 12, river + 3 * c)) * 0.75 * (1 - white);
+          r += (lushes[0] - r) * lush;
+          gr += (lushes[1] - gr) * lush;
+          b += (lushes[2] - b) * lush;
+          // Mud along the water. In snow, this slope of the bank lies in the shade.
+          const mud = (1 - smoothstep(half + 0.8, half + 3.2, river)) * 0.9;
+          r += (mix(banks[0], 146, white) - r) * mud;
+          gr += (mix(banks[1], 156, white) - gr) * mud;
+          b += (mix(banks[2], 166, white) - b) * mud;
           const wet = 1 - smoothstep(half - 0.5, half + 0.7, river);
           if (wet > 0) {
-            const deep = 1 - smoothstep(0, half, river);
+            const deep = Math.sqrt(1 - smoothstep(0, half, river));
             const swirl = 1 + 0.07 * c + 0.03 * g;
-            r += (mix(110, 58, Math.sqrt(deep)) * swirl - r) * wet;
-            gr += (mix(152, 108, Math.sqrt(deep)) * swirl - gr) * wet;
-            b += (mix(152, 126, Math.sqrt(deep)) * swirl - b) * wet;
+            let wr = mix(shallow[0], middle[0], deep) * swirl;
+            let wg = mix(shallow[1], middle[1], deep) * swirl;
+            let wb = mix(shallow[2], middle[2], deep) * swirl;
+            if (ice > 0) {
+              // It freezes from the banks. The middle, where the water is fastest, stays open for long stretches even in January.
+              const aside = river / half + 0.1 * c;
+              const gap = 1.25 * (0.92 - ice ** 0.6) + 0.68 * smoothstep(0.46, 0.76, 0.5 + 0.55 * wide + 0.1 * c);
+              const frozen = smoothstep(gap - 0.07, gap + 0.05, aside + 0.03 * g);
+              // Snow has blown over parts of the ice, cracks run through it, and along the banks it is gray.
+              const blown = smoothstep(0.02, 0.4, 0.8 * c - 0.5 * wide + 0.15 * g) * 0.75 * Math.min(snow * 1.4, 1);
+              const crack = 1 - smoothstep(0.012, 0.05, Math.abs(cloud[((py + 90) & 255) * TILE + ((px + 40) & 255)]! - 0.14));
+              const tone = (1 - 0.3 * smoothstep(0.74, 0.98, aside)) * (1 - 0.2 * crack * (1 - blown)) *
+                (1 + 0.14 * (1 - smoothstep(0, 0.16, Math.abs(aside - gap - 0.1)))) * (1 + 0.05 * wide + 0.02 * g);
+              const cold = Math.min(ice * 2, 1);
+              wr = mix(mix(wr, 40 + 8 * c, cold), mix(158, 212, blown) * tone, frozen);
+              wg = mix(mix(wg, 62 + 8 * c, cold), mix(181, 223, blown) * tone, frozen);
+              wb = mix(mix(wb, 76 + 8 * c, cold), mix(196, 232, blown) * tone, frozen);
+            }
+            r += (wr - r) * wet;
+            gr += (wg - gr) * wet;
+            b += (wb - b) * wet;
             light = mix(light, 1, wet * 0.7);
           }
         }
@@ -432,7 +511,7 @@ export function* paintGround(fields: Fields, seed: number, pixels: number, snow 
         // The coast: dunes, dry sand, wet sand, then water that gets deeper
         if (sea > 0.08) {
           const s = sea + 0.012 * c;
-          const sand = smoothstep(0.12, 0.22, s + 0.02 * g) * (snow ? smoothstep(0.24, 0.42, s + 0.03 * g) : 1);
+          const sand = smoothstep(0.12, 0.22, s + 0.02 * g) * mix(1, smoothstep(0.24, 0.42, s + 0.03 * g), white);
           r += (222 + 8 * g - r) * sand;
           gr += (203 + 8 * g - gr) * sand;
           b += (154 + 7 * g - b) * sand;

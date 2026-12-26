@@ -20,6 +20,7 @@ import { createHud } from '../render/battle/hud';
 import { cameraArea } from '../render/battle/layout';
 import { sound } from '../render/battle/noise';
 import { createRig } from '../render/battle/rig';
+import { SUMMER, type Season } from '../render/battle/season';
 import { createSummary } from '../render/battle/summary';
 import { count as addUp, keepTally, keptTally, startTally, type Tally } from '../render/battle/tally';
 import { HEX_SIZE, HEX_WIDTH } from '../render/camera';
@@ -62,7 +63,8 @@ export interface Match {
   /** For the title before the battle and the report after it. */
   readonly place: string;
   readonly date: string;
-  readonly snow: boolean;
+  /** What time of the year the ground shows, of which snow is only a part. */
+  readonly snow: Season;
   /** The player wants to take the place, and does not hold it. */
   readonly attacks: boolean;
   play(action: BattleAction): ActionResult;
@@ -177,7 +179,7 @@ function redraw(): void {
     const actor = selectedUnit() ?? selectedWing();
     const painting = board.draw(viewport.ctx, {
       state: battle,
-      snow: match?.snow ?? false,
+      season: seasonNow(),
       camera,
       view: viewport.size,
       pixelRatio: viewport.pixelRatio,
@@ -238,6 +240,11 @@ export function hearBattle(): void {
 function newBattleState(): BattleState {
   const [seed] = crypto.getRandomValues(new Uint32Array(1));
   return createBattle(riverCrossing, ruleset, seed);
+}
+
+/** The practice battle has no date, and is fought in summer. */
+function seasonNow(): Season {
+  return match?.snow ?? SUMMER;
 }
 
 function isPlayersTurn(): boolean {
@@ -441,7 +448,7 @@ function newBattle(side: string): void {
 
 /** Shows the title of the battle, and then lets it start. */
 function begin(again: boolean): void {
-  board.prepare(battle, match?.snow ?? false);
+  board.prepare(battle, seasonNow());
   hud.cover();
   opening = {
     again,
@@ -732,5 +739,5 @@ screen.querySelector('[data-action=zoom-out]')!.addEventListener('click', () => 
 
 // Numbers are drawn into the frame of the map once, so the letters have to be there first.
 void Promise.all(['700 13px "Sofia Sans Condensed Variable"', '400 13px "League Gothic Variable"'].map((font) => document.fonts.load(font)))
-  .then(() => board.prepare(battle, match?.snow ?? false), () => {}).then(redraw);
+  .then(() => board.prepare(battle, seasonNow()), () => {}).then(redraw);
 refresh();
