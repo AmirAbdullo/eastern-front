@@ -58,14 +58,16 @@ describe('lines as ribbons', () => {
   const [a, b, c, d] = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 20, y: 1 }, { x: 10, y: 9 }];
 
   it('joins borders to one line, straight on where three meet', () => {
-    const lines = chain([[d, b], [c, b], [a, b]]);
-    expect(lines.map((line) => line.length).toSorted()).toEqual([2, 3]);
-    expect([[a, b, c], [c, b, a]]).toContainEqual(lines.find((line) => line.length === 3));
+    const ends = chain([[d, b], [c, b], [a, b]]).map((line) => [line[0]!, line.at(-1)!].toSorted((one, other) => one.y - other.y));
+    expect(ends).toHaveLength(2);
+    expect(ends).toContainEqual([a, c]);
+    expect(ends).toContainEqual([b, d]);
   });
 
   it('does not turn lines around when their sides matter', () => {
     expect(chain([[b, c], [b, a]], false)).toHaveLength(2);
-    expect(chain([[b, c], [a, b]], false)).toEqual([[a, b, c]]);
+    const lines = chain([[b, c], [a, b]], false);
+    expect(lines.map((line) => [line[0], line.at(-1)])).toEqual([[a, c]]);
   });
 
   it('shows only the lines that were chosen, also when there are none', () => {

@@ -268,6 +268,15 @@ function noiseTiles(): { grain: Float32Array; cloud: Float32Array } {
   return (tiles = { grain, cloud });
 }
 
+/** The noise at a spot between the numbers of a tile, for edges that have to be smooth. */
+function between(tile: Float32Array, x: number, y: number): number {
+  const [col, row] = [Math.floor(x), Math.floor(y)];
+  const [across, down] = [x - col, y - row];
+  const [left, right, upper, lower] = [col & 255, (col + 1) & 255, (row & 255) * TILE, ((row + 1) & 255) * TILE];
+  const top = tile[upper + left]! * (1 - across) + tile[upper + right]! * across;
+  return top * (1 - down) + (tile[lower + left]! * (1 - across) + tile[lower + right]! * across) * down;
+}
+
 /** A few lines of the finished picture */
 export interface Band {
   readonly top: number;
@@ -488,9 +497,11 @@ export function* paintGround(fields: Fields, seed: number, pixels: number, seaso
             let wb = mix(shallow[2], middle[2], deep) * swirl;
             if (ice > 0) {
               // It freezes from the banks. The middle, where the water is fastest, stays open for long stretches even in January.
-              const aside = river / half + 0.1 * c;
-              const gap = 1.25 * (0.92 - ice ** 0.6) + 0.68 * smoothstep(0.46, 0.76, 0.5 + 0.55 * wide + 0.1 * c);
-              const frozen = smoothstep(gap - 0.07, gap + 0.05, aside + 0.03 * g);
+              // `wide` and `c` are steps of some pixels, and a rim that follows them would be a saw. So here is what they are in between.
+              const [long, short] = [between(cloud, px / 7, py / 7), between(cloud, px / 9 + 70, py / 9 + 30)];
+              const aside = river / half + 0.09 * short;
+              const gap = 1.25 * (0.92 - ice ** 0.6) + 0.68 * smoothstep(0.4, 0.82, 0.5 + 0.55 * long + 0.06 * short);
+              const frozen = smoothstep(gap - 0.08, gap + 0.06, aside + 0.015 * g);
               // Snow has blown over parts of the ice, cracks run through it, and along the banks it is gray.
               const blown = smoothstep(0.02, 0.4, 0.8 * c - 0.5 * wide + 0.15 * g) * 0.75 * Math.min(snow * 1.4, 1);
               const crack = 1 - smoothstep(0.012, 0.05, Math.abs(cloud[((py + 90) & 255) * TILE + ((px + 40) & 255)]! - 0.14));

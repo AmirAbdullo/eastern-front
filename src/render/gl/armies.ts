@@ -3,18 +3,19 @@ import { sideLook } from '../../../data/look';
 import type { CampaignUnit } from '../../core/campaign/types';
 import { areEnemies } from '../../core/campaign/world';
 import type { Point } from '../../core/hex';
+import { badgesOf, HUNGER_WIDE, MORE_DIGITS, shoulderOf, WINGS_HIGH, WINGS_WIDE, type Badge } from '../badges';
 import { toScreen } from '../camera';
 import { drawFlash } from '../effects';
 import { buildAt, figuresOf, partsOf, placesOf, type Figure } from '../formations';
 import { share } from '../lod';
 import { DIRECTIONS } from '../models/sprites';
 import { createSlider } from '../mover';
-import { modelsFor, SMALL } from '../overview';
+import { FAR, modelsFor, SMALL } from '../overview';
 import {
   AT_EASE, drawFigure, drawPane, drawRing, drawSign, drawSmallPiece, drawWings, FONT, muzzlesOf, PIECE, RING, RING_HIGH, SIGN_HIGH, SIGN_TOP, smallOutlineOf, type Piece,
 } from '../pieces';
 import { gather, type Counter } from '../stands';
-import { keepSeen, markSize, pieceOf, placedMarks, wingsOf, type SeenCounter, type WorldScene } from '../worldView';
+import { battlesOn, keepSeen, markSize, pieceOf, placedMarks, wingsOf, type SeenCounter, type WorldScene } from '../worldView';
 import type { Bakery } from './bakery';
 import type { FrameInfo, MapLayer } from './frame';
 import { createPool } from './pool';
@@ -34,6 +35,11 @@ const roughly = (pixels: number): number => STEP ** Math.ceil(Math.log(pixels) /
 /** A zoom that has not changed for so many milliseconds rests. */
 const RESTS = 90;
 
+/** So long do small models and counters take to change places, in milliseconds. */
+const SWITCH = 200;
+/** Counters stay until the map is a little farther away than where they come, or both would change places again and again. */
+const HOLDS = 0.985;
+
 /** The numbers of the models of a formation. */
 const ORDER = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -44,9 +50,9 @@ const colorOfLean = (lean: number): string => (lean > 0.57 ? '#4f8f3a' : lean < 
 
 export function createArmies(bakery: Bakery): Armies {
   const container = new Container();
-  // Planes fly over all the soldiers, and nothing ever covers a sign.
-  const [pieces, planes, signs, marks] = [createPool(), createPool(), createPool(), createPool()];
-  container.addChild(pieces.container, planes.container, signs.container);
+  // Planes fly over all the soldiers, and nothing ever covers a sign. The small ones find room beside the large ones, see badges.ts.
+  const [pieces, planes, signs, badges, marks] = [createPool(), createPool(), createPool(), createPool(), createPool()];
+  container.addChild(pieces.container, planes.container, signs.container, badges.container);
 
   /** How large each picture was painted: pixels for each unit of the drawing. */
   const sharpness = new WeakMap<Texture, number>();
@@ -75,15 +81,20 @@ export function createArmies(bakery: Bakery): Armies {
   const paneOf = (side: string, sharp: number): Texture => paint(`pane ${side}`, 56, sharp, (ctx) => drawPane(ctx, side), `pane ${side}`);
   const ringOf = (wide: number, high: number, sharp: number): Texture =>
     paint(`ring ${wide} ${high}`, 2 * wide + 8, sharp, (ctx) => drawRing(ctx, wide, high), `ring ${wide}`);
-  const hungerOf = (sharp: number): Texture => paint('hunger', 24, sharp, drawBadge, 'hunger');
-  const planesOf = (side: string, nation: string, count: number, sharp: number): Texture =>
-    paint(`planes ${side} ${nation} ${count}`, 78, sharp, (ctx) => drawWings(ctx, { x: 0, y: 0 }, side, nation, count, sharp), `planes ${side} ${nation}`);
+  const badgeOf = ({ kind, count, counter: { side } }: Badge, sharp: number): Texture => (kind === 'hunger'
+    ? paint('hunger', 24, sharp, drawHunger, 'hunger')
+    : paint(`wings ${side} ${count}`, 28, sharp, (ctx) => drawCount(ctx, sideLook[side]!.color, count, sharp), `wings ${side}`));
+  /** One of them stands for all. How many there are is on a sign of its own. */
+  const planeOf = (side: string, nation: string, sharp: number): Texture =>
+    paint(`plane ${side} ${nation}`, 78, sharp, (ctx) => drawWings(ctx, { x: 0, y: 0 }, side, nation, 1, sharp), `plane ${side} ${nation}`);
 
   const slider = createSlider();
   const figures = new WeakMap<readonly CampaignUnit[], readonly Figure[]>();
   /** The zoom of the last frame, and since when it is that. */
   let zoom = { scale: 0, since: 0 };
   let place = { x: 0, y: 0 };
+  /** Whether counters show, or small models, and since when. */
+  let closeUp: { readonly is: boolean; readonly since: number } | null = null;
 
   const dotOf = (side: string, selected: boolean, resolution: number): Texture => bakery.get(`dot ${side} ${selected} ${resolution}`, 34 * resolution, 34 * resolution, (ctx) => {
     ctx.scale(resolution, resolution);
@@ -152,7 +163,14 @@ export function createArmies(bakery: Bakery): Armies {
       const { scale } = camera;
       const stands = gather(scene.stands, scale);
       const seen = (x: number, y: number, rim: number) => x > -rim && y > -rim && x < view.width + rim && y < view.height + rim;
-      const full = share('counters', scale);
+      const isClose = scale >= FAR * (closeUp?.is ? HOLDS : 1);
+      const partOfTurn = (): number => (still || !closeUp ? 1 : Math.min((now - closeUp.since) / SWITCH, 1));
+      // Whoever turns around halfway goes back from there.
+      if (closeUp?.is !== isClose) closeUp = { is: isClose, since: closeUp && !still ? now - (1 - partOfTurn()) * SWITCH : -Infinity };
+      const part = partOfTurn();
+      // The new ones come before the old ones go, so there is never only half of anything.
+      const [comes, goes] = [Math.min(part / 0.6, 1), Math.min((1 - part) / 0.6, 1)];
+      const [full, little] = isClose ? [comes, goes] : [goes, comes];
       if (zoom.scale !== scale) zoom = { scale, since: now };
       const rests = still || now - zoom.since >= RESTS;
       // Whole pixels are sharp, but while the map moves they would tremble.
@@ -164,18 +182,19 @@ export function createArmies(bakery: Bakery): Armies {
       pieces.begin();
       planes.begin();
       signs.begin();
+      badges.begin();
       marks.begin();
       const picked = ({ units }: Counter) => chosen.size > 0 && units.some(({ id }) => chosen.has(id));
 
-      if (full < 1) {
+      if (little > 0) {
         const models = modelsFor(scene, stands);
         const small = Math.min(Math.max(scale / 0.12, 0.6), 1);
         const dot = (counter: Counter, at: Point, alpha: number) => {
           const { x, y } = toScreen(camera, at);
           if (seen(x, y, 20)) pieces.take(dotOf(counter.side, picked(counter), resolution), x, y, ((0.26 + Math.min(counter.units.length, 12) * 0.028) * small) / resolution, alpha);
         };
-        for (const { counter, at, alpha } of leaving) dot(counter, at, alpha * (1 - full));
-        for (const stand of stands) if (!models.has(stand)) dot(stand, seenAt(stand), 1 - full);
+        for (const { counter, at, alpha } of leaving) dot(counter, at, alpha * little);
+        for (const stand of stands) if (!models.has(stand)) dot(stand, seenAt(stand), little);
         const css = SMALL / PIECE;
         for (const stand of [...models].toSorted((a, b) => a.at.y - b.at.y)) {
           const at = seenAt(stand);
@@ -187,8 +206,8 @@ export function createArmies(bakery: Bakery): Armies {
             `small ${piece.side} ${piece.nation} ${piece.model} ${piece.heading} ${piece.text} ${numberOf(piece.health, 16)} ${piece.selected}`, 64, css * resolution,
             (ctx) => drawSmallPiece(ctx, { x: 0, y: 0 }, piece, css * resolution), `small ${stand.key}`,
           );
-          pieces.take(texture, snap(x), snap(y), 1 / resolution, 1 - full);
-          drawn.push({ counter: stand, at, parts: () => [smallOutlineOf(at, css / scale)] });
+          pieces.take(texture, snap(x), snap(y), 1 / resolution, little);
+          if (!isClose) drawn.push({ counter: stand, at, parts: () => [smallOutlineOf(at, css / scale)] });
         }
       }
 
@@ -241,25 +260,36 @@ export function createArmies(bakery: Bakery): Armies {
             }
           }
           take(signOf(exact, sharpFor(build.sign), counter.key), x, snap(y + (SIGN_TOP + (SIGN_HIGH / 2) * build.sign) * css), build.sign, alpha, signs);
-          if (counter.parts.some(({ key }) => scene.hungry.has(key))) take(hungerOf(sharpFor(1)), snap(x + 17 * css), snap(y + 5 * css), 1, alpha, signs);
-          const wings = wingsOf(scene, counter);
-          if (wings.length > 0) {
+          const [wing] = wingsOf(scene, counter);
+          if (wing) {
             // Beside the whole formation, not only beside its first model
-            const [aside, up] = [Math.max(...spots.map((spot) => spot.x)), Math.min(...spots.map((spot) => spot.y))];
-            take(planesOf(side, wings[0]!.nation, wings.length, sharpFor(1)), snap(x - aside * 0.7 * css), snap(y + up * 0.8 * css), 1, alpha, planes);
+            const { aside, up } = shoulderOf(counter.units.length, build);
+            take(planeOf(side, wing.nation, sharpFor(1)), snap(x - aside * css), snap(y + up * css), 1, alpha, planes);
           }
           return true;
         };
         // Those that have joined another one slide under it.
         for (const { counter, at, alpha } of leaving) draw(counter, at, alpha * full);
         // Whoever is further down stands in front, and the picked ones before all others.
+        const small = new Map<Counter, Badge[]>();
+        for (const badge of badgesOf(scene, battlesOn(scene), graphics.formations)) small.set(badge.counter, [...(small.get(badge.counter) ?? []), badge]);
         for (const counter of stands.toSorted((a, b) => Number(picked(a)) - Number(picked(b)) || a.at.y - b.at.y)) {
           const at = seenAt(counter);
           if (!draw(counter, at, full)) continue;
+          const own = small.get(counter) ?? [];
+          for (const badge of own) {
+            const { x, y } = toScreen(camera, at);
+            const large = badge.size / css;
+            take(badgeOf(badge, sharpFor(large)), snap(x + badge.aside.x * scale), snap(y + badge.aside.y * scale), large, full, badges);
+          }
+          if (!isClose) continue;
           const { size } = build;
           drawn.push({
             counter, at,
-            parts: () => partsOf(counter.units.length, build).map(({ x, y, width, height }) => ({ x: at.x + x * size, y: at.y + y * size, width: width * size, height: height * size })),
+            parts: () => [
+              ...partsOf(counter.units.length, build).map(({ x, y, width, height }) => ({ x: at.x + x * size, y: at.y + y * size, width: width * size, height: height * size })),
+              ...own.map(({ aside, room: { width, height } }) => ({ x: at.x + aside.x - width / 2, y: at.y + aside.y - height / 2, width, height })),
+            ],
           });
         }
       }
@@ -279,17 +309,41 @@ export function createArmies(bakery: Bakery): Armies {
       pieces.end();
       planes.end();
       signs.end();
+      badges.end();
       marks.end();
       // One more picture once the zoom has come to rest, sharper than those on the way
-      return { more: !settled || !rests, drawing: false };
+      return { more: !settled || !rests || part < 1, drawing: false };
     },
   };
 }
 
-/** Troops that get no supply */
-function drawBadge(ctx: CanvasRenderingContext2D): void {
+/** How many air wings an army has. */
+function drawCount(ctx: CanvasRenderingContext2D, color: string, count: number, pixels: number): void {
+  // As large as its room in badges.ts, with half a unit left for the shadow
+  const [wide, high] = [WINGS_WIDE + (count > 9 ? MORE_DIGITS : 0) - 1, WINGS_HIGH - 1];
+  ctx.save();
+  ctx.shadowColor = 'rgba(8, 10, 4, 0.75)';
+  ctx.shadowBlur = 2.4 * pixels;
   ctx.beginPath();
-  ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+  ctx.roundRect(-wide / 2, -high / 2, wide, high, 3);
+  ctx.fillStyle = '#fffaf0';
+  ctx.fill();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.roundRect(-wide / 2 + 1, -high / 2 + 1, wide - 2, high - 2, 2.1);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `800 9.8px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(count), 0, 0.5);
+}
+
+/** Troops that get no supply */
+function drawHunger(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath();
+  ctx.arc(0, 0, HUNGER_WIDE / 2 - 0.75, 0, Math.PI * 2);
   ctx.fillStyle = '#ffce3d';
   ctx.fill();
   ctx.strokeStyle = '#23180a';

@@ -1,9 +1,17 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadMap } from '../../../data/map';
 import { buildShapes, type River } from '../regionShapes';
-import { packed, streamsOf } from './streams';
+import { packed, streamsOf, windingRivers } from './streams';
 
 const river = (rank: number, source: boolean, ...line: [number, number][]): River => ({ rank, source, line: line.map(([x, y]) => ({ x, y })) });
+
+/** All of it at once. */
+function finish<T>(steps: Generator<void, T>): T {
+  for (;;) {
+    const { done, value } = steps.next();
+    if (done) return value;
+  }
+}
 
 describe('how wide rivers are', () => {
   it('begins thin at the source, and goes on as wide as the piece before', () => {
@@ -45,6 +53,26 @@ describe('how wide rivers are', () => {
         expect(from).toBeLessThanOrEqual(to);
         expect(to).toBeLessThan(8);
       }
+    });
+
+    it('winds, but stays close to where it was, and pieces that met still meet', () => {
+      const { width, height, provinces } = buildShapes();
+      const ways = finish(windingRivers({ rivers, width, height }, streamsOf(rivers), [...provinces.values()].flatMap(({ borders }) => borders.filter(({ dry }) => dry).map(({ line }) => line))));
+      expect(ways).toHaveLength(rivers.length);
+      /** Where the ends went that were at the same place. */
+      const ends = new Map<string, { x: number; y: number }[]>();
+      ways.forEach((way, i) => {
+        const { line } = rivers[i]!;
+        for (const k of [0, -1]) {
+          const [old, now] = [line.at(k)!, way.at(k)!];
+          expect(Math.hypot(now.x - old.x, now.y - old.y)).toBeLessThan(2);
+          const key = `${old.x} ${old.y}`;
+          ends.set(key, [...(ends.get(key) ?? []), now]);
+        }
+      });
+      const apart = [...ends.values()].flatMap(([first, ...others]) => others.map(({ x, y }) => Math.hypot(x - first!.x, y - first!.y)));
+      expect(apart.length).toBeGreaterThan(100);
+      expect(Math.max(...apart)).toBeLessThan(0.01);
     });
   });
 });

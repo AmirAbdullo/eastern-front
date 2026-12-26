@@ -2,6 +2,7 @@ import { Buffer, BufferUsage, Geometry } from 'pixi.js';
 import type { Point } from '../../core/hex';
 import { meet } from '../layer';
 import { boundsOf, isInside } from '../outline';
+import { rounded } from './curves';
 import { finish, type Step } from './steps';
 import { AREA_CORNER, LINE_CORNER, packAreas, packLines, trianglesFor, type Area, type Line, type Packed, type Triangles } from './triangles';
 
@@ -158,7 +159,8 @@ function bendOf(before: Ring, after: Ring): number {
 
 /**
  * Joins lines that go on where another one ends, so that a front of many borders is one line without a seam. Where three meet,
- * the two that are the straightest go together. Lines may be turned around for that, unless their direction matters.
+ * the two that are the straightest go together. Lines may be turned around for that, unless their direction matters. The corners
+ * where they meet become curves, which goes no farther from the borders than half the width of a front.
  */
 export function chain(lines: readonly Ring[], turns = true): Ring[] {
   const keyOf = ({ x, y }: Point) => `${x} ${y}`;
@@ -186,7 +188,7 @@ export function chain(lines: readonly Ring[], turns = true): Ring[] {
   return lines.flatMap((start) => {
     if (!left.has(start)) return [];
     take(start);
-    return [extend(extend([...start], false).toReversed(), true).toReversed()];
+    return [rounded(extend(extend([...start], false).toReversed(), true).toReversed())];
   });
 }
 

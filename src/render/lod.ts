@@ -37,8 +37,7 @@ const table = {
   industry: { from: [1.3, 1.9] },
   /** Marches of the player's own side that nobody has picked. Those that somebody did pick show at every zoom, and attacks as well. */
   marches: { from: [0.43, 0.56] },
-  smallModels: { to: [0.43, 0.49] },
-  counters: { from: [0.43, 0.49] },
+  // Small models and counters change places at FAR of overview.ts: in time and not in scale, so that a map at rest never shows half of each.
   counterBase: { to: [1.6, 2.2] },
   formations: { from: [1.6, 2.2] },
 } as const satisfies Record<string, Range>;

@@ -5,6 +5,7 @@ import { areEnemies } from '../core/campaign/world';
 import type { Point } from '../core/hex';
 import { t } from '../text';
 import { beside, type Camera, type Rect, type Size } from './camera';
+import { badgesOf } from './badges';
 import { drawFlash } from './effects';
 import { placeName } from './placeNames';
 import { AT_EASE, FONT, PIECE, drawCounter, drawWings, muzzlesOf, outlineOf, plateIn, smallOutlineOf, type Piece } from './pieces';
@@ -783,7 +784,7 @@ export function battleMarks(scene: BattleScene): ReadonlyMap<string, Point> {
 /** The battle whose mark is at a point of the map, if there is one. */
 export function battleAt(scene: BattleScene, point: Point): string | null {
   const reach = (MARK / 2) * (markSize(scene.camera.scale) / scene.camera.scale);
-  return [...battleMarks(scene)].find(([, at]) => {
+  return [...(isFar(scene.camera) ? battleMarks(scene) : clearMarks(scene))].find(([, at]) => {
     const spot = beside(scene.camera, point, at);
     return Math.hypot(at.x - spot.x, at.y - spot.y) <= reach;
   })?.[0] ?? null;
@@ -836,15 +837,10 @@ export function countersOn(scene: WorldScene): readonly Rect[] {
 const ASTRAY = 1.6;
 
 /**
- * Where the marks of battles are drawn. From far away that is the middle of the land that is fought over, and there mostly stands
- * an army. So the mark makes way for its plate, with the flag and the number, but never for so much that it would lie on another.
+ * Marks that lie on a plate, with its flag and its number, make way for it, but never for so much that they would lie on another
+ * one. `last` is where they were a moment ago: one that is still clear there stays, or it would hop about while armies march by.
  */
-export function placedMarks(scene: WorldScene): ReadonlyMap<string, Point> {
-  const { scale } = scene.camera;
-  const marks = battleMarks(scene);
-  if (!isFar(scene.camera) || marks.size === 0) return marks;
-  const wide = (MARK * markSize(scale)) / scale;
-  const plates = countersOn(scene).map(plateIn);
+function makeWay(marks: ReadonlyMap<string, Point>, plates: readonly Rect[], wide: number, last?: ReadonlyMap<string, Point>): ReadonlyMap<string, Point> {
   const placed = new Map(marks);
   for (const [id, at] of marks) {
     const near = plates.filter(({ x, y, width, height }) => x < at.x + 3 * wide && x + width > at.x - 3 * wide && y < at.y + 3 * wide && y + height > at.y - 3 * wide);
@@ -854,19 +850,57 @@ export function placedMarks(scene: WorldScene): ReadonlyMap<string, Point> {
     });
     if (isClear(at)) continue;
     const others = [...placed].filter(([other]) => other !== id).map(([, spot]) => spot);
+    const awayFrom = (point: Point) => ({ x: point.x, y: point.y, away: Math.hypot(point.x - at.x, point.y - at.y) });
+    const hasRoom = (point: ReturnType<typeof awayFrom>) =>
+      point.away <= ASTRAY * wide && isClear(point) && others.every((other) => Math.hypot(other.x - point.x, other.y - point.y) >= wide);
     // Right above, below or beside one of the plates, whichever is the closest
     const [spot] = near.flatMap(({ x, y, width, height }): Point[] => [
       { x: at.x, y: y - wide / 2 }, { x: at.x, y: y + height + wide / 2 }, { x: x - wide / 2, y: at.y }, { x: x + width + wide / 2, y: at.y },
-    ]).map((point) => ({ ...point, away: Math.hypot(point.x - at.x, point.y - at.y) }))
-      .filter((point) => point.away <= ASTRAY * wide && isClear(point) && others.every((other) => Math.hypot(other.x - point.x, other.y - point.y) >= wide))
-      .toSorted((a, b) => a.away - b.away);
-    if (spot) placed.set(id, { x: spot.x, y: spot.y });
+    ]).map(awayFrom).filter(hasRoom).toSorted((a, b) => a.away - b.away);
+    if (!spot) continue;
+    const before = last?.get(id) && awayFrom(last.get(id)!);
+    const { x, y } = before && before.away <= spot.away + STAYS * wide && hasRoom(before) ? before : spot;
+    placed.set(id, { x, y });
   }
   return placed;
 }
 
-/** The room of every mark of a battle, in map units. */
-export function marksOn(scene: WorldScene): Rect[] {
+const cleared = new WeakMap<readonly Stand[], { readonly scale: number; readonly marks: readonly Mark[]; readonly placed: ReadonlyMap<string, Point> }>();
+/** Where the marks of each map went the last time. */
+const lastCleared = new WeakMap<WorldShapes, { readonly scale: number; readonly placed: ReadonlyMap<string, Point> }>();
+
+/** The marks where counters have their plates. From further out they are larger on the map than where their places were chosen. */
+function clearMarks(scene: BattleScene): ReadonlyMap<string, Point> {
+  const { stands, shapes, camera: { scale } } = scene;
+  const all = allMarks(scene);
+  const known = cleared.get(stands);
+  if (known?.scale === scale && known.marks === all) return known.placed;
+  const last = lastCleared.get(shapes);
+  const plates = gather(stands, scale).map(({ at }) => plateIn(outlineOf(at, pieceSize(scale))));
+  const placed = makeWay(battleMarks(scene), plates, (MARK * markSize(scale)) / scale, last?.scale === scale ? last.placed : undefined);
+  cleared.set(stands, { scale, marks: all, placed });
+  lastCleared.set(shapes, { scale, placed });
+  return placed;
+}
+
+/**
+ * Where the marks of battles are drawn. From far away that is the middle of the land that is fought over, and there mostly stands
+ * an army, and closer by it is beside the province. Either way they leave the plates of armies free where there is room.
+ */
+export function placedMarks(scene: WorldScene): ReadonlyMap<string, Point> {
+  const { scale } = scene.camera;
+  if (!isFar(scene.camera)) return clearMarks(scene);
+  const marks = battleMarks(scene);
+  return marks.size === 0 ? marks : makeWay(marks, countersOn(scene).map(plateIn), (MARK * markSize(scale)) / scale);
+}
+
+/** The room of every mark of a battle, in map units, and then that of the small signs over armies. */
+export function marksOn(scene: WorldScene, formations = true): Rect[] {
+  const battles = battlesOn(scene);
+  return [...battles, ...badgesOf(scene, battles, formations).map(({ room }) => room)];
+}
+
+export function battlesOn(scene: WorldScene): Rect[] {
   const { scale } = scene.camera;
   const wide = (MARK * markSize(scale)) / scale;
   return [...placedMarks(scene).values()].map(({ x, y }) => ({ x: x - wide / 2, y: y - wide / 2, width: wide, height: wide }));

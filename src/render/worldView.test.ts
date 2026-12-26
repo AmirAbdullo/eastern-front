@@ -116,7 +116,7 @@ describe('the marks of battles', () => {
     return { ...some, key: `${i}`, province, next, fighting: true, at: shapes.provinces.get(province)!.center, units: Array.from({ length: 1 + (i * 7) % 11 }, () => some.units[0]!) };
   });
   const sceneAt = (scale: number, selected: string | null = null) => ({
-    state: { ...state, battles }, world, shapes, stands, player: 'germany', selected, chosen: new Set(), balances: new Map(places.map((id) => [id, 0.5])), camera: { ...FLAT, x: 0, y: 0, scale },
+    state: { ...state, battles }, world, shapes, stands, player: 'germany', selected, chosen: new Set(), hungry: new Set(), balances: new Map(places.map((id) => [id, 0.5])), camera: { ...FLAT, x: 0, y: 0, scale },
   }) as unknown as WorldScene;
 
   it.each([0.1, 0.2, 0.4, 0.6, 1])('do not cover each other at zoom %d', (scale) => {
@@ -139,7 +139,7 @@ describe('the marks of battles', () => {
     expect(before.length).toBeGreaterThan(places.length / 2);
   });
 
-  it.each([0.18, 0.3, 0.42])('leave the numbers of armies free from far away, at zoom %d', (scale) => {
+  it.each([0.18, 0.3, 0.42, 0.5, 0.6])('leave the numbers of armies free, at zoom %d', (scale) => {
     // An army of the defender in the middle of each province as well
     const home = places.map((province, i): Stand => ({ ...some, key: `home ${i}`, province, next: null, fighting: false, at: shapes.provinces.get(province)!.center }));
     const scene = { ...sceneAt(scale), stands: [...stands, ...home] };
@@ -168,7 +168,8 @@ describe('the marks of battles', () => {
   it.each([0.5, 1, 2.5])('are the only ones that a tap finds, at zoom %d', (scale) => {
     const scene = sceneAt(scale);
     const shown = battleMarks(scene);
-    for (const [id, at] of shown) expect(battleAt(scene, at)).toBe(id);
+    // Where it is seen, which may be beside the plate of an army
+    for (const [id, at] of placedMarks(scene)) expect(battleAt(scene, at)).toBe(id);
     // Where all the others would be if there was room for them
     const hidden = places.filter((id) => !shown.has(id));
     expect(hidden.length).toBeGreaterThan(0);
