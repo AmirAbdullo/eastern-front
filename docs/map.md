@@ -77,4 +77,17 @@ These go once the map is lit live. The pictures for that come from `node scripts
 
 The source of the heights only has every third minute of ETOPO1, about 5 km. The surface through it is rounded a little, because valleys would look like stairs otherwise. So single slopes are gentler than in nature.
 
+## Rails and towns
+
+`node scripts/map/rails.mjs` writes `data/map/rails.json` and `places.json` in about 40 seconds. Run `fetch.mjs` first, and run this again whenever `drawing.json` changes, or lines could end up in the water. The rules never read either file, and the start screen loads neither (`loadScenery` in `data/map/scenery.ts`).
+
+- **Which railways there were** is written by hand in `scripts/map/railways.ts`, as rows of stations: "Moscow - Tver - ...". It is the net of about 1943 from general knowledge, not from a map or a data set, so small lines are missing and some years may be off. Lines that came later are left out, and `withoutRails` lists places that no line may come near.
+- **Where they run** the script works out: around mountains, over few rivers, along lines that are there already. It is a likely way, not the surveyed one. Junctions closer than 8 map units become one. Only `bridges` may cross water. Train ferries are not drawn.
+- **Main lines** are on the shortest way between many cities of states, or in the list `trunks`.
+- **Towns** are those of Natural Earth with 20,000 people or more today, without those built after the war (`notThen`), and some smaller ones: cities of states, places of famous battles, and where a line ends. Each is turned along its railway or river.
+
+To look at the result, add `--draw <folder>`, and `--area 22,46,46,61,2400` for one piece of the map (west, south, east, north, pixels across). The script also says where a line makes a hook or ends right before another one. Most of those are as they should be, but a missing bridge or station shows up there. `scripts/map/rails.test.ts` checks the finished files.
+
+## Seas
+
 `data/map/seas.ts` says where the names of the seas are.
