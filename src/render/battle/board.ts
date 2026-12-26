@@ -13,6 +13,7 @@ import { groundArea, trayArea } from './layout';
 import { drawObjectiveFlag, drawObjectiveRing } from './objective';
 import { drawFocus, drawForecast, drawGone, drawLoss, drawPath, drawReach, drawTarget } from './orders';
 import { hash } from './random';
+import { seasonKey, type Season } from './season';
 import { drawTable, drawVignette } from './tray';
 import { drawClouds, drawWater } from './water';
 
@@ -24,8 +25,7 @@ export interface Target {
 /** Everything one frame needs. Drawing never changes any of it. */
 export interface BoardScene {
   readonly state: BattleState;
-  /** Snow lies on the ground. */
-  readonly snow: boolean;
+  readonly season: Season;
   readonly camera: Camera;
   readonly view: Size;
   readonly pixelRatio: number;
@@ -54,7 +54,7 @@ export interface Board {
   /** Whether the ground of the last battle that was prepared is finished. */
   readonly ready: boolean;
   /** Gets the ground of a battle ready, before it is shown for the first time. */
-  prepare(state: BattleState, snow: boolean): void;
+  prepare(state: BattleState, season: Season): void;
   /** Returns whether the ground is still being painted. */
   draw(ctx: CanvasRenderingContext2D, scene: BoardScene): boolean;
 }
@@ -71,9 +71,9 @@ export function createBoard(changed: () => void): Board {
   let diorama: Diorama | null = null;
   /** When the ground was first there, to fade it in. */
   let shownAt = 0;
-  const prepare = (state: BattleState, snow: boolean): Diorama => {
-    if (diorama?.map !== state.map) {
-      diorama = createDiorama(state, snow, changed);
+  const prepare = (state: BattleState, season: Season): Diorama => {
+    if (diorama?.map !== state.map || seasonKey(diorama.season) !== seasonKey(season)) {
+      diorama = createDiorama(state, season, changed);
       shownAt = 0;
     }
     return diorama;
@@ -84,7 +84,7 @@ export function createBoard(changed: () => void): Board {
     prepare,
     draw(ctx, scene) {
       const { state, camera, view, pixelRatio, now, still } = scene;
-      const ground = prepare(state, scene.snow);
+      const ground = prepare(state, scene.season);
       const more = ground.work(scene.stage.busy ? PAINT_MS : 2 * PAINT_MS);
       const time = still ? 0 : now / 1000;
 

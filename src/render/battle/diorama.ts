@@ -5,6 +5,7 @@ import type { GroundJob } from './groundWorker';
 import { groundArea, layoutOf, RIVER, trayArea, type Layout } from './layout';
 import { hash } from './random';
 import { paintScenery } from './scenery';
+import type { Season } from './season';
 import { sprites } from './sprites';
 import { drawFrame } from './tray';
 
@@ -18,6 +19,7 @@ const PIXELS = 2;
 
 export interface Diorama {
   readonly map: BattleState['map'];
+  readonly season: Season;
   readonly layout: Layout;
   /** Null until they are worked out. */
   readonly fields: Fields | null;
@@ -53,7 +55,7 @@ function hire(): Worker | null {
 }
 
 /** `changed` is called when more of it can be drawn. */
-export function createDiorama(state: BattleState, snow: boolean, changed: () => void): Diorama {
+export function createDiorama(state: BattleState, season: Season, changed: () => void): Diorama {
   const { map, objectives } = state;
   const ground = { map, objectives };
   const layout = layoutOf(ground);
@@ -71,14 +73,14 @@ export function createDiorama(state: BattleState, snow: boolean, changed: () => 
   const scars = new Set<number>();
 
   const id = ++serial;
-  const job: GroundJob = { id, state: ground, pixels: PIXELS, snow };
+  const job: GroundJob = { id, state: ground, pixels: PIXELS, season };
   /** Without a worker, the same bands come from here. */
   let own: Generator<Band> | null = null;
   const byHand = (): void => {
     waiting.delete(id);
     bands = [];
     fields = fieldsOf(ground, layout);
-    own = paintGround(fields, layout.seed, PIXELS, snow);
+    own = paintGround(fields, layout.seed, PIXELS, season);
     changed();
   };
   const helper = hire();
@@ -121,7 +123,7 @@ export function createDiorama(state: BattleState, snow: boolean, changed: () => 
     ctx.beginPath();
     ctx.rect(inner.x, inner.y, inner.width, inner.height);
     ctx.clip();
-    yield* paintScenery(ctx, ground, fields!, layout, snow);
+    yield* paintScenery(ctx, ground, fields!, layout, season);
     ctx.restore();
     drawFrame(ctx, map);
     ready = true;
@@ -131,7 +133,7 @@ export function createDiorama(state: BattleState, snow: boolean, changed: () => 
   let over = false;
 
   return {
-    map, layout,
+    map, season, layout,
     get fields() { return fields; },
     get ready() { return ready; },
     work(ms) {
