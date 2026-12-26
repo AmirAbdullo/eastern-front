@@ -67,22 +67,33 @@ The WebGL map is drawn from pictures of the world that `node scripts/map/paint/w
 | `depth` | 2048 wide | Depth of the water. It goes on below the land, so that no pale rim shows at the coast. Lakes have no depth in the source and count as 15 m. Saved without loss, because WebP draws square blocks into shallow seas, and the loader rounds off the steps between two greys |
 | `biomes-0` to `biomes-3` | 4096 wide, two planes in each | How much of what grows there: conifer, broadleaf, fields, steppe, scrub, sand, tundra, marsh. Together they are about 1 |
 | `climate` | 512 wide, four planes | Mean and swing of the warmth over the year, how easily the ground turns to mud, and how little snow falls |
+| `inset-x-0` to `inset-x-3`, `inset-y-0` to `inset-y-3` | 6568 by 5160, in four strips | What finer slopes of Europe add to those of the world. They have a script of their own, see below |
 
 The source of the heights only has every third minute of ETOPO1, about 5 km. The surface through it is rounded a little, because valleys would look like stairs otherwise. So single slopes are gentler than in nature.
 
-All of them together may take 7 MB, and the script says at its end how much they do.
+Without the inset, all of them together may take 7 MB, and the script says at its end how much they do.
+
+### Ridges and valleys in Europe
+
+At the largest zoom, the heights of the source are 11 pixels apart, so mountains would look soft. `node scripts/map/paint/inset.mjs` lets water run over Europe until the mountains have ridges and valleys that are four times as fine as the slopes of the world. It takes seven to ten minutes, and the result is the same every time. Its area is in `data/map/inset.ts`: from 11° west to 62° east and from 34° to 71° north.
+
+- **How:** every spot sends its rain to a lower one beside it, and where much water comes together, it cuts deeper (`erosion.ts`). Which of the lower ones is up to chance, or the valleys would only run in the eight directions of the pixels. Large valleys are found first, with half as many pixels. The rivers of the map are pressed in before, so they run in valleys.
+- **What is real:** the mountains are, and how high they are. After each round, the land goes back to its real height, as seen from about 8 pixels away. The small valleys between are made up. They look right, but nobody can find their own valley there.
+- **What the pictures hold:** only what is new, as a slope that comes on top of the one of the world. So plains and the sea are empty, nothing changes the light of a whole mountainside, and toward its rim the inset fades out. In the south it does so over 150 map units, because the rim runs through mountains there.
+- **When it comes:** only with the settings High and Ultra, and only once the camera of a campaign is close to Europe. It may take 7 MB, and the script says how much it does.
 
 ### What grows where
 
-`scripts/map/paint/biomes.mjs` makes the eight kinds of ground from the 17 classes of the land cover, the climate and the heights. Three things differ from the satellite of 2003, because the map shows the war:
+`scripts/map/paint/biomes.mjs` makes the eight kinds of ground from the 17 classes of the land cover, the climate and the heights. Four things differ from the satellite of 2003, because the map shows the war:
 
 - **Marshes** that were drained later are back: on the Pripet, on the Volkhov and in the delta of the Danube. The list is `marshes`.
 - **The steppe** beyond the Volga and in Kazakhstan was plowed from 1954 on. East of the line `edgeOfSteppe` its fields are steppe again.
 - **Woods** are conifers in the north and high up, and broadleaf in the south, where the source only says "mixed".
+- **The Sahel** has no edge in nature, but the source goes from sand to grass within a degree, nearly along a line. So `mixSahel` looks at how much of the wider land is sand, lets the edge come and go by up to 250 km, and mixes sand, thorn scrub and grass in patches over hundreds of kilometers. Where exactly a patch lies is made up.
 
 ### Warmth, snow and mud
 
-`data/map/climate.ts` knows them for any place, height and day, and has the same formulas for shaders. The warmth of a year is a curve from its mean and its swing, which follow from the latitude, the distance to the sea, and a few corrections for places that are warmer or colder than that, such as the Gulf Stream, the harbors up to Murmansk, and the plain of the lower Danube. `climate.test.ts` holds it to the days when snow and mud came in the east. How far inland a place is comes from `node scripts/map/climate.mjs`, which writes one line of `climate.ts`. Run it before `world.mjs` when coasts change.
+`data/map/climate.ts` knows them for any place, height and day, and has the same formulas for shaders. The warmth of a year is a curve from its mean and its swing, which follow from the latitude, the distance to the sea, and a few corrections for places that are warmer or colder than that, such as the Gulf Stream, the harbors up to Murmansk, the plain of the lower Danube, and the north of Japan, where the wind from Siberia brings long winters. `climate.test.ts` holds it to the days when snow and mud came in the east. How far inland a place is comes from `node scripts/map/climate.mjs`, which writes one line of `climate.ts`. Run it before `world.mjs` when coasts change.
 
 ### The land close up
 
