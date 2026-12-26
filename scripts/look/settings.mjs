@@ -81,15 +81,16 @@ await withChrome(async (open) => {
   }
   // What the map shows, away from the dialog
   const seen = async () => createHash('sha1').update((await page.cmd('Page.captureScreenshot', { clip: { x: 60, y: 200, width: 440, height: 500, scale: 1 } })).data).digest('hex');
+  /** Without `ms` it waits until all has come that comes late: fine slopes, trees and houses. */
   const pick = async (action, value, ms) => {
     await page.press(`[data-action=${action}][value=${value}]`);
-    await sleep(ms);
+    await (ms ? sleep(ms) : page.rest());
     return seen();
   };
-  const [high, rests] = [await pick('set-preset', 'high', 2500), await seen()];
+  const [high, rests] = [await pick('set-preset', 'high'), await seen()];
   check('with less motion the map stands still', rests === high, true);
   check('another preset shows at once, with the clock stopped and the settings open', await pick('set-preset', 'low', 2500) !== high, true);
-  check('and going back gives the same picture', await pick('set-preset', 'high', 2500) === high, true);
+  check('and going back gives the same picture', await pick('set-preset', 'high') === high, true);
   const first = await pick('set-motion', 'full', 500);
   await sleep(700);
   check('the map begins to move as soon as it may', await seen() !== first, true);
