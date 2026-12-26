@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import data from '../../data/graphics.json';
 import type { Point } from '../core/hex';
 import type { Camera, Rect } from './camera';
 import { createViewport, type Viewport } from './viewport';
@@ -6,6 +7,8 @@ import { createViewport, type Viewport } from './viewport';
 /** The map of the whole world on a screen of 2560x1440. */
 const bounds: Rect = { x: 0, y: 0, width: 16_000, height: 7000, cover: true, most: 5 };
 const RATES = [30, 60, 144];
+const { globe } = data;
+let area = bounds;
 
 let still = false;
 let clock = 0;
@@ -13,7 +16,7 @@ let clock = 0;
 let canvas: HTMLCanvasElement;
 
 beforeEach(() => {
-  [still, clock] = [false, 1000];
+  [still, clock, area] = [false, 1000, bounds];
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
   vi.stubGlobal('devicePixelRatio', 1);
   vi.stubGlobal('ResizeObserver', class { observe(): void {} });
@@ -26,7 +29,7 @@ afterEach(() => {
 
 function open({ steering, rested }: { steering?: () => Point; rested?: () => void } = {}): Viewport {
   canvas = Object.assign(new EventTarget(), { clientWidth: 2560, clientHeight: 1440, width: 0, height: 0 }) as HTMLCanvasElement;
-  const viewport = createViewport(canvas, () => bounds, () => ({ x: 8000, y: 3500 }), () => {}, { steering, rested });
+  const viewport = createViewport(canvas, () => area, () => ({ x: 8000, y: 3500 }), () => {}, { steering, rested });
   viewport.step(clock);
   return viewport;
 }
@@ -98,6 +101,74 @@ describe('the camera over a map', () => {
       }
     }
     expect(viewport.camera.scale).toBeCloseTo(0.8 * 2 * 1.5, 6);
+  });
+
+  it('keeps it as well while the world bends and flattens', () => {
+    area = { ...bounds, globe };
+    const viewport = open();
+    const at = { x: 1900, y: 600 };
+    const before = viewport.toMap(at);
+    let most = 0;
+    for (const factor of [0.32, 4]) {
+      viewport.zoom(factor, at);
+      for (let i = 0; i < 80; i++) {
+        viewport.step((clock += 1000 / 60));
+        const spot = viewport.toScreen(before);
+        expect(Math.hypot(spot.x - at.x, spot.y - at.y)).toBeLessThan(1e-6);
+        most = Math.max(most, viewport.camera.bend);
+      }
+    }
+    expect(most).toBeGreaterThan(0);
+    expect(viewport.camera.bend).toBe(0);
+  });
+
+  it('keeps what the hand holds under it, also near the rim of the globe', () => {
+    area = { ...bounds, globe };
+    still = true;
+    const viewport = open();
+    viewport.zoom(0.25);
+    expect(viewport.camera.bend).toBeGreaterThan(0);
+    let at = { x: 2200, y: 900 };
+    const held = viewport.toMap(at);
+    for (let i = 0; i < 10; i++) {
+      at = { x: at.x - 12, y: at.y };
+      viewport.pan(-12, 0, at);
+      const spot = viewport.toScreen(held);
+      expect(Math.abs(spot.x - at.x)).toBeLessThan(1);
+    }
+  });
+
+  it('goes to another place on the globe, or shows it at another spot than the middle', () => {
+    area = { ...bounds, globe };
+    const viewport = open();
+    viewport.overview({ x: 9000, y: 3500 });
+    play(viewport, 60);
+    viewport.zoom(1.3);
+    play(viewport, 60);
+    expect(viewport.camera.bend).toBeGreaterThan(0);
+    const place = { x: 9500, y: 3600 };
+    viewport.center(place, { x: 1500, y: 700 });
+    play(viewport, 60);
+    const spot = viewport.toScreen(place);
+    expect(spot.x).toBeCloseTo(1500);
+    expect(spot.y).toBeCloseTo(700);
+    viewport.center(place);
+    play(viewport, 60);
+    expect(viewport.toScreen(place).x).toBeCloseTo(1280);
+  });
+
+  it('becomes flat at once when the settings say so, and shows the same place', () => {
+    area = { ...bounds, globe };
+    const viewport = open();
+    viewport.overview({ x: 9000, y: 3500 });
+    play(viewport, 60);
+    const middle = viewport.toMap({ x: 1280, y: 720 });
+    area = bounds;
+    viewport.step((clock += 1000 / 60));
+    expect(viewport.camera).toMatchObject({ bend: 0, rim: 0 });
+    // Without the haze, the world has to fill the view again.
+    expect(viewport.camera.scale).toBeCloseTo(1440 / 7000);
+    expect(viewport.toMap({ x: 1280, y: 720 }).x).toBeCloseTo(middle.x);
   });
 
   it('shows some of a zoom in the first frame after the wheel', () => {

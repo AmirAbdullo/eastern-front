@@ -188,7 +188,7 @@ export function createArmies(bakery: Bakery): Armies {
             (ctx) => drawSmallPiece(ctx, { x: 0, y: 0 }, piece, css * resolution), `small ${stand.key}`,
           );
           pieces.take(texture, snap(x), snap(y), 1 / resolution, 1 - full);
-          drawn.push({ counter: stand, parts: () => [smallOutlineOf(at, css / scale)] });
+          drawn.push({ counter: stand, at, parts: () => [smallOutlineOf(at, css / scale)] });
         }
       }
 
@@ -258,7 +258,7 @@ export function createArmies(bakery: Bakery): Armies {
           if (!draw(counter, at, full)) continue;
           const { size } = build;
           drawn.push({
-            counter,
+            counter, at,
             parts: () => partsOf(counter.units.length, build).map(({ x, y, width, height }) => ({ x: at.x + x * size, y: at.y + y * size, width: width * size, height: height * size })),
           });
         }

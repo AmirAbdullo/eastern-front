@@ -1,6 +1,7 @@
-import presets from '../../data/graphics.json';
+import data from '../../data/graphics.json';
 import guard from '../../data/guard.json';
 import { storage } from '../storage';
+import type { Globe } from './camera';
 
 /*
  * How much the graphics card is asked to do. Here is what the settings, the menu, the check of the graphics card and the
@@ -37,6 +38,10 @@ export interface Quality {
   /** The most frames a second, or 0 for as many as the screen shows. */
   readonly fps: 0 | 30 | 60 | 120;
 }
+
+/** How the world looks from far away is the same for all presets that have `post`. */
+const { globe: farAway, ...presets } = data;
+export const globe: Globe = farAway;
 
 export type Preset = keyof typeof presets;
 type Own = Partial<Quality>;

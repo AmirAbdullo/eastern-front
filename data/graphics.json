@@ -1,4 +1,5 @@
 {
+  "globe": { "bend": 1, "radius": 1.25, "height": 0.97, "flat": 1.9 },
   "low": {
     "scale": 0.75, "mostPixels": 1400000, "format": "rgba8unorm-srgb", "msaa": 0,
     "detail": 0, "pictures": "half", "inset": false,

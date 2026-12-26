@@ -1,7 +1,7 @@
 import type { Point } from '../core/hex';
 import { reducedMotion } from './motion';
 import {
-  allowedScale, centerOn, holdAt, openingCamera, pan, relax, runOn, toMap, toScreen, zoomAt, type Camera, type Rect, type Size, type Spring,
+  allowedScale, centerOn, FLAT, flatten, holdAt, holdFlat, openingCamera, pan, relax, runOn, toMap, toScreen, zoomAt, type Camera, type Globe, type Rect, type Size, type Spring,
 } from './camera';
 
 /** The canvas of one map and the camera over it. */
@@ -21,10 +21,12 @@ export interface Viewport {
   wake(): void;
   /** Glides there, unless `direct`: fingers that pinch want the map to follow at once. */
   zoom(factor: number, at?: Point, direct?: boolean): void;
-  pan(dx: number, dy: number): void;
+  /** `at` is where the hand is now that moves the map, so that what it holds stays under it. */
+  pan(dx: number, dy: number, at?: Point): void;
   /** The hand that moved the map has let go: it runs on for a moment. */
   release(): void;
-  center(on: Point): void;
+  /** Glides until a point is in the middle of the view, or at another spot of it. */
+  center(on: Point, at?: Point): void;
   /** Shows the whole map, or a close view around a point when that is what shows already. */
   overview(on: Point): void;
   /** Starts over with the opening view, because there is another map on the canvas. */
@@ -67,7 +69,7 @@ const SAME_SCALE = 0.2;
 const NONE: Point = { x: 0, y: 0 };
 const REST: Spring = { left: 0, speed: 0 };
 
-/** Where the camera is going. While the scale changes, a point of the map stays at a spot of the screen. */
+/** Where the camera is going. While the scale changes, a point of the map stays at a spot of the screen, or of the flat map on the way to another place. */
 interface Way {
   readonly goal: number;
   readonly point: Point;
@@ -89,7 +91,9 @@ export function createViewport(
   { steering = () => NONE, rested }: ViewportWork = {},
 ): Viewport {
   let size: Size = { width: 0, height: 0 };
-  let camera: Camera = { scale: 1, x: 0, y: 0 };
+  let camera: Camera = { ...FLAT, scale: 1, x: 0, y: 0 };
+  /** How the world looked from far away when the camera was laid out. That changes with the settings. */
+  let globe: Globe | undefined;
 
   let way: Way | null = null;
   /** The speed of a glide or of steering, in pixels for each second, and how quickly it changes. */
@@ -140,7 +144,7 @@ export function createViewport(
       return;
     }
     const at = { x: way.at.x + x.left, y: way.at.y + y.left };
-    camera = holdAt(way.point, at, way.goal * Math.exp(zoom.left), boundsNow(), size);
+    camera = (way.end ? holdFlat : holdAt)(way.point, at, way.goal * Math.exp(zoom.left), boundsNow(), size);
   }
 
   /** A glide, or somebody who steers. */
@@ -194,6 +198,7 @@ export function createViewport(
     if (canvas.clientWidth === 0 || canvas.clientHeight === 0) return;
     const bounds = boundsNow();
     const before = size;
+    globe = bounds.globe;
     size = { width: canvas.clientWidth, height: canvas.clientHeight };
     canvas.width = Math.round(size.width * devicePixelRatio);
     canvas.height = Math.round(size.height * devicePixelRatio);
@@ -206,6 +211,15 @@ export function createViewport(
       else if (way) way = { ...way, at: toScreen(camera, way.point) };
     }
     redraw();
+  }
+
+  /** The settings may have made the world flat, or a globe again. Then the camera starts over from what it shows in its middle. */
+  function follow(): void {
+    const bounds = boundsNow();
+    if (bounds.globe === globe) return;
+    globe = bounds.globe;
+    stop();
+    camera = centerOn(toMap(camera, { x: size.width / 2, y: size.height / 2 }), allowedScale(camera.scale, bounds, size), bounds, size);
   }
 
   /** Tells whoever wants to know that the camera rests. Returns whether that is still to come. */
@@ -236,6 +250,7 @@ export function createViewport(
     get open() { return size.width > 0; },
     step(now) {
       if (size.width === 0) return false;
+      follow();
       const toward = steering();
       const steers = toward.x !== 0 || toward.y !== 0;
       if (resting && steers) [resting, starting, last] = [false, true, now];
@@ -279,8 +294,11 @@ export function createViewport(
       [drift, ease] = [speed, GLIDE];
       start();
     },
-    pan(dx, dy) {
+    pan(right, down, at) {
       if (way?.end) way = null;
+      // Toward the rim of the globe the same way of the hand is more land.
+      const [from, to] = at ? [flatten(camera, { x: at.x - right, y: at.y - down }), flatten(camera, at)] : [NONE, { x: right, y: down }];
+      const [dx, dy] = [to.x - from.x, to.y - from.y];
       drift = NONE;
       const now = performance.now();
       const { x, y } = trail.at(-1) ?? NONE;
@@ -288,9 +306,9 @@ export function createViewport(
       shift(dx, dy);
       redraw();
     },
-    center(on) {
+    center(on, at = { x: size.width / 2, y: size.height / 2 }) {
       if (size.width === 0) return;
-      fly(centerOn(on, way?.goal ?? camera.scale, boundsNow(), size));
+      fly(holdAt(on, at, way?.goal ?? camera.scale, boundsNow(), size));
     },
     overview(on) {
       if (size.width === 0) return;
@@ -325,10 +343,10 @@ export function createViewport(
   fit();
   new ResizeObserver(fit).observe(canvas);
   // The same size may need more pixels, as when the window moves to a sharper screen.
-  const follow = (): void => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => {
+  const watchPixels = (): void => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => {
     fit();
-    follow();
+    watchPixels();
   }, { once: true });
-  follow();
+  watchPixels();
   return viewport;
 }

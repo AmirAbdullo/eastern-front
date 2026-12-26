@@ -324,7 +324,11 @@ export function createNames(bakery: Bakery): Names {
       if (onScreen({ x, y })) wanted.set(key, { texture: write(text, style, resolution), x, y });
       return true;
     };
-    const boxOnScreen = ({ x, y, width, height }: Rect): Rect => ({ ...toScreen(camera, { x, y }), width: width * scale, height: height * scale });
+    // What stands on the map keeps its size where the world is bent, so its middle counts.
+    const boxOnScreen = ({ x, y, width, height }: Rect): Rect => {
+      const middle = toScreen(camera, { x: x + width / 2, y: y + height / 2 });
+      return { x: middle.x - (width * scale) / 2, y: middle.y - (height * scale) / 2, width: width * scale, height: height * scale };
+    };
     const isNear = (box: Rect) => meet(box, { x: -200, y: -200, width: view.width + 400, height: view.height + 400 });
     const pieces = rooms.map(boxOnScreen).filter(isNear);
     for (const box of pieces) {

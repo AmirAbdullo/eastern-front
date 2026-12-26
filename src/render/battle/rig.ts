@@ -1,4 +1,4 @@
-import type { Camera, Size } from '../camera';
+import { FLAT, type Camera, type Size } from '../camera';
 
 /** What a battle adds to the camera of its map, which glides by itself: it moves in at the start, and shakes a little when something big goes off. */
 export interface Rig {
@@ -35,7 +35,7 @@ export function createRig(): Rig {
           moving = true;
           const size = AWAY + (1 - AWAY) * (1 - (1 - Math.max(part, 0)) ** 3);
           const [x, y] = [view.width / 2, view.height / 2];
-          camera = { scale: camera.scale * size, x: x + (camera.x - x) * size, y: y + (camera.y - y) * size };
+          camera = { ...FLAT, scale: camera.scale * size, x: x + (camera.x - x) * size, y: y + (camera.y - y) * size };
         }
       }
       kicks = kicks.filter(({ start }) => now - start < KICK_MS);

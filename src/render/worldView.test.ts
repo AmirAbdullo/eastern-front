@@ -4,6 +4,8 @@ import type { ProvinceBattle } from '../core/campaign/types';
 import { createCampaign, provinceDef } from '../core/campaign/world';
 import { shapesOf } from '../screens/shapes';
 import { worldOf } from '../screens/worlds';
+import data from '../../data/graphics.json';
+import { centerOn, FLAT, toMap, toScreen, type Rect } from './camera';
 import { drawCounter, numberIn, outlineOf, plateIn } from './pieces';
 import { gather, standsOf, type Counter, type Stand } from './stands';
 import { battleAt, battleMarks, counterAt, countersOn, drawBattle, keepSeen, marksOn, placedMarks, type WorldScene } from './worldView';
@@ -58,8 +60,8 @@ describe('a click on a counter', () => {
   it('finds the sign that is seen, then the models in front, and then what is close by', () => {
     const stands = [{ ...one }, { ...other }];
     const [back, front] = stands.map((stand): Counter => ({ ...stand, parts: [stand] })) as [Counter, Counter];
-    keepSeen(stands, 2, [{ counter: back, parts: () => [box(0, 0), box(0, 20)] }, { counter: front, parts: () => [box(40, 0), box(0, 5), box(5, 20)] }]);
-    const at = (x: number, y: number, scale = 2) => counterAt(stands, { x, y }, { scale }, null);
+    keepSeen(stands, 2, [{ counter: back, at: back.at, parts: () => [box(0, 0), box(0, 20)] }, { counter: front, at: front.at, parts: () => [box(40, 0), box(0, 5), box(5, 20)] }]);
+    const at = (x: number, y: number, scale = 2) => counterAt(stands, { x, y }, { ...FLAT, scale, x: 0, y: 0 }, null);
     // The sign of the one at the back is above the models of the other one.
     expect(at(5, 7)).toBe(back);
     expect(at(5, 13)).toBe(front);
@@ -74,9 +76,28 @@ describe('a click on a counter', () => {
     expect(at(counter!.at.x, counter!.at.y, 1)).not.toBeNull();
   });
 
+  it('is found where it is seen when the world is bent', () => {
+    const { globe } = data;
+    const bounds: Rect = { x: 0, y: 0, width: 16_200, height: 7383, cover: true, most: 5, globe };
+    const view = { width: 1920, height: 1080 };
+    const camera = centerOn({ x: 8100, y: 3690 }, 0.15, bounds, view);
+    expect(camera.bend).toBeGreaterThan(0);
+    for (const at of [{ x: 8100, y: 3690 }, { x: 2300, y: 1200 }, { x: 14_300, y: 6000 }]) {
+      const stands = [{ ...one, at }];
+      const [counter] = stands.map((stand): Counter => ({ ...stand, parts: [stand] })) as [Counter];
+      // 24 pixels wide and 16 high, and always as large as that on the screen
+      keepSeen(stands, 0.15, [{ counter, at, parts: () => [{ x: at.x - 80, y: at.y - 160 / 3, width: 160, height: 320 / 3 }] }]);
+      const middle = toScreen(camera, at);
+      const found = (dx: number, dy: number) => counterAt(stands, toMap(camera, { x: middle.x + dx, y: middle.y + dy }), camera, null) === counter;
+      for (const [dx, dy] of [[0, 0], [13, 0], [-13, 0], [0, 9], [0, -9], [13, 9], [-13, -9]] as const) expect(found(dx, dy)).toBe(true);
+      // A dot is found as well, but not from this far.
+      for (const [dx, dy] of [[30, 0], [-30, 0], [0, 30], [0, -30]] as const) expect(found(dx, dy)).toBe(false);
+    }
+  });
+
   it('finds dots from far away, the own ones first', () => {
     const stands = [{ ...one, side: 'ussr', at: { x: 0, y: 0 } }, { ...other, side: 'germany', at: { x: 60, y: 0 } }];
-    const at = (x: number, player: string | null) => counterAt(stands, { x, y: 0 }, { scale: 0.1 }, player)?.side ?? null;
+    const at = (x: number, player: string | null) => counterAt(stands, { x, y: 0 }, { ...FLAT, scale: 0.1, x: 0, y: 0 }, player)?.side ?? null;
     expect(at(10, null)).toBe('ussr');
     expect(at(10, 'germany')).toBe('germany');
     expect(at(300, null)).toBeNull();
@@ -95,7 +116,7 @@ describe('the marks of battles', () => {
     return { ...some, key: `${i}`, province, next, fighting: true, at: shapes.provinces.get(province)!.center, units: Array.from({ length: 1 + (i * 7) % 11 }, () => some.units[0]!) };
   });
   const sceneAt = (scale: number, selected: string | null = null) => ({
-    state: { ...state, battles }, world, shapes, stands, player: 'germany', selected, chosen: new Set(), balances: new Map(places.map((id) => [id, 0.5])), camera: { x: 0, y: 0, scale },
+    state: { ...state, battles }, world, shapes, stands, player: 'germany', selected, chosen: new Set(), balances: new Map(places.map((id) => [id, 0.5])), camera: { ...FLAT, x: 0, y: 0, scale },
   }) as unknown as WorldScene;
 
   it.each([0.1, 0.2, 0.4, 0.6, 1])('do not cover each other at zoom %d', (scale) => {

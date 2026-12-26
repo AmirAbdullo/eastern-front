@@ -304,6 +304,29 @@ describe('the map on the graphics card', () => {
     expect(isLowered()).toBe(false);
   });
 
+  it('is a globe only while its picture shows, and only with everything that is done to the whole of it', async () => {
+    const map = glMap();
+    createGlMap.mockResolvedValueOnce(map).mockResolvedValue(null);
+    vi.resetModules();
+    const [{ createMapStage }, { setPreset }] = await Promise.all([import('./mapStage'), import('./graphics'), import('./guard')]);
+    const own = { ...canvas, before: (picture: { nextElementSibling: unknown }) => { picture.nextElementSibling = own; } } as unknown as HTMLCanvasElement;
+    const stage = createMapStage(own, () => {});
+    // The plain map, which the player sees at first, knows no globe. Whoever counted with one would find things in the wrong place.
+    stage.draw(scene, 0);
+    expect(stage.globe()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(stage.globe()).toBeUndefined();
+    // The first picture was still laid out flat, so another one has to follow.
+    expect(stage.draw(scene, 20)).toBe(true);
+    expect(stage.globe()).toEqual(presets.globe);
+    setPreset('low');
+    expect(stage.globe()).toBeUndefined();
+    setPreset('high');
+    expect(stage.globe()).toEqual(presets.globe);
+    map.lose();
+    expect(stage.globe()).toBeUndefined();
+  });
+
   it('stops asking a graphics card that never comes back', async () => {
     const map = glMap();
     createGlMap.mockResolvedValueOnce(map).mockResolvedValue(null);

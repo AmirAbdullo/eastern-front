@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import data from '../../data/graphics.json';
 import {
-  allowedScale, centerOn, mapBounds, openingCamera, pan, relax, runOn, toMap, toScreen, zoomAt, type Rect, type Spring,
+  allowedScale, beside, centerOn, flatten, holdAt, mapBounds, openingCamera, pan, relax, runOn, toMap, toScreen, zoomAt, type Rect, type Spring,
 } from './camera';
 
 const bounds = mapBounds({ cols: 20, rows: 15 });
@@ -56,6 +57,112 @@ describe('camera', () => {
     const camera = pan(openingCamera(bounds, narrow, center), 99999, -99999, bounds, narrow);
     expect(toScreen(camera, bounds).x).toBeLessThanOrEqual(narrow.width / 2);
     expect(toScreen(camera, { x: 0, y: bounds.y + bounds.height }).y).toBeGreaterThanOrEqual(narrow.height / 2);
+  });
+});
+
+describe('the world from far away', () => {
+  const { globe } = data;
+  const whole: Rect = { x: 0, y: 0, width: 16_200, height: 7383, cover: true, most: 5, globe };
+  const middle = { x: 8100, y: 3690 };
+  const views = [screen, { width: 1920, height: 1080 }, { width: 1280, height: 720 }, { width: 3440, height: 1440 }, { width: 3840, height: 2160 }, { width: 900, height: 1000 }];
+  /** Every scale that a map has, in steps of a thousandth. */
+  const scales = function* (view: { width: number; height: number }): Generator<number> {
+    for (let scale = allowedScale(0, whole, view); scale < 5; scale *= 1.001) yield scale;
+  };
+
+  it('is bent as much as it can be when it is farthest away, and flat close up', () => {
+    const least = allowedScale(0, whole, screen);
+    expect(least).toBeCloseTo((globe.height * 1440) / 7383);
+    const { bend, rim } = centerOn(middle, least, whole, screen);
+    expect(1 / bend).toBeCloseTo((globe.radius * Math.hypot(2560, 1440)) / 2);
+    expect(rim).toBe(1);
+    for (const scale of [least * globe.flat, 0.46, 0.8, 5]) expect(centerOn(middle, scale, whole, screen)).toMatchObject({ bend: 0, rim: 0 });
+  });
+
+  it('finds the way back from the screen to the map at any bend, and also from behind the horizon', () => {
+    for (const view of views) for (const scale of [1, 1.05, 1.2, 1.45, 1.7, 1.89, 1.8999999, 1.9, 3].map((times) => times * allowedScale(0, whole, view))) {
+      const camera = centerOn({ x: 7000, y: 3300 }, scale, whole, view);
+      for (const point of [middle, { x: 0, y: 0 }, { x: 16_200, y: 7383 }, { x: 16_200, y: 0 }, { x: 7000.001, y: 3300 }, { x: 9123.4, y: 3210.9 }, toMap(camera, { x: view.width / 2, y: view.height / 2 })]) {
+        const back = toMap(camera, toScreen(camera, point));
+        expect(Math.hypot(back.x - point.x, back.y - point.y)).toBeLessThan(1e-6);
+      }
+      for (const at of [{ x: 0, y: 0 }, { x: view.width, y: 0 }, { x: view.width, y: view.height }, { x: 400, y: 300 }]) {
+        const back = toScreen(camera, toMap(camera, at));
+        expect(Math.hypot(back.x - at.x, back.y - at.y)).toBeLessThan(1e-6);
+      }
+    }
+  });
+
+  it('flattens without a jump on the whole way down', () => {
+    for (const view of views) {
+      let before: { scale: number; bend: number; slope: number; spots: { x: number; y: number }[] } | null = null;
+      for (const scale of scales(view)) {
+        const camera = centerOn(middle, scale, whole, view);
+        // How far each corner of a frame around the middle is from where it would be on a flat map
+        const spots = [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.5 }, { x: 1, y: 1 }].map(({ x, y }) => {
+          const at = { x: x * view.width, y: y * view.height };
+          const open = flatten(camera, at);
+          return { x: open.x - at.x, y: open.y - at.y };
+        });
+        const slope: number = before ? (camera.bend - before.bend) / (scale - before.scale) : 0;
+        if (before) {
+          expect(camera.bend).toBeLessThanOrEqual(before.bend);
+          // A thousandth of the zoom moves the rim by about a pixel. This is what the bend adds, and it is less than that.
+          spots.forEach((spot, i) => expect(Math.hypot(spot.x - before!.spots[i]!.x, spot.y - before!.spots[i]!.y)).toBeLessThan(Math.hypot(view.width, view.height) / 4000));
+          // It neither begins nor ends with a kick.
+          if (before.slope !== 0) expect(Math.abs(slope - before.slope) * allowedScale(0, whole, view) * Math.hypot(view.width, view.height)).toBeLessThan(0.05);
+        }
+        before = { scale, bend: camera.bend, slope, spots };
+      }
+      expect(before!.bend).toBe(0);
+    }
+  });
+
+  it('keeps the point under the mouse while it zooms out of the bend and into it', () => {
+    for (const view of views) {
+      const at = { x: view.width * 0.7, y: view.height * 0.4 };
+      const least = allowedScale(0, whole, view);
+      // Close to the edge of the world the map cannot follow, so this one is in the middle of it.
+      const point = { x: 8600, y: 3500 };
+      let camera = holdAt(point, at, least * 2.4, whole, view);
+      for (const factor of [...Array<number>(40).fill(0.985), ...Array<number>(40).fill(1 / 0.985)]) {
+        camera = zoomAt(camera, factor, at, whole, view);
+        const spot = toScreen(camera, point);
+        expect(Math.hypot(spot.x - at.x, spot.y - at.y)).toBeLessThan(1e-6);
+      }
+      expect(camera.scale / least).toBeCloseTo(2.4);
+    }
+  });
+
+  it('never shows where the world ends to the left and right, and in the middle not where it ends above and below once it is high enough', () => {
+    for (const view of views) for (const scale of scales(view)) {
+      if (scale > 1) break;
+      for (const far of [-1e6, 1e6]) {
+        const camera = pan(centerOn(middle, scale, whole, view), far, far, whole, view);
+        const [left, right] = [toMap(camera, { x: 0, y: view.height / 2 }).x, toMap(camera, { x: view.width, y: view.height / 2 }).x];
+        expect(left).toBeGreaterThan(-1e-6);
+        expect(right).toBeLessThan(16_200 + 1e-6);
+        const [top, bottom] = [toMap(camera, { x: view.width / 2, y: 0 }).y, toMap(camera, { x: view.width / 2, y: view.height }).y];
+        // Either both ends show, or none.
+        expect(top > -1e-6 && bottom < 7383 + 1e-6 || Math.abs(top + bottom - 7383) < 1e-6).toBe(true);
+      }
+    }
+  });
+
+  it('can keep its haze without the bend', () => {
+    const plain: Rect = { ...whole, globe: { ...globe, bend: 0 } };
+    const camera = centerOn(middle, 0, plain, screen);
+    expect(centerOn(middle, allowedScale(0, plain, screen), plain, screen)).toMatchObject({ bend: 0, rim: 1 });
+    expect(camera.bend).toBe(0);
+  });
+
+  it('leaves what keeps its size on the screen as it is', () => {
+    const camera = centerOn(middle, allowedScale(0, whole, screen), whole, screen);
+    const thing = { x: 2000, y: 1200 };
+    const at = toScreen(camera, thing);
+    const point = beside(camera, toMap(camera, { x: at.x + 12, y: at.y - 5 }), thing);
+    expect((point.x - thing.x) * camera.scale).toBeCloseTo(12, 6);
+    expect((point.y - thing.y) * camera.scale).toBeCloseTo(-5, 6);
   });
 });
 

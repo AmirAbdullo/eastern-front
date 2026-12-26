@@ -4,6 +4,7 @@ import { createCampaign } from '../../core/campaign/world';
 import { shapesOf } from '../../screens/shapes';
 import { worldOf } from '../../screens/worlds';
 import type { Point } from '../../core/hex';
+import { FLAT } from '../camera';
 import { meet } from '../layer';
 import { outlineOf } from '../pieces';
 import { standsOf, type Stand } from '../stands';
@@ -48,7 +49,7 @@ function look(army: Point | null): (what: string) => Point | null {
   const stands = army ? [{ ...some, province: 'none', next: 'none', at: { x: place.x + army.x, y: place.y + army.y } }] : [];
   const scene = {
     state: { ...state, groups: [], training: [], battles: {}, factories: { [CITY]: 2 } }, world, shapes, stands, view, player: 'germany',
-    camera: { scale: 1, x: view.width / 2 - place.x, y: view.height / 2 - place.y }, selected: null, chosen: new Set(), balances: new Map(),
+    camera: { ...FLAT, scale: 1, x: view.width / 2 - place.x, y: view.height / 2 - place.y }, selected: null, chosen: new Set(), balances: new Map(),
   } as unknown as WorldScene;
   createNames(bakery).update(scene, { resolution: 1, still: true, now: 0, graphics: { formations: false } } as FrameInfo);
   const near = written.map(({ key, x, y }) => ({ key, x: x - view.width / 2, y: y - view.height / 2 })).filter(({ x, y }) => Math.hypot(x, y) < 51);

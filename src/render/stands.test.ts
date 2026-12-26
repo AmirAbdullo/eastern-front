@@ -3,6 +3,7 @@ import { createCampaign, provinceDef } from '../core/campaign/world';
 import { loadMap } from '../../data/map';
 import { shapesOf } from '../screens/shapes';
 import { worldOf } from '../screens/worlds';
+import { FLAT } from './camera';
 import { evened, marchesOf } from './plans';
 import { gather, pieceSize, standsOf, type Counter } from './stands';
 import type { WorldScene } from './worldView';
@@ -87,7 +88,7 @@ describe('marches', () => {
     return ids;
   };
   const sceneOf = (list: typeof stands, chosen: readonly string[], scale: number) =>
-    ({ shapes, stands: list, player: 'germany', chosen: new Set(chosen), camera: { x: 0, y: 0, scale } }) as unknown as WorldScene;
+    ({ shapes, stands: list, player: 'germany', chosen: new Set(chosen), camera: { ...FLAT, x: 0, y: 0, scale } }) as unknown as WorldScene;
 
   it('are one arrow for all who go the same way', () => {
     const marches = marchesOf(sceneOf(walk(way('berlin', 8), 5), [], 0.6), false);
