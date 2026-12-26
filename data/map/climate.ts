@@ -66,10 +66,12 @@ export function yearlyAt([anyLon, lat]: LonLat): Yearly {
   const east = 0.6 * Math.max(asia, america);
   // Cold air stays in the plains around the lower Danube, behind the Carpathians.
   const danube = 3 * bell(lon, 26, 6) * bell(lat, 45, 2.6);
-  const mean = 27.5 - 0.0073 * lat ** 2 + 4 * west + 6 * north - 7 * east - danube;
+  // The winter wind from Siberia crosses to Hokkaido and Kamchatka, which have snow for months at the latitude of Florence.
+  const japan = smoothstep(35, 43, lat) * smoothstep(136, 141, lon) * (1 - smoothstep(165, 180, lon));
+  const mean = 27.5 - 0.0073 * lat ** 2 + 4 * west + 6 * north - 7 * east - danube - 2.5 * japan;
   return {
     mean,
-    swing: lat * (0.1 + 0.26 * far) + 4 * east,
+    swing: lat * (0.1 + 0.26 * far) + 4 * east + 3 * japan,
     // Deep inside the land, and wherever the winter is long
     mud: Math.max(smoothstep(0.3, 0.6, far), 1 - smoothstep(3, 6, mean)),
   };

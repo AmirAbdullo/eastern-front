@@ -52,6 +52,15 @@ describe('the climate', () => {
     for (const place of [[0, 51.5, 20], [2.3, 48.9, 40], [12.5, 41.9, 30], [31.2, 30, 30]] as const) expect(most(place)).toBe(0);
   });
 
+  it('has a long winter in Sapporo, a short one in Aomori, and none in Tokyo', () => {
+    const [sapporo, aomori, tokyo] = ([[141.35, 43.06, 20], [140.7, 40.8, 10], [139.7, 35.7, 20]] as const).map((place) => daysWith('snow', place));
+    isNear(sapporo![0]!, '12-07');
+    isNear(sapporo!.at(-1)!, '03-25');
+    expect(aomori!.length).toBeGreaterThan(14);
+    expect(aomori!.length).toBeLessThan(sapporo!.length - 30);
+    expect(tokyo).toEqual([]);
+  });
+
   it('turns the seasons around south of the equator, and is the same on both edges of the map', () => {
     expect(climateAt(151, -33.9, 0, day('01-20')).degrees).toBeGreaterThan(climateAt(151, -33.9, 0, day('07-20')).degrees + 8);
     expect(yearlyAt([-170, 65])).toEqual(yearlyAt([190, 65]));
