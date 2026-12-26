@@ -68,7 +68,7 @@ export function createRelief(renderer: Renderer, { heights }: Pictures): Relief 
   return {
     source: picture.source,
     get ready() { return shown * shown * (3 - 2 * shown); },
-    step({ graphics: { pictures, shadows }, timing, passed, still }) {
+    step({ graphics: { pictures, shadows }, passed, still }) {
       const wanted = pictures === 'half' ? 2048 : 4096;
       // It shows how the land lies as well, so it is baked without shadows, too. But a large one only for them.
       if (size < wanted && (size === 0 || shadows)) {
@@ -76,7 +76,8 @@ export function createRelief(renderer: Renderer, { heights }: Pictures): Relief 
         [size, done, shown] = [wanted, 0, 0];
       }
       if (done < STRIPS) {
-        timing.measure('field', () => bake(done));
+        // Not measured: it happens once, and the guard would count it as a part of every picture.
+        bake(done);
         done++;
         return true;
       }

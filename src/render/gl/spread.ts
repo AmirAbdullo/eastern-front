@@ -37,7 +37,7 @@ export function spreadOver({ points, step, has }: Room, width: number, height: n
     const far = ({ x, y }: Point): number => (x - mx) ** 2 + (y - my) ** 2;
     const spot = field.toSorted((a, b) => far(a) - far(b)).find(fits);
     // Two names close to each other would look like a mistake.
-    if (spot && found.every(({ x, y }) => Math.abs(x - spot.x) > width * 1.3 || Math.abs(y - spot.y) > FIELD.y * 0.5)) found.push(spot);
+    if (spot && found.every(({ x, y }) => Math.abs(x - spot.x) > Math.max(width * 1.3, FIELD.x * 0.5) || Math.abs(y - spot.y) > FIELD.y * 0.5)) found.push(spot);
   }
   return found;
 }

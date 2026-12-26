@@ -250,7 +250,7 @@ export function createNames(bakery: Bakery): Names {
         for (const sprite of container.children) {
           const { size, instead } = written.get(sprite)!;
           const pixels = size * scale;
-          const turn = instead === undefined ? 1 : smooth(75, 170, instead * scale);
+          const turn = instead === undefined ? 1 : smooth(110, 170, instead * scale);
           sprite.alpha = smooth(6.5, 11, pixels) * (1 - smooth(75, 170, pixels)) * most * turn;
           sprite.visible = sprite.alpha > 0.01;
         }

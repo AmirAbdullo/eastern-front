@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import presets from '../../data/graphics.json';
 import limits from '../../data/guard.json';
 import type { Pass } from './gl/timing';
-import { ease, foundCard, graphics, inUse, isEased, setPart, setPreset, type Quality } from './graphics';
-import { createGuard, type Guard, type Seen } from './guard';
+import { ease, foundCard, graphics, inUse, isEased, setPart, setPreset, stepDown, type Quality } from './graphics';
+import { createGuard, type Guard, type Seen, type Verdict } from './guard';
 
 const FRAME = 1000 / 60;
 
@@ -26,16 +26,17 @@ function computer() {
     guard,
     get now() { return now; },
     /** For so many seconds. Returns after how many of them the guard spoke up. */
-    run(seconds: number, turn: (frame: number) => Turn, heard: () => void = () => {}): number[] {
+    run(seconds: number, turn: (frame: number) => Turn, heard: (verdict: Verdict) => void = () => {}): number[] {
       const start = now;
       const said: number[] = [];
       while (now < start + seconds * 1000) {
         const { gap = FRAME, card = null, seen } = turn(frame++);
         now += gap;
         const times = new Map<Pass, number>(card === null ? [] : [['surface', card * 0.75], ['composite', card * 0.25]]);
-        if (!guard.saw({ now, follows: true, wanted: FRAME, work: 3, busy: 4, loading: false, ...seen }, () => times)) continue;
+        const verdict = guard.saw({ now, follows: true, wanted: FRAME, work: 3, busy: 4, loading: false, ...seen }, () => times);
+        if (verdict === 'fine') continue;
         said.push((now - start) / 1000);
-        heard();
+        heard(verdict);
       }
       return said;
     },
@@ -88,6 +89,18 @@ describe('the guard, with a card that says how long it takes', () => {
   it('leaves out frames of a map at rest, and the first ones after it, when the card is still waking up', () => {
     expect(computer().run(120, () => ({ gap: 2 * FRAME, card: 25, seen: { follows: false } }))).toEqual([]);
     expect(computer().run(120, (frame) => ({ card: 25, seen: { follows: frame % limits.warm !== 0 } }))).toEqual([]);
+  });
+
+  it('says when the card is so slow that small steps would not help', () => {
+    const verdictOf = (turn: Turn): Verdict | undefined => {
+      const all: Verdict[] = [];
+      computer().run(30, () => turn, (verdict) => all.push(verdict));
+      return all[0];
+    };
+    expect([verdictOf({ card: 2.4 * AT_MOST }), verdictOf({ card: 2.6 * AT_MOST })]).toEqual(['slow', 'far']);
+    expect([verdictOf({ gap: 2.4 * limits.gap }), verdictOf({ gap: 2.6 * limits.gap })]).toEqual(['slow', 'far']);
+    // Whoever wants 30 pictures has more patience here as well.
+    expect(verdictOf({ gap: 60, card: 2.6 * AT_MOST, seen: { wanted: 2 * FRAME } })).toBe('slow');
   });
 
   it('takes no number that is none', () => {
@@ -167,15 +180,19 @@ describe('the guard and the settings', () => {
     return share[inUse()] * (0.3 + 0.7 * (ground / full)) * (msaa < presets[inUse()].msaa ? 0.9 : 1);
   }
 
+  /** After how many seconds the lowest preset came, if it did. */
+  let lowAfter: number | null = null;
   /** An hour with a card that takes so many milliseconds for "high". Returns the work after each step. */
   function hour(high: number, says: boolean, wave = 0): number[] {
+    lowAfter = null;
     const steps = [work(graphics())];
     const one = computer();
     one.run(3600, (frame) => {
       const card = work(graphics()) * high * (1 + wave * Math.sin(frame / 700));
       return { gap: Math.ceil(card / FRAME) * FRAME, card: says ? card : null };
-    }, () => {
-      if (!ease()) return;
+    }, (verdict) => {
+      if (!(verdict === 'far' && stepDown()) && !ease()) return;
+      if (inUse() === 'low') lowAfter ??= one.now / 1000;
       steps.push(work(graphics()));
       one.guard.settle(one.now);
     });
@@ -203,9 +220,10 @@ describe('the guard and the settings', () => {
 
   it('end at the lowest preset with a card that is hopeless', () => {
     foundCard('NVIDIA GeForce RTX 3060', pixels);
-    // Three small steps, and three presets
-    expect(hour(500, true)).toHaveLength(7);
+    // First the three presets, because each of them helps more than all small steps together. Then sharpness: "low" has no smooth edges to lose
+    expect(hour(500, true)).toHaveLength(6);
     expect(inUse()).toBe('low');
+    expect(lowAfter).toBeLessThan(45);
     expect(ease()).toBe(false);
   });
 });

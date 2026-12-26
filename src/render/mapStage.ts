@@ -25,7 +25,7 @@ let loading = false;
 let settings: () => Pick<Quality, 'fps' | 'idle'> = () => ({ fps: 0, idle: 30 });
 /** Watches whether the graphics card keeps up, and what to do when it does not. Both come with the map. */
 let guard: Guard | null = null;
-let relieve: (advise?: () => void) => void = () => {};
+let relieve: (isFar: boolean, advise?: () => void) => void = () => {};
 /** The player has heard that another preset would be faster. Once is enough, until the page closes. */
 let advised = false;
 /** A second has 60 pictures at least, if nobody wants fewer. */
@@ -79,10 +79,13 @@ function load(scene: WorldScene): void {
       shared = map;
       settings = graphics;
       const watch = guard = createGuard();
-      relieve = (advise) => {
+      relieve = (isFar, advise) => {
         // What the player picked stays as it is. They only hear that it could be faster.
-        if (picked().preset === 'auto') ease();
-        else if (advise && !advised && hasLower()) {
+        if (picked().preset === 'auto') {
+          // Small steps would leave a very slow card with a slide show for a minute.
+          if (!isFar || !stepDown()) ease();
+        } else if (advise && !advised && hasLower() && !document.querySelector('dialog[open]')) {
+          // Nobody would see it behind an open window, and it only comes once.
           advised = true;
           advise();
         }
@@ -248,10 +251,13 @@ export function createMapStage(canvas: HTMLCanvasElement, redraw: () => void, sa
       const follows = goesOn && !isNew && idleAt === null;
       // On a screen with 75 Hz, a limit of 60 leaves out every second picture. That is not the card's fault either.
       const wanted = Math.max(SMOOTH, fps === 0 ? 0 : 1000 / fps, apart === 1 ? 0 : (apart * 1000) / beat.count(1000));
-      const seen = { now, follows, wanted, work: done - began, busy: done - now, loading: shared.isLoading() };
+      // In a window that is not in front, another program may keep the card busy. That says nothing about the map.
+      const isAway = !document.hasFocus();
+      const seen = { now, follows, wanted, work: done - began, busy: done - now, loading: shared.isLoading() || isAway };
       // While time runs, the clock asks for every frame, also when the map itself would not.
       [goesOn, isNew, idleAt] = [more || !still || scene.when.running, false, null];
-      if (guard?.saw(seen, shared.times)) relieve(advise);
+      const verdict = guard?.saw(seen, shared.times) ?? 'fine';
+      if (verdict !== 'fine') relieve(verdict === 'far', advise);
       if (more) return true;
       if (still) return false;
       // While nothing happens, the sea still moves, but not at the full rate of the screen.

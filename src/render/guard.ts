@@ -10,7 +10,8 @@ import type { Pass } from './gl/timing';
  * The numbers, in milliseconds: `calm` is how long a map that just opened is left alone, `settle` the same after a change, and
  * `asleep` a gap that no slow card makes, but a hidden tab does. A `window` is judged as a whole. `card` is the most that the card
  * may take, `gap` the most between two pictures where it does not say, and `draw` how long our own drawing may take before the
- * processor is to blame. `warm` is a number of frames: so long the card needs to wake up, and so old its answers can be.
+ * processor is to blame. At `hopeless` times these, small steps would not help. `warm` is a number of frames: so long the card needs to wake up, and so old its answers can be,
+ * but never longer than `warmAtMost`, because a very slow card would take half a minute for them.
  */
 
 /** One picture of the map that was just drawn. */
@@ -28,13 +29,16 @@ export interface Seen {
   readonly loading: boolean;
 }
 
+/** How the graphics card did for a while: "far" is so slow that it takes a much plainer map. */
+export type Verdict = 'fine' | 'slow' | 'far';
+
 export interface Guard {
   /** Another map opened, so that much is new for the graphics card. */
   open(now: number): void;
   /** The settings changed, and what was seen before them says nothing any more. */
   settle(now: number): void;
-  /** Once for each picture. `times` are those of the graphics card, empty if it does not say. Returns true when it has been too slow for a while. */
-  saw(seen: Seen, times: () => ReadonlyMap<Pass, number>): boolean;
+  /** Once for each picture. `times` are those of the graphics card, empty if it does not say. Anything but "fine" only comes after a while. */
+  saw(seen: Seen, times: () => ReadonlyMap<Pass, number>): Verdict;
 }
 
 /** The limits are meant for so many milliseconds between two pictures. Whoever wants fewer pictures gives the card more time. */
@@ -53,6 +57,8 @@ export function createGuard(): Guard {
   let last = -Infinity;
   /** How many pictures have followed each other at once. */
   let row = 0;
+  /** When the first of them came. */
+  let rowFrom = -Infinity;
   /** Windows in a row that were too slow. */
   let bad = 0;
   /** The window that is being filled. */
@@ -70,14 +76,19 @@ export function createGuard(): Guard {
   }
 
   /** Most slow frames are a quarter of all or more, and a single hitch is not. So everything is about the slowest quarter. */
-  function isSlow(wanted: number): boolean {
+  function judge(wanted: number): Verdict {
     const gap = at(0.75, frames.map((frame) => frame.gap));
     const patience = wanted / FRAME;
     // A card with little to do clocks down and takes longer. So when it is not busy for a good part of the time, it is not to blame.
-    if (cards.length > 0) return at(0.5, cards) > Math.max(limits.card * patience, gap * limits.cardShare);
+    if (cards.length > 0) {
+      const card = at(0.5, cards);
+      if (card <= Math.max(limits.card * patience, gap * limits.cardShare)) return 'fine';
+      return card > limits.card * patience * limits.hopeless ? 'far' : 'slow';
+    }
     const busy = at(0.75, frames.map((frame) => frame.busy));
     const work = at(0.75, frames.map((frame) => frame.work));
-    return gap > limits.gap * patience && work < limits.draw && busy < gap * limits.busyShare;
+    if (gap <= limits.gap * patience || work >= limits.draw || busy >= gap * limits.busyShare) return 'fine';
+    return gap > limits.gap * patience * limits.hopeless ? 'far' : 'slow';
   }
 
   return {
@@ -87,24 +98,26 @@ export function createGuard(): Guard {
       const gap = now - last;
       last = now;
       if (loading || (follows && gap > limits.asleep)) {
-        row = 0;
+        [row, rowFrom] = [0, now];
         rest(Math.max(now + limits.settle, quiet));
-        return false;
+        return 'fine';
       }
-      row = follows ? row + 1 : 0;
-      if (now < quiet || row <= limits.warm) return false;
+      if (follows) row++;
+      else [row, rowFrom] = [0, now];
+      if (now < quiet || (row <= limits.warm && now - rowFrom < limits.warmAtMost)) return 'fine';
       if (frames.length % ASK_EVERY === 0) {
         const card = [...times().values()].reduce((sum, time) => sum + time, 0);
         if (card > 0 && Number.isFinite(card)) cards.push(card);
       }
       frames.push({ gap, work, busy });
       length += gap;
-      if (length < limits.window || frames.length < limits.leastFrames) return false;
-      bad = isSlow(wanted) ? bad + 1 : 0;
+      if (length < limits.window || frames.length < limits.leastFrames) return 'fine';
+      const verdict = judge(wanted);
+      bad = verdict === 'fine' ? 0 : bad + 1;
       empty();
-      if (bad < limits.badWindows) return false;
+      if (bad < limits.badWindows) return 'fine';
       bad = 0;
-      return true;
+      return verdict;
     },
   };
 }

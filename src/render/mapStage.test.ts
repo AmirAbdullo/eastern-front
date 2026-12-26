@@ -17,6 +17,14 @@ const canvas = {
   offsetParent: {}, width: 100, height: 100, classList: { add: () => {}, remove: () => {} }, before: () => {},
   getContext: () => ({ setTransform: () => {}, clearRect: () => {} }),
 } as unknown as HTMLCanvasElement;
+/** The page, as far as somebody asks whether it is in front and whether a window is open in it. */
+let [inFront, dialog] = [true, false];
+const page = { hasFocus: () => inFront, querySelector: () => (dialog ? {} : null) };
+beforeEach(() => {
+  [inFront, dialog] = [true, false];
+  vi.stubGlobal('document', page);
+});
+
 const scene = { view: { width: 100, height: 100 }, when: { running: false } } as WorldScene;
 
 /** A map that needs some steps before it can show. */
@@ -149,6 +157,17 @@ describe('frames that are left out', () => {
       expect(await after(20, { change: ({ setPreset }) => setPreset('low') })).toEqual({ eased: false, preset: 'low', advised: 0 });
     });
 
+    it('goes down by whole presets when the card is far too slow', async () => {
+      expect(await after(60)).toEqual({ eased: false, preset: 'medium', advised: 0 });
+    });
+
+    it('says nothing about a card that another window keeps busy, and does not talk behind an open window', async () => {
+      inFront = false;
+      expect(await after(20)).toEqual({ eased: false, preset: 'ultra', advised: 0 });
+      [inFront, dialog] = [true, true];
+      expect(await after(20, { change: ({ setPreset }) => setPreset('high') })).toEqual({ eased: false, preset: 'high', advised: 0 });
+    });
+
     it('is left alone while the map rests, and has more time when the player wants fewer pictures', async () => {
       expect((await after(20, { more: false, hertz: 144 })).eased).toBe(false);
       // At 60 Hz "ultra" shows the sea in every frame, so the card never rests.
@@ -276,7 +295,7 @@ describe('the map on the graphics card', () => {
   });
 
   it('keeps what was taken away from a slow card when that is lost, and leaves the next map alone at first', async () => {
-    const slow = () => ({ ...glMap(), draw: vi.fn(() => true), times: () => new Map([['surface', 40]]) });
+    const slow = () => ({ ...glMap(), draw: vi.fn(() => true), times: () => new Map([['surface', 30]]) });
     const [first, second] = [slow(), slow()];
     createGlMap.mockResolvedValueOnce(first).mockResolvedValue(second);
     vi.resetModules();

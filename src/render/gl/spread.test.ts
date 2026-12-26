@@ -32,7 +32,10 @@ describe('a name that is repeated over a very large country', () => {
 
   it('never stands next to itself', () => {
     // The land is on both sides of the line between two fields, so both would put their names close to it.
-    const spots = spreadOver(landOf(3800, 1300, ({ x }) => x < 1100 || x > 2700), 700, 70);
-    for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) expect(Math.abs(a.x - b.x) > 910 || Math.abs(a.y - b.y) > 475).toBe(true);
+    for (const width of [255, 700]) {
+      const spots = spreadOver(landOf(3800, 1300, ({ x }) => x < 800 || x > 1800), width, 70);
+      expect(spots.length).toBeGreaterThan(0);
+      for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) expect(Math.abs(a.x - b.x) > Math.max(width * 1.3, 650) || Math.abs(a.y - b.y) > 475).toBe(true);
+    }
   });
 });
