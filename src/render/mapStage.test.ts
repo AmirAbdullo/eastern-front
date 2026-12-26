@@ -17,7 +17,7 @@ const canvas = {
   offsetParent: {}, width: 100, height: 100, classList: { add: () => {}, remove: () => {} }, before: () => {},
   getContext: () => ({ setTransform: () => {}, clearRect: () => {} }),
 } as unknown as HTMLCanvasElement;
-const scene = { view: { width: 100, height: 100 } } as WorldScene;
+const scene = { view: { width: 100, height: 100 }, when: { running: false } } as WorldScene;
 
 /** A map that needs some steps before it can show. */
 function glMap(steps = 0) {
@@ -27,6 +27,8 @@ function glMap(steps = 0) {
     prepare: () => steps-- <= 0,
     draw: vi.fn(() => false),
     renew: () => {},
+    times: (): ReadonlyMap<string, number> => new Map(),
+    isLoading: () => false,
     setQuality: vi.fn(),
     whenLost: (callback: () => void) => { lose = callback; },
     lose: () => lose(),
@@ -37,7 +39,7 @@ function glMap(steps = 0) {
 async function open(say?: (empty: boolean) => void) {
   vi.resetModules();
   // The settings are fetched for real, and no clock here waits for that.
-  const [{ createMapStage }] = await Promise.all([import('./mapStage'), import('./graphics')]);
+  const [{ createMapStage }] = await Promise.all([import('./mapStage'), import('./graphics'), import('./guard')]);
   const stage = createMapStage(canvas, () => queueMicrotask(() => stage.draw(scene, 0)), say);
   stage.draw(scene, 0);
   await vi.advanceTimersByTimeAsync(10);
@@ -55,13 +57,13 @@ describe('frames that are left out', () => {
   });
 
   /** A screen that shows so many pictures a second. Returns in which of its frames the map was drawn, after the first ones. */
-  async function drawnOn(hertz: number, frames: number, more: boolean, change: (graphics: typeof import('./graphics')) => void = () => {}): Promise<number[]> {
+  async function drawnOn(hertz: number, frames: number, more: boolean, change: (graphics: typeof import('./graphics')) => void = () => {}, other: { map?: object; advise?: () => void } = {}): Promise<number[]> {
     vi.resetModules();
     let asked: FrameRequestCallback[] = [];
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => asked.push(callback));
-    const map = { ...glMap(), draw: vi.fn(() => more) };
+    const map = { ...glMap(), draw: vi.fn(() => more), ...other.map };
     createGlMap.mockResolvedValue(map);
-    const [{ createMapStage }, graphics] = await Promise.all([import('./mapStage'), import('./graphics')]);
+    const [{ createMapStage }, graphics] = await Promise.all([import('./mapStage'), import('./graphics'), import('./guard')]);
     change(graphics);
     // As the screens do it: at most one drawing for each frame.
     let waiting = false;
@@ -74,7 +76,7 @@ describe('frames that are left out', () => {
       });
     };
     const own = { ...canvas, before: (picture: { nextElementSibling: unknown }) => { picture.nextElementSibling = own; } } as unknown as HTMLCanvasElement;
-    const stage = createMapStage(own, redraw);
+    const stage = createMapStage(own, redraw, undefined, other.advise);
     redraw();
     const drawn: number[] = [];
     let before = 0;
@@ -119,6 +121,44 @@ describe('frames that are left out', () => {
 
   it('draws the sea of the highest preset more often', async () => {
     expect(gaps(await drawnOn(180, 60, false, ({ setPreset }) => setPreset('ultra')))).toEqual([3]);
+  });
+
+  describe('and a graphics card that is too slow', () => {
+    type Settings = typeof import('./graphics');
+    /** Twenty seconds with a card that takes so long. Returns the settings after them, and how often the player was told. */
+    async function after(card: number, { more = true, hertz = 60, change = () => {} }: { more?: boolean; hertz?: number; change?: (settings: Settings) => void } = {}) {
+      let settings!: Settings;
+      const advise = vi.fn();
+      const choose = (one: Settings): void => {
+        settings = one;
+        one.foundCard('NVIDIA GeForce RTX 3060', 2_100_000);
+        change(one);
+      };
+      await drawnOn(hertz, 20 * hertz, more, choose, { map: { times: () => new Map([['surface', card]]) }, advise });
+      return { eased: settings.isEased(), preset: settings.inUse(), advised: advise.mock.calls.length };
+    }
+
+    it('gets less to do when the settings are automatic', async () => {
+      expect(await after(20)).toEqual({ eased: true, preset: 'ultra', advised: 0 });
+      expect(await after(10)).toEqual({ eased: false, preset: 'ultra', advised: 0 });
+    });
+
+    it('keeps the preset that the player picked, who hears of it once', async () => {
+      expect(await after(20, { change: ({ setPreset }) => setPreset('high') })).toEqual({ eased: false, preset: 'high', advised: 1 });
+      // There is nothing better to pick.
+      expect(await after(20, { change: ({ setPreset }) => setPreset('low') })).toEqual({ eased: false, preset: 'low', advised: 0 });
+    });
+
+    it('is left alone while the map rests, and has more time when the player wants fewer pictures', async () => {
+      expect((await after(20, { more: false, hertz: 144 })).eased).toBe(false);
+      // At 60 Hz "ultra" shows the sea in every frame, so the card never rests.
+      expect((await after(20, { more: false })).eased).toBe(true);
+      const limit = (fps: 30 | 60) => ({ setPart }: Settings) => setPart('fps', fps);
+      expect((await after(20, { change: limit(30) })).eased).toBe(false);
+      expect((await after(35, { change: limit(30) })).eased).toBe(true);
+      // 37 pictures a second are all that this screen can show without going over the limit.
+      expect((await after(20, { hertz: 75, change: limit(60) })).eased).toBe(false);
+    });
   });
 });
 
@@ -233,6 +273,35 @@ describe('the map on the graphics card', () => {
     await vi.advanceTimersByTimeAsync(5100);
     expect(third.setQuality).toHaveBeenLastCalledWith(presets.high);
     expect(first.setQuality).toHaveBeenCalledTimes(heard);
+  });
+
+  it('keeps what was taken away from a slow card when that is lost, and leaves the next map alone at first', async () => {
+    const slow = () => ({ ...glMap(), draw: vi.fn(() => true), times: () => new Map([['surface', 40]]) });
+    const [first, second] = [slow(), slow()];
+    createGlMap.mockResolvedValueOnce(first).mockResolvedValue(second);
+    vi.resetModules();
+    const [{ createMapStage }, { graphics, isLowered }] = await Promise.all([import('./mapStage'), import('./graphics'), import('./guard')]);
+    const own = { ...canvas, before: (picture: { nextElementSibling: unknown }) => { picture.nextElementSibling = own; } } as unknown as HTMLCanvasElement;
+    const stage = createMapStage(own, () => {});
+    const play = async (seconds: number) => {
+      for (let i = 0; i < seconds * 50; i++) {
+        stage.draw(scene, performance.now());
+        await vi.advanceTimersByTimeAsync(20);
+      }
+    };
+    await play(16);
+    const eased = graphics();
+    expect(eased.scale).toBeLessThan(presets.medium.scale);
+    first.lose();
+    await play(2);
+    expect(createGlMap).toHaveBeenCalledTimes(2);
+    expect(second.setQuality).toHaveBeenLastCalledWith(eased);
+    await play(11);
+    expect(graphics()).toBe(eased);
+    await play(5);
+    expect(graphics()).not.toBe(eased);
+    // The card was lost only once, so that alone took no preset away.
+    expect(isLowered()).toBe(false);
   });
 
   it('stops asking a graphics card that never comes back', async () => {

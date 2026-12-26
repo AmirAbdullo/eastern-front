@@ -1,10 +1,11 @@
 import presets from '../../data/graphics.json';
+import guard from '../../data/guard.json';
 import { storage } from '../storage';
 
 /*
  * How much the graphics card is asked to do. Here is what the settings, the menu, the check of the graphics card and the
- * guard over the frame rate have in common. (Package E. So far the preset comes from the name of the graphics card alone.) It
- * loads with the map or with the open menu: nothing on the start screen may import it.
+ * guard over the frame rate have in common. (Package E. The preset comes from the name of the graphics card alone, and render/guard.ts
+ * says when that was too much for it.) It loads with the map or with the open menu: nothing on the start screen may import it.
  */
 
 /** What a preset consists of. The numbers are in data/graphics.json. Section 2.7 of docs/graphics-plan.md says who acts on each. */
@@ -62,6 +63,15 @@ const LARGE = 5_000_000;
 let [card, pixels] = ['', 0];
 /** How many presets lower than chosen, because the graphics card could not do it. Forgotten when the page closes. */
 let lowered = 0;
+/**
+ * What goes before a whole preset does, when the card is only a little too slow: some of the sharpness of the ground, then its
+ * smooth edges. `eased` is how many of these are gone, and is forgotten like `lowered`.
+ */
+const eases: readonly ((quality: Quality) => Own)[] = [
+  ...guard.sharpness.map((share) => (quality: Quality) => sharper(quality, share)),
+  (quality) => ({ ...sharper(quality, guard.sharpness.at(-1)!), msaa: 0 }),
+];
+let eased = 0;
 let [preset, own] = stored();
 let now = workOut();
 const listeners = new Set<(next: Quality) => void>();
@@ -78,8 +88,15 @@ function stored(): ['auto' | Preset, Own] {
   }
 }
 
+/** The ground with this share of its sharpness. Both, because on a large screen the most pixels are what counts. */
+function sharper({ scale, mostPixels }: Quality, share: number): Own {
+  // Whoever has set the resolution themselves wants exactly that.
+  return own.scale !== undefined || own.mostPixels !== undefined ? {} : { scale: scale * share, mostPixels: mostPixels * share ** 2 };
+}
+
 function workOut(): Quality {
-  return Object.freeze({ ...(presets[inUse()] as Quality), ...own });
+  const base = presets[inUse()] as Quality;
+  return Object.freeze({ ...base, ...eases[eased - 1]?.(base), ...own });
 }
 
 /** Tells whoever listens, if anything is different at all. */
@@ -91,7 +108,7 @@ function refresh(): void {
 }
 
 function keep(): void {
-  lowered = 0;
+  [lowered, eased] = [0, 0];
   try {
     storage.setItem(KEY, JSON.stringify({ v: 1, preset, own }));
   } catch {
@@ -150,6 +167,12 @@ export function inUse(): Preset {
 /** Whether the graphics card could not do what was picked, so that the game went lower. */
 export const isLowered = (): boolean => lowered > 0;
 
+/** Whether the card was too slow, so that the ground is less sharp than the preset says. */
+export const isEased = (): boolean => eased > 0;
+
+/** Whether there is a preset that asks for less. */
+export const hasLower = (): boolean => inUse() !== order[0];
+
 /** The map tells the name of the graphics card, and how many pixels the screen has, before it asks for `graphics()`. */
 export function foundCard(name: string, screenPixels: number): void {
   [card, pixels] = [name, screenPixels];
@@ -188,10 +211,24 @@ export function setSharpness(share: number): void {
  * picks something, and what they changed themselves stays. Returns false when there is nothing lower.
  */
 export function stepDown(): boolean {
-  if (inUse() === order[0]) return false;
+  if (!hasLower()) return false;
   lowered++;
   refresh();
   return true;
+}
+
+/**
+ * The smallest step down that changes anything, because the card is too slow: first the sharpness, and then a preset. It lasts as
+ * long as `stepDown`, and there is no way up: what a finer picture costs, only trying it would tell. Returns false when nothing is left.
+ */
+export function ease(): boolean {
+  const before = now;
+  while (eased < eases.length) {
+    eased++;
+    refresh();
+    if (now !== before) return true;
+  }
+  return stepDown();
 }
 
 /** Calls whenever `graphics()` is another object. Returns what ends that. */

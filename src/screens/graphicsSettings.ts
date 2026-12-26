@@ -1,16 +1,10 @@
 import {
-  found, foundCard, graphics, inUse, isLowered, picked, plainName, setPart, setPreset, setSharpness, sharpness, whenGraphicsChange, type Preset, type Quality,
+  found, foundCard, graphics, inUse, isEased, isLowered, picked, plainName, setPart, setPreset, setSharpness, sharpness, whenGraphicsChange, type Preset, type Quality,
 } from '../render/graphics';
-import { element, part, showSwitch } from '../render/parts';
+import { part, showSwitch } from '../render/parts';
 import { t } from '../text';
 
 /* The part of the settings about the graphics. It loads when the settings open for the first time, see settings.ts. */
-
-/**
- * What the map does not draw yet, or draws anyway. It can be set and is kept, and says "soon" beside it. Whoever builds one of
- * them takes it out here, in the same commit. When the list is empty, the note below goes away by itself.
- */
-const SOON: readonly (keyof Quality)[] = [];
 
 const section = part(document.querySelector<HTMLElement>('#settings')!, 'graphics-settings');
 const cardFound = part(section, 'card-found');
@@ -24,13 +18,6 @@ const slider = section.querySelector<HTMLInputElement>('[data-action=set-sharpne
 
 type Lever = 'shadows' | 'water' | 'clouds' | 'post';
 const partOf = (node: HTMLElement) => node.dataset.part as Lever;
-
-for (const key of SOON) {
-  // Beside the name, so that it is read out together with it
-  const spot = section.querySelector(`[data-part=${key}] [data-text], .slider:has([data-part=${key}]) [data-text]`)!;
-  spot.after(' ', element('span', 'soon', t('graphics.soon')));
-}
-part(section, 'soon-about').hidden = SOON.length === 0;
 
 /** Whether the map can use the graphics card here. The map knows as well, but only once it has loaded. */
 let works = true;
@@ -70,7 +57,7 @@ function show(): void {
   // The limit of frames has nothing to do with the preset, so there is nothing to undo about it.
   const changed = Object.keys(own).some((key) => key !== 'fps');
   const text = [
-    isLowered() ? t('graphics.lowered', { preset: nameOf(inUse()) }) : t(`graphics.about.${preset}`, { preset: nameOf(found().preset) }),
+    isLowered() ? t('graphics.lowered', { preset: nameOf(inUse()) }) : isEased() ? t('graphics.eased', { preset: nameOf(inUse()) }) : t(`graphics.about.${preset}`, { preset: nameOf(found().preset) }),
     ...(changed ? [t('graphics.changed')] : []),
   ].join(' ');
   // The same words again would be read out again.

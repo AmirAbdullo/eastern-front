@@ -512,21 +512,13 @@
 }
 
 .preset-about p,
-.motion-about,
-.soon-about {
+.motion-about {
   color: var(--text-soft);
   font-size: var(--size-small);
 }
 
-.motion-about,
-.soon-about {
+.motion-about {
   padding: 0.3rem 0.8rem 0;
-}
-
-.soon {
-  color: var(--brass-400);
-  font-size: var(--size-small);
-  font-weight: 500;
 }
 
 #settings {
@@ -735,7 +727,7 @@
     grid-column: 1 / -1;
   }
 
-  :is(.card-found, .preset-about, .motion-about, .soon-about) {
+  :is(.card-found, .preset-about, .motion-about) {
     padding-inline: 0;
   }
 }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import presets from '../../data/graphics.json';
-import { found, foundCard, graphics, inUse, isLowered, picked, plainName, presetFor, setPart, setPreset, setSharpness, sharpness, stepDown, whenGraphicsChange } from './graphics';
+import { ease, found, foundCard, graphics, hasLower, inUse, isEased, isLowered, picked, plainName, presetFor, setPart, setPreset, setSharpness, sharpness, stepDown, whenGraphicsChange } from './graphics';
 
 afterEach(() => {
   setPart('fps', 0);
@@ -72,6 +72,38 @@ describe('the settings of the graphics', () => {
     expect(stepDown()).toBe(false);
     setPreset('medium');
     expect(graphics()).toEqual(presets.medium);
+  });
+
+  it('go down in small steps first when the card is too slow: sharpness, smooth edges, then a preset', () => {
+    setPreset('high');
+    const { scale, mostPixels } = presets.high;
+    // Both of them, or nothing would happen on a large screen.
+    const sharp = (share: number) => ({ scale: scale * share, mostPixels: mostPixels * share ** 2 });
+    expect([ease(), graphics()]).toEqual([true, { ...presets.high, ...sharp(0.85) }]);
+    expect(sharpness(3840 * 2160)).toBeCloseTo(0.85 * Math.sqrt(mostPixels / (3840 * 2160)), 5);
+    expect([ease(), graphics()]).toEqual([true, { ...presets.high, ...sharp(0.75) }]);
+    expect([isEased(), isLowered(), inUse()]).toEqual([true, false, 'high']);
+    expect([ease(), graphics().msaa]).toEqual([true, 0]);
+    // The lower preset keeps what was taken away, or it could ask for more than before.
+    expect([ease(), inUse(), isLowered()]).toEqual([true, 'medium', true]);
+    expect(graphics().mostPixels).toBeCloseTo(presets.medium.mostPixels * 0.75 ** 2, 5);
+    expect([ease(), inUse(), hasLower()]).toEqual([true, 'low', false]);
+    const last = graphics();
+    expect([ease(), graphics()]).toEqual([false, last]);
+    // What the player picks counts anew, and nothing of this was kept.
+    setPreset('high');
+    expect([graphics(), isEased(), isLowered()]).toEqual([presets.high, false, false]);
+  });
+
+  it('leave out small steps that would change nothing, and never touch a resolution that the player set', () => {
+    setPreset('medium');
+    ease();
+    ease();
+    // "Medium" has no smooth edges to lose.
+    expect([ease(), inUse()]).toEqual([true, 'low']);
+    setPreset('high');
+    setSharpness(1);
+    expect([ease(), graphics()]).toEqual([true, { ...presets.high, mostPixels: presets.ultra.mostPixels, msaa: 0 }]);
   });
 
   it('come back at the next visit, without what makes no sense', async () => {

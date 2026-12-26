@@ -317,6 +317,10 @@ const viewport = createViewport(
 
 const stage = createMapStage(canvas, redraw, (waiting) => {
   screen.querySelector('.map-wait')!.textContent = waiting ? t('map.drawing') : '';
+}, () => {
+  const text = t('graphics.slow');
+  toasts.show([{ kind: 'info', text, province: null }]);
+  panel.announce(text);
 });
 
 /** Moves the pieces to where they belong, and remembers where they are seen. */
