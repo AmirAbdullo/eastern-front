@@ -315,7 +315,9 @@ void main() {
   float dye = (uTint.x + uEdge.y * rim) * (1.0 - 0.25 * woods) * (1.0 - 0.2 * pale) * (1.0 - mix(0.38, 0.72, reddish) * white * (1.0 - 0.8 * woods));
   dye *= (1.0 - reddish * (0.1 + 0.16 * pale + 0.2 * woods * (1.0 - white))) * (1.0 - 0.8 * desert);
   // The breath of a red on snow is ivory, because a paler red is only pink, and in a wood in frost it is the brown of bare twigs.
-  vec2 breath = mix(country.yz * mix(vec2(1.0), vec2(0.8, 1.15), reddish * white), length(country.yz) * vec2(0.42, 0.9), reddish * white * (1.0 - woods));
+  // Over fields and steppe it is the red of clay: brick on gold would be salmon.
+  float clay = reddish * max(white, smoothstep(0.0, 0.03, country.z));
+  vec2 breath = mix(country.yz * mix(vec2(1.0), vec2(0.8, 1.2), clay), length(country.yz) * vec2(0.42, 0.9), reddish * white * (1.0 - woods));
   vec3 deep = vec3(lab.x + (country.x - ${f(middleLight)}) * uTint.y * (1.0 - 0.9 * white) * (1.0 - 0.6 * desert) * (1.0 - 0.35 * arid), own * (1.0 - dye) + breath * dye);
   // Yellow land of a yellow country would shine like mustard.
   deep.yz /= 1.0 + 4.0 * max(length(deep.yz) - 0.07, 0.0);
