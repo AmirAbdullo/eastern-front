@@ -362,7 +362,6 @@ How it works and how to change it is in [sound.md](sound.md). Why it is so:
 - **Narrow layouts stay,** because browser zoom on a PC makes narrow windows. Up to 600 pixels only what would be unusable otherwise has rules of its own: the production board, two pieces of news at once, covers without pictures.
 - **The settings of the graphics are not on the start screen's way.** They load when the settings open for the first time, after 400 ms the settings open without them.
 - **The preset comes from the name of the graphics card,** until it is measured. A card that is not in the list gets "medium".
-- **What a setting does not do yet says so.** The menu writes "soon" beside it, instead of hiding it or pretending.
 - **Motion can be set for this game alone.** Some people switch animations off for all of Windows, but want to see the sea move here, or the other way around.
 
 ## Limits for now, on purpose

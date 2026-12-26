@@ -259,15 +259,14 @@
             <button type="button" role="switch" class="toggle" data-action="set-graphics" data-part="clouds"><span data-text="graphics.clouds"></span> <span class="state" aria-hidden="true"></span></button>
             <button type="button" role="switch" class="toggle" data-action="set-graphics" data-part="post"><span data-text="graphics.post"></span> <span class="state" aria-hidden="true"></span></button>
             </div>
-            <label class="slider"><span><span data-text="graphics.scale"></span></span><input type="range" min="50" max="100" step="5" data-action="set-sharpness" data-part="scale" /><output></output></label>
-            <div class="picks" role="radiogroup" aria-labelledby="graphics-fps" data-part="fps">
-              <span id="graphics-fps"><span data-text="graphics.fps"></span></span>
+            <label class="slider"><span data-text="graphics.scale"></span><input type="range" min="50" max="100" step="5" data-action="set-sharpness" /><output></output></label>
+            <div class="picks" role="radiogroup" aria-labelledby="graphics-fps">
+              <span id="graphics-fps" data-text="graphics.fps"></span>
               <label class="pick"><input type="radio" name="graphics-fps" value="30" data-action="set-fps" /><span data-text="graphics.fps.30"></span></label>
               <label class="pick"><input type="radio" name="graphics-fps" value="60" data-action="set-fps" /><span data-text="graphics.fps.60"></span></label>
               <label class="pick"><input type="radio" name="graphics-fps" value="120" data-action="set-fps" /><span data-text="graphics.fps.120"></span></label>
               <label class="pick"><input type="radio" name="graphics-fps" value="0" data-action="set-fps" /><span data-text="graphics.fps.0"></span></label>
             </div>
-            <p class="soon-about" data-text="graphics.soonAbout"></p>
           </div>
         </section>
         <section aria-labelledby="settings-sound">

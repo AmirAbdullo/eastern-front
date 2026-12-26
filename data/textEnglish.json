@@ -1446,8 +1446,6 @@
   "graphics.fps.60": "60",
   "graphics.fps.120": "120",
   "graphics.fps.0": "None",
-  "graphics.soon": "soon",
-  "graphics.soonAbout": "Soon: this does nothing in this version yet. Your choice is kept for when it does.",
   "settings.sound": "Sound",
   "settings.master": "Everything",
   "settings.music": "Music",

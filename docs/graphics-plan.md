@@ -401,7 +401,7 @@ stepDown(): boolean;                                         // one preset lower
 
 **Not in `Quality`:** edge scrolling is `scrollsAtEdge()` in `src/screens/steering.ts` (the switch is there, D reads it). Motion (system, reduced, full) is in `src/render/motion.ts` with a key of its own, and `reducedMotion()` stays as it is for everybody else. Styles never ask the computer themselves: they use `:where([data-motion='full'])` and `:where([data-motion='reduced'])`. `whenMotionChanges()` tells who has to draw once more: `mapStage.ts` for every map, and `battle.ts` for the diorama.
 
-**Say "soon" no longer than it is true.** The menu is `src/screens/graphicsSettings.ts`. The list `SOON` in it has every setting that the map does not follow yet, and those say "soon" in the menu. Whoever builds one takes it off the list in the same commit. Since stage 3 it is empty. `water` takes away waves, foam and glint, and `post` night, halos and the dark corners. That one line may be changed by everybody.
+**Every setting in the menu does what it says.** The menu is `src/screens/graphicsSettings.ts`. Its note "soon" is gone since stage 4, because nothing needed it any more. `water` takes away waves, foam and glint, and `post` night, halos and the dark corners.
 
 - `drawing` always has MSAA 4. Without MSAA in `surface`, the coast line is at least 1.6 px wide. Snow, mud and the color of the depth stay on in Low.
 - **Water off:** no waves, foam or glint. Ice stays, because it says what season it is. **Post off:** no bloom, night, vignette or bend.
