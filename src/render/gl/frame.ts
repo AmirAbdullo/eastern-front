@@ -4,11 +4,11 @@ import { graphics, type Quality } from '../graphics';
 import type { WorldScene } from '../worldView';
 import { quad } from './geometry';
 import type { Target } from './shaders/common';
-import { compositeProgram, lampProgram } from './shaders/post';
+import { compositeProgram } from './shaders/post';
 import { createSky, type Sky } from './sky';
 import { askForLess, createTarget, GLOW_SHARE, ranOut } from './targets';
 import { createTiming, type Pass, type Timing } from './timing';
-import { f32, rgbOf } from './view';
+import { f32, rgbOf, vec, WHOLE } from './view';
 
 /*
  * One picture of the map from its layers. The ground, the drawing on it and the fires each go into a target of their own. The
@@ -126,6 +126,9 @@ function sizesFor(view: Size, { scale, mostPixels }: Quality): Sizes {
 
 const isSame = (a: Size, b: Size): boolean => a.width === b.width && a.height === b.height;
 
+/** Which part of the world shows from left to right: where it begins and how wide it is, as shares of its width. */
+const partOf = ({ shapes: { origin } }: WorldScene, { area }: FrameInfo): [left: number, width: number] => [(origin.x + area.left) / WHOLE.width, area.width / WHOLE.width];
+
 export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
   const { gl } = renderer;
   const sky = createSky();
@@ -135,14 +138,12 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
   const usable = (next: Quality): Quality => (hasFloats ? next : { ...next, format: 'rgba8unorm-srgb' });
 
   // Nothing on it can be clicked: the canvas of the screen listens. Without this, PixiJS looks for it at every move of the mouse.
-  const [surface, drawing, glow, screen, top] = Array.from({ length: 5 }, () => new Container({ eventMode: 'none' })) as [Container, Container, Container, Container, Container];
+  const [surface, drawing, glow, screen] = Array.from({ length: 4 }, () => new Container({ eventMode: 'none' })) as [Container, Container, Container, Container];
   const roots = { surface, drawing, glow } as const;
-  const lamp = new Mesh({ geometry: quad(0, 0, 1, 1), shader: new Shader({ glProgram: lampProgram(), resources: {} }) });
-  top.addChild(screen, lamp);
 
-  const look = new UniformGroup({ uSharpen: f32(0), uFire: f32(1) });
+  const look = new UniformGroup({ uSharpen: f32(0), uPost: f32(1), uAcross: vec(0, 1) });
   const EMPTY = Texture.EMPTY.source;
-  const composite = new Mesh({ geometry: quad(0, 0, 1, 1), shader: new Shader({ glProgram: compositeProgram(), resources: { look, uSurface: EMPTY, uDrawing: EMPTY, uGlow: EMPTY } }) });
+  const composite = new Mesh({ geometry: quad(0, 0, 1, 1), shader: new Shader({ glProgram: compositeProgram(), resources: { look, sky: sky.group, uSurface: EMPTY, uDrawing: EMPTY, uGlow: EMPTY } }) });
   composite.eventMode = 'none';
   const nameOf = { surface: 'uSurface', drawing: 'uDrawing', glow: 'uGlow' } as const;
 
@@ -206,7 +207,7 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
     glow: () => renderer.render({ container: glow, target: targets!.glow, clear: true, clearColor: [0, 0, 0, 0] }),
     drawing: () => renderer.render({ container: drawing, target: targets!.drawing, clear: true, clearColor: [0, 0, 0, 0] }),
     composite: () => renderer.render({ container: composite, clear: false }),
-    screen: () => renderer.render({ container: top, clear: false }),
+    screen: () => renderer.render({ container: screen, clear: false }),
   };
   const paint = (pass: keyof typeof draws): void => timing.measure(pass, draws[pass]);
 
@@ -234,7 +235,7 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
       const now = usable(quality);
       if (!targets || !isSame(sizes.canvas, made.canvas) || sizes.resolution !== made.resolution) {
         renderer.resize(view.width, view.height, sizes.resolution);
-        for (const { scale } of [lamp, composite]) scale.set(view.width, view.height);
+        composite.scale.set(view.width, view.height);
       } else if (now.format === madeFor.format && now.msaa === madeFor.msaa && isSame(sizes.targets.surface, made.targets.surface)) return;
       // A picture that came before these found no room, so there is even less for them.
       if (ranOut(gl) && askForLess(gl)) quality = graphics();
@@ -250,13 +251,16 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
       frame.fit(scene.view);
       const info = frame.look(scene, now, still);
       last = now;
-      sky.update(scene.when, info);
+      const [left, width] = partOf(scene, info);
+      sky.update(scene.when, info, left + width / 2);
       return info;
     },
-    end({ camera }, { graphics: { post } }, changed) {
+    end(scene, info, changed) {
+      const { camera } = scene;
+      const { post } = info.graphics;
       place(camera);
-      look.uniforms.uFire = Number(post);
-      lamp.visible = post;
+      look.uniforms.uPost = Number(post);
+      (look.uniforms.uAcross as Float32Array).set(partOf(scene, info));
       paint('surface');
       if (post) paint('glow');
       if (changed.drawing || !kept || camera.scale !== kept.scale || camera.x !== kept.x || camera.y !== kept.y) paint('drawing');
@@ -269,7 +273,7 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
       const partsOf = (spot: Container): Container[] => spot.children.flatMap((layer) => layer.children);
       // Each part into the target that it belongs to: a program is only finished once the card knows what it draws into.
       const all: [keyof typeof draws, Container[]][] = [
-        ['surface', partsOf(surface)], ['glow', partsOf(glow)], ['drawing', partsOf(drawing)], ['composite', [composite]], ['screen', [...partsOf(screen), lamp]],
+        ['surface', partsOf(surface)], ['glow', partsOf(glow)], ['drawing', partsOf(drawing)], ['composite', [composite]], ['screen', partsOf(screen)],
       ];
       for (const [pass, parts] of all) {
         for (const part of parts) {
@@ -288,12 +292,10 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
     },
     times: timing.read,
     destroy() {
-      for (const mesh of [lamp, composite]) {
-        const { geometry, shader } = mesh;
-        mesh.destroy();
-        shader!.destroy();
-        geometry.destroy(true);
-      }
+      const { geometry, shader } = composite;
+      composite.destroy();
+      shader!.destroy();
+      geometry.destroy(true);
       for (const target of Object.values(targets ?? {})) target.destroy(true);
       targets = null;
       timing.destroy();

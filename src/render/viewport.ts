@@ -316,6 +316,11 @@ export function createViewport(
     toMap: (at) => toMap(camera, at),
     toScreen: (point) => toScreen(camera, point),
   };
+  // Whoever presses a button on a map that was thrown wants it to stop there. It listens itself, because that is so for every map.
+  canvas.addEventListener('pointerdown', () => {
+    trail = [];
+    if (ease === GLIDE) drift = NONE;
+  });
   // Once right away, so a tap before the first frame already finds the right spot.
   fit();
   new ResizeObserver(fit).observe(canvas);
