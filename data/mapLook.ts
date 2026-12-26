@@ -157,7 +157,15 @@ export const sea = {
   tropics: { colors: ['#5cb0a6', '#388a90'], latitude: 20, fade: 14 },
   /** Mixed in beyond this latitude, all of it `fade` degrees farther north. */
   north: { latitude: 55, fade: 12, color: '#4a6468', share: 0.15 },
-  ice: '#b4c4cc',
+  ice: '#a7bac6',
+  /** Below so many degrees half of the sea has ice on it: where it is shallow, and where it is deeper than about 300 meters. */
+  freezes: { shallow: -5, deep: -15 },
+  /**
+   * Where a warm current keeps it open all winter: between the two longitudes in the middle, less and less to those outside of
+   * them. East of Norway (`west`) only north of the first latitude, and not at all south of the second one, or the Baltic would
+   * never freeze. So Murmansk is a free port, and Arkhangelsk is not.
+   */
+  open: { longitudes: [-32, -23, 36, 47], latitudes: [69.3, 67.8], west: [9, 14] },
   glint: '#ffe9c4',
   foam: '#dbe9e6',
 } as const;
@@ -172,19 +180,30 @@ export interface Drift {
   readonly speed: number;
 }
 
+/** A sheet of waves. */
+export interface Wave extends Drift {
+  /**
+   * By how many degrees the picture is turned. All waves in it run to about 45 degrees, so without that, four sheets would be
+   * four times the same rows. `toward` counts in the turned picture: at 45 a sheet goes the way its own waves run.
+   */
+  readonly turn: number;
+}
+
 /**
  * The waves of the sea, the long ones first. The clock of the light (gl/sky.ts) hands each one to the shaders as how far it has
- * gone, a share of `across` in both directions: `uFlow.xy`, `uFlow.zw`, `uFlow2.xy`, `uFlow2.zw`. So a program reads the picture
- * at `vAt / across - uFlow.xy`, with `across` from here.
+ * gone, a share of `across` in both directions: `uFlow.xy`, `uFlow.zw`, `uFlow2.xy`, `uFlow2.zw`. So a program turns the place on
+ * the map, reads the picture at `place / across - uFlow.xy`, and turns what it finds back (`sheetOf` in gl/shaders/water.ts).
  */
-export const waves: readonly [Drift, Drift, Drift, Drift] = [
-  { across: 610, toward: 27, speed: 2.9 }, { across: 420, toward: 118, speed: 2.4 }, { across: 97, toward: 64, speed: 3.2 }, { across: 70, toward: -20, speed: 2.7 },
+export const waves: readonly [Wave, Wave, Wave, Wave] = [
+  { across: 610, turn: 17, toward: 45, speed: 3.4 }, { across: 431, turn: -38, toward: 52, speed: 2.6 },
+  { across: 103, turn: 6, toward: 45, speed: 3.2 }, { across: 71, turn: -51, toward: 38, speed: 2.5 },
 ];
 
 /** Two sheets of clouds, in `uWind.xy` and `uWind.zw`. Their shadows go with them. */
 export const clouds: readonly [Drift, Drift] = [{ across: 5200, toward: 12, speed: 14 }, { across: 2100, toward: -8, speed: 19 }];
 
-export const river = { color: '#3d7488', ice: '#a9bcc6' } as const;
+/** Rivers, and lakes as well, freeze below `freezes` degrees. */
+export const river = { color: '#3a6875', ice: '#a9bcc6', freezes: -4 } as const;
 
 /**
  * Colors of countries on the map. Those that share a border in any campaign are 8 or more apart where they meet, at every zoom

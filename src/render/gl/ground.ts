@@ -15,6 +15,7 @@ import { acrossProgram, distanceProgram, fieldProgram, ownerProgram, SPAN } from
 import { landProgram } from './shaders/land';
 import { riverProgram } from './shaders/river';
 import { waterProgram } from './shaders/water';
+import { packed, streamsOf } from './streams';
 import { discard, f32, flatOf, meshOf, rgbOf, strokeOf, vec, type Basis, type MapMesh, type Stroke } from './view';
 
 /* The map without anything on it: water, land in the colors of its owners, rivers, borders and fronts. */
@@ -55,11 +56,19 @@ function rampOf(): BufferImageSource {
 
 /** How far down the map a latitude is, in map units of the whole world. */
 const downTo = (latitude: number): number => project([0, latitude])[1];
+/** The same to the right, for a longitude. */
+const acrossTo = (longitude: number): number => project([longitude, 0])[0];
 
 /** The part of the front that an army of the player holds: the land behind it, seen through the shape of its line. */
 interface Band {
   readonly line: Stroke;
   readonly land: MapMesh;
+}
+
+/** The rivers, or their banks. */
+interface Waters {
+  readonly mesh: MapMesh;
+  readonly uniforms: { uWidth: number; uLeast: number; uAlpha: number };
 }
 
 /** All that never changes on a map, as triangles. */
@@ -77,6 +86,8 @@ export interface GroundShapes {
 /** Needs no pictures, so it can begin before they are there. A worker does the most of it, see gl/geometry.ts. */
 export function* groundShapes({ shapes, coasts: shores }: Basis): Generator<Step, GroundShapes> {
   const { outside } = shapes;
+  // Rivers: the bigger, the wider
+  const streams = streamsOf(shapes.rivers);
   yield;
   // The lines of each province are only put together when somebody asks for them, so they are asked for one after the other.
   const edges: { id: string; to: string | null; line: readonly Point[] }[] = [];
@@ -95,8 +106,7 @@ export function* groundShapes({ shapes, coasts: shores }: Basis): Generator<Step
   }
   const [regionFill, rivers, borderLines, abroadLines, coasts] = yield* together(
     fillSteps(areas()),
-    // Rivers: the bigger, the wider
-    ribbonSteps(shapes.rivers.map(({ rank, line, source }): Line => ({ points: line, value: Math.max(5.4 - rank * 0.55, 1), grows: source }))),
+    ribbonSteps(shapes.rivers.map(({ line }, i): Line => ({ points: line, value: packed(streams[i]!), grows: true }))),
     ribbonSteps(lazily(edges, ({ id, to, line }) => ({ points: line, value: Math.min(sizeOf(id), to === null ? Infinity : sizeOf(to)) }))),
     ribbonSteps(shapes.outsideBorders.map((points) => ({ points }))),
     ribbonSteps(shores.map((points) => ({ points, closed: true }))),
@@ -147,13 +157,16 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
   // Light and weather only fall on what is in the first one. Fires will go into the last one.
   const [surface, drawing, glow] = [new Container(), new Container(), new Container()];
   const { tropics, north, shoreWidth } = seaLook;
-  const seaState = new UniformGroup({
-    uShore: f32(shoreWidth),
+  const waterState = (lake: number) => new UniformGroup({
+    uLake: f32(lake), uShore: f32(shoreWidth),
     uWarm: vec(...[tropics.latitude + tropics.fade, tropics.latitude, -tropics.latitude, -tropics.latitude - tropics.fade].map(downTo)),
     uNorth: vec(downTo(north.latitude + north.fade), downTo(north.latitude)),
     uNorthColor: vec(...rgbOf(north.color), north.share),
+    uOpen: vec(...seaLook.open.longitudes.map(acrossTo)), uOpenNorth: vec(...seaLook.open.latitudes.map(downTo)), uOpenWest: vec(...seaLook.open.west.map(acrossTo)),
   });
-  const water = { ...onSurface.shared, seaState, uSea: depth, uCoast: shore, uRamp: ramp, uTiles: tiles };
+  const water = {
+    ...onSurface.shared, waterState: waterState(0), uSea: depth, uCoast: shore, uRamp: ramp, uNoise: pictures.noise, uHeights: pictures.heights, uClimate: pictures.climate,
+  };
   const sea = meshOf(quad(-200, -200, shapes.width + 400, shapes.height + 400), waterProgram(), water);
 
   let owners = RenderTexture.create({ width: 8, height: 8, scaleMode: 'nearest' });
@@ -171,15 +184,18 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
   };
   const landShader = new Shader({ glProgram: landProgram(), resources: landLook });
   const [dry, dryMask] = basis.onLand(onSurface);
-  const banks = strokeOf(onSurface, rivers.geometry, '#e8dfb8', 0.28, { width: 1.5, least: 0, glProgram: riverProgram() });
-  const river = strokeOf(onSurface, rivers.geometry, '#3f7186', 0.95, { width: 0.85, least: 1, glProgram: riverProgram() });
+  const [banks, river] = [1, 0].map((bank) => {
+    const state = new UniformGroup({ uBank: f32(bank), uWidth: f32(1), uLeast: f32(1), uAlpha: f32(1) });
+    const looks = { ...onSurface.shared, state, uNoise: pictures.noise, uHeights: pictures.heights, uClimate: pictures.climate };
+    return { mesh: meshOf(rivers.geometry, riverProgram(), looks), uniforms: state.uniforms as { uWidth: number; uLeast: number; uAlpha: number } };
+  }) as [Waters, Waters];
   dry.addChild(new Mesh({ geometry: basis.land, shader: landShader }), new Mesh({ geometry: regionFill.geometry, shader: landShader }), banks.mesh, river.mesh);
   const coastShade = strokeOf(onSurface, coasts.geometry, '#0c2230', 0.3, { width: 6, least: 3.4, soft: 1.4 });
   // Sea lanes under the land, from one province's middle to the other's
   let lanes: Stroke | null = null;
   const laneSpot = new Container();
   surface.addChild(sea, laneSpot, coastShade.mesh, dry, dryMask);
-  if (basis.lakes) surface.addChild(meshOf(basis.lakes, waterProgram(), water));
+  if (basis.lakes) surface.addChild(meshOf(basis.lakes, waterProgram(), { ...water, waterState: waterState(1) }));
 
   const abroad = strokeOf(onDrawing, abroadLines.geometry, '#3a3222', 0.42, { width: 2, least: 0.9 });
   const innerLine = strokeOf(onDrawing, inner, '#2a2010', 0.34, { width: 0.9, sized: true });
@@ -360,8 +376,8 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
       const slim = Math.min(1, WIDEST / scale);
       // Without smooth edges on the ground, the line along the coast has to cover the steps of the land below it.
       const rim = graphics.msaa > 0 ? 1 : 1.6;
-      const widths: [Stroke, width: number, least: number][] = [
-        [river, 0.85, 1], [banks, 1.5, 0], [abroad, 2, 0.9], [innerLine, 0.9, 0.9], [stateLine, 1.9, 0.9 + 0.5 * smooth(0.12, 0.5, scale)], [countryLine, 2.4, 1.8],
+      const widths: [Pick<Stroke, 'uniforms'> | Waters, width: number, least: number][] = [
+        [river, 0.95, 1], [banks, 0.95, 1], [abroad, 2, 0.9], [innerLine, 0.9, 0.9], [stateLine, 1.9, 0.9 + 0.5 * smooth(0.12, 0.5, scale)], [countryLine, 2.4, 1.8],
         [coastShade, 6, 3], [coast, 0.8, rim], [lanes!, 2.4, 1.1],
         ...frontLines.map((stroke, i): [Stroke, number, number] => (i === 0 ? [stroke, 4.6, 4.2] : [stroke, 2, 1.9])),
         ...halos.map((stroke, i): [Stroke, number, number] => [stroke, 0, i % 2 === 0 ? 4 : 1.8]),
@@ -373,9 +389,9 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
       innerLine.uniforms.uColor4[3] = 0.4 * smooth(0.13, 0.4, scale);
       innerLine.mesh.visible = scale > 0.13;
       stateLine.uniforms.uColor4[3] = 0.3 + 0.38 * smooth(0.1, 0.5, scale);
-      river.uniforms.uFrom = banks.uniforms.uFrom = scale < 0.12 ? 4.6 : scale < 0.3 ? 3.4 : scale < 0.66 ? 2 : 0;
-      river.uniforms.uColor4[3] = 0.3 + 0.65 * smooth(0.08, 0.5, scale);
-      banks.mesh.visible = scale > 0.6;
+      river.uniforms.uAlpha = 0.4 + 0.58 * smooth(0.1, 0.5, scale);
+      banks.uniforms.uAlpha = smooth(0.45, 0.9, scale);
+      banks.mesh.visible = scale > 0.45;
       lanes!.uniforms.uColor4[3] = 0.1 + 0.4 * smooth(0.2, 0.7, scale);
 
       landState.uniforms.uPulse = time === null ? 0 : 1;

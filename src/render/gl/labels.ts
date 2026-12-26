@@ -150,8 +150,20 @@ function advances(text: string, font: string): number[] {
 
 const DENSITY = Math.min(devicePixelRatio, 2);
 
+/** What lies around letters, so that they can be read on snow and sand as well as on woods. `rim` and `blur` are shares of the size. */
+interface Halo {
+  readonly color: string;
+  readonly rim: number;
+  readonly blur: number;
+  readonly share: number;
+}
+const halos = {
+  country: { color: '#1a1308', rim: 0.055, blur: 0.26, share: 0.8 },
+  sea: { color: '#0a2230', rim: 0.03, blur: 0.24, share: 0.68 },
+} as const satisfies Record<string, Halo>;
+
 /** Letters along a bent line, on a canvas of their own. */
-function engrave(text: string, font: string, size: number, spacing: number, { turn, bend, long }: Pick<Spine, 'turn' | 'bend' | 'long'>, color: string, halo: string): { texture: Texture; scale: number } {
+function engrave(text: string, font: string, size: number, spacing: number, { turn, bend, long }: Pick<Spine, 'turn' | 'bend' | 'long'>, color: string, halo: Halo): { texture: Texture; scale: number } {
   const wide = advances(text, font);
   const total = wide.reduce((sum, part) => sum + part, 0) * size + spacing * (text.length - 1);
   const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
@@ -179,14 +191,15 @@ function engrave(text: string, font: string, size: number, spacing: number, { tu
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
+  // First a dark rim with a soft shadow around it, for all letters at once, and only then made as pale as it should be. Letter by
+  // letter, the shadow of each would fall on the one before.
   for (const pass of ['halo', 'ink']) {
     for (const spot of spots) {
       ctx.setTransform(Math.cos(spot.tilt), Math.sin(spot.tilt), -Math.sin(spot.tilt), Math.cos(spot.tilt), (spot.x + reach.x) * pixels, (spot.y + reach.y) * pixels);
       if (pass === 'halo') {
-        ctx.shadowColor = halo;
-        ctx.shadowBlur = size * pixels * 0.16;
-        ctx.strokeStyle = halo;
-        ctx.lineWidth = size * pixels * 0.045;
+        ctx.shadowColor = ctx.strokeStyle = halo.color;
+        ctx.shadowBlur = size * pixels * halo.blur;
+        ctx.lineWidth = size * pixels * halo.rim * 2;
         ctx.strokeText(spot.letter, 0, 0);
       } else {
         ctx.shadowColor = 'transparent';
@@ -194,6 +207,13 @@ function engrave(text: string, font: string, size: number, spacing: number, { tu
         ctx.fillText(spot.letter, 0, 0);
       }
     }
+    if (pass === 'ink') break;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.shadowColor = 'transparent';
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.fillStyle = `rgba(0, 0, 0, ${halo.share})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.globalCompositeOperation = 'source-over';
   }
   return { texture: textureOf(canvas), scale: 1 / pixels };
 }
@@ -226,7 +246,7 @@ function labelOf(shapes: WorldShapes, land: Land): MapLabel | null {
     if (!spine) label = null;
     else {
       const { size, spacing } = fit(text, natural, spine);
-      label = { key, at: spine.at, size, ...engrave(text, COUNTRY, size, spacing, spine, 'rgba(248, 240, 220, 0.96)', 'rgba(24, 18, 8, 0.62)') };
+      label = { key, at: spine.at, size, ...engrave(text, COUNTRY, size, spacing, spine, '#fbf4e2', halos.country) };
     }
     known.set(key, label);
   }
@@ -269,7 +289,7 @@ function seaLabel(shapes: WorldShapes, id: string): MapLabel | null {
   let label = known.get(key);
   if (!label) {
     const spine = { turn: (turn * Math.PI) / 180, bend: size * 0.25, long: size * 8 };
-    label = { key, at, size, ...engrave(t(`sea.${id}`), SEA, size, size * 0.16, spine, 'rgba(214, 233, 236, 0.8)', 'rgba(10, 32, 44, 0.35)') };
+    label = { key, at, size, ...engrave(t(`sea.${id}`), SEA, size, size * 0.16, spine, 'rgba(220, 237, 240, 0.86)', halos.sea) };
     known.set(key, label);
   }
   return { ...label, at };
