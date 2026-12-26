@@ -393,7 +393,7 @@ Three rounds of reviewers played, measured and tried to break the rules, the map
 
 ### Limits
 
-- **Lighthouse is not settled for speed.** Another game was running on this PC during the last measurements. Side by side, the new version got 80 to 91 and the one before it 79 to 89. Accessibility, best practices and SEO are at 100.
+- **Lighthouse misses its goal for speed.** Measured again on a quiet PC, the start screen gets 83 to 90 on a computer (five runs, 87 in the middle); the goal is 95. The page shows within a second, but then it is blocked for about .3 seconds while it builds the map. Accessibility, best practices and SEO are at 100. On the same quiet PC the map runs at 180 frames a second when it moves and at 163 in a war at the highest speed.
 - **Slow processors have more to do.** This PC shows the map as fast as before. With the processor slowed 4 times, the start screen's map appears about 2.5 seconds later, and a war at the highest speed runs at about 14 frames a second instead of 26.
 - **Arrows in the first days of Barbarossa are more careful than before the last round:** 20 of 40 attacked within 60 days instead of 28, because the front keeps more units. As many reached their goal within one.
 - **Arrows to Africa** can wait for months until somebody has sailed there.
