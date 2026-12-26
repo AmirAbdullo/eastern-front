@@ -19,10 +19,10 @@ interface Kept extends Sprite {
 
 /** Models look in so many directions. */
 export const DIRECTIONS = 16;
-/** Pictures come in sizes this far apart, and are stretched by a little in between. */
-const SIZE_STEP = 1.19;
-/** 80 MB of pictures at most. */
-const MOST_PIXELS = 20_000_000;
+/** Pictures come in sizes this far apart. In between, the next larger one is made a little smaller, which keeps it sharp. */
+const SIZE_STEP = 1.1;
+/** 80 MB of pictures at most, until the settings of the graphics allow more. */
+let most = 20_000_000;
 const AT_ONCE = 3;
 
 const kept = new Map<string, Kept>();
@@ -52,7 +52,7 @@ export function spriteOf(what: string, nation: string, pose: Job['pose'], headin
   const job: Job = {
     what, nation, pose,
     heading: (((Math.round(heading / step) * step) % 360) + 360) % 360,
-    scale: Math.round(SIZE_STEP ** Math.round(Math.log(scale) / Math.log(SIZE_STEP)) * 100) / 100,
+    scale: Math.round(SIZE_STEP ** Math.ceil(Math.log(scale) / Math.log(SIZE_STEP) - 0.02) * 100) / 100,
   };
   const key = keyOf(job);
   const found = kept.get(key);
@@ -89,11 +89,38 @@ function standIn(job: Job): Sprite | null {
 
 /* ---------- Baking ---------- */
 
+/**
+ * The first canvas of a page waits for the graphics process of the browser. While that is still starting, the page stands still for up
+ * to 200 ms. So the pictures that are done before then wait here, until so many milliseconds after the page was first painted.
+ */
+const REST = 600;
+let early: { readonly key: string; readonly picture: Picture }[] | null = [];
+
+function useCanvas(): void {
+  const pictures = early ?? [];
+  early = null;
+  for (const { key, picture } of pictures) keep(key, picture);
+}
+
+// A page in the background paints nothing, and not every browser tells.
+let resting = setTimeout(useCanvas, 1500);
+try {
+  new PerformanceObserver((_, observer) => {
+    observer.disconnect();
+    clearTimeout(resting);
+    const [{ startTime }] = performance.getEntriesByType('paint') as [PerformanceEntry];
+    if (early) resting = setTimeout(useCanvas, startTime + REST - performance.now());
+  }).observe({ type: 'paint', buffered: true });
+} catch {
+  // Then it is the time above.
+}
+
 let worker: Worker | null = null;
 try {
   worker = new Worker(new URL('./bakeWorker.ts', import.meta.url), { type: 'module' });
   worker.addEventListener('message', ({ data }: MessageEvent<{ key: string; picture: Picture }>) => {
-    keep(data.key, data.picture);
+    if (early) early.push(data);
+    else keep(data.key, data.picture);
     start();
   });
   worker.addEventListener('error', () => {
@@ -113,7 +140,7 @@ let timer = 0;
 
 function start(): void {
   if (worker) {
-    while (busy.size < AT_ONCE && queue.size > 0) {
+    while (busy.size - (early?.length ?? 0) < AT_ONCE && queue.size > 0) {
       const [key, job] = next();
       sent.set(key, job);
       worker.postMessage({ key, job });
@@ -148,13 +175,23 @@ function keep(key: string, { width, height, data, x, y }: Picture): void {
   const image = document.createElement('canvas');
   image.width = width;
   image.height = height;
-  image.getContext('2d')!.putImageData(new ImageData(data, width, height), 0, 0);
+  // In main memory: on the graphics card the first one would wait for the card, and all would be empty after a crash of its driver.
+  image.getContext('2d', { willReadFrequently: true })!.putImageData(new ImageData(data, width, height), 0, 0);
   const sprite: Kept = { image, x, y, scale: job.scale, job, pixels: width * height, used: ++clock };
   kept.set(key, sprite);
   const family = families.get(familyOf(job)) ?? new Set();
   families.set(familyOf(job), family.add(sprite));
   pixels += sprite.pixels;
-  if (pixels > MOST_PIXELS) forget();
+  if (pixels > most) forget();
+  tell();
+}
+
+/** The most pixels to keep, as the settings say. */
+export function keepSprites(pixelsAtMost: number): void {
+  most = pixelsAtMost;
+}
+
+function tell(): void {
   if (telling) return;
   telling = true;
   requestAnimationFrame(() => {

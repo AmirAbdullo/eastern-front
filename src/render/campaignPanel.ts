@@ -642,8 +642,6 @@ export function createCampaignPanel(
 
   /* ---------- List: battles and armies, or the units of the selected one ---------- */
 
-  let listed = '';
-
   /** One line of the list. The bar at its foot shows `share`, from 0 to 1. */
   function listButton(name: string, status: string, picture: SVGSVGElement | null, share?: number): HTMLButtonElement {
     const button = document.createElement('button');
@@ -733,6 +731,8 @@ export function createCampaignPanel(
       const counts = new Map<string, number>();
       for (const { province } of there) counts.set(province, (counts.get(province) ?? 0) + 1);
       const [[most]] = [...counts].toSorted((a, b) => b[1] - a[1]) as [[string, number]];
+      // Written on it as well, so that a line whose army went elsewhere counts as another one
+      button.dataset.province = most;
       button.addEventListener('click', () => actions.selectProvince(most));
       return button;
     });
@@ -757,6 +757,8 @@ export function createCampaignPanel(
       const button = listButton(name, t('list.unitRow', { hp: totalHp(units), org: meanOrg(units) }), symbolIcon(units[0]!.type), meanOrg(units) / 100);
       button.dataset.action = 'toggle-unit';
       button.dataset.key = key;
+      // Written on it as well, so that a line that now stands for other units counts as another one
+      button.dataset.units = units.map(({ id }) => id).join(' ');
       const picked = units.filter((unit) => chosen.includes(unit)).length;
       button.setAttribute('aria-pressed', picked === 0 ? 'false' : picked === units.length ? 'true' : 'mixed');
       button.addEventListener('click', () => actions.toggleUnits(units.map(({ id }) => id)));
@@ -786,20 +788,17 @@ export function createCampaignPanel(
       buttons.push(...battleRows(view), ...groupButtons(view));
       buttons.push(...standButtons(view, state.units.filter((unit) => unit.side === player && unit.group === null)));
     }
-    // Rebuilding drops the focus and the scroll position, so only when something changed.
-    const now = title.textContent + buttons.map((button) => button.outerHTML).join('');
-    if (now === listed) return;
-    listed = now;
     const active = document.activeElement;
     const key = list.contains(active) ? (active as HTMLElement).dataset.key : undefined;
-    const scroll = list.scrollTop;
-    list.replaceChildren(...buttons.map((button) => {
-      const item = document.createElement('li');
-      item.append(button);
-      return item;
-    }));
-    list.scrollTop = scroll;
-    if (key !== undefined) (buttons.find((button) => button.dataset.key === key) ?? buttons[0])?.focus({ preventScroll: true });
+    // Only the lines that changed. For a whole new list the page would have to be laid out twice, and the place in it would be lost.
+    for (const [i, button] of buttons.entries()) {
+      const item = list.children[i] ?? list.appendChild(document.createElement('li'));
+      if (!item.firstElementChild?.isEqualNode(button)) item.replaceChildren(button);
+    }
+    while (list.childElementCount > buttons.length) list.lastElementChild!.remove();
+    if (key === undefined || list.contains(document.activeElement)) return;
+    const shown = [...list.querySelectorAll<HTMLElement>('[data-key]')];
+    (shown.find((button) => button.dataset.key === key) ?? shown[0])?.focus({ preventScroll: true });
   }
 
   /* ---------- Report ---------- */

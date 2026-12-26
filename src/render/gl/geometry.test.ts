@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import type { Geometry } from 'pixi.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadMap } from '../../../data/map';
 import type { Point } from '../../core/hex';
 import { buildShapes } from '../regionShapes';
-import { chain, fills, landOf, ribbons, showSome, soften, someOf, type Parts } from './geometry';
+import { chain, fills, landOf, ribbons, ribbonSteps, showSome, someOf, twinOf, type Line, type Parts } from './geometry';
+import type { Step } from './steps';
+import type { Packed } from './triangles';
 
 const square = (x: number, y: number, size: number): Point[] => [{ x, y }, { x: x + size, y }, { x: x + size, y: y + size }, { x, y: y + size }];
 
@@ -49,28 +52,22 @@ describe('the land as triangles', () => {
     });
     expect(holes.map(([id]) => id)).toEqual([]);
   });
-
-  it('rounds corners a little and leaves straight lines alone', () => {
-    const line = [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }];
-    const soft = soften(line);
-    expect(soft).toContainEqual({ x: 50, y: 0 });
-    expect(soft).toHaveLength(4 * 3 + 1);
-    for (const { x, y } of soft) expect(x >= 0 && y >= 0 && x <= 100 && y <= 100).toBe(true);
-  });
 });
 
 describe('lines as ribbons', () => {
   const [a, b, c, d] = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 20, y: 1 }, { x: 10, y: 9 }];
 
   it('joins borders to one line, straight on where three meet', () => {
-    const lines = chain([[d, b], [c, b], [a, b]]);
-    expect(lines.map((line) => line.length).toSorted()).toEqual([2, 3]);
-    expect([[a, b, c], [c, b, a]]).toContainEqual(lines.find((line) => line.length === 3));
+    const ends = chain([[d, b], [c, b], [a, b]]).map((line) => [line[0]!, line.at(-1)!].toSorted((one, other) => one.y - other.y));
+    expect(ends).toHaveLength(2);
+    expect(ends).toContainEqual([a, c]);
+    expect(ends).toContainEqual([b, d]);
   });
 
   it('does not turn lines around when their sides matter', () => {
     expect(chain([[b, c], [b, a]], false)).toHaveLength(2);
-    expect(chain([[b, c], [a, b]], false)).toEqual([[a, b, c]]);
+    const lines = chain([[b, c], [a, b]], false);
+    expect(lines.map((line) => [line[0], line.at(-1)])).toEqual([[a, c]]);
   });
 
   it('shows only the lines that were chosen, also when there are none', () => {
@@ -81,5 +78,112 @@ describe('lines as ribbons', () => {
     expect(some.indexBuffer.data).toHaveLength(12);
     showSome(some, all, []);
     expect([...some.indexBuffer.data]).toEqual([0, 0, 0]);
+  });
+
+  it('says how far along a river it is from its source, and 1 everywhere on other lines', () => {
+    const points = [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 10 }];
+    const { attributes: { aShare } } = ribbons([{ points, grows: true }, { points }]).geometry;
+    const shares = Array.from({ length: 12 }, (_, i) => aShare!.buffer.data[(i * aShare!.stride! + aShare!.offset!) / 4]);
+    expect(shares).toEqual([0, 0, 0.75, 0.75, 1, 1, 1, 1, 1, 1, 1, 1]);
+  });
+});
+
+describe('triangles that a worker makes', () => {
+  const areas = [{ rings: [square(0, 0, 10), square(4, 4, 2)], value: 1 }, { rings: [square(20, 0, 5)], value: 2 }];
+  const lines: Line[] = [
+    { points: [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 0 }, { x: 9, y: 4 }], value: 3, grows: true },
+    { points: square(20, 20, 7), closed: true },
+    { points: [{ x: 1, y: 1 }] },
+  ];
+  const numbersOf = ({ geometry, ends }: Parts) => [geometry.buffers[0]!.data, geometry.indexBuffer.data, ends].map((row) => [...row]);
+  /** Runs it, and gives messages time to arrive while it waits. */
+  async function run<T>(steps: Generator<Step, T>): Promise<T> {
+    for (;;) {
+      const { done, value } = steps.next();
+      if (done) return value as T;
+      if (value === 'wait') await new Promise((next) => { setTimeout(next); });
+    }
+  }
+  /** The real worker, without a thread of its own. */
+  async function withWorker(Stand: new () => object) {
+    vi.resetModules();
+    vi.stubGlobal('Worker', Stand);
+    return import('./geometry');
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('are the same as those that the page makes at once', async () => {
+    let work = (_: { data: unknown }): void => {};
+    vi.stubGlobal('addEventListener', (_: string, listener: typeof work) => { work = listener; });
+    await import('./triangleWorker');
+    let orders = 0;
+    const { fillSteps, ribbonSteps } = await withWorker(class {
+      private tell = (_: { data: unknown }): void => {};
+      addEventListener(kind: string, tell: (message: { data: unknown }) => void) { if (kind === 'message') this.tell = tell; }
+      postMessage(data: { id: number; packed: Packed }) {
+        orders++;
+        vi.stubGlobal('postMessage', (answer: unknown) => setTimeout(() => this.tell({ data: structuredClone(answer) })));
+        work({ data: structuredClone(data) });
+      }
+    });
+    expect(numbersOf(await run(fillSteps(areas)))).toEqual(numbersOf(fills(areas)));
+    expect(numbersOf(await run(ribbonSteps(lines)))).toEqual(numbersOf(ribbons(lines)));
+    expect(orders).toBe(2);
+  });
+
+  it('come from the page when there is no worker, or when it breaks', async () => {
+    const none = await withWorker(class { constructor() { throw new Error('not allowed'); } });
+    expect(numbersOf(await run(none.ribbonSteps(lines)))).toEqual(numbersOf(ribbons(lines)));
+    const broken = await withWorker(class {
+      addEventListener(kind: string, tell: () => void) { if (kind === 'error') setTimeout(tell, 5); }
+      postMessage() {}
+      terminate() {}
+    });
+    expect(numbersOf(await run(broken.fillSteps(areas)))).toEqual(numbersOf(fills(areas)));
+  });
+});
+
+describe('lines from far away', () => {
+  /** A coast with a small wave on it that nobody sees from there, and one large cape. */
+  const coast = Array.from({ length: 101 }, (_, i) => ({ x: i, y: (i % 2) * 0.3 + (i === 50 ? 20 : 0) }));
+  const island = Array.from({ length: 12 }, (_, i) => ({ x: 200 + 0.3 * Math.cos(i * 0.52), y: 0.3 * Math.sin(i * 0.52) }));
+  const lines: Line[] = [{ points: coast }, { points: island, closed: true }, { points: [{ x: 0, y: 50 }, { x: 9, y: 50 }] }];
+  function made(): Parts {
+    const steps = ribbonSteps(lines);
+    for (;;) {
+      const { done, value } = steps.next();
+      if (done) return value as Parts;
+    }
+  }
+  const spots = (geometry: Geometry, from = 0, to?: number) => {
+    const corners = geometry.getBuffer('aPosition').data;
+    return [...(geometry.indexBuffer.data as Uint32Array).subarray(from, to)].map((at) => ({ x: corners[at * 8]!, y: corners[at * 8 + 1]! }));
+  };
+
+  it('have far fewer triangles with the same corners, and keep what sticks out', () => {
+    const { geometry, farEnds } = made();
+    const far = twinOf(geometry)!;
+    expect(twinOf(far)).toBe(geometry);
+    expect(far.getBuffer('aPosition')).toBe(geometry.getBuffer('aPosition'));
+    expect(farEnds![0]).toBeLessThan(6 * 10);
+    const seen = spots(far, 0, farEnds![0]);
+    expect(Math.max(...seen.map(({ y }) => y))).toBeCloseTo(20);
+    for (const end of [coast[0]!, coast.at(-1)!]) expect(seen.some(({ x }) => x === end.x)).toBe(true);
+  });
+
+  it('still show an island that is smaller than what may be left out, and lines that are straight', () => {
+    const { geometry, farEnds } = made();
+    const far = twinOf(geometry)!;
+    expect(farEnds![1]! - farEnds![0]!).toBe(2 * 6);
+    expect(spots(far, farEnds![1], farEnds![2]).map(({ x }) => x)).toEqual([0, 0, 9, 0, 9, 9]);
+  });
+
+  it('show the same ones as close up', () => {
+    const all = made();
+    const some = someOf(all);
+    showSome(some, all, [2]);
+    expect(spots(some)).toEqual(spots(twinOf(some)!));
+    showSome(some, all, []);
+    expect(new Set(twinOf(some)!.indexBuffer.data)).toEqual(new Set([0]));
   });
 });

@@ -255,12 +255,13 @@ Dates with provinces, in 4 games from 1936 and 7 each from 1939 and 1941 (the mi
 
 ### The map on the graphics card
 
-- **PixiJS draws the campaign map** (`src/render/gl/`), because painting land, relief, water and glows at 60 frames a second is work for a graphics card. It loads on its own after the first screen shows (about 135 KB zipped). On the PC it was built on it runs at 180 frames a second at 1920 × 1080, also while a world war is on; with the processor slowed down four times it was 57 to 160 in the last measurement, with dips to about 10 in an earlier one of a large war. Not measured on a laptop with a weak graphics chip.
-- **Up to 900 px wide, the title shows a picture of the map** (`src/art/title-map.webp`, 19 KB, a photo of the game's own map). The live one kept a phone busy for 1 to 3 seconds in Lighthouse, for slices between the cards. It loads at the first touch instead.
+- **PixiJS draws the campaign map** (`src/render/gl/`), because painting land, relief, water and glows at 60 frames a second is work for a graphics card. It loads on its own after the first screen shows (about 200 KB zipped, and the pictures of the world after that). How fast it is stands in [HOI4_REPORT.md](../HOI4_REPORT.md#speed-1). Not measured on a laptop with a weak graphics chip.
+- **Up to 900 px wide, the title shows a picture of the map** (`src/art/title-map.webp`, a photo of the game's own map without the shade of the page). There is little room for a live one between the cards of a narrow window. It loads at the first touch instead.
+- **Finished figures and flags stay in main memory** (`willReadFrequently`). On the graphics card they would be empty after a crash of its driver. The first canvas of a page also waits for the graphics process of the browser, up to 200 ms while that is still starting, so figures that are done early wait .6 seconds after the first paint (`src/render/models/sprites.ts`).
 - **The start screen loads alone.** The campaign and the battle follow after 1.5 seconds, or at the first click. `src/screens/game.ts` is the only way from the start screen and the menu to them, so do not import `campaign.ts` or `battle.ts` there. No `filter` on `.briefing`: it made the words show a second later in Lighthouse.
-- **The old map stays as the fallback.** `src/render/mapStage.ts` uses it when there is no WebGL2, when the browser says that WebGL would be slow, when the files do not load, and at once when the graphics card is lost in the middle of a game. After such a loss the good map is asked for again, three times at most, and the plain one shows until it is there. Both get the same `WorldScene`, so no screen knows which one draws.
+- **The old map stays as the fallback.** `src/render/mapStage.ts` uses it when there is no WebGL2, when the browser says that WebGL would be slow, when the files do not load, and at once when the graphics card is lost in the middle of a game. After such a loss, also in the middle of the first loading, the good map is asked for again, four times at most, and the plain one shows until it is there. The last time is after more than two minutes, because Chrome gives a page no WebGL for that long after two crashes. The desktop app switches that block off. Both get the same `WorldScene`, so no screen knows which one draws.
 - **One WebGL picture for all screens.** It lies behind the clear canvas of the screen that is open, and that canvas still takes the mouse and the keys.
-- **The land is one painted picture** (`scripts/map/paint.mjs`, from the same open data as the map): color by land cover, light on the real heights, depth of the sea. Shaders add what it is too coarse for close up: woods, fields and rocks from a tile that is made in code, by a worker (as a picture it would be 390 KB).
+- **The land is worked out live, not painted.** `scripts/map/paint/world.mjs` turns open data into grey pictures of slopes, heights, biomes, climate, coast and depth, and the shaders make the color, the light, the season and the snow from them. So the sun can move and the year can pass. One painted picture (until December 2026) had its light in it.
 - **Borders and fronts glow because the shader looks around.** One small picture holds the owner of every pixel. A second one counts, for each pixel, how much of the land around it is foreign and how much is hostile. So glows have the same width at every zoom and are right in the same frame in which a province falls.
 - **A new map is prepared in steps,** one or a few for each frame (`prepare` in `worldMap.ts`), so the title keeps answering. Until all are done, the map before it stays.
 - **Pictures of pieces are limited by their pixels,** 80 MB of them, because one piece on a sharp screen can have 0.6 MB.
@@ -325,7 +326,7 @@ Dates with provinces, in 4 games from 1936 and 7 each from 1939 and 1941 (the mi
 - **Everything is drawn in code** (`src/render/terrain.ts`, `pieces.ts`, `models/`), with colors in `data/look.ts` and equipment in `data/equipment.ts`. The only pictures that are loaded are the flags, which are SVG drawings of our own in `data/flags/`, one for each country ([flags.md](flags.md)). There are no emblems of parties or units. [STYLE.md](../STYLE.md) has the rules for new pictures.
 - **Models are baked, not drawn live.** One tank was tried both ways first. Drawn as vector art it looked right only from the side, and 300 units took 5.8 ms a frame. As a low-poly model, turned into pictures by our own small renderer (`models/bake.ts`), it looks right in every direction and 300 units take 1 ms.
 - **No Three.js for the models.** Three.js is a large library for models that need baking only once. So the game looks the same on computers without WebGL. Baking runs in a worker; where that fails it runs on the page, a few milliseconds at a time. Until a picture is ready, the closest one that is takes its place.
-- **Pictures are kept up to 20 million pixels** (80 MB). After that, the ones unused for the longest go.
+- **Pictures are kept up to 20 million pixels** (80 MB), or more with better graphics: `bakery` in `data/graphics.json`. After that, the ones unused for the longest go.
 - **What a battle looks like is worked out next to the rules, not in them.** `src/render/stage.ts` compares the state before and after with the events, and makes a timeline of turns, moves, shots and hits. Rules and saves know nothing about it, so wrecks are gone after the page is reloaded.
 - **Colors:** slate for Germany, red for the USSR, green for the Allies. Slate replaces the old blue, which was close to the sea. White text passes AA on all three, and a test keeps it so.
 - **Ships are only a picture** for armies that cross the sea. There are no fleets in the rules.
@@ -341,7 +342,8 @@ Dates with provinces, in 4 games from 1936 and 7 each from 1939 and 1941 (the mi
 - **Losses can be told apart without color:** the player's stand on a red tag with notches, the enemy's are plain numbers.
 - **The report counts next to the rules.** `src/render/battle/tally.ts` watches the events. The browser keeps the count of an open battle, so it survives a reload. Without it, the report counts from the reload on.
 - **Medals are invented.** They copy no real decoration on purpose, and none is a cross. Nobody has compared the ribbon colors with a list of real ones.
-- **Snow** lies where winters are cold, by date and place. It changes nothing in the rules.
+- **A battlefield shows its season** (`src/render/battle/season.ts`), by date and place, with the climate and the seasons of the campaign map (`climateAt`, `seasonAt`). So nobody comes from a map in autumn colors to a battle in July. Snow, mud, ice and the share of each season are numbers from 0 to 1 in steps of 0.05, and what was drawn for one season is kept by them. None of it changes the rules: units cross a frozen river as slowly as an open one. Battles without a date are fought in summer.
+- **A frozen river keeps some dark, open water.** In white snow, an all white river could not be found any more, and it still slows everybody down.
 
 ## Sound
 
@@ -355,6 +357,15 @@ How it works and how to change it is in [sound.md](sound.md). Why it is so:
 - **While nothing can be heard, the audio is suspended**: muted, in a hidden tab, or a few seconds after the last sound when the music is off.
 - Loudness is set in the data in decibels, and the synthesizer brings every sound there. So the mix is a list of numbers and not the result of trying.
 - Nobody has listened to it yet. It was judged from the measured signal.
+
+## PC only, since December 2026
+
+- **PC only from now on.** The bar is 60 fps at 1080p and 1440p, and desktop Lighthouse 95. Older results for phones in this file are history.
+- **Narrow layouts stay,** because browser zoom on a PC makes narrow windows. Up to 600 pixels only what would be unusable otherwise has rules of its own: the production board, two pieces of news at once, covers without pictures.
+- **The settings of the graphics are not on the start screen's way.** They load when the settings open for the first time, after 400 ms the settings open without them.
+- **The preset comes from the name of the graphics card,** until it is measured. A card that is not in the list gets "medium".
+- **On automatic, a guard only ever makes the map plainer** (`src/render/guard.ts`). What a finer picture costs, only trying it would tell, and a map that goes back and forth is worse than one that is a little less sharp. The next visit starts fresh. A preset that the player picked is never changed for being slow, they only hear about it once.
+- **Motion can be set for this game alone.** Some people switch animations off for all of Windows, but want to see the sea move here, or the other way around.
 
 ## Limits for now, on purpose
 

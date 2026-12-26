@@ -34,7 +34,7 @@ export interface Piece {
   /** Part of its strength that is left, from 0 to 1. */
   readonly health: number;
   /** Part of its organization that is left. Only armies on the campaign map have it. */
-  readonly order?: number;
+  readonly order?: number | undefined;
   readonly selected: boolean;
   /** Nothing left to do this turn. */
   readonly spent?: boolean;
@@ -61,7 +61,8 @@ function wash(image: HTMLCanvasElement): HTMLCanvasElement {
     gray = document.createElement('canvas');
     gray.width = image.width;
     gray.height = image.height;
-    const ctx = gray.getContext('2d')!;
+    // In main memory, like the picture itself
+    const ctx = gray.getContext('2d', { willReadFrequently: true })!;
     ctx.drawImage(image, 0, 0);
     ctx.globalCompositeOperation = 'source-atop';
     ctx.fillStyle = 'rgba(128, 130, 118, 0.62)';
@@ -83,9 +84,9 @@ export function drawModel(
 }
 
 /** Where the fire of a piece comes out, from its middle. */
-export const muzzlesOf = (what: string, nation: string, heading: number): Point[] => modelOf(what, nation).muzzles.map((muzzle) => {
+export const muzzlesOf = (what: string, nation: string, heading: number, foot = BASE): Point[] => modelOf(what, nation).muzzles.map((muzzle) => {
   const [x, y] = onScreen(muzzle, heading);
-  return { x: x * METER, y: y * METER + BASE };
+  return { x: x * METER, y: y * METER + foot };
 });
 
 /** Green, then yellow, then red. The length says the same. */
@@ -99,9 +100,9 @@ const [WIDE, HIGH] = [18.5, 10.5];
  * The room that a counter takes around its middle, from the heads of its soldiers down to its lowest bar. Whatever is written
  * on a map keeps clear of it.
  */
-export const outlineOf = ({ x, y }: Point, size: number): Rect => ({ x: x - 20 * size, y: y - 15 * size, width: 40 * size, height: 48 * size });
+export const outlineOf = ({ x, y }: Point, size: number): Rect => ({ x: x - 19 * size, y: y - 20 * size, width: 38 * size, height: 44 * size });
 /** The same for a counter seen from far away, with its larger plate and only one bar. */
-export const smallOutlineOf = ({ x, y }: Point, size: number): Rect => ({ x: x - 22 * size, y: y - 15 * size, width: 44 * size, height: 45 * size });
+export const smallOutlineOf = ({ x, y }: Point, size: number): Rect => ({ x: x - 20.5 * size, y: y - 20 * size, width: 41 * size, height: 44.5 * size });
 /** The part of either with the flag, the number and the bars: the lower half. */
 export const plateIn = ({ x, y, width, height }: Rect): Rect => ({ x, y: y + height / 2, width, height: height / 2 });
 /** The part of a plate that counts most: its right half, without the bars. */
@@ -200,29 +201,171 @@ function drawPlate(ctx: CanvasRenderingContext2D, x: number, top: number, { side
   ctx.globalAlpha = seen;
 }
 
-/** Armies seen from far away: the model, larger than the map would have it, on its base, and a plate that can still be read. */
-export function drawSmallPiece(ctx: CanvasRenderingContext2D, center: Point, piece: Piece, pixels: number): void {
-  const { side, nation = side, model, heading, health, selected } = piece;
-  ctx.beginPath();
-  ctx.ellipse(center.x, center.y + 4, WIDE, HIGH, 0, 0, Math.PI * 2);
-  ctx.fillStyle = sideLook[side]!.color;
-  ctx.fill();
-  ctx.strokeStyle = selected ? '#ffe14d' : '#ffffff';
-  ctx.lineWidth = selected ? 4.5 : 1.8;
-  ctx.stroke();
-  drawModel(ctx, { x: center.x, y: center.y + 4 }, model, nation, 0, heading ?? AT_EASE, pixels);
+/* ---------- Counters of the campaign ---------- */
+
+/*
+ * An army on the map of the campaign: a model that stands on the land itself, on a pane in the color of its side through which the
+ * land shows, and in front of it a small enamel sign. Its middle, where the feet of the model are, is exactly where the army
+ * stands. Each part is a picture of its own, because the same soldiers and the same signs are used again and again.
+ */
+
+/** The pane under a counter. */
+const [PANE, PANE_HIGH] = [17, 9.5];
+/** Where the sign begins, below the middle. */
+export const SIGN_TOP = 6.5;
+/** Width and height of the sign, with its rim. */
+export const [SIGN, SIGN_HIGH] = [32, 16.6];
+
+/** A soft shadow on the ground. The light comes from the upper left, so it lies to the lower right of what throws it. */
+function drawShadow(ctx: CanvasRenderingContext2D, x: number, y: number, wide: number, high: number, strength: number): void {
   ctx.save();
-  ctx.translate(center.x, center.y + 11);
-  ctx.scale(1.2, 1.2);
-  drawPlate(ctx, 0, 0, piece, nation);
-  drawBar(ctx, -17, 10, 34, 4, health, healthColor(health));
+  ctx.translate(x, y);
+  ctx.scale(wide, high);
+  const shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  shadow.addColorStop(0, `rgba(12, 14, 8, ${strength})`);
+  shadow.addColorStop(0.55, `rgba(12, 14, 8, ${strength * 0.62})`);
+  shadow.addColorStop(1, 'rgba(12, 14, 8, 0)');
+  ctx.fillStyle = shadow;
+  ctx.fillRect(-1, -1, 2, 2);
   ctx.restore();
 }
 
+/** What a counter stands on. The land shows through, and the rim says whose it is. */
+export function drawPane(ctx: CanvasRenderingContext2D, side: string, solid = 0.25): void {
+  const { color } = sideLook[side]!;
+  drawShadow(ctx, 3.4, 3.2, PANE + 4.5, PANE_HIGH + 3.5, 0.5);
+  const round = (grow: number): void => {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, PANE + grow, PANE_HIGH + grow, 0, 0, Math.PI * 2);
+  };
+  const seen = ctx.globalAlpha;
+  round(0);
+  ctx.globalAlpha = solid * seen;
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.globalAlpha = seen;
+  ctx.strokeStyle = 'rgba(16, 18, 10, 0.55)';
+  ctx.lineWidth = 2.6;
+  ctx.stroke();
+  // Brighter where the light meets the edge
+  const rim = ctx.createLinearGradient(-PANE, -PANE_HIGH, PANE * 0.6, PANE_HIGH);
+  rim.addColorStop(0, '#fffaf0');
+  rim.addColorStop(0.45, light(color, 0.5));
+  rim.addColorStop(1, light(color, 0.12));
+  ctx.strokeStyle = rim;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+/** A color with some white in it. */
+function light(color: string, share: number): string {
+  const rgb = parseInt(color.slice(1), 16);
+  return `rgb(${[rgb >> 16, (rgb >> 8) & 255, rgb & 255].map((part) => Math.round(part + (255 - part) * share)).join()})`;
+}
+
+/** Around whoever is picked, as wide as the room of its models. */
+export function drawRing(ctx: CanvasRenderingContext2D, wide: number, high: number): void {
+  for (const [color, width] of [['rgba(38, 36, 10, 0.75)', 4.2], ['#ffe14d', 2.4]] as const) {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, wide, high, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+}
+
+/** Half the width and the height of the ring around a single counter. */
+export const [RING, RING_HIGH] = [PANE + 2.6, PANE_HIGH + 2.6];
+
+/** How far the shadow of a model reaches, by what it is. Planes fly above theirs, and ships throw none on the water. */
+const SHADOWS: Readonly<Record<string, readonly [number, number]>> = { tank: [18, 8.5], artillery: [16, 7.5], infantry: [14, 7] };
+
+/** One model with its feet on the middle, and under it the shadow where it meets the ground. */
+export function drawFigure(
+  ctx: CanvasRenderingContext2D, model: string, nation: string, pose: Job['pose'], heading: number, pixels: number, size = 1,
+): void {
+  const [wide, high] = SHADOWS[model] ?? [0, 0];
+  if (wide > 0) drawShadow(ctx, 2.6 * size, 1.8 * size, wide * size, high * size, 0.5);
+  if (drawModel(ctx, { x: 0, y: 0 }, model, nation, pose, heading, pixels, size)) return;
+  // Its picture is still being made.
+  ctx.save();
+  ctx.scale(size * 0.82, size * 0.82);
+  ctx.translate(-16, -18);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill(symbolOf(model));
+  ctx.restore();
+}
+
+/**
+ * The sign of an army around the middle: whose it is, how many units it has, and below that how strong they are and how well they
+ * are organized. That second bar is too thin to be seen from further away.
+ */
+export function drawSign(ctx: CanvasRenderingContext2D, { side, nation = side, text, health, order, selected }: Piece, pixels: number): void {
+  const [left, top] = [-SIGN / 2, -SIGN_HIGH / 2];
+  const { color } = sideLook[side]!;
+  const isWhole = order !== undefined && pixels > 0.75;
+  const high = isWhole ? SIGN_HIGH : SIGN_HIGH - 2.2;
+  ctx.save();
+  ctx.shadowColor = 'rgba(8, 10, 4, 0.7)';
+  ctx.shadowBlur = 2.6 * pixels;
+  [ctx.shadowOffsetX, ctx.shadowOffsetY] = [0.9 * pixels, 1.1 * pixels];
+  ctx.beginPath();
+  ctx.roundRect(left, top, SIGN, high, 2);
+  ctx.fillStyle = selected ? '#ffe14d' : '#15180f';
+  ctx.fill();
+  ctx.restore();
+  // The enamel, a little lighter toward the lamp
+  const enamel = ctx.createLinearGradient(0, top, 0, top + 11);
+  enamel.addColorStop(0, light(color, 0.2));
+  enamel.addColorStop(0.5, color);
+  enamel.addColorStop(1, color);
+  ctx.beginPath();
+  ctx.roundRect(left + 0.9, top + 0.9, SIGN - 1.8, 10.2, [1.3, 1.3, 0, 0]);
+  ctx.fillStyle = enamel;
+  ctx.fill();
+  drawFlag(ctx, nation, left + 2.2, top + 2.2, 11.4, 7.6);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `800 12px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(text, 7.2, top + 10.1);
+  const bar = (y: number, tall: number, part: number, paint: string): void => {
+    ctx.fillStyle = '#15180f';
+    ctx.fillRect(left + 0.9, top + y - 0.4, SIGN - 1.8, tall + 0.8);
+    ctx.fillStyle = paint;
+    ctx.fillRect(left + 0.9, top + y, (SIGN - 1.8) * Math.min(Math.max(part, 0), 1), tall);
+  };
+  bar(11.6, 2.6, health, healthColor(health));
+  if (isWhole) bar(14.5, 1.3, order, '#cfe3ee');
+}
+
+/** All of a counter at once, for the map without a graphics card. */
+export function drawCounter(ctx: CanvasRenderingContext2D, piece: Piece, pixels: number): void {
+  drawPane(ctx, piece.side);
+  if (piece.selected) drawRing(ctx, RING, RING_HIGH);
+  drawFigure(ctx, piece.model, piece.nation ?? piece.side, piece.pose ?? 0, piece.heading ?? AT_EASE, pixels, 0.95);
+  ctx.save();
+  ctx.translate(0, SIGN_TOP + SIGN_HIGH / 2);
+  drawSign(ctx, piece, pixels);
+  ctx.restore();
+}
+
+/** Armies seen from far away: the model, larger than the map would have it, and a sign that can still be read. */
+export function drawSmallPiece(ctx: CanvasRenderingContext2D, center: Point, piece: Piece, pixels: number): void {
+  ctx.save();
+  ctx.translate(center.x, center.y);
+  drawPane(ctx, piece.side, 0.5);
+  if (piece.selected) drawRing(ctx, RING, RING_HIGH);
+  drawFigure(ctx, piece.model, piece.nation ?? piece.side, 0, piece.heading ?? AT_EASE, pixels);
+  ctx.translate(0, SIGN_TOP + (SIGN_HIGH / 2) * 1.2);
+  ctx.scale(1.2, 1.2);
+  drawSign(ctx, { ...piece, order: undefined }, pixels);
+  ctx.restore();
+}
 
 /** A plane over the shoulder of an army that has air wings, with how many there are. */
 export function drawWings(ctx: CanvasRenderingContext2D, center: Point, side: string, nation: string, count: number, pixels: number): void {
-  const at = { x: center.x - 17, y: center.y - 9 };
+  const at = { x: center.x - 17, y: center.y - 12 };
   if (!drawModel(ctx, { x: at.x, y: at.y + 8 }, 'air', nation, 0, AT_EASE, pixels, 0.62)) return;
   if (count === 1) return;
   ctx.beginPath();

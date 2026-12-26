@@ -20,17 +20,18 @@ import { createHud } from '../render/battle/hud';
 import { cameraArea } from '../render/battle/layout';
 import { sound } from '../render/battle/noise';
 import { createRig } from '../render/battle/rig';
+import { SUMMER, type Season } from '../render/battle/season';
 import { createSummary } from '../render/battle/summary';
 import { count as addUp, keepTally, keptTally, startTally, type Tally } from '../render/battle/tally';
 import { HEX_SIZE, HEX_WIDTH } from '../render/camera';
-import { listenToMap } from '../render/input';
+import { listenForSteering, listenToMap } from '../render/input';
 import { whenFlagLoads } from '../render/flags';
 import { whenBaked } from '../render/models/sprites';
 import { createPanel } from '../render/panel';
 import { element, fullName, sideButton, unitName } from '../render/parts';
 import { equipmentRow } from '../render/pictures';
 import { createTip } from '../render/tip';
-import { reducedMotion } from '../render/motion';
+import { reducedMotion, whenMotionChanges } from '../render/motion';
 import { createStage } from '../render/stage';
 import { createViewport } from '../render/viewport';
 import { tensionOf } from '../audio/tension';
@@ -38,6 +39,7 @@ import { setScene } from '../sound';
 import { t } from '../text';
 import { count } from '../analytics';
 import { createPace } from './pace';
+import { scrollsAtEdge } from './steering';
 import { inLessons } from './teacher';
 
 /** How long the player gets to take in what the computer did. */
@@ -61,7 +63,8 @@ export interface Match {
   /** For the title before the battle and the report after it. */
   readonly place: string;
   readonly date: string;
-  readonly snow: boolean;
+  /** What time of the year the ground shows. */
+  readonly season: Season;
   /** The player wants to take the place, and does not hold it. */
   readonly attacks: boolean;
   play(action: BattleAction): ActionResult;
@@ -138,10 +141,19 @@ let idle = 0;
 /** Attacks that are possible, and units that are done. Worked out when something changes, and not for every frame. */
 let aims: readonly Target[] = [];
 let spent: ReadonlySet<string> = new Set();
-let drawnSize = '';
-const viewport = createViewport(canvas, () => cameraArea(battle.map), armyCenter, redraw);
+const steering = listenForSteering({
+  ready: () => !screen.hidden && !document.querySelector('dialog[open]') && !hud.opening,
+  atEdge: scrollsAtEdge,
+  wake: () => viewport.wake(),
+});
+const viewport = createViewport(canvas, () => cameraArea(battle.map), armyCenter, redraw, {
+  steering,
+  rested: () => pointer.again(),
+});
 whenBaked(redraw);
 whenFlagLoads(redraw);
+// At rest it draws nothing, so what may move again has to be started.
+whenMotionChanges(redraw);
 
 function redraw(): void {
   frame ||= requestAnimationFrame((now) => {
@@ -149,6 +161,7 @@ function redraw(): void {
     clearTimeout(idle);
     // Nobody sees it while the other screen is open.
     if (!viewport.open || canvas.clientWidth === 0) return;
+    const travels = viewport.step(now);
     const still = reducedMotion();
     if (opening) {
       const { again, then } = opening;
@@ -161,15 +174,12 @@ function redraw(): void {
       else if (cue.kind === 'hurt') hud.hurt(cue.damage, cue.gone, still);
       else if (!still) rig.kick(cue.size, now);
     }
-    const size = `${viewport.size.width} ${viewport.size.height}`;
-    if (still || size !== drawnSize) rig.snap();
-    drawnSize = size;
     const { camera, moving } = rig.follow(viewport.camera, viewport.size, now);
     const target = focus && reach?.get(hexKey(focus));
     const actor = selectedUnit() ?? selectedWing();
     const painting = board.draw(viewport.ctx, {
       state: battle,
-      snow: match?.snow ?? false,
+      season: seasonNow(),
       camera,
       view: viewport.size,
       pixelRatio: viewport.pixelRatio,
@@ -185,7 +195,7 @@ function redraw(): void {
       spent,
       still,
     });
-    if (seen.busy || moving || painting || hud.opening) redraw();
+    if (seen.busy || travels || moving || painting || hud.opening) redraw();
     else if (!still) idle = window.setTimeout(redraw, IDLE_MS);
   });
 }
@@ -230,6 +240,11 @@ export function hearBattle(): void {
 function newBattleState(): BattleState {
   const [seed] = crypto.getRandomValues(new Uint32Array(1));
   return createBattle(riverCrossing, ruleset, seed);
+}
+
+/** The practice battle has no date, and is fought in summer. */
+function seasonNow(): Season {
+  return match?.season ?? SUMMER;
 }
 
 function isPlayersTurn(): boolean {
@@ -433,7 +448,7 @@ function newBattle(side: string): void {
 
 /** Shows the title of the battle, and then lets it start. */
 function begin(again: boolean): void {
-  board.prepare(battle, match?.snow ?? false);
+  board.prepare(battle, seasonNow());
   hud.cover();
   opening = {
     again,
@@ -497,7 +512,6 @@ function clearView(): void {
   opening = null;
   summary.close();
   hud.clear();
-  rig.snap();
   stage.reset(battle);
   focus = null;
   cursor = battle.units[0]!.hex;
@@ -601,6 +615,7 @@ function selectNext(): void {
   const ready = readyIds();
   const next = ready[(ready.indexOf(selectedId ?? '') + 1) % ready.length];
   if (next === undefined) return;
+  pointer.forget();
   select(next);
   const unit = selectedUnit();
   if (unit) bringIntoView(unit.hex);
@@ -646,7 +661,7 @@ function updateTip(): void {
   ]);
 }
 
-listenToMap(canvas, {
+const pointer = listenToMap(canvas, {
   tap(at, byFinger) {
     touch = byFinger;
     // Whoever gives an order wants to see what comes of it.
@@ -667,10 +682,10 @@ listenToMap(canvas, {
   pan(dx, dy) {
     mouse = null;
     tip.hide();
-    rig.snap();
     viewport.pan(dx, dy);
   },
   zoom: viewport.zoom,
+  release: viewport.release,
 });
 
 const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
@@ -684,6 +699,7 @@ canvas.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const arrow = ARROWS[event.key];
   if (arrow) {
+    pointer.forget();
     const { col, row } = toOffset(cursor);
     const next = fromOffset(col + arrow[0], row + arrow[1]);
     if (inGrid(battle.map, next)) cursor = next;
@@ -723,5 +739,5 @@ screen.querySelector('[data-action=zoom-out]')!.addEventListener('click', () => 
 
 // Numbers are drawn into the frame of the map once, so the letters have to be there first.
 void Promise.all(['700 13px "Sofia Sans Condensed Variable"', '400 13px "League Gothic Variable"'].map((font) => document.fonts.load(font)))
-  .then(() => board.prepare(battle, match?.snow ?? false), () => {}).then(redraw);
+  .then(() => board.prepare(battle, seasonNow()), () => {}).then(redraw);
 refresh();

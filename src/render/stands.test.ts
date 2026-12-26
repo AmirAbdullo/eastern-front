@@ -3,8 +3,9 @@ import { createCampaign, provinceDef } from '../core/campaign/world';
 import { loadMap } from '../../data/map';
 import { shapesOf } from '../screens/shapes';
 import { worldOf } from '../screens/worlds';
+import { FLAT } from './camera';
 import { evened, marchesOf } from './plans';
-import { gather, standsOf } from './stands';
+import { gather, pieceSize, standsOf, type Counter } from './stands';
 import type { WorldScene } from './worldView';
 
 const world = worldOf('world1939');
@@ -50,6 +51,23 @@ describe('gather', () => {
     }
   });
 
+  it('changes in small steps, and not at all in between', () => {
+    for (const step of [-6, 0, 5, 13]) expect(gather(stands, 2 ** (-(step + 0.1) / 12))).toBe(gather(stands, 2 ** (-(step + 0.9) / 12)));
+    const counts = Array.from({ length: 40 }, (_, step) => gather(stands, 2 ** (-(step + 0.5) / 12)).length);
+    const most = Math.max(...counts.slice(1).map((count, i) => counts[i]! - count));
+    expect(most).toBeLessThan(stands.length / 6);
+  });
+
+  it('puts counters aside that would lie on each other, but none far away', () => {
+    const [first] = stands.filter(({ atSea }) => !atSea);
+    const pair = ['germany', 'romania'].map((side, i) => ({ ...first!, side, key: side, at: { x: 100 + 4 * i, y: 100 } }));
+    const [a, b] = gather(pair, 1).toSorted((one, two) => one.at.x - two.at.x) as [Counter, Counter];
+    expect(Math.abs(a.at.x - b.at.x)).toBeGreaterThan(30);
+    for (const { at } of [a, b]) expect(Math.hypot(at.x - 102, at.y - 100)).toBeLessThan(25 * pieceSize(1));
+    // Who stands alone stays exactly where it is.
+    expect(gather([first!], 1)[0]!.at).toEqual(first!.at);
+  });
+
   it('does not depend on the order of the armies', () => {
     const keys = (list: typeof stands) => gather(list, 0.3).map(({ key }) => key).toSorted();
     expect(keys(stands.toReversed())).toEqual(keys(stands));
@@ -70,7 +88,7 @@ describe('marches', () => {
     return ids;
   };
   const sceneOf = (list: typeof stands, chosen: readonly string[], scale: number) =>
-    ({ shapes, stands: list, player: 'germany', chosen: new Set(chosen), camera: { x: 0, y: 0, scale } }) as unknown as WorldScene;
+    ({ shapes, stands: list, player: 'germany', chosen: new Set(chosen), camera: { ...FLAT, x: 0, y: 0, scale } }) as unknown as WorldScene;
 
   it('are one arrow for all who go the same way', () => {
     const marches = marchesOf(sceneOf(walk(way('berlin', 8), 5), [], 0.6), false);

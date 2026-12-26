@@ -7,7 +7,7 @@ vi.mock('./labels', () => ({
     return texture;
   },
 }));
-vi.mock('../models/sprites', () => ({ borrowedSprites: () => 0 }));
+vi.mock('../models/sprites', () => ({ borrowedSprites: () => 0, keepSprites: () => {} }));
 
 const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
 

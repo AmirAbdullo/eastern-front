@@ -104,7 +104,7 @@ button.toast-text:not(:disabled):active {
   }
 }
 
-/* Two are enough on a phone, or the map is gone. */
+/* On a page that is zoomed in a lot, more than two would cover all of the map. */
 @media (max-width: 600px) {
   .toast:not(:nth-last-child(-n + 2)) {
     display: none;

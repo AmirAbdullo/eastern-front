@@ -125,7 +125,8 @@ export function drawFlag(ctx: CanvasRenderingContext2D, id: string, x: number, y
     if (scaled.size >= MOST_SCALED) scaled.clear();
     picture = document.createElement('canvas');
     [picture.width, picture.height] = [w + 2, h + 2];
-    const own = picture.getContext('2d')!;
+    // In main memory, or it would be empty after a crash of the graphics driver.
+    const own = picture.getContext('2d', { willReadFrequently: true })!;
     const middle = Math.min((LONGEST * high) / wide, 1);
     own.drawImage(image, 1 - (w * (1 / middle - 1)) / 2, 1, w / middle, h);
     // An edge around it, not over it, because at this size every row of the flag counts

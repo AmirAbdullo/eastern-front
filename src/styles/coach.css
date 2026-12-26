@@ -131,33 +131,17 @@ dialog .coach {
   content: '';
 }
 
-@media (prefers-reduced-motion: no-preference) {
+:where([data-motion='full']) {
   .coach.arrives {
     animation: coach-in 240ms var(--out);
-  }
-
-  @keyframes coach-in {
-    from {
-      opacity: 0;
-      translate: -0.75rem 0;
-    }
   }
 
   .coached {
     animation: coached 1.4s ease-in-out infinite;
   }
 
-  @keyframes coached {
-    50% { outline-offset: 7px; }
-  }
-
   .region-mark::after {
     animation: region-mark 1.8s ease-out infinite;
-  }
-
-  @keyframes region-mark {
-    from { opacity: 1; scale: 1; }
-    to { opacity: 0; scale: 1.8; }
   }
 }
 
@@ -231,4 +215,20 @@ dialog .coach {
 .units .coached {
   outline-offset: -3px;
   animation: none;
+}
+
+@keyframes coach-in {
+  from {
+    opacity: 0;
+    translate: -0.75rem 0;
+  }
+}
+
+@keyframes coached {
+  50% { outline-offset: 7px; }
+}
+
+@keyframes region-mark {
+  from { opacity: 1; scale: 1; }
+  to { opacity: 0; scale: 1.8; }
 }

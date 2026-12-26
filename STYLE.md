@@ -58,7 +58,7 @@ All of them are in `src/styles/tokens.css`. No other file makes up a new gray or
 ## Space
 
 - Steps of about 0.3 rem between things that belong together, 0.6 between groups, 0.9 to 1.4 at the edge of a panel. This is a strategy game: dense, but lined up.
-- The side panel is 21 rem wide. On a window up to 900 pixels wide that stands upright it lies under the map, always equally high, so that the map never moves away under the pointer, and scrolls as a whole. A phone on its side keeps it at the side, and low windows let the whole panel scroll (`low.css`).
+- The side panel is 21 rem wide. On a window up to 900 pixels wide that stands upright it lies under the map, always equally high, so that the map never moves away under the pointer, and scrolls as a whole. Browser zoom makes such windows on a PC, too. Low windows keep the panel at the side and let all of it scroll (`low.css`).
 - What can be pressed is at least `--press` high: 2.25 rem with a mouse, 2.75 rem (44 pixels) for fingers and on narrow screens.
 - A panel keeps its height when its content changes, so that lists do not jump under the mouse.
 
@@ -70,6 +70,7 @@ All of them are in `src/styles/tokens.css`. No other file makes up a new gray or
 | The one that matters | `.main-button` | brass. **One for each screen or question** |
 | Cannot be undone | `.grave-button` | red. The safe answer next to it is the brass one |
 | Switch | `.toggle` with `.state` | a lever: iron at the left, brass at the right, and the word On or Off |
+| One of a few | `.picks` with `.pick` around real radio buttons | iron plates in a row, the picked one with a brass rim |
 | Slider | `input[type=range]` | brass knob in a slot |
 | Country | `.side`, `.nation-plate` | flag, name, and a line in the color it has on the map |
 | Calendar | `.window` | numbers seen through brass windows |
@@ -100,7 +101,7 @@ A button that is off but should still explain itself has `aria-disabled`, not `d
 ## News (toasts)
 
 - `src/render/toasts.ts`, at the top right of the map. Icon in a colored field: green for good news, red for bad, brass for politics.
-- Four at most, two on a phone, for 5.5 seconds. They wait while the mouse or the focus is on them.
+- Four at most, two in a very narrow window, for 5.5 seconds. They wait while the mouse or the focus is on them.
 - A click goes to the place. The cross puts one away. All of them stay in the list of dispatches.
 - Only what the player would want to know. Everything else goes only into the list.
 
@@ -109,7 +110,7 @@ A button that is off but should still explain itself has `aria-disabled`, not `d
 - 150 ms for small things, 220 ms for panels and dialogs. Quick at first, then slower. A fade and a few pixels, never a bounce.
 - Leaving is faster than coming, and nothing waits for it: the next screen is there and takes clicks while the old one fades.
 - Screens and dialogs move with CSS alone, in `src/styles/motion.css`.
-- With reduced motion switched on, nothing moves.
+- With reduced motion switched on, nothing moves. The settings can say it another way than the computer, so styles look at `[data-motion]` and never at `prefers-reduced-motion`.
 
 ## Words
 
@@ -124,7 +125,7 @@ A button that is off but should still explain itself has `aria-disabled`, not `d
 | put a number next to its icon, sunk into the iron | put every number in a card of its own |
 | use brass once and mean it | make everything gold |
 | use a line with a small heading to separate | use empty space the size of a panel |
-| check 390, 820, 1440 and 1920 pixels | check only your own screen |
+| check 1280, 1920 and 2560 pixels, and a browser zoom of 200% | check only your own screen |
 
 # Part 2: the table
 
@@ -169,10 +170,22 @@ The shape has to be recognized at 40 pixels, so true scale comes second.
 
 ## A piece on the map
 
-From back to front: shadow, round base, model, plate, bars.
+In a **battle**, from back to front: shadow, round base, model, plate, bars.
 
 - **Base:** the color of the side with a white rim. The more units, the thicker.
 - **Plate:** the national flag and a number, which is HP for a unit and the number of units for an army.
+
+On the map of the **campaign**, the land matters more, so an army hides as little of it as it can.
+
+- **Models** stand on the land itself, their feet exactly where the army is, with a soft shadow to the lower right. They are painted as large as they show, so they are sharp at every zoom.
+- **Pane:** under them lies the color of the side, a quarter opaque, with a bright rim. Up close it goes away, and the land carries the models.
+- **Sign:** a small enamel plate in front of them, with flag, number and bars. It is above all models, also those of others, and 15% smaller up close.
+- **Formations:** up close an army is 1, 3, 5, 7 or 9 models for 1, 2-4, 5-9, 10-16 and more units, of the kinds that it has. Tanks stand in front, guns behind.
+- **Picked:** a yellow ring around all of its models, and a yellow rim on its sign.
+- **Crowded:** counters make room for each other, by .6 of their width at most, and the small ones more than the large ones. They glide there in 140 ms, or are there at once with reduced motion.
+
+For both:
+
 - **Strength bar:** green above 60%, yellow above 30%, then red. Its length says the same without color. Below it a thin pale bar shows organization, on the map of the campaign and only from close up.
 - **Air wings** of an army are a small plane over its shoulder.
 - **Done for this turn:** a gray wash over model and base, never see-through.

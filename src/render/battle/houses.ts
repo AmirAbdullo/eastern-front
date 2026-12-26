@@ -1,9 +1,8 @@
 import type { Point } from '../../core/hex';
 import { hash } from './random';
+import { mixTint, type Tint } from './season';
 
 /* Small buildings with real corners: each is a box with a roof, turned any way, seen from above at a slant. */
-
-type Tint = readonly [number, number, number];
 
 export interface House {
   readonly at: Point;
@@ -46,8 +45,7 @@ export const worksOf = (at: Point, angle: number): House =>
   ({ at, angle, kind: 'works', long: 15, deep: 8.4, high: 5.4, roof: 1.6, walls: [170, 112, 88], tiles: [118, 118, 114] });
 
 /** The same house with snow on its roof */
-export const inSnow = (house: House): House =>
-  ({ ...house, tiles: house.tiles.map((value, i) => value + ([226, 232, 240][i]! - value) * 0.8) as unknown as Tint });
+export const inSnow = (house: House, snow: number): House => ({ ...house, tiles: mixTint(house.tiles, [226, 232, 240], 0.8 * snow) });
 
 type Spot = readonly [x: number, y: number, z: number];
 

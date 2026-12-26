@@ -1,18 +1,28 @@
 import type { CampaignState, World } from '../core/campaign/types';
 import { createCampaign } from '../core/campaign/world';
+import { FLAT } from '../render/camera';
+import { whenDensityChanges } from '../render/density';
 import { whenFlagLoads } from '../render/flags';
-import { createMapStage } from '../render/mapStage';
+import { createMapStage, fetchMap } from '../render/mapStage';
 import { whenBaked } from '../render/models/sprites';
 import { part } from '../render/parts';
 import { standsOf, type Stand } from '../render/stands';
-import { prepareShapes, shapesOf } from './shapes';
-
-export { prepareShapes };
+import { whenOf } from '../render/when';
+import { prepareShapes as drawUp, shapesOf } from './shapes';
 
 /* The live map behind the start screen. Small screens show a picture instead, and never load this. */
 
+/** Draws up the map of a campaign, and meanwhile fetches what will show it. */
+export function prepareShapes(id: string): Promise<void> {
+  fetchMap();
+  return drawUp(id);
+}
+
 const canvas = part<HTMLCanvasElement>(document.querySelector<HTMLElement>('#title')!, 'backdrop');
 const stage = createMapStage(canvas, draw);
+
+/** The light behind the title is always that of a late afternoon. */
+const HOUR = 16.5;
 
 /** The state behind the title. It only changes with the campaign that is picked. */
 let shown: { world: World; own: CampaignState | null; state: CampaignState; stands: readonly Stand[] } | null = null;
@@ -54,8 +64,9 @@ function drawNow(now: number): void {
       state,
       world,
       shapes,
-      camera: { scale, x: (width - shapes.width * scale) / 2, y: (height - shapes.height * scale) / 2 },
+      camera: { ...FLAT, scale, x: (width - shapes.width * scale) / 2, y: (height - shapes.height * scale) / 2 },
       view: { width, height },
+      when: { ...whenOf(world, state.tick), hour: HOUR },
       stands,
       player: null, selected: null, chosen: new Set(), group: null, drawn: [], path: [], focus: null, hungry: new Set(), balances: new Map(),
     },
@@ -65,6 +76,7 @@ function drawNow(now: number): void {
 }
 
 new ResizeObserver(draw).observe(canvas);
+whenDensityChanges(draw);
 whenBaked(draw);
 whenFlagLoads(draw);
 void document.fonts.load('700 13px "Sofia Sans Condensed Variable"').then(draw);

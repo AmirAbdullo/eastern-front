@@ -1,5 +1,5 @@
 import type { Texture } from 'pixi.js';
-import { borrowedSprites } from '../models/sprites';
+import { borrowedSprites, keepSprites } from '../models/sprites';
 import { textureOf } from './labels';
 
 /** Pictures of pieces and signs, painted once with the canvas and then only moved by the graphics card. */
@@ -11,12 +11,14 @@ export interface Bakery {
   get(key: string, width: number, height: number, paint: (ctx: CanvasRenderingContext2D) => void, who?: string): Texture;
   /** What pictures are made from has changed: all of them for flags, or only those that waited for a model. */
   renew(all: boolean): void;
+  /** The most pixels to keep, as the settings say. */
+  setMost(pixels: number): void;
   /** Once a frame: throws away what nobody has asked for in a while. Returns whether something is still to be painted. */
   sweep(): boolean;
 }
 
 const MOST = 900;
-/** 80 MB of pictures at most, and as much again on the graphics card. Close up on a sharp screen, one piece alone has 0.6 MB. */
+/** 80 MB of pictures, and as much again on the graphics card. Close up on a sharp screen, one piece alone has 0.6 MB. */
 const MOST_PIXELS = 20_000_000;
 /** How many pictures are painted in one frame, so that the map does not stall. */
 const AT_ONCE = 14;
@@ -30,10 +32,12 @@ interface Kept {
   stale: boolean;
 }
 
-export function createBakery(): Bakery {
+export function createBakery(most = MOST_PIXELS): Bakery {
   const kept = new Map<string, Kept>();
   const last = new Map<string, Kept>();
   let [frame, painted, behind, pixels] = [0, 0, false, 0];
+  // The models have pictures of their own, from which these are painted.
+  keepSprites(most);
   return {
     get(key, width, height, paint, who) {
       let entry = kept.get(key);
@@ -77,11 +81,15 @@ export function createBakery(): Bakery {
     renew(all) {
       for (const entry of kept.values()) if (all || entry.borrowed) entry.stale = true;
     },
+    setMost(next) {
+      most = next;
+      keepSprites(next);
+    },
     sweep() {
       const wasBehind = behind;
       frame++;
       [painted, behind] = [0, false];
-      if ((kept.size > MOST || pixels > MOST_PIXELS) && frame % 60 === 0) {
+      if ((kept.size > MOST || pixels > most) && frame % 60 === 0) {
         for (const [key, { texture, canvas, used }] of kept) {
           if (used > frame - 240) continue;
           texture.destroy(true);

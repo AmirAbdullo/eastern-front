@@ -55,15 +55,71 @@ The map has two levels. **States** (called `region` in the code) have a city, fa
 - **Known rivers** such as the Oka, the Donets and the Pripet show earlier than their size in the source would allow.
 - The land cover is from 2003. Forests and deserts are about where they were, but not exactly.
 
-## The painted map
+## The pictures of the map
 
-`node scripts/map/paint.mjs` makes the pictures that the WebGL map is painted with, from the same sources, in about 80 seconds. Run `fetch.mjs` first.
+The WebGL map is drawn from pictures of the world that `node scripts/map/paint/world.mjs` makes from the same sources, in about two minutes, or only some of them with their names behind it. Run `fetch.mjs` first. They are grey: each pixel is a number, and [graphics-plan.md](graphics-plan.md) (2.1) says how to read it back. `scripts/map/paint/encode.ts` has the formulas, and `pictures.test.ts` beside it checks the finished files.
 
 | Picture in `src/art/map/` | Pixels | What it holds |
 | --- | --- | --- |
-| `land.webp`, `land-small.webp` | 8192, 4096 wide | Land by what grows there (MODIS), lit by its heights (ETOPO1). Phones get the small one. |
-| `sea.webp` | 2048 wide | The sea by its depth |
-| `cover.webp` | 2048 wide | Woods in red, steep ground in green, sand in blue, for details close up |
-| `coast.webp` | 4096 wide | How far the coast is, for shallows and surf |
+| `slopes-x-0`, `slopes-x-1`, `slopes-y-0`, `slopes-y-1` | 8192 wide, in two halves | How steeply the land rises to the right and down the map, from ETOPO1 |
+| `coast-0`, `coast-1` | 8192 wide, in two halves | How far the coast is, from the very lines that the game draws (`drawing.json` after `soften`) |
+| `heights` | 4096 wide | Heights of the land. Lakes lie at the height of their banks |
+| `depth` | 2048 wide | Depth of the water. It goes on below the land, so that no pale rim shows at the coast. Lakes have no depth in the source and count as 15 m. Saved without loss, because WebP draws square blocks into shallow seas, and the loader rounds off the steps between two greys |
+| `biomes-0` to `biomes-3` | 4096 wide, two planes in each | How much of what grows there: conifer, broadleaf, fields, steppe, scrub, sand, tundra, marsh. Together they are about 1 |
+| `climate` | 512 wide, four planes | Mean and swing of the warmth over the year, how easily the ground turns to mud, and how little snow falls |
+| `inset-x-0` to `inset-x-3`, `inset-y-0` to `inset-y-3` | 6568 by 5160, in four strips | What finer slopes of Europe add to those of the world. They have a script of their own, see below |
+
+The source of the heights only has every third minute of ETOPO1, about 5 km. The surface through it is rounded a little, because valleys would look like stairs otherwise. So single slopes are gentler than in nature.
+
+Without the inset, all of them together may take 7 MB, and the script says at its end how much they do.
+
+### Ridges and valleys in Europe
+
+At the largest zoom, the heights of the source are 11 pixels apart, so mountains would look soft. `node scripts/map/paint/inset.mjs` lets water run over Europe until the mountains have ridges and valleys that are four times as fine as the slopes of the world. It takes seven to ten minutes, and the result is the same every time. Its area is in `data/map/inset.ts`: from 11° west to 62° east and from 34° to 71° north.
+
+- **How:** every spot sends its rain to a lower one beside it, and where much water comes together, it cuts deeper (`erosion.ts`). Which of the lower ones is up to chance, or the valleys would only run in the eight directions of the pixels. Large valleys are found first, with half as many pixels. The rivers of the map are pressed in before, so they run in valleys.
+- **What is real:** the mountains are, and how high they are. After each round, the land goes back to its real height, as seen from about 8 pixels away. The small valleys between are made up. They look right, but nobody can find their own valley there.
+- **What the pictures hold:** only what is new, as a slope that comes on top of the one of the world. So plains and the sea are empty, nothing changes the light of a whole mountainside, and toward its rim the inset fades out. In the south it does so over 150 map units, because the rim runs through mountains there.
+- **When it comes:** only with the settings High and Ultra, and only once the camera of a campaign is close to Europe. It may take 7 MB, and the script says how much it does.
+
+### What grows where
+
+`scripts/map/paint/biomes.mjs` makes the eight kinds of ground from the 17 classes of the land cover, the climate and the heights. Four things differ from the satellite of 2003, because the map shows the war:
+
+- **Marshes** that were drained later are back: on the Pripet, on the Volkhov and in the delta of the Danube. The list is `marshes`.
+- **The steppe** beyond the Volga and in Kazakhstan was plowed from 1954 on. East of the line `edgeOfSteppe` its fields are steppe again.
+- **Woods** are conifers in the north and high up, and broadleaf in the south, where the source only says "mixed".
+- **The Sahel** has no edge in nature, but the source goes from sand to grass within a degree, nearly along a line. So `mixSahel` looks at how much of the wider land is sand, lets the edge come and go by up to 250 km, and mixes sand, thorn scrub and grass in patches over hundreds of kilometers. Where exactly a patch lies is made up.
+
+### Warmth, snow and mud
+
+`data/map/climate.ts` knows them for any place, height and day, and has the same formulas for shaders. The warmth of a year is a curve from its mean and its swing, which follow from the latitude, the distance to the sea, and a few corrections for places that are warmer or colder than that, such as the Gulf Stream, the harbors up to Murmansk, the plain of the lower Danube, and the north of Japan, where the wind from Siberia brings long winters. `climate.test.ts` holds it to the days when snow and mud came in the east. How far inland a place is comes from `node scripts/map/climate.mjs`, which writes one line of `climate.ts`. Run it before `world.mjs` when coasts change.
+
+### The land close up
+
+Woods, fields, dunes and the rest up close are not photographs. `src/render/gl/detail.ts` works them out from formulas and chance on the player's computer, in a few seconds and away from the page, once the camera of a campaign is close enough. There are eleven pictures of 1024 pixels that repeat every 160 map units: the eight kinds of ground, then rock, snow and town. Each pixel has the direction that the ground faces, how light it is, and how high it is. There is no light in them, because the sun of the map moves.
+
+The height also says what is there. In `fields`, plowed earth is below .2, meadows are around .4, ripe grain is from .6 and hedges are from .85. In `marsh`, open water is below .12. In `town`, streets are 0 and roofs are from .6. The comments above the functions have the rest.
+
+`detailGlsl` in the same file is how shaders read them. It takes the picture from another corner every so often, so that nobody sees it repeat. The same file makes one picture with noise, clouds and waves.
+
+To look at them, run `node scripts/map/paint/detail.mjs <outdir>`, with names behind it for only some of them. For each it draws three sheets: as large as at the largest zoom, as at a province, and repeated eight times each way. `detail.test.ts` checks that there is no seam, and that they change neither the color nor the light of the land on average.
+
+### Which way rivers flow
+
+The source draws one river in five from its mouth up. `node scripts/map/flows.mjs` finds out which, and writes a digit for each river into `data/map/flows.ts`. It follows the rivers from the sea up through everything that joins them, and only asks the heights where that does not tell. Run it again whenever `drawing.json` changes, because the digits are in the order of its rivers. `flows.test.ts` sends a boat down eleven great rivers. Small arms and rivers that the source draws in several loose pieces can still be wrong.
+
+## Rails and towns
+
+`node scripts/map/rails.mjs` writes `data/map/rails.json` and `places.json` in about 40 seconds. Run `fetch.mjs` first, and run this again whenever `drawing.json` changes, or lines could end up in the water. The rules never read either file, and the start screen loads neither (`loadScenery` in `data/map/scenery.ts`).
+
+- **Which railways there were** is written by hand in `scripts/map/railways.ts`, as rows of stations: "Moscow - Tver - ...". It is the net of about 1943 from general knowledge, not from a map or a data set, so small lines are missing and some years may be off. Lines that came later are left out, and `withoutRails` lists places that no line may come near.
+- **Where they run** the script works out: around mountains, over few rivers, along lines that are there already. It is a likely way, not the surveyed one. Junctions closer than 8 map units become one. Only `bridges` may cross water. Train ferries are not drawn.
+- **Main lines** are on the shortest way between many cities of states, or in the list `trunks`.
+- **Towns** are those of Natural Earth with 20,000 people or more today, without those built after the war (`notThen`), and some smaller ones: cities of states, places of famous battles, and where a line ends. Each is turned along its railway or river.
+
+To look at the result, add `--draw <folder>`, and `--area 22,46,46,61,2400` for one piece of the map (west, south, east, north, pixels across). The script also says where a line makes a hook or ends right before another one. Most of those are as they should be, but a missing bridge or station shows up there. `scripts/map/rails.test.ts` checks the finished files.
+
+## Seas
 
 `data/map/seas.ts` says where the names of the seas are.

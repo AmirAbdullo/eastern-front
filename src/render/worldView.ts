@@ -4,18 +4,22 @@ import type { CampaignState, CampaignUnit, World } from '../core/campaign/types'
 import { areEnemies } from '../core/campaign/world';
 import type { Point } from '../core/hex';
 import { t } from '../text';
-import type { Camera, Rect, Size } from './camera';
+import { beside, type Camera, type Rect, type Size } from './camera';
+import { badgesOf } from './badges';
 import { drawFlash } from './effects';
 import { placeName } from './placeNames';
-import { AT_EASE, FONT, PIECE, drawPiece, drawWings, muzzlesOf, outlineOf, smallOutlineOf, type Piece } from './pieces';
-import { createLayer, meet } from './layer';
+import { AT_EASE, FONT, PIECE, drawCounter, drawWings, muzzlesOf, outlineOf, plateIn, smallOutlineOf, type Piece } from './pieces';
+import { createLayer, meet, sharedArea } from './layer';
 import { COLOR, strokePencil } from './mapView';
 import { drawPattern, stampPattern } from './terrain';
 import { boundsOf, boxOf, seenFrom, wayThrough, type ProvinceShape, type WorldShapes } from './regionShapes';
 import { trace, traceRings } from './trace';
 import { drawBadges, drawGoalLine, drawPlan, drawSectors, evened, marchesOf, placeBadges } from './plans';
-import { DOTS_ONLY, drawCountries, drawDots, FAR, goalCities, isFar, modelsFor, SMALL } from './overview';
-import { gather, type Counter, type Stand } from './stands';
+import { DOT_REACH, DOTS_ONLY, drawCountries, drawDots, FAR, goalCities, isFar, modelsFor, SMALL } from './overview';
+import { gather, pieceSize, type Counter, type Stand } from './stands';
+import type { When } from './when';
+
+export { pieceSize };
 
 /** Everything one frame of the campaign map needs. Drawing never changes any of it. */
 export interface WorldScene {
@@ -24,6 +28,8 @@ export interface WorldScene {
   readonly shapes: WorldShapes;
   readonly camera: Camera;
   readonly view: Size;
+  /** For the seasons and the light. */
+  readonly when: When;
   /** Everything that stands or marches on the map. */
   readonly stands: readonly Stand[];
   /** The side the person plays. Its marches show, and battles are colored by how they go for it. */
@@ -563,11 +569,30 @@ function drawFactories(ctx: CanvasRenderingContext2D, center: Point, below: numb
   }
 }
 
-/** How much larger pieces are drawn than the map would have them, so that they can still be told apart. */
-export const pieceSize = (scale: number): number => Math.min(Math.max((0.9 / scale) ** 0.65, 1), 1.55);
-
 /** An army as a piece: the model of the type that makes up most of its worth, and how strong all of it is. */
 export function pieceOf({ world, chosen }: Pick<WorldScene, 'world' | 'chosen'>, { units, side, atSea, heading, step }: Stand): Piece {
+  let facts = known.get(units);
+  if (!facts) known.set(units, (facts = factsOf(world, units)));
+  const { main, nation, text, health, order } = facts;
+  return {
+    side, nation, text, health, order, heading, model: atSea ? 'ship' : main, pose: step, pile: units.length,
+    selected: chosen.size > 0 && units.some(({ id }) => chosen.has(id)),
+  };
+}
+
+/** What the units of an army come to. Between two ticks it is the same for each picture. */
+interface Facts {
+  /** The type that makes up most of its worth, and the country that this model is from. */
+  readonly main: string;
+  readonly nation: string;
+  readonly text: string;
+  readonly health: number;
+  readonly order: number;
+}
+
+const known = new WeakMap<readonly CampaignUnit[], Facts>();
+
+function factsOf(world: World, units: readonly CampaignUnit[]): Facts {
   const { unitTypes } = world.rules.battle;
   const ground = units.filter(({ type }) => !unitTypes[type]!.air);
   const worth = new Map<string, number>();
@@ -575,24 +600,71 @@ export function pieceOf({ world, chosen }: Pick<WorldScene, 'world' | 'chosen'>,
   const [main] = [...worth].toSorted((a, b) => b[1] - a[1])[0]!;
   const sum = (list: readonly CampaignUnit[], pick: (unit: CampaignUnit) => number) => list.reduce((total, unit) => total + pick(unit), 0);
   return {
-    side,
-    // The country that the model is from
+    main,
     nation: (units.find(({ type }) => type === main) ?? units[0]!).nation,
-    model: atSea ? 'ship' : main,
-    pose: step,
-    heading,
     text: String(units.length),
     health: sum(units, ({ hp }) => hp) / sum(units, ({ type }) => unitTypes[type]!.hp),
     order: sum(units, ({ org }) => org) / (100 * units.length),
-    pile: units.length,
-    selected: units.some(({ id }) => chosen.has(id)),
   };
 }
 
+const flying = new WeakMap<readonly CampaignUnit[], readonly CampaignUnit[]>();
+
 /** The air wings that show beside a counter: those of an army that also has others. */
 export function wingsOf({ world }: Pick<WorldScene, 'world'>, { units }: Counter): readonly CampaignUnit[] {
-  const wings = units.filter(({ type }) => world.rules.battle.unitTypes[type]!.air);
-  return wings.length < units.length ? wings : [];
+  let wings = flying.get(units);
+  if (!wings) {
+    wings = units.filter(({ type }) => world.rules.battle.unitTypes[type]!.air);
+    if (wings.length === units.length) wings = [];
+    flying.set(units, wings);
+  }
+  return wings;
+}
+
+/** A counter as it was drawn, for clicks on it: where each of its parts is, in map units. */
+export interface SeenCounter {
+  readonly counter: Counter;
+  /** Where it stands on the map in this picture, which is not yet `counter.at` while it slides there. */
+  readonly at: Point;
+  /** The first one is its sign, which lies above the models of all others. */
+  readonly parts: () => readonly Rect[];
+}
+
+const seen = new WeakMap<readonly Stand[], { readonly scale: number; readonly counters: readonly SeenCounter[] }>();
+
+/** Whoever draws the counters says where they are, from the one at the back to the one in front. */
+export function keepSeen(stands: readonly Stand[], scale: number, counters: readonly SeenCounter[]): void {
+  seen.set(stands, { scale, counters });
+}
+
+/** A click so close to a counter still counts, in pixels. */
+const CLOSE_TO = 2;
+
+/**
+ * The counter that is seen at a point of the map: of those that lie on each other, the one in front. From far away there are dots
+ * as well. They are small, so whatever is closest counts, and the player's own come first.
+ */
+export function counterAt(stands: readonly Stand[], point: Point, camera: Camera, player: string | null): Counter | null {
+  const { scale } = camera;
+  const drawn = seen.get(stands);
+  const all = gather(stands, scale);
+  const isIn = (spot: Point, { x, y, width, height }: Rect, rim = 0): boolean =>
+    spot.x > x - rim && spot.y > y - rim && spot.x < x + width + rim && spot.y < y + height + rim;
+  const inFront = (counters: readonly SeenCounter[]) => {
+    const list = counters.map(({ counter, at, parts }) => ({ counter, spot: beside(camera, point, at), parts }));
+    return list.findLast(({ spot, parts }) => isIn(spot, parts()[0]!)) ?? list.findLast(({ spot, parts }) => parts().some((box) => isIn(spot, box)))
+      ?? list.findLast(({ spot, parts }) => parts().some((box) => isIn(spot, box, CLOSE_TO / scale)));
+  };
+  const front = drawn?.scale === scale ? inFront(drawn.counters)?.counter
+    : isFar({ scale }) ? undefined : all.toSorted((a, b) => a.at.y - b.at.y).findLast(({ at }) => isIn(beside(camera, point, at), outlineOf(at, pieceSize(scale)), CLOSE_TO / scale));
+  if (front || !isFar({ scale })) return front ?? null;
+  const away = ({ at }: Counter) => {
+    const spot = beside(camera, point, at);
+    return Math.hypot(at.x - spot.x, at.y - spot.y);
+  };
+  const [dot] = all.filter((counter) => away(counter) < DOT_REACH / scale)
+    .toSorted((a, b) => Number(b.side === player) - Number(a.side === player) || away(a) - away(b));
+  return dot ?? null;
 }
 
 function drawAirWings(ctx: CanvasRenderingContext2D, scene: WorldScene, stand: Counter, pixels: number): void {
@@ -612,11 +684,10 @@ function drawArmy(ctx: CanvasRenderingContext2D, scene: WorldScene, stand: Count
   ctx.save();
   ctx.translate(at.x, at.y);
   ctx.scale(size, size);
-  const middle = { x: 0, y: 0 };
   const piece = pieceOf(scene, stand);
-  drawPiece(ctx, middle, piece, pixels * size);
+  drawCounter(ctx, piece, pixels * size);
   if (stand.fighting && scene.fire != null && !stand.atSea) drawFire(ctx, piece, key, scene.fire);
-  if (parts.some((part) => scene.hungry.has(part.key))) drawBadge(ctx, { x: 20, y: -13 }, '!', COLOR.pencil);
+  if (parts.some((part) => scene.hungry.has(part.key))) drawBadge(ctx, { x: 18, y: -13 }, '!', COLOR.pencil);
   ctx.restore();
 }
 
@@ -625,26 +696,53 @@ function drawFire(ctx: CanvasRenderingContext2D, { model, nation, side, heading 
   const beat = 520 + (key.length % 5) * 90;
   const age = (now + key.charCodeAt(0) * 37) % beat;
   if (age > 90) return;
-  const muzzles = muzzlesOf(model, nation ?? side, heading ?? AT_EASE);
+  const muzzles = muzzlesOf(model, nation ?? side, heading ?? AT_EASE, 0);
   drawFlash(ctx, muzzles[Math.floor((now / beat) % muzzles.length)]!, heading ?? AT_EASE, 5.5, 1 - age / 90);
 }
 
-/** Where the mark of a battle is: between the attackers and the province they attack. */
-function battleSpot({ stands, shapes }: Pick<WorldScene, 'stands' | 'shapes'>, province: string): Point {
+/** Where the mark of a battle may be: turned so far from the way to the attackers, and so far from the middle of the province. The first is the best. */
+const AROUND: readonly (readonly [turn: number, away: number])[] =
+  [[0, 36], [0, 46], [22, 40], [-22, 40], [45, 42], [-45, 42], [70, 44], [-70, 44]];
+/** How much better another place has to be for a mark to go there, as a share of its own size. While armies march, it would jump about. */
+const STAYS = 0.18;
+
+/** Which of those places each mark had the last time. */
+const lastSpots = new WeakMap<WorldShapes, Map<string, number>>();
+
+/** The mark of a battle is between the attackers and the province they attack, where it hides the least of the counters. */
+function battleSpot(stands: readonly Stand[], rooms: readonly Rect[], shapes: WorldShapes, province: string): Point {
   const { center } = shapes.provinces.get(province)!;
-  const from = stands.filter(({ next, fighting }) => fighting && next === province).map(({ at }) => seenFrom(shapes, center, at));
-  if (from.length === 0) return { x: center.x + 26, y: center.y - 26 };
-  const x = from.reduce((sum, at) => sum + at.x, 0) / from.length - center.x;
-  const y = from.reduce((sum, at) => sum + at.y, 0) / from.length - center.y;
-  const length = Math.max(Math.hypot(x, y), 1);
-  return { x: center.x + (x / length) * 36, y: center.y + (y / length) * 36 };
+  const from = stands.map(({ at }) => seenFrom(shapes, center, at));
+  const x = from.length === 0 ? 1 : from.reduce((sum, at) => sum + at.x, 0) / from.length - center.x;
+  const y = from.length === 0 ? -1 : from.reduce((sum, at) => sum + at.y, 0) / from.length - center.y;
+  const angle = Math.atan2(y, x);
+  const places = AROUND.map(([turn, away]) => {
+    const way = angle + (turn * Math.PI) / 180;
+    return { x: center.x + Math.cos(way) * away, y: center.y + Math.sin(way) * away };
+  });
+  const near = rooms.filter((box) => Math.abs(box.x + box.width / 2 - center.x) < 90 && Math.abs(box.y + box.height / 2 - center.y) < 90);
+  const harms = places.map((at, i) => {
+    const own = { x: at.x - MARK / 2, y: at.y - MARK / 2, width: MARK, height: MARK };
+    // The number of an army counts twice.
+    const hidden = near.reduce((sum, box) => sum + sharedArea(box, own) + sharedArea(plateIn(box), own), 0);
+    return hidden / (MARK * MARK) + i * 0.02;
+  });
+  let last = lastSpots.get(shapes);
+  if (!last) lastSpots.set(shapes, (last = new Map()));
+  const best = harms.indexOf(Math.min(...harms));
+  const known = last.get(province);
+  const chosen = known !== undefined && harms[known]! <= harms[best]! + STAYS ? known : best;
+  last.set(province, chosen);
+  return places[chosen]!;
 }
 
 /** Width of the mark of a battle in pixels, before it is made smaller or larger. */
 const MARK = 34;
 /** How large marks are from far away with only dots around them, from far away, and close up at least and at most. */
-const [TINY, LITTLE, LEAST, MOST] = [0.42, 0.62, 0.75, 1.5];
-export const markSize = (scale: number): number => (isFar({ scale }) ? (scale < DOTS_ONLY ? TINY : LITTLE) : Math.min(Math.max(scale, LEAST), MOST));
+const [TINY, LITTLE, LEAST, MOST] = [0.42, 0.62, 0.7, 1.2];
+/** In between they grow with the map, but not quite as large as it would have them. */
+const GROWS = 0.8;
+export const markSize = (scale: number): number => (isFar({ scale }) ? (scale < DOTS_ONLY ? TINY : LITTLE) : Math.min(Math.max(scale * GROWS, LEAST), MOST));
 
 /**
  * From which zoom on two marks do not touch, however much closer the map comes. They are `centers` apart from far away and
@@ -652,7 +750,7 @@ export const markSize = (scale: number): number => (isFar({ scale }) ? (scale < 
  * again a little closer. Such a gap does not count, or one of them would go away once more.
  */
 function clearFrom(centers: number, spots: number): number {
-  if (spots < MARK) return (MARK * MOST) / spots;
+  if (spots < MARK * GROWS) return (MARK * MOST) / spots;
   const close = (MARK * LEAST) / spots;
   if (close > FAR) return close;
   const far = (MARK * LITTLE) / centers;
@@ -686,7 +784,10 @@ export function battleMarks(scene: BattleScene): ReadonlyMap<string, Point> {
 /** The battle whose mark is at a point of the map, if there is one. */
 export function battleAt(scene: BattleScene, point: Point): string | null {
   const reach = (MARK / 2) * (markSize(scene.camera.scale) / scene.camera.scale);
-  return [...battleMarks(scene)].find(([, at]) => Math.hypot(at.x - point.x, at.y - point.y) <= reach)?.[0] ?? null;
+  return [...(isFar(scene.camera) ? battleMarks(scene) : clearMarks(scene))].find(([, at]) => {
+    const spot = beside(scene.camera, point, at);
+    return Math.hypot(at.x - spot.x, at.y - spot.y) <= reach;
+  })?.[0] ?? null;
 }
 
 function allMarks({ state: { battles }, stands, shapes, balances, selected, player }: BattleScene): readonly Mark[] {
@@ -702,9 +803,13 @@ function allMarks({ state: { battles }, stands, shapes, balances, selected, play
     units.set(where, (units.get(where) ?? 0) + stand.units.length);
     if (fighting) attackers.set(where, [...(attackers.get(where) ?? []), stand]);
   }
+  // As they are at the zoom at which pieces have their natural size, so that the marks stay where they are while the map zooms
+  const fights = Object.keys(battles).map((id) => shapes.provinces.get(id)!.center);
+  const close = stands.filter(({ at }) => fights.some(({ x, y }) => Math.abs(at.x - x) < 130 && Math.abs(at.y - y) < 130));
+  const rooms = close.length === 0 ? [] : gather(close, 1).map(({ at }) => outlineOf(at, 1));
   const found = Object.entries(battles).filter(([id]) => balances.has(id)).map(([id, { attacker, defender, since }]) => ({
     id, since,
-    center: shapes.provinces.get(id)!.center, spot: battleSpot({ stands: attackers.get(id) ?? [], shapes }, id),
+    center: shapes.provinces.get(id)!.center, spot: battleSpot(attackers.get(id) ?? [], rooms, shapes, id),
     weight: (id === selected ? 1e6 : 0) + (player === attacker || player === defender ? 1e4 : 0) + (units.get(id) ?? 0),
   })).toSorted((a, b) => b.weight - a.weight || a.since - b.since || (a.id < b.id ? -1 : 1));
   const placed: Mark[] = [];
@@ -728,11 +833,77 @@ export function countersOn(scene: WorldScene): readonly Rect[] {
   return [...modelsFor(scene, counters)].map(({ at }) => smallOutlineOf(at, SMALL / PIECE / scale));
 }
 
-/** The same of every mark of a battle. */
-export function marksOn(scene: WorldScene): Rect[] {
+/** No mark goes farther from its battle than this many times its own width. */
+const ASTRAY = 1.6;
+
+/**
+ * Marks that lie on a plate, with its flag and its number, make way for it, but never for so much that they would lie on another
+ * one. `last` is where they were a moment ago: one that is still clear there stays, or it would hop about while armies march by.
+ */
+function makeWay(marks: ReadonlyMap<string, Point>, plates: readonly Rect[], wide: number, last?: ReadonlyMap<string, Point>): ReadonlyMap<string, Point> {
+  const placed = new Map(marks);
+  for (const [id, at] of marks) {
+    const near = plates.filter(({ x, y, width, height }) => x < at.x + 3 * wide && x + width > at.x - 3 * wide && y < at.y + 3 * wide && y + height > at.y - 3 * wide);
+    const isClear = (spot: Point) => near.every(({ x, y, width, height }) => {
+      const [right, down] = [Math.max(x - spot.x, 0, spot.x - x - width), Math.max(y - spot.y, 0, spot.y - y - height)];
+      return Math.hypot(right, down) >= (wide / 2) * 0.999;
+    });
+    if (isClear(at)) continue;
+    const others = [...placed].filter(([other]) => other !== id).map(([, spot]) => spot);
+    const awayFrom = (point: Point) => ({ x: point.x, y: point.y, away: Math.hypot(point.x - at.x, point.y - at.y) });
+    const hasRoom = (point: ReturnType<typeof awayFrom>) =>
+      point.away <= ASTRAY * wide && isClear(point) && others.every((other) => Math.hypot(other.x - point.x, other.y - point.y) >= wide);
+    // Right above, below or beside one of the plates, whichever is the closest
+    const [spot] = near.flatMap(({ x, y, width, height }): Point[] => [
+      { x: at.x, y: y - wide / 2 }, { x: at.x, y: y + height + wide / 2 }, { x: x - wide / 2, y: at.y }, { x: x + width + wide / 2, y: at.y },
+    ]).map(awayFrom).filter(hasRoom).toSorted((a, b) => a.away - b.away);
+    if (!spot) continue;
+    const before = last?.get(id) && awayFrom(last.get(id)!);
+    const { x, y } = before && before.away <= spot.away + STAYS * wide && hasRoom(before) ? before : spot;
+    placed.set(id, { x, y });
+  }
+  return placed;
+}
+
+const cleared = new WeakMap<readonly Stand[], { readonly scale: number; readonly marks: readonly Mark[]; readonly placed: ReadonlyMap<string, Point> }>();
+/** Where the marks of each map went the last time. */
+const lastCleared = new WeakMap<WorldShapes, { readonly scale: number; readonly placed: ReadonlyMap<string, Point> }>();
+
+/** The marks where counters have their plates. From further out they are larger on the map than where their places were chosen. */
+function clearMarks(scene: BattleScene): ReadonlyMap<string, Point> {
+  const { stands, shapes, camera: { scale } } = scene;
+  const all = allMarks(scene);
+  const known = cleared.get(stands);
+  if (known?.scale === scale && known.marks === all) return known.placed;
+  const last = lastCleared.get(shapes);
+  const plates = gather(stands, scale).map(({ at }) => plateIn(outlineOf(at, pieceSize(scale))));
+  const placed = makeWay(battleMarks(scene), plates, (MARK * markSize(scale)) / scale, last?.scale === scale ? last.placed : undefined);
+  cleared.set(stands, { scale, marks: all, placed });
+  lastCleared.set(shapes, { scale, placed });
+  return placed;
+}
+
+/**
+ * Where the marks of battles are drawn. From far away that is the middle of the land that is fought over, and there mostly stands
+ * an army, and closer by it is beside the province. Either way they leave the plates of armies free where there is room.
+ */
+export function placedMarks(scene: WorldScene): ReadonlyMap<string, Point> {
+  const { scale } = scene.camera;
+  if (!isFar(scene.camera)) return clearMarks(scene);
+  const marks = battleMarks(scene);
+  return marks.size === 0 ? marks : makeWay(marks, countersOn(scene).map(plateIn), (MARK * markSize(scale)) / scale);
+}
+
+/** The room of every mark of a battle, in map units, and then that of the small signs over armies. */
+export function marksOn(scene: WorldScene, formations = true): Rect[] {
+  const battles = battlesOn(scene);
+  return [...battles, ...badgesOf(scene, battles, formations).map(({ room }) => room)];
+}
+
+export function battlesOn(scene: WorldScene): Rect[] {
   const { scale } = scene.camera;
   const wide = (MARK * markSize(scale)) / scale;
-  return [...battleMarks(scene).values()].map(({ x, y }) => ({ x: x - wide / 2, y: y - wide / 2, width: wide, height: wide }));
+  return [...placedMarks(scene).values()].map(({ x, y }) => ({ x: x - wide / 2, y: y - wide / 2, width: wide, height: wide }));
 }
 
 /** Green when it goes well for the player, red when it goes badly, with the odds in it. */

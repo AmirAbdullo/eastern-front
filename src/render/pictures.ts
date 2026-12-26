@@ -21,7 +21,8 @@ function paint({ canvas, line, nation }: Waiting): boolean {
   const pixels = SCALE[line]! * (canvas.width / 104);
   const sprite = spriteOf(line, nation, 'product', AT_EASE, pixels);
   if (!sprite) return false;
-  const ctx = canvas.getContext('2d')!;
+  // In main memory, or it would be empty after a crash of the graphics driver.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   const { image } = sprite;
   const size = Math.min(canvas.width / image.width, canvas.height / image.height, (1.2 * pixels) / sprite.scale);
   ctx.clearRect(0, 0, canvas.width, canvas.height);

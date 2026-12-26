@@ -8,6 +8,7 @@ import { churchOf, drawHouse, drawHouseShade, houseOf, inSnow, worksOf, type Hou
 import { RIVER, type Bridge, type Layout } from './layout';
 import { nursery, plant, type Stamp } from './plants';
 import { hash, valueNoise } from './random';
+import { mixTint, SUMMER, type Season, type Tint } from './season';
 
 /* Everything that stands on the ground of a battle or is built on it. It is drawn once, on top of the painted ground. */
 
@@ -84,12 +85,15 @@ function townOf(state: Ground, fields: Fields, layout: Layout, streets: readonly
   return houses;
 }
 
-function plantsOf(fields: Fields, layout: Layout, streets: readonly Point[][], snow: boolean): Standing[] {
+function plantsOf(fields: Fields, layout: Layout, streets: readonly Point[][], season: Season): Standing[] {
   const { seed, roads } = layout;
-  const { firs, leafy, bushes, rocks, hay, reeds, tallShade, shortShade, spotShade } = nursery(snow);
+  const { firs, leafy, bushes, rocks, hay, reeds, tallShade, shortShade, spotShade } = nursery(season);
   const { area, forest, hills, city, sea, river } = fields;
   const plants: Standing[] = [];
   const pick = (from: readonly Stamp[], n: number): Stamp => from[Math.floor(n * from.length)]!;
+  /** In autumn, trees of a kind stand together, or a wood would be confetti. */
+  const tree = (at: Point, n: number): Stamp =>
+    pick(leafy, season.autumn > 0 ? (n * 0.5 + 0.999 * Math.min(Math.max(1.6 * valueNoise(at.x / 46, at.y / 46, seed + 9) - 0.3, 0), 1) * 0.5) : n);
   /** Where roads run, on a coarse grid, because asking every road for every tree takes too long. */
   const CELL = 6;
   const paved = new Set<string>();
@@ -115,13 +119,13 @@ function plantsOf(fields: Fields, layout: Layout, streets: readonly Point[][], s
       const n = hash(i, j, seed + 2);
       if (wood < 0.47) {
         // A few trees stand in front of the wood.
-        if (wood > 0.12 && n > 0.72 && open(at) && sample(fields, river, at) > RIVER + 3 && sample(fields, sea, at) < 0.2) plants.push({ ...at, stamp: pick(n > 0.86 ? leafy : bushes, hash(i, j, 3)), shade: n > 0.86 ? shortShade : spotShade, size: 0.8 });
+        if (wood > 0.12 && n > 0.72 && open(at) && sample(fields, river, at) > RIVER + 3 && sample(fields, sea, at) < 0.2) plants.push({ ...at, stamp: n > 0.86 ? tree(at, hash(i, j, 3)) : pick(bushes, hash(i, j, 3)), shade: n > 0.86 ? shortShade : spotShade, size: 0.8 });
         continue;
       }
       if (sample(fields, river, at) < RIVER + 2 || sample(fields, sea, at) > 0.4 || !open(at)) continue;
       const needles = valueNoise(at.x / 75, at.y / 75, seed + 8) > 0.45;
       const fir = needles ? n > 0.12 : n > 0.8;
-      plants.push({ ...at, stamp: pick(fir ? firs : leafy, hash(i, j, 4)), shade: fir ? tallShade : shortShade, size: 0.86 + 0.34 * hash(i, j, 5) });
+      plants.push({ ...at, stamp: fir ? pick(firs, hash(i, j, 4)) : tree(at, hash(i, j, 4)), shade: fir ? tallShade : shortShade, size: 0.86 + 0.34 * hash(i, j, 5) });
     }
   }
 
@@ -135,11 +139,11 @@ function plantsOf(fields: Fields, layout: Layout, streets: readonly Point[][], s
       if (farm > 0.8) {
         if (hedgeAt(at.x, at.y, seed)) {
           if (!open(at)) continue;
-          const tree = n > 0.975;
-          plants.push({ ...at, stamp: pick(tree ? leafy : bushes, hash(i, j, 14)), shade: tree ? shortShade : spotShade, size: tree ? 0.85 : 0.8 + 0.5 * n });
-        } else if (n > 0.99965 && open(at)) {
+          const tall = n > 0.975;
+          plants.push({ ...at, stamp: pick(tall ? leafy : bushes, hash(i, j, 14)), shade: tall ? shortShade : spotShade, size: tall ? 0.85 : 0.8 + 0.5 * n });
+        } else if (n > 0.99965 && hay[0] && open(at)) {
           // Hay stands in a row.
-          for (let k = 0; k < 4; k++) plants.push({ x: at.x + k * 6.4, y: at.y + k * 1.1, stamp: hay[0]!, shade: spotShade, size: 0.92 });
+          for (let k = 0; k < 4; k++) plants.push({ x: at.x + k * 6.4, y: at.y + k * 1.1, stamp: hay[0], shade: spotShade, size: 0.92 });
         }
         continue;
       }
@@ -156,7 +160,12 @@ function plantsOf(fields: Fields, layout: Layout, streets: readonly Point[][], s
 
 /* ---------- Drawing ---------- */
 
-function drawRoads(ctx: CanvasRenderingContext2D, { roads }: Layout, streets: readonly Point[][], snow: boolean): void {
+function drawRoads(ctx: CanvasRenderingContext2D, layout: Layout, streets: readonly Point[][], { snow, mud }: Season): void {
+  const { roads } = layout;
+  // Wheels turn a road to mud long before the fields are.
+  const wet = Math.min(1.8 * mud, 1) * (1 - snow);
+  /** Dry, soaked or in snow */
+  const css = (dry: Tint, soaked: Tint, white: Tint): string => `rgb(${mixTint(mixTint(dry, soaked, wet), white, snow).map(Math.round).join(', ')})`;
   const all = (lines: readonly (readonly Point[])[], color: string, width: number): void => {
     ctx.beginPath();
     for (const line of lines) trace(ctx, line);
@@ -164,28 +173,71 @@ function drawRoads(ctx: CanvasRenderingContext2D, { roads }: Layout, streets: re
     ctx.lineWidth = width;
     ctx.stroke();
   };
+  if (wet > 0) drawChurned(ctx, layout, wet);
   all(streets, 'rgba(66, 54, 38, 0.45)', 5.4);
   all(roads, 'rgba(60, 48, 28, 0.42)', 6.6);
-  all(streets, snow ? '#c9c7c0' : '#bdb196', 4);
-  all(roads, snow ? '#b7ac98' : '#cdb98a', 5);
-  all(roads, snow ? '#cfc8ba' : '#dccb9f', 2.8);
+  all(streets, css([189, 177, 150], [132, 112, 86], [201, 199, 192]), 4);
+  all(roads, css([205, 185, 138], [118, 94, 67], [183, 172, 152]), 5);
+  all(roads, css([220, 203, 159], [150, 125, 92], [207, 200, 186]), 2.8);
   // Ruts of wheels
   ctx.save();
-  ctx.setLineDash([5, 2.4, 9, 1.8]);
-  for (const side of [-1.1, 1.1]) {
-    ctx.beginPath();
-    for (const road of roads) {
-      trace(ctx, road.map((point, i) => {
-        const [a, b] = [road[Math.max(i - 1, 0)]!, road[Math.min(i + 1, road.length - 1)]!];
-        const long = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-        return { x: point.x - ((b.y - a.y) / long) * side, y: point.y + ((b.x - a.x) / long) * side };
-      }));
+  const ruts = (color: string, width: number, dash: readonly number[]): void => {
+    ctx.setLineDash([...dash]);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    for (const side of [-1.1, 1.1]) {
+      ctx.beginPath();
+      for (const road of roads) {
+        trace(ctx, road.map((point, i) => {
+          const [a, b] = [road[Math.max(i - 1, 0)]!, road[Math.min(i + 1, road.length - 1)]!];
+          const long = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+          return { x: point.x - ((b.y - a.y) / long) * side, y: point.y + ((b.x - a.x) / long) * side };
+        }));
+      }
+      ctx.stroke();
     }
-    ctx.strokeStyle = 'rgba(112, 88, 52, 0.5)';
-    ctx.lineWidth = 0.7;
-    ctx.stroke();
-  }
+  };
+  ruts(`rgba(${112 - 50 * wet}, ${88 - 44 * wet}, ${52 - 22 * wet}, ${0.5 + 0.1 * wet})`, 0.7 + 0.4 * wet, wet > 0.3 ? [17, 1.4, 26, 1] : [5, 2.4, 9, 1.8]);
   ctx.restore();
+  if (wet > 0) drawPuddles(ctx, layout, wet);
+}
+
+/** Earth that wheels have thrown up beside the roads, where carts drive around the worst of it */
+function drawChurned(ctx: CanvasRenderingContext2D, { seed, roads }: Layout, wet: number): void {
+  roads.forEach((road, r) => {
+    for (let i = 1; i < road.length; i++) {
+      const [a, b] = [road[i - 1]!, road[i]!];
+      const angle = Math.atan2(b.y - a.y, b.x - a.x);
+      for (const side of [-1, 1]) {
+        const n = hash(i, r * 2 + side, seed + 80);
+        if (n > 0.75) continue;
+        const aside = side * (2.6 + 2.2 * n);
+        ctx.fillStyle = `rgba(82, 62, 42, ${(0.2 + 0.3 * hash(i, r + side, seed + 81)) * wet})`;
+        ctx.beginPath();
+        ctx.ellipse(b.x - Math.sin(angle) * aside, b.y + Math.cos(angle) * aside, 3 + 4 * hash(i, r - side, seed + 82), 1 + 1.3 * n, angle + (n - 0.4) * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  });
+}
+
+/** Rain that stands in the ruts */
+function drawPuddles(ctx: CanvasRenderingContext2D, { seed, roads }: Layout, wet: number): void {
+  roads.forEach((road, r) => {
+    for (let i = 1; i < road.length; i++) {
+      if (hash(i, r, seed + 89) > 0.3 * wet) continue;
+      const [a, b] = [road[i - 1]!, road[i]!];
+      const angle = Math.atan2(b.y - a.y, b.x - a.x);
+      const side = hash(i, r, 90) < 0.5 ? -1.1 : 1.1;
+      const [x, y, long, wide] = [b.x - Math.sin(angle) * side, b.y + Math.cos(angle) * side, 1.6 + 2.2 * hash(i, r, 91), 0.55 + 0.35 * hash(i, r, 92)];
+      for (const [size, color] of [[1.35, 'rgba(62, 47, 33, 0.6)'], [1, 'rgba(132, 139, 139, 0.9)'], [0.6, 'rgba(172, 181, 183, 0.7)']] as const) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.ellipse(x, y, long * size, wide * size, angle, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  });
 }
 
 /** Stone piers, planks and rails */
@@ -255,15 +307,15 @@ function drawRim(ctx: CanvasRenderingContext2D, state: Ground, { area }: Fields)
   ctx.fill('nonzero');
 }
 
-export function* paintScenery(ctx: CanvasRenderingContext2D, state: Ground, fields: Fields, layout: Layout, snow = false): Generator<void> {
+export function* paintScenery(ctx: CanvasRenderingContext2D, state: Ground, fields: Fields, layout: Layout, season: Season = SUMMER): Generator<void> {
   ctx.lineCap = ctx.lineJoin = 'round';
   const streets = streetsOf(state, layout);
-  drawRoads(ctx, layout, streets, snow);
+  drawRoads(ctx, layout, streets, season);
   for (const bridge of layout.bridges) drawBridge(ctx, bridge);
   yield;
   const houses = townOf(state, fields, layout, streets);
   yield;
-  const standing: Standing[] = [...plantsOf(fields, layout, streets, snow), ...houses.map((house) => ({ ...house.at, house: snow ? inSnow(house) : house }))];
+  const standing: Standing[] = [...plantsOf(fields, layout, streets, season), ...houses.map((house) => ({ ...house.at, house: inSnow(house, season.snow) }))];
   standing.sort((a, b) => a.y - b.y);
   yield;
   ctx.fillStyle = 'rgba(20, 26, 24, 0.4)';

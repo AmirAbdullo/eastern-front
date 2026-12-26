@@ -1,7 +1,6 @@
 import { campaignRules } from '../../data/campaigns/campaignRules';
 import settings from '../../data/settings.json';
 import { loadMap } from '../../data/map';
-import { locate } from '../../data/map/projection';
 import { strategicWeights } from '../../data/strategicAi';
 import { playTick } from '../ai/strategic';
 import { count } from '../analytics';
@@ -14,11 +13,11 @@ import {
   areEnemies, areFriends, armyIn, createCampaign, dayOf, isThere, neighborsOf, onGround, provinceDef, regionOf, sharesVictory, suppliedProvinces,
   ticksPerDay,
 } from '../core/campaign/world';
-import { liesInSnow } from '../render/battle/season';
+import { heightOf, placeOn, seasonOn } from '../render/battle/season';
 import type { Point } from '../core/hex';
 import { createCampaignPanel, type News, type Tool } from '../render/campaignPanel';
 import { countDays, countFront, countUnits, dateOf, groupName, leanPercent, meanOrg, shortDate, splitText, totalHp } from '../render/campaignText';
-import { listenToMap } from '../render/input';
+import { isSteeringKey, listenForSteering, listenToMap } from '../render/input';
 import { useFlagsOf, whenFlagLoads } from '../render/flags';
 import { whenBaked } from '../render/models/sprites';
 import { named, plain } from '../render/named';
@@ -29,19 +28,20 @@ import { createToasts } from '../render/toasts';
 import { reducedMotion } from '../render/motion';
 import { createMover } from '../render/mover';
 import { firstClash, waysTo, type Way } from '../render/orderText';
-import { DOT_REACH, goalCities, isFar } from '../render/overview';
+import { cityAt, isFar } from '../render/overview';
 import { placeList, placeName } from '../render/placeNames';
-import { PIECE } from '../render/pieces';
 import { badgeBox, badgeSpot } from '../render/plans';
 import { createFocusBoard } from '../render/focusBoard';
 import { createProductionBoard } from '../render/productionBoard';
 import { ask } from '../render/question';
 import { provinceAtSpot } from '../render/provinceFinder';
 import { seenFrom, type WorldShapes } from '../render/regionShapes';
-import { gather, standsOf, type Stand } from '../render/stands';
+import { standsOf, type Stand } from '../render/stands';
+import { beside } from '../render/camera';
 import { createMapStage } from '../render/mapStage';
 import { createViewport } from '../render/viewport';
-import { battleAt, pieceSize } from '../render/worldView';
+import { whenOf } from '../render/when';
+import { battleAt, counterAt } from '../render/worldView';
 import { play, setScene } from '../sound';
 import { t } from '../text';
 import { pausesForBattles } from './pausing';
@@ -54,9 +54,12 @@ import { opening } from './lessons';
 import { beginLessons, inLessons, regionToMark, stopLessons, teach } from './teacher';
 import { inSight } from './inSight';
 import { shapesOf } from './shapes';
+import { scrollsAtEdge } from './steering';
 import { tutorialWorld, worldOf, worlds } from './worlds';
 
 const ZOOM_STEP = 1.3;
+/** The largest scale of the map: a small province fills a good part of the screen then. */
+const CLOSEST = 5;
 /** Keeps what the camera shows this far from the rim, in map units. */
 const RIM = 70;
 /** While time runs, the panel and the save follow at most this often. The map follows every frame. */
@@ -285,16 +288,41 @@ document.addEventListener('visibilitychange', () => document.hidden && save());
 /* ---------- Drawing ---------- */
 
 let frame = 0;
-const viewport = createViewport(
-  canvas,
-  () => ({ x: 0, y: 0, width: shapes.width, height: shapes.height, cover: true }),
-  middleOfInterest,
-  redraw,
-);
-
+/** What the panel was last told about the zoom. */
+let far = false;
+/** The camera has just come to rest, so another thing may lie under the mouse. */
+let cameraRests = false;
+const steering = listenForSteering({
+  ready: () => !screen.hidden && player !== null && !document.querySelector('dialog[open]'),
+  atEdge: scrollsAtEdge,
+  wake: () => viewport.wake(),
+});
+// Before the camera, which asks it whether the world is a globe.
 const stage = createMapStage(canvas, redraw, (waiting) => {
   screen.querySelector('.map-wait')!.textContent = waiting ? t('map.drawing') : '';
+}, () => {
+  const text = t('graphics.slow');
+  toasts.show([{ kind: 'info', text, province: null }]);
+  panel.announce(text);
 });
+const viewport = createViewport(
+  canvas,
+  () => ({ x: 0, y: 0, width: shapes.width, height: shapes.height, cover: true, most: CLOSEST, globe: shapes.isWhole ? stage.globe() : undefined }),
+  middleOfInterest,
+  redraw,
+  {
+    steering() {
+      const toward = steering();
+      if (toward.x !== 0 || toward.y !== 0) moveByHand();
+      return toward;
+    },
+    rested() {
+      // From far away the panel is about states, and close up about provinces.
+      if (far !== isFar(viewport.camera)) refresh();
+      cameraRests = true;
+    },
+  },
+);
 
 /** Moves the pieces to where they belong, and remembers where they are seen. */
 const mover = createMover();
@@ -306,6 +334,10 @@ function redraw(): void {
   frame ||= requestAnimationFrame((now) => {
     frame = 0;
     if (!viewport.open) return;
+    // First of all, so that this very frame shows where the camera is by now.
+    const moving = viewport.step(now);
+    // Land that the camera carries under a resting pen belongs to the stroke, too.
+    if (pen && tool) drawTo(pen);
     if (reducedMotion()) mover.reset();
     const { stands, settled } = mover.update(standsNow(), shapes, now);
     seenStands = stands;
@@ -318,6 +350,7 @@ function redraw(): void {
         shapes,
         camera: viewport.camera,
         view: viewport.size,
+        when: whenOf(world, campaign.tick, part, !clock.paused),
         stands,
         player,
         selected,
@@ -333,7 +366,12 @@ function redraw(): void {
       now,
     );
     placeMark();
-    if (!settled || more) redraw();
+    // Only now: pieces are found where the last picture shows them.
+    if (cameraRests) {
+      cameraRests = false;
+      pointer.again();
+    }
+    if (moving || !settled || more) redraw();
   });
 }
 
@@ -346,9 +384,8 @@ function placeMark(): void {
   const id = regionToMark();
   mark.hidden = id === null;
   if (id === null) return;
-  const { scale, x, y } = viewport.camera;
-  const { center } = shapes.provinces.get(id)!;
-  mark.style.setProperty('transform', `translate(${center.x * scale + x}px, ${center.y * scale + y}px)`);
+  const { x, y } = viewport.toScreen(centerOf(id));
+  mark.style.setProperty('transform', `translate(${x}px, ${y}px)`);
 }
 
 /* ---------- Lessons and hints ---------- */
@@ -398,14 +435,11 @@ export async function startTutorial(): Promise<void> {
 }
 
 function reveal(region: string, card: DOMRect): void {
-  const { scale, x, y } = viewport.camera;
-  const { width, height } = viewport.size;
   const box = canvas.getBoundingClientRect();
-  const { x: mapX, y: mapY } = centerOf(region);
-  const at = { x: mapX * scale + x, y: mapY * scale + y };
+  const at = viewport.toScreen(centerOf(region));
   const onMap = ({ x: left, y: top, width: wide, height: high }: DOMRect) => ({ x: left - box.x, y: top - box.y, width: wide, height: high });
-  const to = inSight(at, viewport.size, RIM * scale, onMap(card), onMap(screen.querySelector('.zoom')!.getBoundingClientRect()));
-  if (to.x !== at.x || to.y !== at.y) viewport.center({ x: mapX + (width / 2 - to.x) / scale, y: mapY + (height / 2 - to.y) / scale });
+  const to = inSight(at, viewport.size, RIM * viewport.camera.scale, onMap(card), onMap(screen.querySelector('.zoom')!.getBoundingClientRect()));
+  if (to.x !== at.x || to.y !== at.y) viewport.center(centerOf(region), to);
 }
 
 /** Takes the campaign off the table. The one that this browser keeps stays where it is. */
@@ -417,6 +451,7 @@ function closeCampaign(): void {
 
 function refresh(): void {
   panelAt = performance.now();
+  far = isFar(viewport.camera);
   // Units can be lost or move on while they are picked.
   if (chosenIds.size > 0) {
     const units = chosen();
@@ -437,7 +472,7 @@ function refresh(): void {
     ways: waysNow(),
     hungry: hungryUnits(),
     focus,
-    far: isFar(viewport.camera),
+    far,
     report,
     paused: clock.paused,
     speed: clock.speed,
@@ -651,32 +686,49 @@ function finishStroke(provinces: readonly string[]): void {
   panel.announce(t(tool === 'front' ? 'group.noFront' : 'group.noTarget'));
 }
 
-/** Where the stroke that is being drawn was last. */
+/** Where the pen is on the screen while a stroke is being drawn. */
+let pen: Point | null = null;
+/** How far the stroke has come on the map. */
 let penAt: Point | null = null;
+/** Where and when the pen came down. */
+let penDown = { x: 0, y: 0, time: 0 };
 /** So far apart, in pixels, a stroke looks for provinces. */
 const STROKE_STEP = 3;
+/** A pen that is up again after so many milliseconds, where it came down, has tapped one province, even if the map moved meanwhile. */
+const TAP_MS = 250;
+
+/** Goes on with the stroke to the land that is now under a spot of the screen. That also changes when only the camera moves. */
+function drawTo(at: Point): void {
+  const to = viewport.toMap(at);
+  const from = penAt ?? to;
+  // A quick hand skips places, so everything on the way since the last step counts.
+  const steps = Math.ceil((Math.hypot(to.x - from.x, to.y - from.y) * viewport.camera.scale) / STROKE_STEP);
+  const over = new Set(drawn);
+  for (let i = penAt ? 1 : 0; i <= steps; i++) {
+    const share = steps === 0 ? 1 : i / steps;
+    const id = provinceOn({ x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share });
+    if (id !== null) over.add(id);
+  }
+  penAt = to;
+  if (over.size === drawn.length) return;
+  drawn = [...over];
+  focus = cursor = drawn.at(-1)!;
+}
 
 function stroke(at: Point | null | 'drop'): void {
-  if (at === 'drop') [drawn, penAt] = [[], null];
+  // The tool can be gone before the pen is up, as after Escape.
+  if (at === 'drop' || !tool) [drawn, pen, penAt] = [[], null, null];
   else if (at === null) {
-    const provinces = drawn;
-    [drawn, penAt] = [[], null];
+    // The camera may have moved since the last frame.
+    if (pen) drawTo(pen);
+    const isTap = pen !== null && performance.now() - penDown.time < TAP_MS && near(pen, penDown, STROKE_STEP);
+    const provinces = isTap ? drawn.slice(0, 1) : drawn;
+    [drawn, pen, penAt] = [[], null, null];
     finishStroke(provinces);
   } else {
-    // A quick hand skips places, so everything on the way since the last step counts.
-    const from = penAt ?? at;
-    const steps = Math.ceil(Math.hypot(at.x - from.x, at.y - from.y) / STROKE_STEP);
-    const over = new Set(drawn);
-    for (let i = steps === 0 ? 0 : 1; i <= steps; i++) {
-      const share = steps === 0 ? 1 : i / steps;
-      const id = provinceAt({ x: from.x + (at.x - from.x) * share, y: from.y + (at.y - from.y) * share });
-      if (id !== null) over.add(id);
-    }
-    penAt = at;
-    if (over.size > drawn.length) {
-      drawn = [...over];
-      focus = cursor = drawn.at(-1)!;
-    }
+    if (!pen) penDown = { ...at, time: performance.now() };
+    pen = at;
+    drawTo(at);
   }
   redraw();
 }
@@ -785,7 +837,7 @@ function prepareMatch(): void {
     title: t('battle.title', { region: placeName(province) }),
     place: placeName(province),
     date: dateOf(campaign.tick, world),
-    snow: liesInSnow(dayOf(world, campaign.tick), locate(centerOf(province).x, centerOf(province).y)),
+    season: seasonOn(dayOf(world, campaign.tick), placeOn(shapes.origin, centerOf(province)), heightOf(provinceDef(world, province).terrain)),
     attacks: side === attacker,
     player: side,
     state: campaign.hexBattle!.state,
@@ -900,6 +952,7 @@ function selectNext(): void {
   )];
   const next = idle[(idle.indexOf(selected ?? '') + 1) % idle.length];
   if (next === undefined) return;
+  pointer.forget();
   select(next);
   viewport.show(centerOf(next), RIM);
 }
@@ -914,7 +967,7 @@ function centerOf(id: string): Point {
   return shapes.provinces.get(id)!.center;
 }
 
-/** What a small screen shows first: the middle of the player's armies that face the enemy. */
+/** What the map opens with: the middle of the player's armies that face the enemy. */
 function middleOfInterest(): Point {
   const side = player ?? world.scenario.sides[0]!;
   const front = campaign.units.filter((unit) =>
@@ -939,20 +992,10 @@ const near = (a: Point, b: Point, reach: number) => Math.abs(a.x - b.x) <= reach
 /** The mark of a battle, or a counter on the map with all the armies that are gathered in it. */
 function pieceUnder(at: Point): { battle: string } | { stand: Stand } | null {
   const point = viewport.toMap(at);
-  const { scale } = viewport.camera;
-  const counters = gather(seenStands, scale);
-  const away = (piece: Stand) => Math.hypot(piece.at.x - point.x, piece.at.y - point.y);
-  if (isFar(viewport.camera)) {
-    const reach = DOT_REACH / scale;
-    // Close together as the dots are, the player's own come first.
-    const [closest] = counters.filter((piece) => away(piece) < reach)
-      .toSorted((a, b) => Number(b.side === player) - Number(a.side === player) || away(a) - away(b));
-    return closest ? { stand: closest } : null;
-  }
   // Only where a mark shows: a battle that has none yet would be a surprise.
-  const battle = battleAt({ state: campaign, stands: seenStands, shapes, balances: balances(), selected, player, camera: viewport.camera }, point);
+  const battle = isFar(viewport.camera) ? null : battleAt({ state: campaign, stands: seenStands, shapes, balances: balances(), selected, player, camera: viewport.camera }, point);
   if (battle !== null) return { battle };
-  const [stand] = counters.filter((piece) => near(point, piece.at, (PIECE / 2 + 2) * pieceSize(scale))).toSorted((a, b) => away(a) - away(b));
+  const stand = counterAt(seenStands, point, viewport.camera, player);
   return stand ? { stand } : null;
 }
 
@@ -961,35 +1004,30 @@ function provinceUnder(at: Point): string | null {
   if (piece && 'battle' in piece) return piece.battle;
   // The name of a city covers the dots of the others, but never hides the player's own units.
   if (piece && piece.stand.side === player) return piece.stand.province;
-  return cityUnder(at) ?? piece?.stand.province ?? provinceAt(at);
+  return cityUnder(at) ?? piece?.stand.province ?? provinceOn(viewport.toMap(at));
 }
 
-/** From far away the names of the cities that decide the war are bigger than their provinces, so they count as well. */
-function cityUnder(at: Point): string | null {
-  const { scale, x, y } = viewport.camera;
-  if (!isFar(viewport.camera)) return null;
-  // The name is above the star, or below it where that is crowded.
-  let closest: { id: string | null; away: number } = { id: null, away: 23 };
-  for (const id of goalCities(world)) {
-    const { city } = shapes.regions.get(id)!;
-    const [dx, dy] = [at.x - (city.x * scale + x), at.y - (city.y * scale + y)];
-    if (Math.abs(dx) < Math.max(4 * placeName(id).length, 10) && Math.abs(dy) < closest.away) closest = { id, away: Math.abs(dy) };
-  }
-  return closest.id;
-}
+/** From far away the names of the cities that decide the war are bigger than their provinces, so they count as well, where they are seen. */
+const cityUnder = (at: Point): string | null => (isFar(viewport.camera) ? cityAt(shapes, viewport.camera, at) : null);
 
-/** The province of a spot on the map, whatever stands there. */
-const provinceAt = (at: Point): string | null =>
-  provinceAtSpot(shapes, viewport.toMap(at), Math.max(ISLAND, 12 / viewport.camera.scale));
+/** The province of a point of the map, whatever stands there. */
+const provinceOn = (point: Point): string | null => provinceAtSpot(shapes, point, Math.max(ISLAND, 12 / viewport.camera.scale));
 
 /** The army whose number on the map is under the finger. */
 function groupUnder(at: Point): string | null {
   const point = viewport.toMap(at);
   const found = campaign.groups.find((group) => {
     const spot = group.side === player && badgeSpot(campaign, shapes, group);
-    return spot && near(point, spot, badgeBox(spot, viewport.camera.scale).width / 2);
+    return spot && near(beside(viewport.camera, point, spot), spot, badgeBox(spot, viewport.camera.scale).width / 2);
   });
   return found?.id ?? null;
+}
+
+/** The player moves the map, so the card about an army makes way until the mouse rests again. */
+function moveByHand(): void {
+  mouse = null;
+  looked = true;
+  tip.hide();
 }
 
 function zoom(...how: Parameters<typeof viewport.zoom>): void {
@@ -1002,7 +1040,7 @@ function overview(): void {
   viewport.overview(centerOf(cursor));
 }
 
-listenToMap(canvas, {
+const pointer = listenToMap(canvas, {
   drawing: () => tool !== null,
   stroke,
   tap(at) {
@@ -1044,11 +1082,9 @@ listenToMap(canvas, {
     focus = id;
     refresh();
   },
-  pan(dx, dy) {
-    mouse = null;
-    looked = true;
-    tip.hide();
-    viewport.pan(dx, dy);
+  pan(dx, dy, at) {
+    moveByHand();
+    viewport.pan(dx, dy, at);
   },
   zoom,
   release: viewport.release,
@@ -1085,6 +1121,7 @@ canvas.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const arrow = ARROWS[event.key];
   if (arrow) {
+    pointer.forget();
     focus = cursor = provinceToward(cursor, arrow);
     viewport.show(centerOf(cursor), RIM);
     refresh();
@@ -1100,9 +1137,11 @@ canvas.addEventListener('keydown', (event) => {
   }
   else if (event.key === '+' || event.key === '=') zoom(ZOOM_STEP);
   else if (event.key === '-') zoom(1 / ZOOM_STEP);
+  // On some keyboards one of these letters is on a key that steers. And a key that is held down is one press, not many.
+  else if (isSteeringKey(event) || event.repeat) return;
   else if (event.key.toLowerCase() === 'o') overview();
   else if (event.key.toLowerCase() === 'n') selectNext();
-  else if (event.key.toLowerCase() === 'a') selectNextGroup();
+  else if (event.key.toLowerCase() === 'g') selectNextGroup();
   else if (event.key.toLowerCase() === 'm') sendTo(cursor);
   else if (event.key.toLowerCase() === 'f') screen.querySelector<HTMLElement>('.focus-button')!.click();
   else if (event.key.toLowerCase() === 'p') screen.querySelector<HTMLElement>('.purse')!.click();

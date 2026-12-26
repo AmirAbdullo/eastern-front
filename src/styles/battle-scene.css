@@ -755,7 +755,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-motion='reduced']) {
   .opening,
   .opening *,
   .after-action,

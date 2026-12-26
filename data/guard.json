@@ -1,0 +1,7 @@
+{
+  "calm": 8000, "settle": 5000, "warm": 48, "warmAtMost": 3000, "asleep": 1000,
+  "window": 3000, "leastFrames": 8, "badWindows": 2,
+  "card": 15, "cardShare": 0.33, "hopeless": 2.5,
+  "gap": 21, "draw": 8, "busyShare": 0.5,
+  "sharpness": [0.85, 0.75]
+}

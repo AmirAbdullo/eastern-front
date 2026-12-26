@@ -110,73 +110,182 @@ function placeStands(state: CampaignState, world: World, shapes: WorldShapes): (
 
 /** What shows as one counter: a stand, or several of the same side that are close together on the screen. */
 export interface Counter extends Stand {
-  /** The stands it is made of. It is where the first of them is, the largest. */
+  /** The stands it is made of. It is where the first of them is, the largest, or a little aside when another counter is there. */
   readonly parts: readonly Stand[];
+}
+
+/** From this scale on, pieces keep their size on the screen. Larger ones would cover the land, and tell nobody more. */
+const LARGE = 1.9;
+
+/** How much larger pieces are drawn than the map would have them, so that they can still be told apart. Close up they are smaller. */
+export const pieceSize = (scale: number): number => (scale > LARGE ? LARGE / scale : Math.min(Math.max((0.9 / scale) ** 0.65, 1), 1.55));
+
+/** Counters gather anew at so many zooms until the map is twice as close. With few of them, dozens of counters would jump at once. */
+const STEPS = 12;
+/** The step of a zoom: more from farther away. */
+const stepOf = (scale: number): number => Math.floor(-STEPS * Math.log2(scale) + 1e-6);
+/** A zoom in the middle of a step. */
+const scaleOf = (step: number): number => 2 ** (-(step + 0.5) / STEPS);
+
+/** How close together stands have to be for one counter, in map units, at some zooms from close up to far away. In between it grows evenly. */
+const REACH: readonly (readonly [scale: number, reach: number])[] = [
+  [1.15, 31], [0.92, 40], [0.715, 57], [0.566, 85], [0.412, 120], [0.254, 165], [0.138, 230], [0.08, 290],
+];
+
+const FARTHEST = REACH.at(-1)![1];
+
+function reachAt(scale: number): number {
+  const next = REACH.findIndex(([zoom]) => scale > zoom);
+  if (next === 0) return REACH[0]![1];
+  if (next < 0) return REACH.at(-1)![1];
+  const [[near, less], [far, more]] = [REACH[next - 1]!, REACH[next]!];
+  return less * (more / less) ** (Math.log(near / scale) / Math.log(near / far));
 }
 
 /**
- * How close together stands have to be for one counter, in map units: more with every level, each for the zooms below its own.
- * Every level joins whole counters of the one before, so that two armies that joined while zooming out do not part again.
+ * Who joins whom, for all zooms at once. The largest stay where they are, and each of the others joins the closest larger one
+ * of its side that is still there by itself, as soon as the map is far enough away. So two that joined while zooming out never
+ * part again.
  */
-const LEVELS: readonly (readonly [below: number, reach: number])[] = [
-  [Infinity, 31], [1.05, 40], [0.8, 57], [0.64, 85], [0.5, 120], [0.34, 165], [0.19, 230], [0.1, 290],
-];
-
-interface Group {
-  readonly first: Stand;
-  readonly parts: readonly Stand[];
-  /** How many units it has. */
-  readonly size: number;
+interface Tree {
+  /** The largest first. Of two alike, the key decides. */
+  readonly stands: readonly Stand[];
+  /** The number of the one that each joins, always a smaller number than its own. */
+  readonly into: Int32Array;
+  /** And how far away that is. */
+  readonly away: Float64Array;
 }
 
-/** The largest groups stay where they are, and the smaller ones of their side around them join. Of two alike, the first in the list counts as larger. */
-function join(groups: readonly Group[], reach: number): Group[] {
-  const all: (Group & { parts: Stand[]; size: number })[] = [];
-  const bySide = new Map<string, typeof all>();
-  for (const { first, parts, size } of groups.toSorted((a, b) => b.size - a.size)) {
-    const { side, at, atSea } = first;
-    let larger = bySide.get(side);
-    if (!larger) bySide.set(side, (larger = []));
-    let closest: (typeof all)[number] | null = null;
-    let least = reach;
-    for (const group of larger) {
-      const x = Math.abs(group.first.at.x - at.x);
-      if (x >= least || group.first.atSea !== atSea) continue;
+function treeOf(list: readonly Stand[]): Tree {
+  const stands = list.toSorted((a, b) => b.units.length - a.units.length || (a.key < b.key ? -1 : 1));
+  const into = new Int32Array(stands.length);
+  const away = new Float64Array(stands.length).fill(Infinity);
+  const sides = new Map<string, number[]>();
+  stands.forEach(({ side, atSea, at }, i) => {
+    const group = `${side} ${atSea}`;
+    let larger = sides.get(group);
+    if (!larger) sides.set(group, (larger = []));
+    // Farther apart than this, two never join.
+    let least = FARTHEST;
+    for (const other of larger) {
+      const { at: spot } = stands[other]!;
+      const x = Math.abs(spot.x - at.x);
+      if (x >= least) continue;
       // Counters are wider than they are high.
-      const y = (group.first.at.y - at.y) * 1.15;
-      const away = Math.sqrt(x * x + y * y);
-      if (away < least) [closest, least] = [group, away];
+      const y = (spot.y - at.y) * 1.15;
+      const far = Math.sqrt(x * x + y * y);
+      // One that has joined somebody else by then is no longer there.
+      if (far < least && far < away[other]!) [into[i], least] = [other, far];
     }
-    if (closest) {
-      closest.parts.push(...parts);
-      closest.size += size;
-      continue;
-    }
-    const group = { first, parts: [...parts], size };
-    larger.push(group);
-    all.push(group);
-  }
-  return all;
+    if (least < FARTHEST) away[i] = least;
+    larger.push(i);
+  });
+  return { stands, into, away };
 }
 
-const counterOf = ({ first, parts }: Group): Counter => ({
-  ...first, parts, units: parts.length === 1 ? first.units : parts.flatMap(({ units }) => units), fighting: parts.some(({ fighting }) => fighting),
-});
+/** The room that a counter needs for itself, at its natural size, and how far it may go aside for that, as a share of its width. */
+const [WIDE, HIGH, ASTRAY] = [35, 41, 0.6];
+/** Below this zoom there are only small models and dots, which choose for themselves who has room. */
+const CROWDED = 0.45;
 
-const gathered = new WeakMap<readonly Stand[], { groups: readonly Group[]; counters?: readonly Counter[] }[]>();
+interface Spot {
+  readonly x: number;
+  readonly y: number;
+  /** How far aside it goes. */
+  dx: number;
+  dy: number;
+  readonly weight: number;
+}
+
+/** Counters that would lie on each other make room, the smaller ones more. Those of allies often stand in the same province. */
+function spread(counters: readonly Counter[], scale: number): readonly Counter[] {
+  if (scale < CROWDED) return counters;
+  const size = pieceSize(scale);
+  const [wide, high] = [WIDE * size, HIGH * size];
+  const places = counters.map(({ at: { x, y }, units }): Spot => ({ x, y, dx: 0, dy: 0, weight: units.length + 2 }));
+  const spots = places.toSorted((a, b) => a.x - b.x || a.y - b.y);
+  const most = wide * ASTRAY;
+  // Nobody goes farther than allowed, so only these can ever meet.
+  const pairs: (readonly [Spot, Spot])[] = [];
+  for (let i = 0; i < spots.length; i++) {
+    const a = spots[i]!;
+    for (let k = i + 1; k < spots.length && spots[k]!.x - a.x < wide + 2 * most; k++) {
+      if (Math.abs(spots[k]!.y - a.y) < high + 2 * most) pairs.push([a, spots[k]!]);
+    }
+  }
+  let crowded = true;
+  for (let round = 0; round < 6 && crowded; round++) {
+    crowded = false;
+    for (const pair of pairs) {
+      const [a, b] = pair;
+      const [x, y] = [b.x + b.dx - a.x - a.dx, b.y + b.dy - a.y - a.dy];
+      const [overX, overY] = [wide - Math.abs(x), high - Math.abs(y)];
+      if (overX <= 0.01 || overY <= 0.01) continue;
+      crowded = true;
+      const share = b.weight / (a.weight + b.weight);
+      if (overX / wide < overY / high) {
+        const push = x < 0 ? -overX : overX;
+        a.dx -= push * share;
+        b.dx += push * (1 - share);
+      } else {
+        const push = y < 0 ? -overY : overY;
+        a.dy -= push * share;
+        b.dy += push * (1 - share);
+      }
+      for (const spot of pair) {
+        const far = Math.hypot(spot.dx, spot.dy);
+        if (far > most) [spot.dx, spot.dy] = [(spot.dx * most) / far, (spot.dy * most) / far];
+      }
+    }
+  }
+  return counters.map((counter, i) => {
+    const { x, y, dx, dy } = places[i]!;
+    return dx === 0 && dy === 0 ? counter : { ...counter, at: { x: x + dx, y: y + dy } };
+  });
+}
+
+const joined = new WeakMap<readonly CampaignUnit[], { readonly lists: readonly (readonly CampaignUnit[])[]; readonly units: readonly CampaignUnit[] }>();
+
+/** The units of some stands. The same list as long as it is the same units, so that others can remember what they found out about them. */
+function unitsOf(group: readonly Stand[]): readonly CampaignUnit[] {
+  const [{ units: first }] = group as [Stand];
+  if (group.length === 1) return first;
+  const known = joined.get(first);
+  if (known?.lists.length === group.length && group.every(({ units }, i) => units === known.lists[i])) return known.units;
+  const units = group.flatMap((stand) => stand.units);
+  joined.set(first, { lists: group.map((stand) => stand.units), units });
+  return units;
+}
+
+function countersAt({ stands, into, away }: Tree, scale: number): readonly Counter[] {
+  const reach = reachAt(scale);
+  const parts: Stand[][] = [];
+  stands.forEach((stand, i) => {
+    // Whoever it joins has its parts already, or is a part of somebody itself.
+    const group = away[i]! < reach ? parts[into[i]!]! : [];
+    group.push(stand);
+    parts.push(group);
+  });
+  const counters = parts.flatMap((group, i): Counter[] => {
+    const first = stands[i]!;
+    if (group[0] !== first) return [];
+    if (group.length === 1) return [{ ...first, parts: group }];
+    return [{ ...first, parts: group, units: unitsOf(group), fighting: group.some(({ fighting }) => fighting) }];
+  });
+  return spread(counters, scale);
+}
+
+const gathered = new WeakMap<readonly Stand[], { readonly tree: Tree; readonly steps: Map<number, readonly Counter[]> }>();
 
 /**
  * Gathers the armies that would cover each other. It looks at the whole map and never at the part that shows, so that nothing
  * changes while the map only moves.
  */
 export function gather(stands: readonly Stand[], scale: number): readonly Counter[] {
-  let levels = gathered.get(stands);
-  if (!levels) gathered.set(stands, (levels = []));
-  const level = LEVELS.findLastIndex(([below]) => scale < below);
-  while (levels.length <= level) {
-    const closer = levels.at(-1)?.groups ?? stands.toSorted((a, b) => (a.key < b.key ? -1 : 1)).map((first): Group => ({ first, parts: [first], size: first.units.length }));
-    levels.push({ groups: join(closer, LEVELS[levels.length]![1]) });
-  }
-  const known = levels[level]!;
-  return (known.counters ??= known.groups.map(counterOf));
+  let known = gathered.get(stands);
+  if (!known) gathered.set(stands, (known = { tree: treeOf(stands), steps: new Map() }));
+  const step = stepOf(scale);
+  let counters = known.steps.get(step);
+  if (!counters) known.steps.set(step, (counters = countersAt(known.tree, scaleOf(step))));
+  return counters;
 }

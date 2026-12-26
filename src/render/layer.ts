@@ -15,8 +15,8 @@ export interface Layer {
   ): void;
 }
 
-/** Most pixels a kept picture may have. Phones give up on canvases much bigger than this. */
-const MOST_PIXELS = 7_000_000;
+/** Most pixels a kept picture may have: a screen of 2560x1440 with half of it more on each side. */
+const MOST_PIXELS = 16_000_000;
 /** Zooming in this much makes the kept picture too blurry, and zooming out this much too big. */
 const TOO_BLURRY = 1.25;
 const TOO_SHARP = 0.6;
