@@ -36,10 +36,10 @@ export function isInside(rings: readonly (readonly Point[])[], { x, y }: Point):
   for (const ring of rings) {
     const box = boundsOf(ring);
     if (y < box.y || y > box.y + box.height || x > box.x + box.width) continue;
-    for (let i = 0; i < ring.length; i++) {
-      const a = ring[i]!;
-      const b = ring[i + 1] ?? ring[0]!;
+    let a = ring[ring.length - 1]!;
+    for (const b of ring) {
       if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+      a = b;
     }
   }
   return inside;
