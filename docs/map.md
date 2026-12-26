@@ -66,15 +66,35 @@ The map has two levels. **States** (called `region` in the code) have a city, fa
 | `cover.webp` | 2048 wide | Woods in red, steep ground in green, sand in blue, for details close up |
 | `coast.webp` | 4096 wide | How far the coast is, for shallows and surf |
 
-These go once the map is lit live. The pictures for that come from `node scripts/map/paint/world.mjs`, in about 80 seconds, or only some of them with their names behind it. They are grey: each pixel is a number, and [graphics-plan.md](graphics-plan.md) (2.1) says how to read it back. `scripts/map/paint/encode.ts` has the formulas, and `pictures.test.ts` beside it checks the finished files.
+These go once the map is lit live. The pictures for that come from `node scripts/map/paint/world.mjs`, in about two minutes, or only some of them with their names behind it. They are grey: each pixel is a number, and [graphics-plan.md](graphics-plan.md) (2.1) says how to read it back. `scripts/map/paint/encode.ts` has the formulas, and `pictures.test.ts` beside it checks the finished files.
 
 | Picture in `src/art/map/` | Pixels | What it holds |
 | --- | --- | --- |
 | `slopes-x-0`, `slopes-x-1`, `slopes-y-0`, `slopes-y-1` | 8192 wide, in two halves | How steeply the land rises to the right and down the map, from ETOPO1 |
 | `coast-0`, `coast-1` | 8192 wide, in two halves | How far the coast is, from the very lines that the game draws (`drawing.json` after `soften`) |
 | `heights` | 4096 wide | Heights of the land. Lakes lie at the height of their banks |
-| `depth` | 2048 wide | Depth of the water. It goes on below the land, so that no pale rim shows at the coast. Lakes have no depth in the source and count as 15 m |
+| `depth` | 2048 wide | Depth of the water. It goes on below the land, so that no pale rim shows at the coast. Lakes have no depth in the source and count as 15 m. Saved without loss, because WebP draws square blocks into shallow seas, and the loader rounds off the steps between two greys |
+| `biomes-0` to `biomes-3` | 4096 wide, two planes in each | How much of what grows there: conifer, broadleaf, fields, steppe, scrub, sand, tundra, marsh. Together they are about 1 |
+| `climate` | 512 wide, four planes | Mean and swing of the warmth over the year, how easily the ground turns to mud, and how little snow falls |
 
 The source of the heights only has every third minute of ETOPO1, about 5 km. The surface through it is rounded a little, because valleys would look like stairs otherwise. So single slopes are gentler than in nature.
+
+All of them together may take 7 MB, and the script says at its end how much they do.
+
+### What grows where
+
+`scripts/map/paint/biomes.mjs` makes the eight kinds of ground from the 17 classes of the land cover, the climate and the heights. Three things differ from the satellite of 2003, because the map shows the war:
+
+- **Marshes** that were drained later are back: on the Pripet, on the Volkhov and in the delta of the Danube. The list is `marshes`.
+- **The steppe** beyond the Volga and in Kazakhstan was plowed from 1954 on. East of the line `edgeOfSteppe` its fields are steppe again.
+- **Woods** are conifers in the north and high up, and broadleaf in the south, where the source only says "mixed".
+
+### Warmth, snow and mud
+
+`data/map/climate.ts` knows them for any place, height and day, and has the same formulas for shaders. The warmth of a year is a curve from its mean and its swing, which follow from the latitude, the distance to the sea, and a few corrections for places that are warmer or colder than that, such as the Gulf Stream, the harbors up to Murmansk, and the plain of the lower Danube. `climate.test.ts` holds it to the days when snow and mud came in the east. How far inland a place is comes from `node scripts/map/climate.mjs`, which writes one line of `climate.ts`. Run it before `world.mjs` when coasts change.
+
+### Which way rivers flow
+
+The source draws one river in five from its mouth up. `node scripts/map/flows.mjs` finds out which, and writes a digit for each river into `data/map/flows.ts`. It follows the rivers from the sea up through everything that joins them, and only asks the heights where that does not tell. Run it again whenever `drawing.json` changes, because the digits are in the order of its rivers. `flows.test.ts` sends a boat down eleven great rivers. Small arms and rivers that the source draws in several loose pieces can still be wrong.
 
 `data/map/seas.ts` says where the names of the seas are.
