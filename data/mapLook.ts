@@ -107,11 +107,11 @@ export interface ZoomLook {
 }
 
 export const zooms: readonly [world: ZoomLook, ...ZoomLook[]] = [
-  { scale: 0.16, inside: 0.62, edge: 0.8, state: 0.05, keep: 0.4, gone: 0.9, pull: 0.5, edgePull: 0.75, band: 14, relief: 7 },
-  { scale: 0.3, inside: 0.58, edge: 0.8, state: 0.05, keep: 0.4, gone: 0.8, pull: 0.48, edgePull: 0.75, band: 20, relief: 6 },
-  { scale: 0.5, inside: 0.54, edge: 0.8, state: 0.06, keep: 0.45, gone: 0.7, pull: 0.45, edgePull: 0.75, band: 26, relief: 6 },
-  { scale: 0.8, inside: 0.5, edge: 0.8, state: 0.08, keep: 0.5, gone: 0.75, pull: 0.42, edgePull: 0.75, band: 32, relief: 6 },
-  { scale: 3, inside: 0.45, edge: 0.78, state: 0.08, keep: 0.6, gone: 0.85, pull: 0.35, edgePull: 0.75, band: 44, relief: 8.5 },
+  { scale: 0.16, inside: 0.64, edge: 0.8, state: 0.05, keep: 0.4, gone: 0.9, pull: 0.5, edgePull: 0.75, band: 14, relief: 7 },
+  { scale: 0.3, inside: 0.62, edge: 0.8, state: 0.05, keep: 0.4, gone: 0.8, pull: 0.48, edgePull: 0.75, band: 20, relief: 6 },
+  { scale: 0.5, inside: 0.61, edge: 0.8, state: 0.06, keep: 0.41, gone: 0.7, pull: 0.45, edgePull: 0.75, band: 26, relief: 6 },
+  { scale: 0.8, inside: 0.59, edge: 0.8, state: 0.08, keep: 0.42, gone: 0.75, pull: 0.42, edgePull: 0.75, band: 32, relief: 6 },
+  { scale: 3, inside: 0.51, edge: 0.78, state: 0.08, keep: 0.5, gone: 0.85, pull: 0.35, edgePull: 0.75, band: 44, relief: 8.5 },
 ];
 
 /** What all land in the green half of the year has in common: `gone` takes it off. */

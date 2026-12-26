@@ -219,8 +219,9 @@ void main() {
   vec3 normal = normalize(vec3(-rise * raised(steep), 1.0));
   float wall = mix(around.r, around.g, uBearing);
   wall *= wall * 0.5;
-  wall *= raised(wall);
-  float sun = max(dot(normal, uSun), 0.0) / uSun.z * mix(1.0, smoothstep(-0.16, 0.16, uSunTan - wall), 0.7 * uShadows * uReady.y);
+  // Shadows reach farther than such mountains would throw them, or there would be none before the evening.
+  wall *= raised(wall) * 1.6;
+  float sun = max(dot(normal, uSun), 0.0) / uSun.z * mix(1.0, smoothstep(-0.32, 0.32, uSunTan - wall), 0.85 * uShadows * uReady.y);
   vec3 lit = base * (uSunColor * sun + uSkyColor * mix(0.5, 1.0, around.b) * (1.0 + 0.5 * ridge));
 
   /* ---------- What the war adds ---------- */

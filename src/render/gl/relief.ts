@@ -48,6 +48,8 @@ const highFor = (width: number): number => Math.round((width * WHOLE.height) / W
 export function createRelief(renderer: Renderer, { heights }: Pictures): Relief {
   const state = new UniformGroup({ uMap: vec(WHOLE.width, WHOLE.height), uStrip: vec(0, 1), uMeters: vec(1, 1, 1, 1) });
   const strip = new Mesh({ geometry: quad(0, 0, 1, 1), shader: new Shader({ glProgram: reliefProgram(), resources: { state, uHeights: heights } }) });
+  // What is in alpha is a number here and no transparency, so nothing of what was there before may shine through.
+  strip.state.blend = false;
   // Nothing is asked of the card before a map shows: a picture this small only holds the place.
   const picture = RenderTexture.create({ width: 8, height: highFor(8), resolution: 1, format: 'rgba8unorm', scaleMode: 'linear', addressMode: 'clamp-to-edge' });
   let [done, shown] = [0, 0];
