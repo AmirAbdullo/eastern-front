@@ -3,6 +3,7 @@ import presets from '../../data/graphics.json';
 import { found, foundCard, graphics, inUse, isLowered, picked, plainName, presetFor, setPart, setPreset, setSharpness, sharpness, stepDown, whenGraphicsChange } from './graphics';
 
 afterEach(() => {
+  setPart('fps', 0);
   foundCard('', 0);
   setPreset('auto');
 });
@@ -34,6 +35,19 @@ describe('the settings of the graphics', () => {
     stop();
     setPreset('high');
     expect(heard).toHaveBeenCalledTimes(3);
+  });
+
+  it('keep the limit of frames with every preset, because that is not about how the map looks', () => {
+    setPart('fps', 60);
+    setPart('clouds', false);
+    setPreset('high');
+    expect(picked()).toEqual({ preset: 'high', own: { fps: 60 } });
+    // "Undo my changes" picks the same preset again.
+    setPart('clouds', false);
+    setPreset('high');
+    expect(graphics()).toEqual({ ...presets.high, fps: 60 });
+    setPart('fps', 0);
+    expect(picked().own).toEqual({});
   });
 
   it('are the same object until something is different', () => {
@@ -143,7 +157,7 @@ const cards: readonly (readonly [name: string, plain: string, preset: string])[]
   [direct('AMD', 'Radeon RX550/550 Series (0x0000699F)'), 'Radeon RX550/550 Series', 'high'],
   [direct('AMD', 'AMD Radeon RX 5600 XT (0x0000731F)'), 'AMD Radeon RX 5600 XT', 'high'],
   [direct('AMD', 'Radeon RX Vega (0x0000687F)'), 'Radeon RX Vega', 'high'],
-  [direct('Intel', 'Intel(R) Iris(R) Xe Graphics (0x00009A49)'), 'Intel Iris Xe Graphics', 'high'],
+  [direct('Intel', 'Intel(R) Iris(R) Xe Graphics (0x00009A49)'), 'Intel Iris Xe Graphics', 'medium'],
   [direct('Intel', 'Intel(R) Arc(TM) A770 Graphics (0x000056A0)'), 'Intel Arc A770 Graphics', 'high'],
   ['ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)', 'Apple M1 Pro', 'high'],
   [direct('NVIDIA', 'NVIDIA GeForce RTX 3060 (0x00002504)'), 'NVIDIA GeForce RTX 3060', 'ultra'],
@@ -153,10 +167,12 @@ const cards: readonly (readonly [name: string, plain: string, preset: string])[]
   [direct('AMD', 'AMD Radeon RX 6600M (0x000073FF)'), 'AMD Radeon RX 6600M', 'ultra'],
   [direct('AMD', 'AMD Radeon RX 9070 GRE (0x00007550)'), 'AMD Radeon RX 9070 GRE', 'ultra'],
   [direct('Intel', 'Intel(R) Arc(TM) B580 Graphics (0x0000E20B)'), 'Intel Arc B580 Graphics', 'ultra'],
+  [direct('AMD', 'AMD Radeon 780M Graphics (0x000015BF)'), 'AMD Radeon 780M Graphics', 'medium'],
+  [direct('AMD', 'AMD Radeon(TM) 890M Graphics (0x0000150E)'), 'AMD Radeon 890M Graphics', 'medium'],
+  [direct('Intel', 'Intel(R) Arc(TM) 140V GPU (16GB) (0x000064A0)'), 'Intel Arc 140V GPU (16GB)', 'medium'],
+  [direct('Intel', 'Intel(R) Arc(TM) Graphics (0x00007D55)'), 'Intel Arc Graphics', 'medium'],
   // Not in the list: old, new, or kept to itself
   [direct('NVIDIA', 'NVIDIA GeForce GTX 750 Ti (0x00001380)'), 'NVIDIA GeForce GTX 750 Ti', 'medium'],
-  [direct('AMD', 'AMD Radeon 780M Graphics (0x000015BF)'), 'AMD Radeon 780M Graphics', 'medium'],
-  [direct('Intel', 'Intel(R) Arc(TM) 140V GPU (16GB) (0x000064A0)'), 'Intel Arc 140V GPU (16GB)', 'medium'],
   ['Apple GPU', 'Apple GPU', 'medium'],
   ['', '', 'medium'],
 ];

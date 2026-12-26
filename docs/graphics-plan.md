@@ -324,7 +324,7 @@ interface Quality {                                          // not "Graphics": 
   trees: 0|.5|1|1.5; formations: boolean; bakery: number /* pixels */; idle: number; fps: 0|30|60|120;
 }
 graphics(): Quality;   picked(): { preset, own };   found(): { card, preset };
-setPreset(preset | 'auto');   setPart(key, value);
+setPreset(preset | 'auto');                                   // keeps the limit of frames   setPart(key, value);
 whenGraphicsChange(listener: (next: Quality) => void): () => void;   // returns what ends it
 foundCard(name, pixels);                                     // the map says it before it asks for graphics()
 presetFor(name, pixels): Preset;   plainName(name);          // the table below, and the part of the name that people know
@@ -362,11 +362,11 @@ stepDown(): boolean;                                         // one preset lower
 
 **Not in `Quality`:** edge scrolling is `scrollsAtEdge()` in `src/screens/steering.ts` (the switch is there, D reads it). Motion (system, reduced, full) is in `src/render/motion.ts` with a key of its own, and `reducedMotion()` stays as it is for everybody else. Styles never ask the computer themselves: they use `:where([data-motion='full'])` and `:where([data-motion='reduced'])`. `whenMotionChanges()` tells who has to draw once more: `mapStage.ts` for every map, and `battle.ts` for the diorama.
 
-**Say "soon" no longer than it is true.** The menu is `src/screens/graphicsSettings.ts`. The list `SOON` in it has every setting that the map does not follow yet, and those say "soon" in the menu. Whoever builds one takes it off the list in the same commit. Left are `clouds` and `post` (C), and `shadows` and `water` (B). That one line may be changed by everybody.
+**Say "soon" no longer than it is true.** The menu is `src/screens/graphicsSettings.ts`. The list `SOON` in it has every setting that the map does not follow yet, and those say "soon" in the menu. Whoever builds one takes it off the list in the same commit. Left are `clouds` (C) and `shadows` (B). `water` takes away the waves there are now, and `post` the glow and the dark corners [M]. That one line may be changed by everybody.
 
 - `drawing` always has MSAA 4. Without MSAA in `surface`, the coast line is at least 1.6 px wide. Snow, mud and the color of the depth stay on in Low.
 - **Water off:** no waves, foam or glint. **Post off:** no bloom, night, vignette or bend.
-- **By name of the card** (`WEBGL_debug_renderer_info`, in `presetFor`): UHD, HD Graphics, Vega with "Graphics" behind it, `Radeon(TM) Graphics`, MX, Adreno, Mali → Low. GTX 9x0/10x0/16x0, RX 400-5600, RX Vega, Iris, Arc A, Apple M → High. RTX, RX 5700 and newer, Arc B → Ultra (High above 5 M pixels). Unknown → Medium.
+- **By name of the card** (`WEBGL_debug_renderer_info`, in `presetFor`): UHD, HD Graphics, Vega with "Graphics" behind it, `Radeon(TM) Graphics`, MX, Adreno, Mali → Low. GTX 9x0/10x0/16x0, RX 400-5600, RX Vega, Arc A, Apple M → High. The better ones that share their memory with the processor (Iris, Radeon 680M to 890M, `Arc(TM) Graphics`, Arc 140V) → Medium. RTX, RX 5700 and newer, Arc B → Ultra (High above 5 M pixels). Unknown → Medium.
 - **Measured once** for each card, size and version, on the first map of a campaign, never on the title: three cameras at High, then the best preset with `ms * [.25,.55,1,1.4] <= 9`. Moves the guess by one step at most.
 - **Guard,** only in Auto: after two bad windows of 3 s (card over 15 ms; without a timer, p75 of the interval over 21 ms while our own draw takes under 8 ms) → scale .85, .75, MSAA off, one preset down with `stepDown()`. The first three are E's own, and just as temporary. E writes it as `src/render/guard.ts`, and C calls it once a frame from `mapStage.ts`. With a chosen preset: one hint for each session.
 - **Menu:** a section "Graphics" before Sound: presets, the card that was found, switches for shadows, water, clouds and post-processing, a slider for the resolution, frame limit, and "Test again" once there is a test. Without WebGL it says so and hides the rest. Edge scrolling and motion are under "Screen", because they work without the card as well. `node scripts/look/settings.mjs <url> <outdir>` tries all of it with the keyboard.
@@ -381,7 +381,7 @@ Every file has exactly one owner. Wishes go to the owner, as a patch if you like
 | **B** | `src/render/gl/{ground,relief}.ts`, `src/render/gl/shaders/{field,land,water,river,relief}.ts`, `data/{mapLook,mapLook.test,look,look.test}.ts` |
 | **C** | `src/render/gl/{frame,targets,view,post,sky,timing,worldMap,geometry,geometry.test,pool}.ts`, `src/render/gl/shaders/{common,ribbon,post}.ts`, `src/render/{mapStage,mapStage.test}.ts`, `desktop/main.js` |
 | **D** | `src/render/{camera,camera.test,viewport,viewport.test,input,input.test,lod,lod.test,regionShapes}.ts`, `src/screens/{campaign,battle,titleMap,clock}.ts`, `src/render/battle/rig.ts`, `src/render/gl/scenery.ts`, `src/render/gl/shaders/scenery.ts`, `scripts/art/scenery.mjs`, `src/art/scenery.webp` |
-| **E** | `src/render/{graphics,graphics.test,guard,guard.test,when,when.test,worldView,worldView.test,motion,motion.test,layer,stands,stands.test,overview,pieces,plans,plans.test,mover,mover.test,trace,toasts}.ts`, `src/render/gl/{armies,names,names.test,labels,orders,orders.test,arrows,bakery,bakery.test}.ts`, `src/render/models/sprites.ts`, `src/screens/{settings,graphicsSettings,steering,title,help}.ts`, `src/styles/*`, `src/art/title-map.webp`, `data/{graphics,textEnglish}.json`, `index.html`, `vite.config.ts`, `scripts/look/*`, `README.md`, `STYLE.md`, `NEXT_STEPS.md`, `docs/*` except `map.md` |
+| **E** | `src/render/{graphics,graphics.test,guard,guard.test,when,when.test,worldView,worldView.test,motion,motion.test,layer,stands,stands.test,overview,pieces,plans,plans.test,mover,mover.test,formations,formations.test,trace,toasts}.ts`, `src/render/gl/{armies,names,names.test,labels,orders,orders.test,arrows,bakery,bakery.test}.ts`, `src/render/models/sprites.ts`, `src/screens/{settings,graphicsSettings,steering,title,help}.ts`, `src/styles/*`, `src/art/title-map.webp`, `data/{graphics,textEnglish}.json`, `index.html`, `vite.config.ts`, `scripts/look/*`, `README.md`, `STYLE.md`, `NEXT_STEPS.md`, `docs/*` except `map.md` |
 
 ### A. Data
 **Order:** (1) slopes, heights, depth, coast, loader; the painted pictures stay; (2) biomes, and `flows.ts`; (3) climate; (4) detail and noise, normals from a height field, no painted light; (5) rails and places (merge junctions closer than 8 units, a list of places without rails); (6) erosion and the inset of Europe (receiver chosen at random by slope, against a grid pattern on plains).
@@ -407,7 +407,8 @@ Every file has exactly one owner. Wishes go to the owner, as a patch if you like
 **Done when:** `toMap(toScreen(p)) = p` within 1e-6 at any bend, and the point under the cursor stays while zooming; the spring takes the same way within .1% at 30, 60 and 144 Hz; at every scale from .1 to 5 each army shows as something; `placeMark`, `reveal` and `cityUnder` use `toScreen`; nothing pops in a zoom of 10 s recorded frame by frame.
 
 ### E. Settings, pieces, proof
-**Order:** (1) first of all "before" pictures from commit `8718cad` (section 5), and results of the automatic campaigns with their seeds; marches compared before `orders.ts` says `drawing: true`; (2) menu; (3) leftovers for phones (section 8), help texts for changed keys; (4) `gather` in steps of 2^(1/12), counters easing to a new spot in 140 ms, discs alpha .25, plates 15% smaller up close, names of countries down to 25% there; formations (1/3/5/7/9 figures by units, the first one on `stand.at`); (5) names of cards, guard and measuring when the costs are final; (6) service worker: leave out `inset-*`, cache it when used.
+**Order:** (1) first of all "before" pictures from commit `8718cad` (section 5), and results of the automatic campaigns with their seeds; marches compared before `orders.ts` says `drawing: true`; (2) menu; (3) leftovers for phones (section 8), help texts for changed keys; (4) `gather` in steps of 2^(1/12), counters easing to a new spot in 140 ms, discs alpha .25, plates 15% smaller up close, names of countries down to 25% there; formations (1/3/5/7/9 figures by units, the first one on `stand.at`) (all done, see below); (5) names of cards, guard and measuring when the costs are final; (6) service worker: leave out `inset-*`, cache it when used.
+**What (4) has built:** `gather` makes one tree of who joins whom for each list of stands, and reads the counters of a zoom from it. `spread` puts counters aside that would lie on each other, also those of allies, so **a counter is at `counter.at` and not always at the `at` of its first stand**. `formations.ts` (E) says which models stand where, and what room they need. `armies.ts` tells `keepSeen` in `worldView.ts` what it has drawn, and `counterAt` finds a click in that. `campaign.ts` (D) has to ask `counterAt`: until it does, only the middle of a formation can be clicked. Names and numbers of armies look for room at once when the map moves, and otherwise 10 times a second.
 **Done when:** 25 real names of cards, broken storage and the guard with a fake clock are tested; every control has a label; the menu works on the title and in a campaign, and changes show at once; `drawing` is not repainted while a march rests; 60 fps with 200 counters in view.
 
 ### Stages
@@ -444,7 +445,7 @@ Milliseconds of the graphics card on a GTX 1660 or RX 5600, province zoom in a f
 | **limit** | 5 / 7 | 7 / 10 | 8 / 12 |
 
 - **Low:** 12 ms or less at 1080p and 60 fps on the Radeon in the processor. At 1440p, 30 fps are accepted.
-- **Processor for each frame:** median 4 ms or less, 95th percentile 8 ms or less, at speed 3 with a full war.
+- **Processor for each frame:** median 4 ms or less, 95th percentile 8 ms or less, at speed 3 with a full war. [M] After E4, `speed.mjs` says 2.5 and 6.5 (before 3.9 and 8.2; medians of three runs in turn, one of them had 9.3 at the 95th percentile). What is left in the slow frames is mostly the tick of the campaign itself, about 4 ms.
 - **Memory of the card at 1440p** [E]: Low 170 MB, Medium 430, High 780 (355 of it targets), Ultra 800.
 - Measure only while the camera moves: an idle card clocks down.
 
@@ -496,6 +497,7 @@ Vite allows one preview for each project, so the second one needs `--bypass-lock
 | `tutorial.mjs <url> <outdir>` | the first eight steps of the tutorial with a real mouse, up to its first battle. `--plain`: on the 2D map |
 | `lost.mjs <url> <outdir>` | takes the graphics card away twice in a minute. After the first time the picture has to be the same, after the second one it is a preset lower |
 | `sheet.mjs <url> <outdir> [words]` | all pictures of section 5 in 2560x1440, always with the same cameras. About four minutes |
+| `clicks.mjs <url> <outdir>` | puts the mouse on every sign and every model at five zooms, and looks whether the army that is seen there is the one that is found. Saves pictures with a frame around each |
 | `settings.mjs <url> <outdir>` | the menu with the keyboard, in narrow windows, without a graphics card and without storage |
 | `outcomes.mjs` | whether the rules and the computer player still do exactly what they did: plays seven campaigns for 400 days and compares the end with `outcomes.json`. Under a minute, no Chrome |
 

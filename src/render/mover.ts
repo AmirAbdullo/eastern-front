@@ -1,6 +1,6 @@
 import type { Point } from '../core/hex';
 import type { WorldShapes } from './regionShapes';
-import type { Stand } from './stands';
+import type { Counter, Stand } from './stands';
 
 /** Everything on the map as it is seen: on its way to where it belongs, instead of jumping there. */
 export interface Mover {
@@ -76,6 +76,96 @@ export function createMover(): Mover {
     reset() {
       seen = new Map();
       still = null;
+    },
+  };
+}
+
+/* ---------- Counters ---------- */
+
+/** A counter that has joined another one, on its way there. */
+export interface Leaving {
+  readonly counter: Counter;
+  readonly at: Point;
+  /** How much of it still shows. */
+  readonly alpha: number;
+}
+
+/** Counters slide when they join, part or make room for each other, instead of being somewhere else at once. */
+export interface Slider {
+  /**
+   * Once a frame, with every counter of the map. `at` says where each of them is seen. `jump` is what counts as another spot, in
+   * map units: a march moves them a little in every frame, and that is no slide. `still` puts everything in its place at once.
+   */
+  update(counters: readonly Counter[], jump: number, now: number, still: boolean): { at(counter: Counter): Point; leaving: readonly Leaving[]; settled: boolean };
+}
+
+/** So long takes a slide, in milliseconds. */
+export const SLIDE_MS = 140;
+
+interface Slide {
+  /** Where the counter belongs. */
+  readonly aim: Point;
+  /** How far from there it was when the slide began. */
+  readonly from: Point;
+  readonly since: number;
+  readonly counter: Counter;
+}
+
+const NONE: Point = { x: 0, y: 0 };
+
+export function createSlider(): Slider {
+  /** The slide of the counter that each stand is a part of, by the key of the stand. */
+  let slides = new Map<string, Slide>();
+  let leaving = new Map<string, { counter: Counter; from: Point; since: number }>();
+  let before: readonly Counter[] = [];
+
+  /** What is left of the way, from 1 to 0: fast at first, then slower. */
+  const left = (since: number, now: number): number => Math.max(1 - (now - since) / SLIDE_MS, 0) ** 2;
+  const seenAt = ({ aim, from, since }: Slide, now: number): Point => {
+    const share = from === NONE ? 0 : left(since, now);
+    return share === 0 ? aim : { x: aim.x + from.x * share, y: aim.y + from.y * share };
+  };
+
+  return {
+    update(counters, jump, now, still) {
+      const known = slides;
+      if (counters !== before || still) {
+        const next = new Map<string, Slide>();
+        const going = new Map<string, { counter: Counter; from: Point; since: number }>();
+        for (const counter of counters) {
+          const old = still ? undefined : known.get(counter.key);
+          let slide: Slide = { aim: counter.at, from: NONE, since: now, counter };
+          if (old) {
+            const { x, y } = seenAt(old, now);
+            const isElsewhere = Math.abs(old.aim.x - counter.at.x) > jump || Math.abs(old.aim.y - counter.at.y) > jump;
+            if (isElsewhere) slide = { ...slide, from: { x: x - counter.at.x, y: y - counter.at.y } };
+            else if (old.from !== NONE && now - old.since < SLIDE_MS) slide = { ...slide, from: old.from, since: old.since };
+          }
+          for (const { key } of counter.parts) {
+            next.set(key, slide);
+            if (still || key === counter.key) continue;
+            // It had a counter of its own a moment ago.
+            const own = known.get(key);
+            if (own?.counter.key === key) going.set(key, { counter: own.counter, from: seenAt(own, now), since: now });
+            else if (leaving.has(key)) going.set(key, leaving.get(key)!);
+          }
+        }
+        [slides, leaving, before] = [next, going, counters];
+      }
+      let settled = true;
+      const gone: Leaving[] = [];
+      for (const [key, { counter, from, since }] of leaving) {
+        const share = left(since, now);
+        if (share === 0) {
+          leaving.delete(key);
+          continue;
+        }
+        settled = false;
+        const to = seenAt(slides.get(key)!, now);
+        gone.push({ counter, at: { x: to.x + (from.x - to.x) * share, y: to.y + (from.y - to.y) * share }, alpha: share });
+      }
+      for (const { from, since } of slides.values()) if (from !== NONE && now - since < SLIDE_MS) settled = false;
+      return { at: (counter) => seenAt(slides.get(counter.key)!, now), leaving: gone, settled };
     },
   };
 }

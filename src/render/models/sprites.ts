@@ -19,8 +19,8 @@ interface Kept extends Sprite {
 
 /** Models look in so many directions. */
 export const DIRECTIONS = 16;
-/** Pictures come in sizes this far apart, and are stretched by a little in between. */
-const SIZE_STEP = 1.19;
+/** Pictures come in sizes this far apart. In between, the next larger one is made a little smaller, which keeps it sharp. */
+const SIZE_STEP = 1.1;
 /** 80 MB of pictures at most, until the settings of the graphics allow more. */
 let most = 20_000_000;
 const AT_ONCE = 3;
@@ -52,7 +52,7 @@ export function spriteOf(what: string, nation: string, pose: Job['pose'], headin
   const job: Job = {
     what, nation, pose,
     heading: (((Math.round(heading / step) * step) % 360) + 360) % 360,
-    scale: Math.round(SIZE_STEP ** Math.round(Math.log(scale) / Math.log(SIZE_STEP)) * 100) / 100,
+    scale: Math.round(SIZE_STEP ** Math.ceil(Math.log(scale) / Math.log(SIZE_STEP) - 0.02) * 100) / 100,
   };
   const key = keyOf(job);
   const found = kept.get(key);

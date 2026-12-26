@@ -170,10 +170,22 @@ The shape has to be recognized at 40 pixels, so true scale comes second.
 
 ## A piece on the map
 
-From back to front: shadow, round base, model, plate, bars.
+In a **battle**, from back to front: shadow, round base, model, plate, bars.
 
 - **Base:** the color of the side with a white rim. The more units, the thicker.
 - **Plate:** the national flag and a number, which is HP for a unit and the number of units for an army.
+
+On the map of the **campaign**, the land matters more, so an army hides as little of it as it can.
+
+- **Models** stand on the land itself, their feet exactly where the army is, with a soft shadow to the lower right. They are painted as large as they show, so they are sharp at every zoom.
+- **Pane:** under them lies the color of the side, a quarter opaque, with a bright rim. Up close it goes away, and the land carries the models.
+- **Sign:** a small enamel plate in front of them, with flag, number and bars. It is above all models, also those of others, and 15% smaller up close.
+- **Formations:** up close an army is 1, 3, 5, 7 or 9 models for 1, 2-4, 5-9, 10-16 and more units, of the kinds that it has. Tanks stand in front, guns behind.
+- **Picked:** a yellow ring around all of its models, and a yellow rim on its sign.
+- **Crowded:** counters make room for each other, by .6 of their width at most, and the small ones more than the large ones. They glide there in 140 ms, or are there at once with reduced motion.
+
+For both:
+
 - **Strength bar:** green above 60%, yellow above 30%, then red. Its length says the same without color. Below it a thin pale bar shows organization, on the map of the campaign and only from close up.
 - **Air wings** of an army are a small plane over its shoulder.
 - **Done for this turn:** a gray wash over model and base, never see-through.

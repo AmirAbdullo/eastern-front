@@ -4,9 +4,9 @@ import type { ProvinceBattle } from '../core/campaign/types';
 import { createCampaign, provinceDef } from '../core/campaign/world';
 import { shapesOf } from '../screens/shapes';
 import { worldOf } from '../screens/worlds';
-import { drawPiece, numberIn, outlineOf } from './pieces';
-import { standsOf, type Stand } from './stands';
-import { battleAt, battleMarks, drawBattle, marksOn, type WorldScene } from './worldView';
+import { drawCounter, numberIn, outlineOf } from './pieces';
+import { gather, standsOf, type Counter, type Stand } from './stands';
+import { battleAt, battleMarks, counterAt, drawBattle, keepSeen, marksOn, type WorldScene } from './worldView';
 
 vi.mock('./models/sprites', () => ({ spriteOf: () => null }));
 vi.mock('./flags', () => ({ drawFlag: () => {} }));
@@ -21,21 +21,65 @@ describe('the outline of a counter', () => {
     vi.stubGlobal('Path2D', class {});
     const painted: number[][] = [];
     const written: { x: number; y: number }[] = [];
+    let down = 0;
+    const before: number[] = [];
+    const shadow = { addColorStop: () => {} };
+    const box = (x: number, y: number, width: number, height: number) => {
+      // Shadows are soft, and may lie under something else.
+      if (known.fillStyle !== shadow) painted.push([x, y + down, x + width, y + height + down]);
+    };
     const known: Record<string, unknown> = {
       globalAlpha: 1,
-      ellipse: (x: number, y: number, wide: number, high: number) => painted.push([x - wide, y - high, x + wide, y + high]),
-      roundRect: (x: number, y: number, width: number, height: number) => painted.push([x, y, x + width, y + height]),
-      fillRect: (x: number, y: number, width: number, height: number) => painted.push([x, y, x + width, y + height]),
-      fillText: (_: string, x: number, y: number) => written.push({ x, y }),
+      save: () => before.push(down),
+      restore: () => (down = before.pop()!),
+      translate: (_: number, y: number) => (down += y),
+      createRadialGradient: () => shadow,
+      createLinearGradient: () => ({ addColorStop: () => {} }),
+      ellipse: (x: number, y: number, wide: number, high: number) => box(x - wide, y - high, 2 * wide, 2 * high),
+      roundRect: box,
+      fillRect: box,
+      fillText: (_: string, x: number, y: number) => written.push({ x, y: y + down }),
     };
     const ctx = new Proxy(known, { get: (all, key: string) => all[key] ?? (() => {}) }) as unknown as CanvasRenderingContext2D;
-    drawPiece(ctx, { x: 0, y: 0 }, { side: 'germany', model: 'infantry', text: '9', health: 1, order: 1, selected: false, pile: 9 }, 2);
+    drawCounter(ctx, { side: 'germany', model: 'infantry', text: '9', health: 1, order: 1, selected: false, pile: 9 }, 2);
     vi.unstubAllGlobals();
     const { x, y, width, height } = outlineOf({ x: 0, y: 0 }, 1);
     expect(painted.length).toBeGreaterThan(5);
     expect(painted.filter(([left, top, right, bottom]) => left! < x || top! < y || right! > x + width || bottom! > y + height)).toEqual([]);
     const number = numberIn(outlineOf({ x: 0, y: 0 }, 1));
     expect(written.map((at) => at.x > number.x && at.x < number.x + number.width && at.y > number.y && at.y < number.y + number.height)).toEqual([true]);
+  });
+});
+
+describe('a click on a counter', () => {
+  const [one, other] = standsOf(state, world, shapes).filter(({ atSea }) => !atSea) as [Stand, Stand];
+  const box = (x: number, y: number) => ({ x, y, width: 10, height: 10 });
+
+  it('finds the sign that is seen, then the models in front, and then what is close by', () => {
+    const stands = [{ ...one }, { ...other }];
+    const [back, front] = stands.map((stand): Counter => ({ ...stand, parts: [stand] })) as [Counter, Counter];
+    keepSeen(stands, 2, [{ counter: back, parts: () => [box(0, 0), box(0, 20)] }, { counter: front, parts: () => [box(40, 0), box(0, 5), box(5, 20)] }]);
+    const at = (x: number, y: number, scale = 2) => counterAt(stands, { x, y }, { scale }, null);
+    // The sign of the one at the back is above the models of the other one.
+    expect(at(5, 7)).toBe(back);
+    expect(at(5, 13)).toBe(front);
+    expect(at(7, 25)).toBe(front);
+    expect(at(2, 25)).toBe(back);
+    // Right at the edge of the front one there is still the back one.
+    expect(at(4.5, 25)).toBe(back);
+    expect(at(50.8, 5)).toBe(front);
+    expect(at(80, 80)).toBeNull();
+    // At another zoom than the one that was drawn, the rooms of the counters count.
+    const [counter] = gather(stands, 1);
+    expect(at(counter!.at.x, counter!.at.y, 1)).not.toBeNull();
+  });
+
+  it('finds dots from far away, the own ones first', () => {
+    const stands = [{ ...one, side: 'ussr', at: { x: 0, y: 0 } }, { ...other, side: 'germany', at: { x: 60, y: 0 } }];
+    const at = (x: number, player: string | null) => counterAt(stands, { x, y: 0 }, { scale: 0.1 }, player)?.side ?? null;
+    expect(at(10, null)).toBe('ussr');
+    expect(at(10, 'germany')).toBe('germany');
+    expect(at(300, null)).toBeNull();
   });
 });
 

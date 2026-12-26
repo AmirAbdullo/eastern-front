@@ -3,14 +3,58 @@ import { createCampaign } from '../core/campaign/world';
 import { loadMap } from '../../data/map';
 import { shapesOf } from '../screens/shapes';
 import { worldOf } from '../screens/worlds';
-import { createMover } from './mover';
-import { standsOf } from './stands';
+import { createMover, createSlider, SLIDE_MS } from './mover';
+import { standsOf, type Counter } from './stands';
 
 const world = worldOf('world1939');
 await loadMap();
 const shapes = shapesOf('world1939');
 const [first] = standsOf(createCampaign(world, 1), world, shapes);
 const at = (x: number, y: number, heading: number | null = null) => ({ ...first!, at: { x, y }, heading });
+
+describe('slider', () => {
+  const counter = (key: string, x: number, parts: readonly string[] = [key]): Counter =>
+    ({ ...first!, key, at: { x, y: 0 }, parts: parts.map((part) => ({ ...first!, key: part })) });
+  const apart = [counter('a', 0), counter('b', 100)];
+  const together = [counter('a', 0, ['a', 'b'])];
+
+  it('lets one that joins another glide into it, and then it is gone', () => {
+    const slider = createSlider();
+    expect(slider.update(apart, 5, 0, false)).toMatchObject({ leaving: [], settled: true });
+    const start = slider.update(together, 5, 1000, false);
+    expect(start.leaving[0]!.at.x).toBeCloseTo(100);
+    const later = slider.update(together, 5, 1000 + SLIDE_MS / 2, false);
+    expect(later.leaving[0]!.at.x).toBeLessThan(50);
+    expect(later.settled).toBe(false);
+    expect(slider.update(together, 5, 1000 + SLIDE_MS, false)).toMatchObject({ leaving: [], settled: true });
+  });
+
+  it('starts where the counter was when they part, and ends where it belongs', () => {
+    const slider = createSlider();
+    slider.update(together, 5, 0, false);
+    expect(slider.update(apart, 5, 1000, false).at(apart[1]!).x).toBeCloseTo(0);
+    const half = slider.update(apart, 5, 1000 + SLIDE_MS / 2, false).at(apart[1]!).x;
+    expect(half).toBeGreaterThan(50);
+    expect(half).toBeLessThan(100);
+    expect(slider.update(apart, 5, 1000 + SLIDE_MS, false).at(apart[1]!).x).toBe(100);
+  });
+
+  it('does not hold up a march', () => {
+    const slider = createSlider();
+    slider.update([counter('a', 0)], 5, 0, false);
+    const next = [counter('a', 3)];
+    expect(slider.update(next, 5, 16, false).at(next[0]!).x).toBe(3);
+  });
+
+  it('puts everything in its place at once for people who want no motion', () => {
+    const slider = createSlider();
+    slider.update(together, 5, 0, true);
+    const { at: seenAt, leaving, settled } = slider.update(apart, 5, 1, true);
+    expect(seenAt(apart[1]!).x).toBe(100);
+    expect([leaving.length, settled]).toEqual([0, true]);
+    expect(slider.update(together, 5, 2, true).leaving).toEqual([]);
+  });
+});
 
 describe('mover', () => {
   it('puts what it has never seen where it belongs', () => {
