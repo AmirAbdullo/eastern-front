@@ -365,8 +365,9 @@ void main() {
   }
   // Woods in frost are darker where firs stand closest, or half of Russia would be one gray plain.
   cover *= 1.0 - woods * (0.12 + 0.42 * (large - 0.5) + 0.6 * (small - 0.5));
-  // Clearings and the crowns with the most snow on them are as white as fields, so that a wood in January is not one slab.
-  cover = mix(cover, ${light(palette.fields.snow)} * 0.92, 0.7 * woods * smoothstep(0.55, 0.85, small * 0.65 + fine * 0.35));
+  // Clearings and the crowns with the most snow on them are as white as fields, so that a wood in January is not one slab. From
+  // farther away they are only a breath without an edge, or half of Russia would wear the coat of a soldier.
+  cover = mix(cover, ${light(palette.fields.snow)} * 0.92, mix(0.34, 0.7, near) * woods * smoothstep(mix(0.3, 0.55, near), mix(1.05, 0.85, near), small * 0.65 + fine * 0.35));
   base = mix(base, cover * mix(1.0, 0.86 + 0.28 * small, 0.7), white);
 
   /* ---------- Whose it is ---------- */
@@ -413,9 +414,9 @@ void main() {
   float dye = (uTint.x + uEdge.y * rim) * (1.0 - 0.25 * woods) * (1.0 - 0.2 * pale) * (1.0 - mix(0.28, 0.5, reddish) * white * (1.0 - 0.8 * woods * reddish)) * (1.0 - 0.8 * crags);
   dye *= (1.0 - reddish * (0.1 + 0.16 * pale + 0.2 * woods * (1.0 - white))) * (1.0 - 0.8 * desert) * (1.0 - 0.45 * reddish * white * woods);
   // A dark blue needs more of itself to be seen on a green meadow.
-  dye *= 1.0 + 0.6 * (1.0 - nearer) * smoothstep(0.0, 0.05, -country.z) * smoothstep(0.5, 0.38, country.x) * (1.0 - 0.7 * white);
+  dye *= 1.0 + 0.6 * (1.0 - 0.6 * nearer) * smoothstep(0.0, 0.05, -country.z) * smoothstep(0.5, 0.38, country.x) * (1.0 - 0.7 * white);
   // Blue over young green would be the color of a lagoon.
-  dye *= 1.0 + 0.35 * (1.0 - nearer) * smoothstep(0.02, 0.06, -lab.y) * smoothstep(0.0, 0.04, -country.z) * (1.0 - white);
+  dye *= 1.0 + 0.35 * (1.0 - 0.6 * nearer) * smoothstep(0.02, 0.06, -lab.y) * smoothstep(0.0, 0.04, -country.z) * (1.0 - white);
   // Red over green is only mud, and over straw it is brick. So red keeps to its bands, and the land has the color of its season.
   dye *= 1.0 - (reddish - wine) * (1.0 - white) * min(dot(season, vec4(${red.map(f).join(', ')})) + 0.2 * woods + 0.4 * desert, 0.95);
   // The breath of a red on snow is ivory, because a paler red is only pink. A wood in frost gets the same, and looks like bare twigs.
