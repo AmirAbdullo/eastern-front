@@ -792,7 +792,9 @@ function allMarks({ state: { battles }, stands, shapes, balances, selected, play
     if (fighting) attackers.set(where, [...(attackers.get(where) ?? []), stand]);
   }
   // As they are at the zoom at which pieces have their natural size, so that the marks stay where they are while the map zooms
-  const rooms = Object.keys(battles).length === 0 ? [] : gather(stands, 1).map(({ at }) => outlineOf(at, 1));
+  const fights = Object.keys(battles).map((id) => shapes.provinces.get(id)!.center);
+  const close = stands.filter(({ at }) => fights.some(({ x, y }) => Math.abs(at.x - x) < 130 && Math.abs(at.y - y) < 130));
+  const rooms = close.length === 0 ? [] : gather(close, 1).map(({ at }) => outlineOf(at, 1));
   const found = Object.entries(battles).filter(([id]) => balances.has(id)).map(([id, { attacker, defender, since }]) => ({
     id, since,
     center: shapes.provinces.get(id)!.center, spot: battleSpot(attackers.get(id) ?? [], rooms, shapes, id),

@@ -132,6 +132,8 @@ const REACH: readonly (readonly [scale: number, reach: number])[] = [
   [1.15, 31], [0.92, 40], [0.715, 57], [0.566, 85], [0.412, 120], [0.254, 165], [0.138, 230], [0.08, 290],
 ];
 
+const FARTHEST = REACH.at(-1)![1];
+
 function reachAt(scale: number): number {
   const next = REACH.findIndex(([zoom]) => scale > zoom);
   if (next === 0) return REACH[0]![1];
@@ -163,7 +165,8 @@ function treeOf(list: readonly Stand[]): Tree {
     const group = `${side} ${atSea}`;
     let larger = sides.get(group);
     if (!larger) sides.set(group, (larger = []));
-    let least = Infinity;
+    // Farther apart than this, two never join.
+    let least = FARTHEST;
     for (const other of larger) {
       const { at: spot } = stands[other]!;
       const x = Math.abs(spot.x - at.x);
@@ -174,7 +177,7 @@ function treeOf(list: readonly Stand[]): Tree {
       // One that has joined somebody else by then is no longer there.
       if (far < least && far < away[other]!) [into[i], least] = [other, far];
     }
-    away[i] = least;
+    if (least < FARTHEST) away[i] = least;
     larger.push(i);
   });
   return { stands, into, away };
