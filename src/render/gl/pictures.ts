@@ -19,13 +19,15 @@ import slopesY0Url from '../../art/map/slopes-y-0.webp?url';
 import slopesY1Url from '../../art/map/slopes-y-1.webp?url';
 import type { Quality } from '../graphics';
 import type { WorldScene } from '../worldView';
+import { layers, noisePicture } from './detail';
+import type { Layer, Wish } from './detailWorker';
 import type { FrameInfo } from './frame';
-import { cut, halves, type Order, type Picture, type Sheet } from './pictureWorker';
+import { cut, halves, MOST, type Order, type Picture, type Sheet } from './pictureWorker';
 import { detailTile, SIZE } from './tiles';
 
 /*
- * Everything that the shaders know about the world, as textures. (Package A. `detail`, `noise` and `inset` are still single
- * pixels that say "nothing special here". The old, painted pictures are what the map shows until the shaders change over.)
+ * Everything that the shaders know about the world, as textures. (Package A. `inset` is still a single pixel
+ * that says "nothing special here". The old, painted pictures are what the map shows until the shaders change over.)
  */
 
 /**
@@ -53,9 +55,13 @@ export interface Pictures {
   readonly sea: TextureSource;
   /** Yearly mean and swing of the warmth, readiness for mud, and how little snow falls. For `climateGlsl` of data/map/climate.ts. */
   readonly climate: TextureSource;
-  /** A `2d-array`: normal, tone and height of eight kinds of ground in the order of `biomes`, then rock, snow and town. */
+  /**
+   * A `2d-array`: normal, tone and height of eight kinds of ground in the order of `biomes`, then rock, snow and town. Read with
+   * `detailGlsl` of gl/detail.ts. It is made here and not loaded, and only once a layer has taken this texture, the settings
+   * want it, and the camera of a campaign is close enough.
+   */
   readonly detail: TextureSource;
-  /** Noise, clouds, and the normals of waves. */
+  /** Soft noise in red and clouds in green, where a share x of the picture is below x. Blue and alpha: the normal of waves, for `tiltOf`. */
   readonly noise: TextureSource;
   /** Finer slopes of Europe, and where they lie: left, top, width and height in map units of the whole world. */
   readonly inset: TextureSource;
@@ -151,6 +157,31 @@ const readPicture = (order: Order): Promise<Picture> => new Promise<Picture>((do
   worker.postMessage(order);
 }).catch(() => cut(order));
 
+/** PixiJS leaves another texture active when this one was bound to its place before, so it is taken off first. */
+function bind({ texture }: WebGLRenderer, source: TextureSource): void {
+  texture.unbind(source);
+  texture.bind(source);
+}
+
+/** Hands numbers to the graphics card as they are. PixiJS remembers what it set for its own pictures, so that has to be as before afterward. */
+function handOver(gl: WebGL2RenderingContext, upload: () => void): void {
+  const before = [gl.UNPACK_ALIGNMENT, gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL].map((name) => [name, gl.getParameter(name) as number] as const);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  upload();
+  for (const [name, value] of before) gl.pixelStorei(name, value);
+}
+
+/** Makes a texture larger, with nothing in it yet. The levels for far away come later, because there is nothing to make them from. */
+function empty(source: TextureSource, width: number, height: number): void {
+  source.autoGenerateMipmaps = false;
+  source.mipLevelCount = Math.floor(Math.log2(Math.max(width, height))) + 1;
+  source.resource = null;
+  source.resize(width, height);
+  // Now that it has more than one level, the card has to be told how to use them.
+  source.style.update();
+}
+
 /**
  * Puts a picture into a texture, which may show already. So it first goes into another one, piece by piece, and then the
  * graphics card copies all of it at once.
@@ -159,38 +190,73 @@ function* fill(renderer: WebGLRenderer, source: TextureSource, { width, height, 
   const { gl, texture: textures } = renderer;
   const format = { r8unorm: gl.RED, r16float: gl.RED, rg8unorm: gl.RG, rgba8unorm: gl.RGBA }[source.format as Format];
   const type = source.format === 'r16float' ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
-  /** PixiJS leaves another texture active when this one was bound to its place before, so it is taken off first. */
-  const bind = (some: TextureSource): void => {
-    textures.unbind(some);
-    textures.bind(some);
-  };
   const beside = new TextureSource({ width, height, format: source.format, alphaMode: 'no-premultiply-alpha' });
   try {
     for (const piece of pieces) {
-      bind(beside);
-      // PixiJS remembers what it set, so both have to be as before afterward.
-      const before = [gl.UNPACK_ALIGNMENT, gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL].map((name) => [name, gl.getParameter(name) as number] as const);
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, piece.x, piece.y, piece.width, piece.height, format, type, piece.data);
-      for (const [name, value] of before) gl.pixelStorei(name, value);
+      bind(renderer, beside);
+      handOver(gl, () => gl.texSubImage2D(gl.TEXTURE_2D, 0, piece.x, piece.y, piece.width, piece.height, format, type, piece.data));
       yield;
     }
-    // Not the levels for far away yet: there is nothing in it to make them from.
-    source.autoGenerateMipmaps = false;
-    source.mipLevelCount = Math.floor(Math.log2(Math.max(width, height))) + 1;
-    source.resource = null;
-    source.resize(width, height);
-    // Now that it has more than one level, the card has to be told how to use them.
-    source.style.update();
+    empty(source, width, height);
     textures.unbind(source);
     renderer.renderTarget.copyToTexture(beside, source as unknown as Texture, { x: 0, y: 0 }, { width, height }, { x: 0, y: 0 });
     source.autoGenerateMipmaps = true;
-    bind(source);
+    bind(renderer, source);
     source.updateMipmaps();
   } finally {
     beside.destroy();
   }
+}
+
+/**
+ * Room for all layers of the detail. PixiJS can only copy flat pictures into a texture that shows, so this one is empty until
+ * the last layer is in it, and `ready.detail` is 0 for as long.
+ */
+function* makeRoom(renderer: WebGLRenderer, source: TextureSource, size: number): Generator<void> {
+  const { gl } = renderer;
+  empty(source, size, size);
+  // PixiJS only makes the largest level, and the others come from the worker as well.
+  for (let level = 1; size >> level > 0; level++) {
+    bind(renderer, source);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, level, gl.RGBA8, size >> level, size >> level, layers.length, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  }
+  yield;
+}
+
+/** Puts one layer into the texture, a few rows at a time. */
+function* fillLayer(renderer: WebGLRenderer, source: TextureSource, { number, levels }: Layer): Generator<void> {
+  const { gl } = renderer;
+  let sent = 0;
+  for (const [level, data] of levels.entries()) {
+    const size = Math.sqrt(data.length / 4);
+    const rows = Math.min(MOST / (size * 4), size);
+    for (let y = 0; y < size; y += rows) {
+      if (sent + rows * size * 4 > MOST) {
+        yield;
+        sent = 0;
+      }
+      bind(renderer, source);
+      handOver(gl, () => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, y, number, size, rows, 1, gl.RGBA, gl.UNSIGNED_BYTE, data.subarray(y * size * 4, (y + rows) * size * 4)));
+      sent += rows * size * 4;
+    }
+  }
+}
+
+const startWorker = (): Worker => new Worker(new URL('./detailWorker.ts', import.meta.url), { type: 'module' });
+
+/** The noise, from a worker. When there is none, the page has to make it. */
+async function readNoise(): Promise<Picture> {
+  const data = await new Promise<Uint8Array<ArrayBuffer>>((done, fail) => {
+    const worker = startWorker();
+    worker.addEventListener('message', ({ data: made }: MessageEvent<Uint8Array<ArrayBuffer>>) => {
+      done(made);
+      worker.terminate();
+    });
+    worker.addEventListener('error', fail);
+    worker.postMessage('noise' satisfies Wish);
+  }).catch(noisePicture);
+  const size = Math.sqrt(data.length / 4);
+  return { width: size, height: size, pieces: [{ x: 0, y: 0, width: size, height: size, data }] };
 }
 
 /** Milliseconds in which something that came later fades in. */
@@ -203,8 +269,20 @@ const whenIdle = (work: () => void): void => {
   else setTimeout(work, 500);
 };
 
-/** The layers of `detail`: the eight biomes, rock, snow and town. */
-const DETAILS = 11;
+/** Pixels on a side of each layer of the detail with these settings, or 0 for none. */
+const detailSize = ({ detail, pictures: size }: Quality): number => (detail === 0 ? 0 : detail === 3 && size === 'full' ? 1024 : 512);
+/** Map units under a CSS pixel from which on the detail is made. It shows from 2.1 on, and needs a few seconds. */
+const CLOSE = 3;
+/** At most this many workers make it, and one processor in three at most. */
+const CREW = 3;
+
+/** What comes after the first map, and fades in. */
+type Late = 'slopes' | 'detail';
+/** Something for the graphics card, in small pieces. */
+interface Job {
+  start(renderer: WebGLRenderer): Generator<void>;
+  done?(): void;
+}
 
 /** Ready when the first map can be made. `largest` is the largest texture that the graphics card takes. */
 export async function loadPictures(graphics: Quality, largest: number): Promise<PictureSet> {
@@ -223,19 +301,23 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
     sea: plain('r16float', 0.52),
     climate: plain('rgba8unorm', 191, 128, 0, 0),
     detail: new BufferImageSource({
-      resource: new Uint8Array(DETAILS * 4).fill(128), width: 1, height: 1, arrayLayerCount: DETAILS, viewDimension: '2d-array',
-      format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha',
+      resource: new Uint8Array(layers.length * 4).fill(128), width: 1, height: 1, arrayLayerCount: layers.length, viewDimension: '2d-array',
+      format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha', addressMode: 'repeat', scaleMode: 'linear', mipmapFilter: 'linear',
     }),
-    noise: plain('rgba8unorm', 128, 128, 128, 128),
+    noise: new BufferImageSource({
+      resource: new Uint8Array(4).fill(128), width: 1, height: 1, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha',
+      addressMode: 'repeat', scaleMode: 'linear', mipmapFilter: 'linear',
+    }),
     inset: plain('rg8unorm', 128, 128),
   };
   const ready = { slopes: 0, detail: 0, inset: 0 };
   /** How large each of the new pictures was asked for last. */
   const asked = new Map<Name, boolean>();
-  /** Those that wait for the graphics card, and the work on the first of them. */
-  const waiting: { readonly name: Name; readonly picture: Picture }[] = [];
+  /** What waits for the graphics card, and the work on the first of it. */
+  const waiting: Job[] = [];
   let work: Generator<void> | null = null;
-  let fading = false;
+  /** How far each has come that is fading in. */
+  const fading = new Map<Late, number>();
 
   async function bring(name: Name): Promise<void> {
     const small = half && halved.includes(name);
@@ -245,7 +327,11 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
     try {
       const picture = await readPicture({ parts: files[name], half: small, fine: name === 'sea' });
       // Changed again meanwhile, or the graphics card is gone
-      if (asked.get(name) === small && !gone) waiting.push({ name, picture });
+      if (asked.get(name) !== small || gone) return;
+      waiting.push({
+        start: (renderer) => fill(renderer, fresh[name], picture),
+        done: () => { if (name === 'slopes' && ready.slopes < 1) fading.set(name, 0); },
+      });
     } catch (error) {
       // Then other settings may ask again.
       if (asked.get(name) === small) asked.delete(name);
@@ -261,26 +347,95 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
   function step(renderer: Renderer): boolean {
     const [next] = waiting;
     if (!next) return false;
-    work ??= fill(renderer as WebGLRenderer, fresh[next.name], next.picture);
+    work ??= next.start(renderer as WebGLRenderer);
     if (work.next().done) {
       work = null;
       waiting.shift();
-      if (next.name === 'slopes' && ready.slopes < 1) fading = true;
+      next.done?.();
     }
     return waiting.length > 0;
   }
 
   const [land, cover, sea, coast, tiles] = await Promise.all([
     pictureFrom(wanted), pictureFrom(coverUrl), pictureFrom(seaUrl), pictureFrom(coastUrl), tileFrom(), ...first.map(bring),
+    readNoise().then((picture) => { waiting.push({ start: (renderer) => fill(renderer, fresh.noise, picture) }); }),
   ]);
   const old = { land, cover, sea, coast, tiles };
   /** Whether a layer has taken the slopes, and whether they were asked for since. */
-  let [taken, begun, shown] = [false, false, 0];
+  let [taken, begun] = [false, false];
+
+  /** The same for the detail: whether a layer has taken it, how large it should be, and how large it is or will be. */
+  let [detailTaken, detailWanted, detailMade] = [false, detailSize(graphics), 0];
+  let crew: Worker[] = [];
+  /** Jobs of one round. When the settings change, those that still wait are dropped. */
+  let detailJobs = new Set<Job>();
+  function stopDetail(): void {
+    if (crew.length > 0) coming--;
+    for (const worker of crew) worker.terminate();
+    crew = [];
+    if (waiting[0] && detailJobs.has(waiting[0])) {
+      work?.return(undefined);
+      work = null;
+    }
+    for (let i = waiting.length - 1; i >= 0; i--) if (detailJobs.has(waiting[i]!)) waiting.splice(i, 1);
+    detailJobs = new Set();
+  }
+  function makeDetail(size: number): void {
+    stopDetail();
+    detailMade = size;
+    fading.delete('detail');
+    const add = (job: Job): void => {
+      detailJobs.add(job);
+      waiting.push(job);
+    };
+    if (size === 0) {
+      ready.detail = 0;
+      // Gives the memory back.
+      add({ * start(renderer) { yield* makeRoom(renderer, fresh.detail, 1); } });
+      return;
+    }
+    let left = layers.length;
+    let filled = 0;
+    const hands = Math.min(Math.max(Math.floor((navigator.hardwareConcurrency || 4) / 3), 1), CREW);
+    coming++;
+    crew = Array.from({ length: hands }, (_, hand) => {
+      const worker = startWorker();
+      worker.addEventListener('message', ({ data }: MessageEvent<Layer>) => {
+        // What shows now stays until there is something to put in its place.
+        if (left === layers.length) {
+          add({
+            * start(renderer) {
+              ready.detail = 0;
+              yield* makeRoom(renderer, fresh.detail, size);
+            },
+          });
+        }
+        add({
+          start: (renderer) => fillLayer(renderer, fresh.detail, data),
+          done: () => { if (++filled === layers.length) fading.set('detail', 0); },
+        });
+        if (--left > 0) return;
+        for (const one of crew) one.terminate();
+        crew = [];
+        coming--;
+      });
+      worker.addEventListener('error', () => {
+        console.warn('The detail of the land did not come. The map goes without.');
+        stopDetail();
+      });
+      worker.postMessage({ numbers: layers.map((_name, i) => i).filter((i) => i % hands === hand), size } satisfies Wish);
+      return worker;
+    });
+  }
   const pictures: Pictures = {
     ...fresh, insetArea: [0, 0, 1, 1], ready, old,
     get slopes() {
       taken = true;
       return fresh.slopes;
+    },
+    get detail() {
+      detailTaken = true;
+      return fresh.detail;
     },
   };
   return {
@@ -294,6 +449,7 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
     },
     change(next) {
       half = isHalf(next);
+      detailWanted = detailSize(next);
       for (const name of halved) if (name !== 'slopes' || begun) bringLater(name);
       const url = landFor(half);
       if (url === wanted) return;
@@ -308,7 +464,7 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
         before.close();
       }).catch((error: unknown) => console.warn('The other picture of the land did not come.', error)).finally(() => { coming--; });
     },
-    later(_, { renderer, passed, still }) {
+    later({ when }, { renderer, passed, still, pixel }) {
       if (taken && !begun) {
         begun = true;
         coming++;
@@ -317,16 +473,21 @@ export async function loadPictures(graphics: Quality, largest: number): Promise<
           if (!gone) bringLater('slopes');
         });
       }
+      // The start screen stays light. Nobody comes close to its map, whose light stands still at one hour.
+      const isNear = detailTaken && when.hour === undefined && pixel < CLOSE;
+      if (detailWanted !== detailMade && (isNear || detailMade > 0)) makeDetail(isNear ? detailWanted : 0);
       const more = step(renderer);
-      if (fading) {
-        shown = still ? 1 : Math.min(shown + passed / FADE, 1);
-        ready.slopes = shown * shown * (3 - 2 * shown);
-        fading = shown < 1;
+      for (const [name, before] of fading) {
+        const shown = still ? 1 : Math.min(before + passed / FADE, 1);
+        ready[name] = shown * shown * (3 - 2 * shown);
+        if (shown < 1) fading.set(name, shown);
+        else fading.delete(name);
       }
-      return more || fading || coming > 0;
+      return more || fading.size > 0 || coming > 0;
     },
     destroy() {
       gone = true;
+      stopDetail();
       work?.return(undefined);
       waiting.length = 0;
       for (const picture of [...Object.values(old), ...Object.values(fresh)]) picture.destroy();
