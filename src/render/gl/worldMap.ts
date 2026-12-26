@@ -9,6 +9,7 @@ import type { WorldScene } from '../worldView';
 import { learn } from './ahead';
 import { createArmies } from './armies';
 import { createBakery } from './bakery';
+import { createFire } from './fire';
 import { createFrame, type FrameInfo, type MapLayer } from './frame';
 import { createGround, groundShapes } from './ground';
 import { forgetLabels, prepareLabels, SERIF } from './labels';
@@ -18,8 +19,9 @@ import { loadPictures, type PictureSet } from './pictures';
 import { createRelief, type Relief } from './relief';
 import { createScenery } from './scenery';
 import { acrossProgram, distanceProgram, fieldProgram, ownerProgram } from './shaders/field';
+import { fireLineProgram, flameProgram, lightProgram, smokeProgram } from './shaders/fire';
 import { landProgram } from './shaders/land';
-import { compositeProgram } from './shaders/post';
+import { airProgram, compositeProgram, hazeProgram } from './shaders/post';
 import { reliefProgram } from './shaders/relief';
 import { flatProgram, ribbonProgram } from './shaders/ribbon';
 import { riverProgram } from './shaders/river';
@@ -77,7 +79,8 @@ function* untilDone(gl: WebGL2RenderingContext): Generator<Step> {
 const programs = ({ limits }: WebGLRenderer) => [
   // Of everything that PixiJS draws by itself, such as counters and names
   new DefaultShader(limits.maxBatchableTextures).glProgram,
-  waterProgram(), landProgram(), ownerProgram(), fieldProgram(), acrossProgram(), distanceProgram(), riverProgram(), compositeProgram(), reliefProgram(),
+  waterProgram(), landProgram(), ownerProgram(), fieldProgram(), acrossProgram(), distanceProgram(), riverProgram(), reliefProgram(),
+  hazeProgram(), airProgram(), compositeProgram(), fireLineProgram(), flameProgram(), smokeProgram(), lightProgram(),
   ...(['surface', 'drawing'] as const).flatMap((target) => [ribbonProgram(target), flatProgram(target)]),
 ];
 
@@ -181,11 +184,12 @@ export async function createGlMap(first: WorldScene): Promise<GlMap | null> {
   function show(layers: readonly MapLayer[]): boolean {
     if (shown === layers) return false;
     shown = layers;
-    const filled = (kind: 'surface' | 'drawing' | 'glow') => layers.flatMap((layer) => layer[kind] ?? []);
-    for (const spot of [frame.surface, frame.drawing, frame.glow, frame.screen]) spot.removeChildren();
+    const filled = (kind: 'surface' | 'drawing' | 'glow' | 'flames') => layers.flatMap((layer) => layer[kind] ?? []);
+    for (const spot of [frame.surface, frame.drawing, frame.glow, frame.flames, frame.screen]) spot.removeChildren();
     frame.surface.addChild(...filled('surface'));
     frame.drawing.addChild(...filled('drawing'), names.drawing, orders.drawing);
-    frame.glow.addChild(...filled('glow'), armies.glow);
+    // One that is empty has no children to add.
+    for (const kind of ['glow', 'flames'] as const) for (const part of filled(kind)) frame[kind].addChild(part);
     frame.screen.addChild(armies.screen, names.screen, armies.top, orders.top);
     return true;
   }
@@ -204,7 +208,7 @@ export async function createGlMap(first: WorldScene): Promise<GlMap | null> {
     while (!world) yield 'wait';
     const { set, relief } = world;
     yield* set.steps(renderer);
-    return { basis, layers: [yield* createGround(basis, made, set.pictures, relief), yield* createScenery(basis, set.pictures)] };
+    return { basis, layers: [yield* createGround(basis, made, set.pictures, relief), yield* createScenery(basis, set.pictures), createFire(basis, made, set.pictures)] };
   }
 
   function* nothing(): Generator<Step> {}
@@ -216,7 +220,7 @@ export async function createGlMap(first: WorldScene): Promise<GlMap | null> {
     if (maps.size > 1) {
       const [oldest, old] = [...maps][0]!;
       if (shown === old.layers) {
-        for (const spot of [frame.surface, frame.drawing, frame.glow]) spot.removeChildren();
+        for (const spot of [frame.surface, frame.drawing, frame.glow, frame.flames]) spot.removeChildren();
         shown = null;
       }
       forget(old);
@@ -299,6 +303,7 @@ export async function createGlMap(first: WorldScene): Promise<GlMap | null> {
     }
     const set = await loading;
     world = { set, relief: createRelief(renderer, set.pictures) };
+    frame.useClouds(set.pictures.noise);
   } catch (error) {
     drop();
     throw error;

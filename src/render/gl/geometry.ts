@@ -36,6 +36,16 @@ export interface Parts {
   readonly geometry: Geometry;
   /** Where in the triangles each of them ends, and the next one begins. */
   readonly ends: Uint32Array;
+  /** The same for the lines from far away. */
+  readonly farEnds?: Uint32Array;
+}
+
+const twins = new WeakMap<Geometry, Geometry>();
+/** Of lines from `ribbonSteps`: the same ones with fewer triangles for far away, or of those the ones for close up. Both have the same corners. */
+export const twinOf = (geometry: Geometry): Geometry | undefined => twins.get(geometry);
+function pair(geometry: Geometry, triangles: Uint32Array): void {
+  const twin = new Geometry({ attributes: geometry.attributes, indexBuffer: indices(triangles) });
+  twins.set(geometry, twin).set(twin, geometry);
 }
 
 /** The first two numbers of a corner are `aPosition` (map units), and the last one of an area is `aValue`. */
@@ -55,7 +65,7 @@ function areaParts({ corners, triangles, ends }: Triangles): Parts {
  * `aPosition` and `aOffset` (map units), `aSide` (-1 or 1), `aAlong` (map units from the first point), `aValue` (what the line
  * came with) and `aShare` (see `grows`). A program only names the ones it needs.
  */
-function lineParts({ corners, triangles, ends }: Triangles): Parts {
+function lineParts({ corners, triangles, ends, far }: Triangles): Parts {
   const [buffer, stride] = [vertices(corners), LINE_CORNER * 4];
   const geometry = new Geometry({
     attributes: {
@@ -68,7 +78,9 @@ function lineParts({ corners, triangles, ends }: Triangles): Parts {
     },
     indexBuffer: indices(triangles),
   });
-  return { geometry, ends };
+  if (!far) return { geometry, ends };
+  pair(geometry, far.triangles);
+  return { geometry, ends, farEnds: far.ends };
 }
 
 /** At once, for the few that change while somebody plays. */
@@ -126,8 +138,13 @@ export function* fillSteps(areas: Iterable<Area>): Generator<Step, Parts> {
   return areaParts(yield* away(packAreas(areas)));
 }
 
+function* packFar(lines: Iterable<Line>): Generator<void, Packed> {
+  return { ...(yield* packLines(lines)), far: true };
+}
+
+/** They have a twin for far away, see `twinOf`. */
 export function* ribbonSteps(lines: Iterable<Line>): Generator<Step, Parts> {
-  return lineParts(yield* away(packLines(lines)));
+  return lineParts(yield* away(packFar(lines)));
 }
 
 /* ---------- Lines that go on in others ---------- */
@@ -177,11 +194,12 @@ export function chain(lines: readonly Ring[], turns = true): Ring[] {
 
 /** Some of the lines or areas, with the corners that are there already. */
 export function someOf({ geometry }: Parts): Geometry {
-  return new Geometry({ attributes: geometry.attributes, indexBuffer: indices(new Uint32Array(6)) });
+  const some = new Geometry({ attributes: geometry.attributes, indexBuffer: indices(new Uint32Array(6)) });
+  if (twinOf(geometry)) pair(some, new Uint32Array(6));
+  return some;
 }
 
-/** Chooses which ones show. Without any, one triangle without a size stays. */
-export function showSome(some: Geometry, { geometry, ends }: Parts, chosen: readonly number[]): void {
+function choose(some: Geometry, geometry: Geometry, ends: Uint32Array, chosen: readonly number[]): void {
   const all = geometry.indexBuffer.data as Uint32Array;
   const startOf = (i: number): number => ends[i - 1] ?? 0;
   const next = new Uint32Array(Math.max(chosen.reduce((sum, i) => sum + ends[i]! - startOf(i), 0), 3));
@@ -192,6 +210,13 @@ export function showSome(some: Geometry, { geometry, ends }: Parts, chosen: read
     at += to - from;
   }
   some.indexBuffer.data = next;
+}
+
+/** Chooses which ones show. Without any, one triangle without a size stays. */
+export function showSome(some: Geometry, { geometry, ends, farEnds }: Parts, chosen: readonly number[]): void {
+  choose(some, geometry, ends, chosen);
+  const [someFar, far] = [twinOf(some), twinOf(geometry)];
+  if (someFar && far && farEnds) choose(someFar, far, farEnds, chosen);
 }
 
 export function quad(x: number, y: number, width: number, height: number): Geometry {

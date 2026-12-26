@@ -1,18 +1,20 @@
-import { Container, Mesh, RenderTexture, Shader, Texture, UniformGroup, type Renderer, type WebGLRenderer } from 'pixi.js';
+import { Container, Mesh, RenderTexture, Shader, Texture, UniformGroup, type Renderer, type TextureSource, type WebGLRenderer } from 'pixi.js';
 import type { Camera, Size } from '../camera';
 import { graphics, type Quality } from '../graphics';
 import type { WorldScene } from '../worldView';
 import { quad } from './geometry';
+import { createAir } from './post';
 import type { Target } from './shaders/common';
 import { compositeProgram } from './shaders/post';
 import { createSky, type Sky } from './sky';
-import { askForLess, createTarget, GLOW_SHARE, ranOut } from './targets';
+import { askForLess, createTarget, GLOW_SHARE, ranOut, shareOf } from './targets';
 import { createTiming, type Pass, type Timing } from './timing';
 import { f32, rgbOf, vec, WHOLE } from './view';
 
 /*
- * One picture of the map from its layers. The ground, the drawing on it and the fires each go into a target of their own. The
- * composite puts these together on the canvas, and what keeps its size comes on top. (Package C.)
+ * One picture of the map from its layers. The ground, the drawing on it and the light of fires each go into a target of their
+ * own. The composite puts these together on the canvas, with halos and the shadows of clouds from gl/post.ts. Then come the
+ * flames, and what keeps its size is on top. (Package C.)
  */
 
 /** What a layer may want to know about the frame that is being made. */
@@ -65,8 +67,13 @@ export interface MapLayer {
   readonly surface?: Container;
   /** What is drawn onto the map and stays as bright at night: borders, fronts, arrows, names of countries. */
   readonly drawing?: Container;
-  /** Only fire. It is added to the picture, and nothing else may shine. */
+  /**
+   * The light of fires, soft and wide: halos are made from it, and nothing else may shine. A layer without any in the view hides
+   * it, and then nothing has to be blurred.
+   */
   readonly glow?: Container;
+  /** Fires and lights with sharp edges, over ground and drawing, and under all counters and names. Drawn in every frame. */
+  readonly flames?: Container;
   /** What keeps its size and is always sharp: counters and names of places. */
   readonly screen?: Container;
   /** The same, but above all names: how battles go, and the numbers of armies. */
@@ -80,7 +87,10 @@ export interface Frame {
   readonly surface: Container;
   readonly drawing: Container;
   readonly glow: Container;
+  readonly flames: Container;
   readonly screen: Container;
+  /** What the clouds are made of. Without it the sky is clear. */
+  useClouds(noise: TextureSource): void;
   /** What layers need to prepare themselves. Changes nothing, so another map may show meanwhile. */
   look(scene: WorldScene, now: number, still: boolean): FrameInfo;
   /** Other settings. What depends on them is made anew by the next `fit`, and layers find them in `FrameInfo`. */
@@ -115,8 +125,6 @@ interface Sizes {
   readonly targets: Readonly<Record<Target, Size>>;
 }
 
-const shareOf = ({ width, height }: Size, share: number): Size => ({ width: Math.max(Math.round(width * share), 1), height: Math.max(Math.round(height * share), 1) });
-
 function sizesFor(view: Size, { scale, mostPixels }: Quality): Sizes {
   const resolution = Math.min(devicePixelRatio, SHARPEST);
   const canvas = shareOf(view, resolution);
@@ -138,14 +146,14 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
   const usable = (next: Quality): Quality => (hasFloats ? next : { ...next, format: 'rgba8unorm-srgb' });
 
   // Nothing on it can be clicked: the canvas of the screen listens. Without this, PixiJS looks for it at every move of the mouse.
-  const [surface, drawing, glow, screen] = Array.from({ length: 4 }, () => new Container({ eventMode: 'none' })) as [Container, Container, Container, Container];
+  const [surface, drawing, glow, flames, screen] = Array.from({ length: 5 }, () => new Container({ eventMode: 'none' })) as [Container, Container, Container, Container, Container];
   const roots = { surface, drawing, glow } as const;
 
-  const look = new UniformGroup({ uSharpen: f32(0), uPost: f32(1), uAcross: vec(0, 1) });
+  const look = new UniformGroup({ uSharpen: f32(0), uPost: f32(1), uAir: f32(0), uAcross: vec(0, 1) });
   const EMPTY = Texture.EMPTY.source;
-  const composite = new Mesh({ geometry: quad(0, 0, 1, 1), shader: new Shader({ glProgram: compositeProgram(), resources: { look, sky: sky.group, uSurface: EMPTY, uDrawing: EMPTY, uGlow: EMPTY } }) });
+  const composite = new Mesh({ geometry: quad(0, 0, 1, 1), shader: new Shader({ glProgram: compositeProgram(), resources: { look, sky: sky.group, uSurface: EMPTY, uDrawing: EMPTY, uHaze: EMPTY } }) });
   composite.eventMode = 'none';
-  const nameOf = { surface: 'uSurface', drawing: 'uDrawing', glow: 'uGlow' } as const;
+  const air = createAir(renderer, sky);
 
   let targets: Record<Target, RenderTexture> | null = null;
   /** What the targets were made for. */
@@ -163,7 +171,12 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
       if (asBefore) return old;
       if (target === 'drawing') kept = null;
       const next = createTarget(target, sizes.targets[target], now);
-      composite.shader!.resources[nameOf[target]] = next.source;
+      const { resources } = composite.shader!;
+      if (target === 'glow') {
+        const forget = air.fit(next, sizes.canvas, now);
+        resources.uHaze = air.source;
+        forget();
+      } else resources[target === 'surface' ? 'uSurface' : 'uDrawing'] = next.source;
       // The new one takes no memory of the graphics card before something is drawn into it, so there are never two of them.
       old?.destroy(true);
       return next;
@@ -176,10 +189,11 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
   /** Makes the graphics card take the memory for all of them now, and returns whether it could. */
   function fill(): boolean {
     let isWhole = true;
-    for (const target of ['surface', 'drawing', 'glow'] as const) {
-      renderer.renderTarget.bind({ target: targets![target], clear: true, clearColor: [0, 0, 0, 0] });
+    const { surface: ground, drawing: lines, glow: fire } = targets!;
+    for (const target of [ground, lines, fire, ...air.targets]) {
+      renderer.renderTarget.bind({ target, clear: true, clearColor: [0, 0, 0, 0] });
       // The masks of the land need it, and it is as large as the rest.
-      if (target !== 'glow') renderer.renderTarget.ensureDepthStencil();
+      if (target === ground || target === lines) renderer.renderTarget.ensureDepthStencil();
       isWhole &&= gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     }
     kept = null;
@@ -187,7 +201,8 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
   }
 
   function dropTargets(): void {
-    for (const target of ['surface', 'drawing', 'glow'] as const) composite.shader!.resources[nameOf[target]] = EMPTY;
+    for (const name of ['uSurface', 'uDrawing', 'uHaze']) composite.shader!.resources[name] = EMPTY;
+    air.drop();
     for (const target of Object.values(targets ?? {})) target.destroy(true);
     targets = null;
   }
@@ -199,23 +214,34 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
       roots[target].scale.set(scale * across, scale * down);
       roots[target].position.set(x * across, y * down);
     }
+    // On the canvas PixiJS counts in CSS pixels.
+    flames.scale.set(scale);
+    flames.position.set(x, y);
   }
 
   /** What each pass draws. */
-  const draws: Readonly<Record<Exclude<Pass, 'field'>, () => void>> = {
+  const draws: Readonly<Record<Exclude<Pass, 'field'> | 'flames' | 'air', () => void>> = {
     surface: () => renderer.render({ container: surface, target: targets!.surface, clear: true, clearColor: [...BEYOND] }),
     glow: () => renderer.render({ container: glow, target: targets!.glow, clear: true, clearColor: [0, 0, 0, 0] }),
     drawing: () => renderer.render({ container: drawing, target: targets!.drawing, clear: true, clearColor: [0, 0, 0, 0] }),
+    air: air.learn,
+    flames: () => renderer.render({ container: flames, clear: false }),
     composite: () => renderer.render({ container: composite, clear: false }),
     screen: () => renderer.render({ container: screen, clear: false }),
   };
-  const paint = (pass: keyof typeof draws): void => timing.measure(pass, draws[pass]);
+  const paint = (pass: keyof typeof draws): void => timing.measure(pass === 'flames' || pass === 'air' ? 'glow' : pass, draws[pass]);
+  /** Whether a layer has something to show in there. */
+  const isUsed = (spot: Container): boolean => spot.children.some(({ visible, children }) => visible && children.some((part) => part.visible));
 
   const frame: Frame = {
     surface,
     drawing,
     glow,
+    flames,
     screen,
+    useClouds(noise) {
+      air.clouds = noise;
+    },
     setQuality(next) {
       quality = next;
     },
@@ -262,10 +288,15 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
       look.uniforms.uPost = Number(post);
       (look.uniforms.uAcross as Float32Array).set(partOf(scene, info));
       paint('surface');
-      if (post) paint('glow');
+      const burns = post && isUsed(glow);
+      if (burns) paint('glow');
+      const { left, top, width, height } = info.area;
+      const { origin } = scene.shapes;
+      timing.measure('glow', () => { look.uniforms.uAir = Number(air.draw(burns, camera.scale, { left: left + origin.x, top: top + origin.y, width, height })); });
       if (changed.drawing || !kept || camera.scale !== kept.scale || camera.x !== kept.x || camera.y !== kept.y) paint('drawing');
       kept = camera;
       paint('composite');
+      if (post && isUsed(flames)) paint('flames');
       paint('screen');
       timing.end();
     },
@@ -273,16 +304,20 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
       const partsOf = (spot: Container): Container[] => spot.children.flatMap((layer) => layer.children);
       // Each part into the target that it belongs to: a program is only finished once the card knows what it draws into.
       const all: [keyof typeof draws, Container[]][] = [
-        ['surface', partsOf(surface)], ['glow', partsOf(glow)], ['drawing', partsOf(drawing)], ['composite', [composite]], ['screen', partsOf(screen)],
+        ['surface', partsOf(surface)], ['glow', partsOf(glow)], ['drawing', partsOf(drawing)], ['air', [composite]], ['composite', [composite]], ['flames', partsOf(flames)], ['screen', partsOf(screen)],
       ];
       for (const [pass, parts] of all) {
         for (const part of parts) {
           const others = parts.filter((other) => other !== part && other !== part.mask && other.visible);
           for (const other of others) other.visible = false;
+          // Fires hide what is not in the view, and there may be no war yet.
+          const unseen = pass === 'glow' || pass === 'flames' ? [part, part.parent!].filter(({ visible }) => !visible) : [];
+          for (const one of unseen) one.visible = true;
           try {
             draws[pass]();
           } finally {
             for (const other of others) other.visible = true;
+            for (const one of unseen) one.visible = false;
           }
           // There is only a part of it now, and somebody may look at another map meanwhile.
           kept = null;
@@ -296,6 +331,8 @@ export function createFrame(renderer: WebGLRenderer, quality: Quality): Frame {
       composite.destroy();
       shader!.destroy();
       geometry.destroy(true);
+      // Only now, when no shader looks at what it made.
+      air.destroy();
       for (const target of Object.values(targets ?? {})) target.destroy(true);
       targets = null;
       timing.destroy();

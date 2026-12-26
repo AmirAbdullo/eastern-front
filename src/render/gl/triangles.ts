@@ -38,6 +38,8 @@ export interface Packed {
   /** How many rings each area has. */
   readonly rings: Uint32Array<ArrayBuffer>;
   readonly values: Float64Array<ArrayBuffer>;
+  /** Lines also get triangles for far away. */
+  readonly far?: boolean;
 }
 
 /** Numbers for the corners, and which three of them make a triangle. */
@@ -46,6 +48,8 @@ export interface Triangles {
   readonly triangles: Uint32Array<ArrayBuffer>;
   /** Where in `triangles` each line or area ends. The next one begins there. */
   readonly ends: Uint32Array<ArrayBuffer>;
+  /** The same lines with the same corners, but only those of them that matter from far away, and where each line ends there. */
+  readonly far?: { readonly triangles: Uint32Array<ArrayBuffer>; readonly ends: Uint32Array<ArrayBuffer> };
 }
 
 /** Numbers for each corner of an area: x, y and the value. */
@@ -86,7 +90,7 @@ function outlines(rings: readonly Ring[]): { outer: Ring; holes: Ring[] }[] {
 }
 
 /** The triangles for what was packed, one outline or line after the other, so that others can have a turn in between. */
-export const trianglesFor = (packed: Packed): Generator<void, Triangles> => (packed.lines ? ribbonsOf(packed, packed.lines) : areasOf(packed));
+export const trianglesFor = (packed: Packed): Generator<void, Triangles> => (packed.lines ? ribbonsOf(packed, packed.lines, packed.far ?? false) : areasOf(packed));
 
 function* areasOf({ points, lengths, rings, values }: Packed): Generator<void, Triangles> {
   const count = points.length / 2;
@@ -130,15 +134,47 @@ function* areasOf({ points, lengths, rings, values }: Packed): Generator<void, T
   return { corners: fitted(corners, corner * AREA_CORNER), triangles: fitted(triangles, used), ends };
 }
 
+/** Lines for far away may be this many map units off. `FAR_TEXEL` of gl/view.ts makes sure that it is a quarter of a pixel at most. */
+export const FAR_OFF = 0.8;
+
+/**
+ * Which points of a line matter from far away: all others are closer than `FAR_OFF` to the line without them (Douglas-Peucker).
+ * A closed line keeps the point that is the farthest from its first one as well, or a small island would be nothing at all.
+ */
+function pointsFromFar(xs: Float64Array, ys: Float64Array, length: number, isClosed: boolean, keep: Uint8Array): void {
+  keep.fill(0, 0, length);
+  if (length === 0) return;
+  keep[0] = keep[length - 1] = 1;
+  const open: [from: number, to: number, always: boolean][] = [[0, length - 1, isClosed]];
+  while (open.length > 0) {
+    const [from, to, always] = open.pop()!;
+    const [ax, ay] = [xs[from]!, ys[from]!];
+    const [wx, wy] = [xs[to]! - ax, ys[to]! - ay];
+    const long = wx * wx + wy * wy;
+    let [most, at] = [-1, -1];
+    for (let i = from + 1; i < to; i++) {
+      const [x, y] = [xs[i]! - ax, ys[i]! - ay];
+      const share = long > 0 ? Math.min(Math.max((x * wx + y * wy) / long, 0), 1) : 0;
+      const off = (x - share * wx) ** 2 + (y - share * wy) ** 2;
+      if (off > most) [most, at] = [off, i];
+    }
+    if (at < 0 || (!always && most <= FAR_OFF * FAR_OFF)) continue;
+    keep[at] = 1;
+    open.push([from, at, false], [at, to, false]);
+  }
+}
+
 /** Corners sharper than this would stick out far. */
 const LONGEST_MITER = 1.8;
 
-function* ribbonsOf({ points, lengths, values }: Packed, { closed, grows }: NonNullable<Packed['lines']>): Generator<void, Triangles> {
+function* ribbonsOf({ points, lengths, values }: Packed, { closed, grows }: NonNullable<Packed['lines']>, isFar: boolean): Generator<void, Triangles> {
   const most = points.length / 2 + lengths.length;
   const corners = new Float32Array(most * 2 * LINE_CORNER);
   const triangles = new Uint32Array(most * 6);
   const ends = new Uint32Array(values.length);
   const longest = lengths.reduce((a, b) => Math.max(a, b), 0) + 1;
+  const [farTriangles, farEnds, keep] = [new Uint32Array(isFar ? most * 6 : 0), new Uint32Array(isFar ? values.length : 0), new Uint8Array(isFar ? longest : 0)];
+  let farUsed = 0;
   // The line that is worked on: its points, and the way to the left of each stretch between two of them
   const [xs, ys, lefts, ups] = Array.from({ length: 4 }, () => new Float64Array(longest)) as [Float64Array, Float64Array, Float64Array, Float64Array];
   let [from, corner, used] = [0, 0, 0];
@@ -156,6 +192,7 @@ function* ribbonsOf({ points, lengths, values }: Packed, { closed, grows }: NonN
       ys[length++] = ys[0]!;
     }
     const last = length - 1;
+    const first = corner;
     let whole = 0;
     for (let i = 0; i < last; i++) {
       const [x, y] = [xs[i + 1]! - xs[i]!, ys[i + 1]! - ys[i]!];
@@ -198,9 +235,20 @@ function* ribbonsOf({ points, lengths, values }: Packed, { closed, grows }: NonN
       triangles[used++] = at;
     }
     ends[line] = used;
+    if (isFar) {
+      pointsFromFar(xs, ys, length, isClosed, keep);
+      for (let i = 1, before = first; i < length; i++) {
+        if (keep[i] === 0) continue;
+        const at = first + i * 2;
+        farTriangles.set([before, before + 1, at, before + 1, at + 1, at], farUsed);
+        farUsed += 6;
+        before = at;
+      }
+      farEnds[line] = farUsed;
+    }
     yield;
   }
-  return { corners: fitted(corners, corner * LINE_CORNER), triangles: fitted(triangles, used), ends };
+  return { corners: fitted(corners, corner * LINE_CORNER), triangles: fitted(triangles, used), ends, ...(isFar && { far: { triangles: fitted(farTriangles, farUsed), ends: farEnds } }) };
 }
 
 /** Without the room that was not needed. */

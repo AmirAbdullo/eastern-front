@@ -19,6 +19,8 @@ export interface Sky {
    * for people who want no motion it only moves on twice a month.
    */
   readonly day: number;
+  /** How dark it is at a place, from 0 by day to 1 in the darkest night: `nightAt` of shaders/common.ts. `across` is a share of the width of the world. */
+  night(across: number): number;
   /** Once for each frame that shows, before the layers. `middle` is where the middle of the view lies, as a share of the width of the world. */
   update(when: When, frame: Pick<FrameInfo, 'time' | 'passed' | 'still' | 'graphics'>, middle: number): void;
 }
@@ -134,6 +136,7 @@ export function createSky(): Sky {
   return {
     group,
     get day() { return uniforms.uDay as number; },
+    night: (across) => (uniforms.uNight as number) * (1 - smooth(-0.55, 0.12, -Math.cos(2 * Math.PI * ((uniforms.uPhase as number) + across - (uniforms.uHome as number))))),
     update({ day, days, hour }, { time, passed, still, graphics: { shadows, water, clouds: cloudy, post } }, middle) {
       if (hour !== undefined) last = null;
       else {

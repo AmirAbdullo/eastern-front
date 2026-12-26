@@ -23,8 +23,6 @@ import { createPool } from './pool';
 
 export interface Armies extends MapLayer {
   readonly screen: Container;
-  /** The light of battles. */
-  readonly glow: Container;
   /** How battles go: above the names, because that matters more. */
   readonly top: Container;
   update(scene: WorldScene, frame: FrameInfo): ReturnType<MapLayer['update']>;
@@ -35,9 +33,6 @@ const STEP = 1.22;
 const roughly = (pixels: number): number => STEP ** Math.ceil(Math.log(pixels) / Math.log(STEP) - 0.01);
 /** A zoom that has not changed for so many milliseconds rests. */
 const RESTS = 90;
-
-/** Closer than this scale, the light and the smoke of a battle keep their size on the screen, as the pieces do. */
-const NEAR = 1.9;
 
 /** The numbers of the models of a formation. */
 const ORDER = [0, 1, 2, 3, 4, 5, 6, 7, 8];
@@ -50,7 +45,7 @@ const colorOfLean = (lean: number): string => (lean > 0.57 ? '#4f8f3a' : lean < 
 export function createArmies(bakery: Bakery): Armies {
   const container = new Container();
   // Planes fly over all the soldiers, and nothing ever covers a sign.
-  const [glow, pieces, planes, signs, marks] = [createPool(), createPool(), createPool(), createPool(), createPool()];
+  const [pieces, planes, signs, marks] = [createPool(), createPool(), createPool(), createPool()];
   container.addChild(pieces.container, planes.container, signs.container);
 
   /** How large each picture was painted: pixels for each unit of the drawing. */
@@ -116,24 +111,6 @@ export function createArmies(bakery: Bakery): Armies {
     drawFlash(ctx, { x: 0, y: 0 }, 0, 15, 1);
   });
 
-  const lightOf = (): Texture => bakery.get('light', 128, 128, (ctx) => {
-    const light = ctx.createRadialGradient(0, 0, 0, 0, 0, 64);
-    light.addColorStop(0, 'rgba(255, 150, 60, 0.85)');
-    light.addColorStop(0.4, 'rgba(255, 90, 24, 0.36)');
-    light.addColorStop(1, 'rgba(255, 60, 10, 0)');
-    ctx.fillStyle = light;
-    ctx.fillRect(-64, -64, 128, 128);
-  });
-
-  const puffOf = (): Texture => bakery.get('puff', 64, 64, (ctx) => {
-    const puff = ctx.createRadialGradient(-6, -8, 2, 0, 0, 31);
-    puff.addColorStop(0, 'rgba(92, 86, 78, 0.8)');
-    puff.addColorStop(0.55, 'rgba(58, 54, 48, 0.45)');
-    puff.addColorStop(1, 'rgba(40, 38, 34, 0)');
-    ctx.fillStyle = puff;
-    ctx.fillRect(-32, -32, 64, 64);
-  });
-
   /** The mark of a battle: how it leans as a ring, and the odds in the middle. */
   const battleOf = (percent: number, resolution: number): Texture => bakery.get(`battle ${percent} ${resolution}`, 48 * resolution, 48 * resolution, (ctx) => {
     ctx.scale(resolution, resolution);
@@ -166,13 +143,12 @@ export function createArmies(bakery: Bakery): Armies {
 
   return {
     screen: container,
-    glow: glow.container,
     top: marks.container,
     destroy() {
-      for (const part of [container, glow.container, marks.container]) part.destroy({ children: true });
+      for (const part of [container, marks.container]) part.destroy({ children: true });
     },
-    update(scene, { resolution, time, pixel, now, still, graphics }) {
-      const { world, camera, view, chosen, state, player, balances, shapes, fire } = scene;
+    update(scene, { resolution, time, now, still, graphics }) {
+      const { world, camera, view, chosen, state, player, balances, fire } = scene;
       const { scale } = camera;
       const stands = gather(scene.stands, scale);
       const seen = (x: number, y: number, rim: number) => x > -rim && y > -rim && x < view.width + rim && y < view.height + rim;
@@ -185,7 +161,6 @@ export function createArmies(bakery: Bakery): Armies {
       const snap = (value: number): number => (isMoving ? value : Math.round(value * resolution) / resolution);
       const { at: seenAt, leaving, settled } = slider.update(stands, 5 / scale, now, still);
       const drawn: SeenCounter[] = [];
-      glow.begin();
       pieces.begin();
       planes.begin();
       signs.begin();
@@ -290,34 +265,17 @@ export function createArmies(bakery: Bakery): Armies {
       }
       keepSeen(scene.stands, scale, drawn);
 
-      const shown = placedMarks(scene);
-      for (const province of Object.keys(state.battles)) {
-        const { center } = shapes.provinces.get(province)!;
-        const middle = toScreen(camera, center);
-        if (!seen(middle.x, middle.y, 120)) continue;
+      for (const [province, at] of placedMarks(scene)) {
+        const spot = toScreen(camera, at);
+        if (!seen(spot.x, spot.y, 120)) continue;
         const beat = time === null ? 0.5 : 0.5 + 0.5 * Math.sin(time * 3.1 + province.length);
-        // As large as the land that is fought over, but never too small to see, nor so large that all of the screen is in its haze.
-        const near = Math.min(scale, NEAR);
-        const reach = Math.max(near * 105, 24);
-        const light = glow.take(lightOf(), center.x, center.y, ((reach * (1.6 + beat * 0.25)) / 128) * pixel, 0.5 + 0.32 * beat);
-        light.blendMode = 'add';
-        if (time !== null && scale > 0.2) for (let i = 0; i < 4; i++) {
-          const part = (time * 0.16 + i / 4 + province.length * 0.13) % 1;
-          const [dx, dy] = [Math.sin(i * 2.4 + province.length) * 34 + part * 16, Math.cos(i * 3.9 + province.length) * 16 - part * 58];
-          const size = Math.max(near, 0.32);
-          marks.take(puffOf(), middle.x + dx * size, middle.y + dy * size, ((22 + 40 * part) * size) / 64, 0.75 * Math.sin(part * Math.PI));
-        }
-        const at = shown.get(province);
-        if (!at) continue;
         const balance = balances.get(province)!;
         const { attacker, defender } = state.battles[province]!;
         const ours = player === attacker || (player !== null && player !== defender && !areEnemies(state, player, attacker));
         const lean = player === null || ours ? balance : 1 - balance;
         const percent = Math.min(Math.max(Math.round(lean * 100), 1), 99);
-        const spot = toScreen(camera, at);
         marks.take(battleOf(percent, resolution), spot.x, spot.y, (markSize(scale) * (1 + beat * 0.04)) / resolution);
       }
-      glow.end();
       pieces.end();
       planes.end();
       signs.end();

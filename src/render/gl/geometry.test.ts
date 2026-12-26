@@ -1,8 +1,9 @@
+import type { Geometry } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadMap } from '../../../data/map';
 import type { Point } from '../../core/hex';
 import { buildShapes } from '../regionShapes';
-import { chain, fills, landOf, ribbons, showSome, someOf, type Line, type Parts } from './geometry';
+import { chain, fills, landOf, ribbons, ribbonSteps, showSome, someOf, twinOf, type Line, type Parts } from './geometry';
 import type { Step } from './steps';
 import type { Packed } from './triangles';
 
@@ -137,5 +138,50 @@ describe('triangles that a worker makes', () => {
       terminate() {}
     });
     expect(numbersOf(await run(broken.fillSteps(areas)))).toEqual(numbersOf(fills(areas)));
+  });
+});
+
+describe('lines from far away', () => {
+  /** A coast with a small wave on it that nobody sees from there, and one large cape. */
+  const coast = Array.from({ length: 101 }, (_, i) => ({ x: i, y: (i % 2) * 0.3 + (i === 50 ? 20 : 0) }));
+  const island = Array.from({ length: 12 }, (_, i) => ({ x: 200 + 0.3 * Math.cos(i * 0.52), y: 0.3 * Math.sin(i * 0.52) }));
+  const lines: Line[] = [{ points: coast }, { points: island, closed: true }, { points: [{ x: 0, y: 50 }, { x: 9, y: 50 }] }];
+  function made(): Parts {
+    const steps = ribbonSteps(lines);
+    for (;;) {
+      const { done, value } = steps.next();
+      if (done) return value as Parts;
+    }
+  }
+  const spots = (geometry: Geometry, from = 0, to?: number) => {
+    const corners = geometry.getBuffer('aPosition').data;
+    return [...(geometry.indexBuffer.data as Uint32Array).subarray(from, to)].map((at) => ({ x: corners[at * 8]!, y: corners[at * 8 + 1]! }));
+  };
+
+  it('have far fewer triangles with the same corners, and keep what sticks out', () => {
+    const { geometry, farEnds } = made();
+    const far = twinOf(geometry)!;
+    expect(twinOf(far)).toBe(geometry);
+    expect(far.getBuffer('aPosition')).toBe(geometry.getBuffer('aPosition'));
+    expect(farEnds![0]).toBeLessThan(6 * 10);
+    const seen = spots(far, 0, farEnds![0]);
+    expect(Math.max(...seen.map(({ y }) => y))).toBeCloseTo(20);
+    for (const end of [coast[0]!, coast.at(-1)!]) expect(seen.some(({ x }) => x === end.x)).toBe(true);
+  });
+
+  it('still show an island that is smaller than what may be left out, and lines that are straight', () => {
+    const { geometry, farEnds } = made();
+    const far = twinOf(geometry)!;
+    expect(farEnds![1]! - farEnds![0]!).toBe(2 * 6);
+    expect(spots(far, farEnds![1], farEnds![2]).map(({ x }) => x)).toEqual([0, 0, 9, 0, 9, 9]);
+  });
+
+  it('show the same ones as close up', () => {
+    const all = made();
+    const some = someOf(all);
+    showSome(some, all, [2]);
+    expect(spots(some)).toEqual(spots(twinOf(some)!));
+    showSome(some, all, []);
+    expect(new Set(twinOf(some)!.indexBuffer.data)).toEqual(new Set([0]));
   });
 });
