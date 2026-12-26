@@ -186,7 +186,7 @@ function treeOf(list: readonly Stand[]): Tree {
 /** The room that a counter needs for itself, at its natural size, and how far it may go aside for that, as a share of its width. */
 const [WIDE, HIGH, ASTRAY] = [35, 41, 0.6];
 /** Below this zoom there are only small models and dots, which choose for themselves who has room. */
-const CROWDED = 0.46;
+const CROWDED = 0.45;
 
 interface Spot {
   readonly x: number;

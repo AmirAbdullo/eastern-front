@@ -17,7 +17,7 @@ import { frontProgram } from './shaders/front';
 import { landProgram } from './shaders/land';
 import { riverProgram } from './shaders/river';
 import { waterProgram } from './shaders/water';
-import { packed, streamsOf } from './streams';
+import { packed, streamsOf, windingRivers } from './streams';
 import { discard, f32, flatOf, meshOf, rgbOf, strokeOf, vec, type Basis, type MapMesh, type Stroke } from './view';
 
 /* The map without anything on it: water, land in the colors of its owners, rivers, borders and fronts. */
@@ -97,6 +97,7 @@ export function* groundShapes({ shapes, coasts: shores }: Basis): Generator<Step
     for (const { to, dry: onLand, line } of borders) if (onLand && (to === null || id < to)) edges.push({ id, to, line });
     yield;
   }
+  const ways = yield* windingRivers(shapes, streams, lazily(edges, ({ line }) => line));
   const sizeOf = (id: string): number => {
     const { width, height } = boxOf(shapes.provinces.get(id)!);
     return Math.sqrt(width * height);
@@ -108,7 +109,7 @@ export function* groundShapes({ shapes, coasts: shores }: Basis): Generator<Step
   }
   const [regionFill, rivers, borderLines, abroadLines, coasts] = yield* together(
     fillSteps(areas()),
-    ribbonSteps(shapes.rivers.map(({ line }, i): Line => ({ points: line, value: packed(streams[i]!), grows: true }))),
+    ribbonSteps(ways.map((points, i): Line => ({ points, value: packed(streams[i]!), grows: true }))),
     ribbonSteps(lazily(edges, ({ id, to, line }) => ({ points: line, value: Math.min(sizeOf(id), to === null ? Infinity : sizeOf(to)) }))),
     ribbonSteps(shapes.outsideBorders.map((points) => ({ points }))),
     ribbonSteps(shores.map((points) => ({ points, closed: true }))),
@@ -200,7 +201,10 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
   surface.addChild(sea, laneSpot, coastShade.mesh, dry, dryMask);
   if (basis.lakes) surface.addChild(meshOf(basis.lakes, waterProgram(), { ...water, waterState: waterState(1) }));
 
-  const abroad = strokeOf(onDrawing, abroadLines.geometry, '#3a3222', 0.42, { width: 2, least: 0.9 });
+  // Countries outside the war have no color of their own, so only this line says where they end: dark for sand and snow, with a pale
+  // edge for forests.
+  const abroadRim = strokeOf(onDrawing, abroadLines.geometry, '#e9ddb8', 0.3, { width: 5, soft: 1 });
+  const abroad = strokeOf(onDrawing, abroadLines.geometry, '#1c140a', 0.8, { width: 2 });
   const innerLine = strokeOf(onDrawing, inner, '#2a2010', 0.34, { width: 0.9, sized: true });
   /** Lines of `frontProgram`, which look different on snow. */
   const onSnow = { uHeights: pictures.heights, uClimate: pictures.climate };
@@ -214,7 +218,7 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
   const countryLine = strokeOf(onDrawing, between, '#1c140a', 0.95, { width: 3, sized: true });
   const [lines, linesMask] = basis.onLand(onDrawing);
   const [sectors, fronts, marked] = [new Container(), new Container(), new Container()];
-  lines.addChild(abroad.mesh, innerLine.mesh, stateLine.mesh, countryLine.mesh, sectors, fronts, marked);
+  lines.addChild(abroadRim.mesh, abroad.mesh, innerLine.mesh, stateLine.mesh, countryLine.mesh, sectors, fronts, marked);
   // The coast covers the steps at the rim of the land, so it lies over the ends of the borders.
   const coast = strokeOf(onDrawing, coasts.geometry, '#1f2b2a', 0.75, { width: 0.8, least: 1.1 });
   drawing.addChild(lines, linesMask, ...basis.offLakes(), coast.mesh);
@@ -392,7 +396,7 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
       // Without smooth edges on the ground, the line along the coast has to cover the steps of the land below it.
       const rim = graphics.msaa > 0 ? 1 : 1.6;
       const widths: [Pick<Stroke, 'uniforms'> | Waters, width: number, least: number][] = [
-        [river, 0.95, 1], [banks, 0.95, 1], [abroad, 2, 0.9], [innerLine, 0.9, 0.9], [countryLine, 2.4, 1.8],
+        [river, 0.95, 1], [banks, 0.95, 1], [innerLine, 0.9, 0.9], [countryLine, 2.4, 1.8],
         [coastShade, 6, 3], [coast, 0.8, rim], [lanes!, 2.4, 1.1],
         ...halos.map((stroke, i): [Stroke, number, number] => [stroke, 0, i % 2 === 0 ? 4 : 1.8]),
         ...bands.map(({ line }): [Stroke, number, number] => [line, 18.2, 12.4]),
@@ -401,6 +405,9 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
       for (const [{ uniforms }, width, least] of widths) [uniforms.uWidth, uniforms.uLeast] = [width * slim, least];
       // From far away it is a thin thing between large counters, so there it is wider than the scale asks for.
       const far = 1 - smooth(0.2, 0.5, scale);
+      [abroad.uniforms.uWidth, abroad.uniforms.uLeast] = [2 * slim, 1.1 + 0.4 * far];
+      [abroadRim.uniforms.uWidth, abroadRim.uniforms.uLeast] = [6 * slim, 4.6 + 1.4 * far];
+      [abroad.uniforms.uColor4[3], abroadRim.uniforms.uColor4[3]] = [0.55 + 0.25 * far, 0.16 + 0.3 * far];
       if (frontLine) {
         const { uniforms } = frontLine;
         [uniforms.uWidth, uniforms.uLeast, uniforms.uShade] = [5.2 * slim, 5.2 + 0.8 * far, 3.5 - 1.5 * far];
