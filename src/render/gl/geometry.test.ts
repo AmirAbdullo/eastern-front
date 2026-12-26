@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadMap } from '../../../data/map';
 import type { Point } from '../../core/hex';
 import { buildShapes } from '../regionShapes';
-import { chain, fills, landOf, ribbons, showSome, someOf, type Parts } from './geometry';
+import { chain, fills, landOf, ribbons, showSome, someOf, type Line, type Parts } from './geometry';
+import type { Step } from './steps';
+import type { Packed } from './triangles';
 
 const square = (x: number, y: number, size: number): Point[] => [{ x, y }, { x: x + size, y }, { x: x + size, y: y + size }, { x, y: y + size }];
 
@@ -80,5 +82,60 @@ describe('lines as ribbons', () => {
     const { attributes: { aShare } } = ribbons([{ points, grows: true }, { points }]).geometry;
     const shares = Array.from({ length: 12 }, (_, i) => aShare!.buffer.data[(i * aShare!.stride! + aShare!.offset!) / 4]);
     expect(shares).toEqual([0, 0, 0.75, 0.75, 1, 1, 1, 1, 1, 1, 1, 1]);
+  });
+});
+
+describe('triangles that a worker makes', () => {
+  const areas = [{ rings: [square(0, 0, 10), square(4, 4, 2)], value: 1 }, { rings: [square(20, 0, 5)], value: 2 }];
+  const lines: Line[] = [
+    { points: [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 0 }, { x: 9, y: 4 }], value: 3, grows: true },
+    { points: square(20, 20, 7), closed: true },
+    { points: [{ x: 1, y: 1 }] },
+  ];
+  const numbersOf = ({ geometry, ends }: Parts) => [geometry.buffers[0]!.data, geometry.indexBuffer.data, ends].map((row) => [...row]);
+  /** Runs it, and gives messages time to arrive while it waits. */
+  async function run<T>(steps: Generator<Step, T>): Promise<T> {
+    for (;;) {
+      const { done, value } = steps.next();
+      if (done) return value as T;
+      if (value === 'wait') await new Promise((next) => { setTimeout(next); });
+    }
+  }
+  /** The real worker, without a thread of its own. */
+  async function withWorker(Stand: new () => object) {
+    vi.resetModules();
+    vi.stubGlobal('Worker', Stand);
+    return import('./geometry');
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('are the same as those that the page makes at once', async () => {
+    let work = (_: { data: unknown }): void => {};
+    vi.stubGlobal('addEventListener', (_: string, listener: typeof work) => { work = listener; });
+    await import('./triangleWorker');
+    let orders = 0;
+    const { fillSteps, ribbonSteps } = await withWorker(class {
+      private tell = (_: { data: unknown }): void => {};
+      addEventListener(kind: string, tell: (message: { data: unknown }) => void) { if (kind === 'message') this.tell = tell; }
+      postMessage(data: { id: number; packed: Packed }) {
+        orders++;
+        vi.stubGlobal('postMessage', (answer: unknown) => setTimeout(() => this.tell({ data: structuredClone(answer) })));
+        work({ data: structuredClone(data) });
+      }
+    });
+    expect(numbersOf(await run(fillSteps(areas)))).toEqual(numbersOf(fills(areas)));
+    expect(numbersOf(await run(ribbonSteps(lines)))).toEqual(numbersOf(ribbons(lines)));
+    expect(orders).toBe(2);
+  });
+
+  it('come from the page when there is no worker, or when it breaks', async () => {
+    const none = await withWorker(class { constructor() { throw new Error('not allowed'); } });
+    expect(numbersOf(await run(none.ribbonSteps(lines)))).toEqual(numbersOf(ribbons(lines)));
+    const broken = await withWorker(class {
+      addEventListener(kind: string, tell: () => void) { if (kind === 'error') setTimeout(tell, 5); }
+      postMessage() {}
+      terminate() {}
+    });
+    expect(numbersOf(await run(broken.fillSteps(areas)))).toEqual(numbersOf(fills(areas)));
   });
 });

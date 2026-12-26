@@ -7,9 +7,10 @@ import { colorOf, facedBy } from '../plans';
 import { boxOf, seenFrom } from '../regionShapes';
 import type { WorldScene } from '../worldView';
 import type { MapLayer } from './frame';
-import { chain, fillSteps, quad, ribbons, ribbonSteps, showSome, someOf, type Line, type Parts } from './geometry';
+import { chain, fillSteps, quad, ribbons, ribbonSteps, showSome, someOf, type Area, type Line, type Parts } from './geometry';
 import type { Pictures } from './pictures';
 import type { Relief } from './relief';
+import { lazily, together, type Step } from './steps';
 import { fieldProgram, ownerProgram } from './shaders/field';
 import { landProgram } from './shaders/land';
 import { riverProgram } from './shaders/river';
@@ -61,37 +62,62 @@ interface Band {
   readonly land: MapMesh;
 }
 
+/** All that never changes on a map, as triangles. */
+export interface GroundShapes {
+  /** Lands outside the war in the order of `outside`, and then all provinces. */
+  readonly regionFill: Parts;
+  readonly rivers: Parts;
+  readonly edges: readonly { readonly id: string; readonly to: string | null; readonly line: readonly Point[] }[];
+  /** The same as `edges`. */
+  readonly borderLines: Parts;
+  readonly abroadLines: Parts;
+  readonly coasts: Parts;
+}
+
+/** Needs no pictures, so it can begin before they are there. A worker does the most of it, see gl/geometry.ts. */
+export function* groundShapes({ shapes, coasts: shores }: Basis): Generator<Step, GroundShapes> {
+  const { outside } = shapes;
+  yield;
+  // The lines of each province are only put together when somebody asks for them, so they are asked for one after the other.
+  const edges: { id: string; to: string | null; line: readonly Point[] }[] = [];
+  for (const [id, { borders }] of shapes.provinces) {
+    for (const { to, dry: onLand, line } of borders) if (onLand && (to === null || id < to)) edges.push({ id, to, line });
+    yield;
+  }
+  const sizeOf = (id: string): number => {
+    const { width, height } = boxOf(shapes.provinces.get(id)!);
+    return Math.sqrt(width * height);
+  };
+  function* areas(): Generator<Area> {
+    for (const rings of outside) yield { rings, value: 0 };
+    let number = 0;
+    for (const { outline } of shapes.provinces.values()) yield { rings: outline, value: ++number };
+  }
+  const [regionFill, rivers, borderLines, abroadLines, coasts] = yield* together(
+    fillSteps(areas()),
+    // Rivers: the bigger, the wider
+    ribbonSteps(shapes.rivers.map(({ rank, line, source }): Line => ({ points: line, value: Math.max(5.4 - rank * 0.55, 1), grows: source }))),
+    ribbonSteps(lazily(edges, ({ id, to, line }) => ({ points: line, value: Math.min(sizeOf(id), to === null ? Infinity : sizeOf(to)) }))),
+    ribbonSteps(shapes.outsideBorders.map((points) => ({ points }))),
+    ribbonSteps(shores.map((points) => ({ points, closed: true }))),
+  );
+  return { regionFill, rivers, edges, borderLines, abroadLines, coasts };
+}
+
 /** Takes a moment, so it is made in steps, with room for others in between. */
-export function* createGround(basis: Basis, { old, sea: depth, coast: shore }: Pictures, _relief: Relief): Generator<void, MapLayer> {
+export function* createGround(basis: Basis, made: GroundShapes, { old, sea: depth, coast: shore }: Pictures, _relief: Relief): Generator<Step, MapLayer> {
   const { shapes, surface: onSurface, drawing: onDrawing } = basis;
+  const { regionFill, rivers, edges, borderLines, abroadLines, coasts } = made;
   const ids = [...shapes.provinces.keys()];
   const numberOf = new Map(ids.map((id, i) => [id, i + 1]));
 
   /* ---------- Shapes and lines ---------- */
 
-  yield;
-  const regionFill = yield* fillSteps([
-    ...shapes.outside.map((rings) => ({ rings, value: 0 })),
-    ...[...shapes.provinces].map(([id, { outline }]) => ({ rings: outline, value: numberOf.get(id)! })),
-  ]);
-  yield;
-  // Rivers: the bigger, the wider
-  const rivers = yield* ribbonSteps(shapes.rivers.map(({ rank, line, source }): Line => ({ points: line, value: Math.max(5.4 - rank * 0.55, 1), grows: source })));
-  yield;
-  const edges = [...shapes.provinces].flatMap(([id, { borders }]) => borders.filter(({ to, dry: onLand }) => onLand && (to === null || id < to)).map(({ to, line }) => ({ id, to, line })));
-  const sizeOf = (id: string): number => {
-    const { width, height } = boxOf(shapes.provinces.get(id)!);
-    return Math.sqrt(width * height);
-  };
-  const borderLines: Parts = yield* ribbonSteps(edges.map(({ id, to, line }) => ({ points: line, value: Math.min(sizeOf(id), to === null ? Infinity : sizeOf(to)) })));
   const [inner, states, between] = [someOf(borderLines), someOf(borderLines), someOf(borderLines)];
   // These two never change: the borders of countries and the fronts lie on top of them.
   const isInner = ({ id, to }: (typeof edges)[number]) => to !== null && shapes.provinces.get(id)!.region === shapes.provinces.get(to)!.region;
   showSome(inner, borderLines, edges.flatMap((edge, i) => (isInner(edge) ? [i] : [])));
   showSome(states, borderLines, edges.flatMap((edge, i) => (isInner(edge) ? [] : [i])));
-  const abroadLines = yield* ribbonSteps(shapes.outsideBorders.map((points) => ({ points })));
-  yield;
-  const coasts = yield* ribbonSteps(basis.coasts.map((points) => ({ points, closed: true })));
   yield;
 
   /* ---------- Tables that the shaders look things up in ---------- */

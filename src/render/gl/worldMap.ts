@@ -1,21 +1,30 @@
 import 'pixi.js/unsafe-eval';
 import '@fontsource/libre-caslon-text/latin-400.css';
 import '@fontsource/libre-caslon-text/latin-400-italic.css';
-import { WebGLRenderer } from 'pixi.js';
+import { DefaultShader, getTestContext, WebGLRenderer } from 'pixi.js';
 import { foundCard, graphics, type Quality } from '../graphics';
 import { FONT } from '../pieces';
+import { seas } from '../../../data/map/seas';
 import type { WorldShapes } from '../regionShapes';
 import type { WorldScene } from '../worldView';
+import { learn } from './ahead';
 import { createArmies } from './armies';
 import { createBakery } from './bakery';
 import { createFrame, type FrameInfo, type MapLayer } from './frame';
-import { createGround } from './ground';
-import { forgetLabels, prepareLabels, SERIF } from './labels';
+import { createGround, groundShapes } from './ground';
+import { forgetLabels, prepareLabels, seaLabels, SERIF } from './labels';
 import { createNames } from './names';
 import { createOrders } from './orders';
-import { loadPictures } from './pictures';
-import { createRelief } from './relief';
+import { loadPictures, type PictureSet } from './pictures';
+import { createRelief, type Relief } from './relief';
 import { createScenery } from './scenery';
+import { fieldProgram, ownerProgram } from './shaders/field';
+import { landProgram } from './shaders/land';
+import { compositeProgram, lampProgram } from './shaders/post';
+import { flatProgram, ribbonProgram } from './shaders/ribbon';
+import { riverProgram } from './shaders/river';
+import { waterProgram } from './shaders/water';
+import { arrival, oneByOne, together, type Step } from './steps';
 import { askForLess, ranOut } from './targets';
 import type { Pass } from './timing';
 import { createBasis, type Basis } from './view';
@@ -42,8 +51,6 @@ export interface GlMap {
 
 /** As long as steps are shorter than this many milliseconds, several of them share a frame. */
 const STEP = 8;
-/** What a step says after which nothing more can be done before the next frame. */
-type Step = void | 'wait';
 /** Nobody waits longer than this for the graphics card to be done with its work. */
 const PATIENCE = 4000;
 
@@ -66,6 +73,46 @@ function* untilDone(gl: WebGL2RenderingContext): Generator<Step> {
   gl.deleteSync(fence);
 }
 
+/** Every program that the first picture needs. One that is missing here is learned when it is first drawn with, and the page waits for it. */
+const programs = ({ limits }: WebGLRenderer) => [
+  // Of everything that PixiJS draws by itself, such as counters and names
+  new DefaultShader(limits.maxBatchableTextures).glProgram,
+  waterProgram(), landProgram(), ownerProgram(), fieldProgram(), riverProgram(), compositeProgram(), lampProgram(),
+  ...(['surface', 'drawing'] as const).flatMap((target) => [ribbonProgram(target), flatProgram(target)]),
+];
+
+/** A turn for the page and whoever clicks on it. */
+const pause = () => new Promise<void>((done) => { setTimeout(done); });
+
+/** A page that is painted this many times in a row without a delay is done with its own pictures. */
+const CALM = { frames: 3, gap: 25, patience: 400 };
+
+/**
+ * While the graphics card is busy with the first pictures of the page, everybody who asks it for something stands still until
+ * it is done with them. That may take 200 ms, so whoever can wait does better to.
+ */
+const calm = () => new Promise<void>((done) => {
+  setTimeout(done, CALM.patience);
+  let [last, left] = [performance.now(), CALM.frames];
+  const next = () => requestAnimationFrame(() => {
+    const now = performance.now();
+    left = now - last > CALM.gap ? CALM.frames : left - 1;
+    last = now;
+    if (left > 0) next();
+    else done();
+  });
+  next();
+});
+
+/** PixiJS asks for this limit again with every picture, and each time the page would stand still until the card has all the others. */
+function rememberLimit(gl: WebGL2RenderingContext): void {
+  const name = gl.getExtension('EXT_texture_filter_anisotropic')?.MAX_TEXTURE_MAX_ANISOTROPY_EXT;
+  if (name === undefined) return;
+  const limit: unknown = gl.getParameter(name);
+  const ask = gl.getParameter.bind(gl);
+  gl.getParameter = (asked: number): unknown => (asked === name ? limit : ask(asked));
+}
+
 /** What each map has for itself. `layers` are in their order from the bottom up. */
 interface Kept {
   readonly basis: Basis;
@@ -77,8 +124,12 @@ function forget({ basis, layers }: Kept): void {
   basis.destroy();
 }
 
-/** Null when this device has no graphics card that is fit for it. */
-export async function createGlMap(): Promise<GlMap | null> {
+/**
+ * Null when this device has no graphics card that is fit for it. `first` is what it is going to show: while the pictures are on
+ * their way, it makes what this map needs besides them.
+ */
+export async function createGlMap(first: WorldScene): Promise<GlMap | null> {
+  await calm();
   const canvas = document.createElement('canvas');
   canvas.className = 'gl-map';
   canvas.setAttribute('aria-hidden', 'true');
@@ -91,33 +142,40 @@ export async function createGlMap(): Promise<GlMap | null> {
   if (!gl) return null;
   // A name in the wrong letters is better than no map.
   const fonts = Promise.allSettled([`400 20px ${SERIF}`, `italic 400 20px ${SERIF}`, `700 13px ${FONT}`].map((font) => document.fonts.load(font)));
+  // That alone may take 50 ms.
+  await pause();
   foundCard(nameOf(gl), screen.width * screen.height * devicePixelRatio ** 2);
   let quality = graphics();
-  const world = await loadPictures(quality, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
-  await fonts;
-  const { pictures } = world;
+  /** The pictures of the world, and what is made from them. */
+  let world: { readonly set: PictureSet; readonly relief: Relief } | null = null;
+  let isLoading = true;
+  rememberLimit(gl);
+  const loading = loadPictures(quality, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
+  const arrived = () => { isLoading = false; };
+  // If they fail to come, whoever waits for them below hears of it.
+  loading.then(arrived, arrived);
+  await pause();
+  // PixiJS tries something out on a card of its own first. That goes by itself as well.
+  getTestContext();
+  await pause();
 
+  // PixiJS would try programs on it for ever.
+  if (gl.isContextLost()) throw new Error('The graphics card went away.');
   const renderer = new WebGLRenderer();
   await renderer.init({ canvas, context: gl, width: 8, height: 8, antialias: false });
+  await pause();
   let lost = false;
   let onLost = (): void => {};
-  canvas.addEventListener('webglcontextlost', () => {
-    lost = true;
-    onLost();
-    // Nothing of it is needed any more, and it would hold on to hundreds of megabytes.
-    for (const kept of maps.values()) forget(kept);
-    for (const part of [names, armies, orders, frame, relief]) part.destroy();
-    renderer.destroy();
-    world.destroy();
-  });
 
   forgetLabels();
   const bakery = createBakery(quality.bakery);
   const [names, armies, orders] = [createNames(bakery), createArmies(bakery), createOrders(bakery)];
   const frame = createFrame(renderer, quality);
-  const relief = createRelief(renderer, pictures);
   const maps = new Map<WorldShapes, Kept>();
   let shown: readonly MapLayer[] | null = null;
+
+  /** The graphics card has drawn a map before, and knows its programs. */
+  let warm = false;
 
   /** Puts the layers of a map where they belong, from the bottom up. Returns whether that changed anything. */
   function show(layers: readonly MapLayer[]): boolean {
@@ -132,12 +190,39 @@ export async function createGlMap(): Promise<GlMap | null> {
     return true;
   }
 
-  function* steps(scene: WorldScene): Generator<Step> {
-    const { state, shapes, world: rules } = scene;
-    yield* world.steps(renderer);
+  /** Written all at once, these would take 160 ms. So each is asked for on a map on which there is no other one. */
+  function* writeSeas(shapes: WorldShapes): Generator<void> {
+    const away = { x: -1, y: -1 };
+    for (const [lon, lat] of Object.values(seas)) {
+      const alone: Pick<WorldShapes, 'place'> = { place: (x, y) => (x === lon && y === lat ? shapes.place(x, y) : away) };
+      seaLabels(Object.assign(Object.create(shapes) as WorldShapes, alone));
+      yield;
+    }
+  }
+
+  /** All names of a map. The browser paints them only after the step in which they were written, which takes longer than the step. */
+  function* write({ state, shapes, world: rules }: WorldScene): Generator<Step> {
+    yield* arrival(fonts);
+    yield* oneByOne(writeSeas(shapes));
+    yield* oneByOne(prepareLabels(state, shapes, rules));
+  }
+
+  /** What belongs to one map alone. Most of it needs no pictures, and does not wait for them. */
+  function* build(scene: WorldScene): Generator<Step, Kept> {
     const { sky } = frame.look(scene, 0, true);
-    const basis = yield* createBasis(shapes, sky);
-    const layers = [yield* createGround(basis, pictures, relief), yield* createScenery(basis, pictures)];
+    const basis = yield* createBasis(scene.shapes, sky);
+    const made = yield* groundShapes(basis);
+    while (!world) yield 'wait';
+    const { set, relief } = world;
+    yield* set.steps(renderer);
+    return { basis, layers: [yield* createGround(basis, made, set.pictures, relief), yield* createScenery(basis, set.pictures)] };
+  }
+
+  function* nothing(): Generator<Step> {}
+
+  function* steps(scene: WorldScene): Generator<Step> {
+    const { shapes } = scene;
+    const [{ basis, layers }] = yield* together(build(scene), warm ? nothing() : learn(gl!, programs(renderer)), write(scene));
     // Two at most: the campaign that is open, and the one on the title
     if (maps.size > 1) {
       const [oldest, old] = [...maps][0]!;
@@ -153,16 +238,16 @@ export async function createGlMap(): Promise<GlMap | null> {
     yield;
     const info = frame.look(scene, 0, true);
     basis.update(info);
-    for (const layer of layers) layer.update(scene, info);
-    yield;
-    yield* prepareLabels(state, shapes, rules);
+    for (const layer of layers) {
+      layer.update(scene, info);
+      yield;
+    }
     if (!warm) yield* warmUp(scene, layers);
     // The first frame that shows would have to wait for all of this.
     yield* untilDone(gl!);
     if (ranOut(gl!)) askForLess(gl!);
   }
 
-  let warm = false;
   /**
    * The first picture makes the graphics card learn all of its programs, which takes longer than a frame. So before anybody
    * sees the map, its parts are drawn one after the other.
@@ -175,7 +260,9 @@ export async function createGlMap(): Promise<GlMap | null> {
       part.update(scene, frame.look(scene, 0, false));
       yield;
     }
-    yield* frame.warmUp();
+    // Whoever asks for the next program waits for everything before it, so all of that has to be done.
+    const parts = frame.warmUp();
+    while (!parts.next().done) yield* untilDone(gl!);
     // Only now: whoever goes to another map halfway has to see its parts one after the other as well.
     warm = true;
   }
@@ -184,11 +271,52 @@ export async function createGlMap(): Promise<GlMap | null> {
   let wasLoading = false;
   let work: { readonly shapes: WorldShapes; readonly steps: Generator<Step> } | null = null;
 
+  /** Goes on with it for a moment. Returns whether it is done. */
+  function goOn({ steps: left }: NonNullable<typeof work>): boolean {
+    const until = performance.now() + STEP;
+    for (;;) {
+      const { done, value } = left.next();
+      if (done) return true;
+      if (value || performance.now() > until) return false;
+    }
+  }
+
+  /** Nothing of it is needed any more, and it would hold on to hundreds of megabytes. */
+  function drop(): void {
+    for (const kept of maps.values()) forget(kept);
+    for (const part of [names, armies, orders, frame, ...(world ? [world.relief] : [])]) part.destroy();
+    renderer.destroy();
+    world?.set.destroy();
+  }
+
   /** Names come after the orders, because they keep clear of the numbers of armies. */
   function update(layers: readonly MapLayer[], scene: WorldScene, info: FrameInfo): { more: boolean; drawing: boolean } {
     const changes = [...layers, orders, names, armies].map((layer) => layer.update(scene, info));
     return { more: changes.some(({ more }) => more), drawing: changes.some(({ drawing }) => drawing) };
   }
+
+  work = { shapes: first.shapes, steps: steps(first) };
+  let isWhole = false;
+  canvas.addEventListener('webglcontextlost', () => {
+    lost = true;
+    onLost();
+    if (isWhole) drop();
+  });
+  try {
+    // Until the pictures are there. What is left then goes on in `prepare`, once a frame.
+    while (isLoading) {
+      if (!lost) goOn(work);
+      await pause();
+    }
+    const set = await loading;
+    world = { set, relief: createRelief(renderer, set.pictures) };
+  } catch (error) {
+    drop();
+    throw error;
+  }
+  isWhole = true;
+  if (lost) drop();
+  const { set: images, relief } = world;
 
   return {
     canvas,
@@ -197,14 +325,10 @@ export async function createGlMap(): Promise<GlMap | null> {
       if (lost) return true;
       if (work?.shapes !== shapes) {
         if (maps.has(shapes)) return true;
+        work?.steps.return(undefined);
         work = { shapes, steps: steps(scene) };
       }
-      const until = performance.now() + STEP;
-      for (;;) {
-        const { done, value } = work.steps.next();
-        if (done) break;
-        if (value === 'wait' || performance.now() > until) return false;
-      }
+      if (!goOn(work)) return false;
       work = null;
       return true;
     },
@@ -215,7 +339,7 @@ export async function createGlMap(): Promise<GlMap | null> {
       const isOther = show(layers);
       basis.update(info);
       // All of them, also when the first one says that there is more.
-      const loading = [world.later(scene, info), relief.step(info)].includes(true);
+      const loading = [images.later(scene, info), relief.step(info)].includes(true);
       // The large pictures come last, so this is where a small card has no room any more.
       if (wasLoading && !loading && ranOut(gl)) askForLess(gl);
       wasLoading = loading;
@@ -228,7 +352,7 @@ export async function createGlMap(): Promise<GlMap | null> {
       if (lost || next === quality) return;
       quality = next;
       frame.setQuality(next);
-      world.change(next);
+      images.change(next);
       bakery.setMost(next.bakery);
     },
     times: frame.times,
