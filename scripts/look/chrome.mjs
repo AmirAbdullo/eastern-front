@@ -92,8 +92,8 @@ export async function withChrome(work, seconds = 300) {
     socket.send(JSON.stringify({ id: count, method, params, sessionId }));
   });
 
-  /** `storage` is what the game finds from its last visit. `calm` is for people who want no motion: nothing moves by itself, so pictures can be compared. With `workers`, `fromWorkers` lists what they loaded. */
-  async function open(url, { size: [width, height] = [1920, 1080], density = 1, calm = true, storage = {}, workers = false } = {}) {
+  /** `storage` is what the game finds from its last visit. `calm` is for people who want no motion: nothing moves by itself, so pictures can be compared. With `workers`, `fromWorkers` lists what they loaded. `inject` is a script that runs before those of the game. */
+  async function open(url, { size: [width, height] = [1920, 1080], density = 1, calm = true, storage = {}, workers = false, inject = '' } = {}) {
     const { browserContextId } = await send('Target.createBrowserContext');
     const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId, newWindow: true });
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
@@ -123,7 +123,7 @@ export async function withChrome(work, seconds = 300) {
     await cmd('Emulation.setFocusEmulationEnabled', { enabled: true });
     const kept = Object.entries({ 'eastern-front.hints': 'off', ...storage });
     await cmd('Page.addScriptToEvaluateOnNewDocument', {
-      source: `${watchCamera} if (location.protocol.startsWith('http') && !sessionStorage.look) { sessionStorage.look = 1; for (const [key, value] of ${JSON.stringify(kept)}) localStorage.setItem(key, value); }`,
+      source: `${watchCamera} if (location.protocol.startsWith('http') && !sessionStorage.look) { sessionStorage.look = 1; for (const [key, value] of ${JSON.stringify(kept)}) localStorage.setItem(key, value); } ${inject}`,
     });
     const page = {
       errors,
