@@ -51,5 +51,9 @@ export default defineConfig({
       },
     }),
   ],
-  test: { include: ['{src,data,scripts}/**/*.test.ts', 'desktop/lib/*.test.js'] },
+  test: {
+    include: ['{src,data,scripts}/**/*.test.ts', 'desktop/lib/*.test.js'],
+    // The machine that publishes the game is several times slower than the one it is made on.
+    ...(process.env.CI ? { testTimeout: 30_000, hookTimeout: 60_000 } : {}),
+  },
 });
