@@ -5,6 +5,8 @@ import { element, flaggedLine } from './parts';
 
 /** Most slips that lie open. The rest is a number at the foot of the stack. */
 const MOST = 3;
+/** Most battles that ask at once. */
+const MOST_BATTLES = 2;
 
 const pictures: Readonly<Record<Choice['kind'], IconName>> = {
   focus: 'focus', join: 'faction', battle: 'battle', plan: 'arrow', factories: 'idle', units: 'units',
@@ -30,19 +32,30 @@ export function createTray(
   const badge = button.querySelector<HTMLElement>('.badge')!;
   /** Keys of the slips that were put away. */
   let away = new Set<string>();
+  /** Keys of all that have asked before. */
+  let asked = new Set<string>();
   let folded = false;
   let last: readonly Choice[] = [];
 
+  /** What asks now: not what was put away, and only the biggest battles of those that are left. */
+  function openNow(): Choice[] {
+    let battles = 0;
+    return last.filter(({ key, kind }) => !away.has(key) && (kind !== 'battle' || ++battles <= MOST_BATTLES));
+  }
+
   function draw(): void {
-    const open = last.filter(({ key }) => !away.has(key));
+    const open = openNow();
     badge.hidden = open.length === 0;
     badge.textContent = String(open.length);
     button.classList.toggle('lit', open.length > 0);
     button.setAttribute('aria-expanded', String(!folded));
     button.setAttribute('aria-label', t(open.length === 1 ? 'tray.count.one' : 'tray.count.other', { count: open.length }));
-    host.hidden = folded || open.length === 0;
-    if (host.hidden) return;
     const active = document.activeElement instanceof HTMLElement && host.contains(document.activeElement) ? document.activeElement : null;
+    host.hidden = folded || open.length === 0;
+    if (host.hidden) {
+      if (active) button.focus({ preventScroll: true });
+      return;
+    }
     const [key, action] = [active?.closest<HTMLElement>('.slip')?.dataset.key, active?.dataset.action];
     const slips = open.slice(0, MOST).map(slipOf);
     const more = open.length - MOST;
@@ -96,16 +109,19 @@ export function createTray(
 
   return {
     update(choices) {
-      const before = new Set(last.map(({ key }) => key));
       last = choices;
-      // Whatever is settled may ask again another time.
+      // Whatever is settled may ask again another time. A battle asks once, however often it turns: its key says when it began.
       const keys = new Set(choices.map(({ key }) => key));
-      away = new Set([...away].filter((key) => keys.has(key)));
+      const lasts = (key: string): boolean => keys.has(key) || key.startsWith('battle ');
+      [away, asked] = [new Set([...away].filter(lasts)), new Set([...asked].filter(lasts))];
+      const fresh = openNow().filter(({ key }) => !asked.has(key));
+      for (const { key } of fresh) asked.add(key);
       draw();
-      return choices.filter(({ key }) => !before.has(key)).length;
+      return fresh.length;
     },
     reset() {
       away = new Set();
+      asked = new Set();
       last = [];
     },
   };

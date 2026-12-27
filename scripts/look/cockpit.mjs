@@ -48,6 +48,10 @@ async function war(page) {
   await page.press('[data-action=toggle-tray]');
   check('the tray folds', (await slips()) === 0);
   await page.press('[data-action=toggle-tray]');
+  // With the keyboard: all slips away, one after the other, and the focus never gets lost.
+  await page.js("document.querySelector('.slip [data-action=put-away]')?.focus()");
+  for (let i = 0; i < 12 && (await slips()) > 0; i++) await page.js('document.activeElement.click()');
+  check('the last slip hands the focus to the button', (await slips()) === 0 && (await page.js("document.activeElement.dataset.action")) === 'toggle-tray');
 }
 
 /** A month of the war at full speed: the news must wait for each other. */
@@ -91,9 +95,11 @@ async function deck(page) {
   const held = await count('.hand-cards .card');
   check('Shift adds cards to the hand', held === 4 || held === 3, String(held));
   await page.shot(folder, 'hand');
-  await page.press('[data-action=merge-army]');
+  await page.js("document.querySelector('[data-action=merge-army]').focus()");
+  await page.js('document.activeElement.click()');
   await sleep(500);
   check('merging leaves one of them', (await count('.hand-cards .card')) === 1 && (await count('.rack .for-army')) === armies + 2 - held);
+  check('after merging, the focus is on the card', await page.js("document.activeElement !== document.body"), await page.js("document.activeElement.dataset.action ?? document.activeElement.tagName"));
   const wide = await page.js("(() => { const { right } = document.querySelector('.hand').getBoundingClientRect(); return right <= document.querySelector('.deck').getBoundingClientRect().right; })()");
   check('the hand fits', wide);
 }

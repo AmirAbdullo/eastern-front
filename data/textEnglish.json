@@ -1801,7 +1801,7 @@
   "ledger.building": "{percent}% of a factory a month",
   "ledger.factories": "Factories",
   "ledger.factories.title": "Factories: {count}",
-  "ledger.factories.label": "Production. {count} factories: {lines}.",
+  "ledger.factories.label": "Production. Factories: {count}. {lines}.",
   "ledger.factories.text": "Every state brings its own. Click to decide what they make.",
   "ledger.line": "Line: {line}",
   "ledger.made": "They make",
@@ -1923,7 +1923,7 @@
   "tooltip.card.split": "Split",
   "tooltip.card.split.text": "Cuts the army and its front in two. Both keep the plan.",
   "tooltip.card.merge": "Merge",
-  "tooltip.card.merge.text": "Puts these armies into one, with all of their fronts.",
+  "tooltip.card.merge.text": "Puts all of these armies into the biggest one, with their fronts. It keeps its own plan, or takes over one if it has none.",
   "tooltip.tray": "In-tray",
   "tooltip.tray.text": "Choices that wait for you. Folds the slips on the map away, and opens them again."
 }

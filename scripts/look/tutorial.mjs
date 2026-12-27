@@ -50,6 +50,7 @@ await withChrome(async (open) => {
   await sleep(2500);
   console.log('the graphics card draws:', await page.js("document.querySelector('#campaign canvas.gl-map') !== null"));
   await lesson('Welcome to the front');
+  if (await page.js("document.querySelector('#campaign .tray').checkVisibility()")) throw new Error('The in-tray must stay empty during the lessons');
   await page.press('[data-action=coach-next]');
   await lesson('Look around');
   const { x, y } = await page.js("(() => { const { left, top, width, height } = document.querySelector('#campaign .map').getBoundingClientRect(); return { x: left + width / 2, y: top + height / 2 }; })()");

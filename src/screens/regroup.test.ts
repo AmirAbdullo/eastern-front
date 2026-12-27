@@ -43,6 +43,15 @@ describe('an army that is split', () => {
     expect(splitArmy({ ...state, units }, world, army)).toBeNull();
   });
 
+  it('takes over the plan of the other one when the biggest has none', () => {
+    const [big, small] = [old, added].toSorted((x, y) => members(next, y.id).length - members(next, x.id).length) as [typeof old, typeof old];
+    const target = Object.keys(next.holders).find((id) => next.holders[id] === 'germany')!;
+    const planned = applyOrder(next, world, 'ussr', { type: 'plan', group: small.id, plan: { type: 'line', provinces: [target] } }).state;
+    const { state: whole, into } = mergeArmies(planned, world, 'ussr', [big.id, small.id])!;
+    expect(into).toBe(big.id);
+    expect(own(whole).find(({ id }) => id === into)!.plan).toEqual({ type: 'line', provinces: [target] });
+  });
+
   it('can be put together again', () => {
     const { state: whole, into } = mergeArmies(next, world, 'ussr', [old.id, added.id])!;
     expect(own(whole)).toHaveLength(own(state).length);

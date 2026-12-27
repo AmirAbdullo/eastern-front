@@ -63,15 +63,25 @@ export function splitArmy(state: CampaignState, world: World, { id, side, front,
   const group = next.units.find((unit) => unit.id === leaving[0]!.id)!.group!;
   if (half.length > 0) next = tryOrder(next, world, side, { type: 'front', group, provinces: half });
   if (plan) next = tryOrder(next, world, side, { type: 'plan', group, plan });
+  // The old one looks for its way anew, because its arrow may have started where the new one stands now.
+  if (plan && running) for (const again of [false, true]) next = tryOrder(next, world, side, { type: 'manage', group: id, stance, recruits, running: again });
   return tryOrder(next, world, side, { type: 'manage', group, stance, recruits, ...(plan ? { running } : {}) });
 }
 
-/** Puts several armies into the biggest of them. */
+/** Puts several armies into the biggest of them. If that one has no plan, it takes over the one of the biggest that has. */
 export function mergeArmies(state: CampaignState, world: World, side: string, ids: readonly string[]): { state: CampaignState; into: string } | null {
   const [into, ...others] = ids.toSorted((a, b) => membersOf(state, b).length - membersOf(state, a).length);
   const units = others.flatMap((id) => membersOf(state, id));
   if (into === undefined || units.length === 0) return null;
-  return { state: stateAfter(state, world, side, { type: 'assign', unitIds: units.map(({ id }) => id), group: into }), into };
+  const armies = [into, ...others].map((id) => state.groups.find((group) => group.id === id)!);
+  let next = stateAfter(state, world, side, { type: 'assign', unitIds: units.map(({ id }) => id), group: into });
+  const heir = armies[0]!.plan ? undefined : armies.find(({ plan }) => plan !== null);
+  if (heir) {
+    const { stance, recruits } = armies[0]!;
+    next = tryOrder(next, world, side, { type: 'plan', group: into, plan: heir.plan! });
+    next = tryOrder(next, world, side, { type: 'manage', group: into, stance, recruits, running: heir.running });
+  }
+  return { state: next, into };
 }
 
 export interface Tidied {

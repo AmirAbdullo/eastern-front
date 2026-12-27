@@ -73,7 +73,9 @@ export function createDeck(host: HTMLElement, actions: DeckActions): Deck {
     const room = rack.clientWidth;
     if (columns === 0 || room === 0) return;
     const seen = Math.min(columns, Math.max(Math.floor((room + gap) / (NARROW * rem + gap)), 1));
-    const wide = Math.min((room - gap * (seen - 1)) / seen, WIDE * rem);
+    const share = (room - gap * (seen - 1)) / seen;
+    // Where more cards follow, no part of the next one may peek in.
+    const wide = columns > seen ? share : Math.min(share, WIDE * rem);
     rack.style.setProperty('--wide', `${Math.floor(wide)}px`);
     rack.classList.toggle('roomy', wide >= ROOMY * rem);
   }
@@ -176,7 +178,7 @@ export function createDeck(host: HTMLElement, actions: DeckActions): Deck {
       one.show(card, view);
       if (row.children[i] !== one.node) row.insertBefore(one.node, row.children[i] ?? null);
     });
-    if (active !== undefined && !row.contains(document.activeElement)) row.querySelector<HTMLElement>('.card')?.focus({ preventScroll: true });
+    if (active !== undefined && !row.contains(document.activeElement)) (known.get(active)?.node ?? row.querySelector<HTMLElement>('.card'))?.focus({ preventScroll: true });
   }
 
   function orderButton(id: 'reorganize' | 'split' | 'merge', click: () => void): HTMLButtonElement {
@@ -202,6 +204,7 @@ export function createDeck(host: HTMLElement, actions: DeckActions): Deck {
     update(view) {
       now = view;
       const { world, state, player, group, chosen } = view;
+      const active = hand.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
       if (rackState !== state) {
         rackState = state;
         const before = rack.childElementCount;
@@ -220,7 +223,13 @@ export function createDeck(host: HTMLElement, actions: DeckActions): Deck {
       // Below two units there is nothing to cut.
       split.disabled = (first?.all ?? 0) < 2;
       merge.hidden = armies.length < 2;
-      orders.hidden = armies.length === 0;
+      // No orders while a battle is fought by hand, or after the end
+      orders.hidden = armies.length === 0 || state.hexBattle !== null || state.winner !== null;
+      // What had the keyboard may be gone now.
+      if (active && active.closest('[hidden]')) {
+        const next = hand.hidden ? (racked.get(active.dataset.card ?? '')?.node ?? rack.querySelector<HTMLElement>('.card')) : orders.hidden || split.hidden ? cards.querySelector<HTMLElement>('.card') : split;
+        next?.focus({ preventScroll: true });
+      }
       const lit = new Set(picked.map(({ key }) => key));
       for (const [key, { node }] of racked) node.setAttribute('aria-pressed', String(lit.has(key)));
     },

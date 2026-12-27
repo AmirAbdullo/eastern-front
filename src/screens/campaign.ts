@@ -453,6 +453,8 @@ function addUnits(units: readonly CampaignUnit[]): void {
 
 /** The campaign that the cockpit shows. The mouse on the map asks for a new picture all the time, and changes nothing here. */
 let cockpitOf: CampaignState | null = null;
+/** Which campaign this is, counted since the page was loaded. A question that was asked in an earlier one has no answer in this one. */
+let opened = 0;
 
 function refreshCockpit(): void {
   if (cockpitOf === campaign) return;
@@ -677,6 +679,9 @@ export async function startTutorial(): Promise<void> {
       location.hash = 'title';
     },
   });
+  // The in-tray was filled before the first lesson, and stays empty from now on.
+  cockpitOf = null;
+  refresh();
   count('tutorial_start', {});
   location.hash = 'campaign';
 }
@@ -1057,7 +1062,8 @@ function foesAfter(next: Order): string[] {
 
 /** War cannot be taken back, so the player first sees with whom it would be. */
 async function declareWar(on: string): Promise<void> {
-  if (player === null) return;
+  if (player === null || campaign.winner !== null || campaign.hexBattle !== null) return;
+  const from = opened;
   const foes = foesAfter({ type: 'declare', on });
   const answer = await ask(document.querySelector<HTMLDialogElement>('#campaign-question')!, {
     title: t('declare.title', { side: named(on) }),
@@ -1066,7 +1072,7 @@ async function declareWar(on: string): Promise<void> {
     dismiss: 'peace',
     grave: 'war',
   });
-  if (answer !== 'war') return;
+  if (answer !== 'war' || opened !== from) return;
   tell(order({ type: 'declare', on }));
   // The news should not wait until time runs again.
   refresh();
@@ -1074,7 +1080,8 @@ async function declareWar(on: string): Promise<void> {
 
 /** The wars of a faction come with it. */
 async function joinFaction(faction: string): Promise<void> {
-  if (player === null || joinProblem(campaign, world, player, faction) !== null) return;
+  if (player === null || campaign.winner !== null || campaign.hexBattle !== null || joinProblem(campaign, world, player, faction) !== null) return;
+  const from = opened;
   const foes = foesAfter({ type: 'join', faction });
   if (foes.length > 0) {
     const answer = await ask(document.querySelector<HTMLDialogElement>('#campaign-question')!, {
@@ -1084,7 +1091,7 @@ async function joinFaction(faction: string): Promise<void> {
       dismiss: 'out',
       grave: 'in',
     });
-    if (answer !== 'in') return;
+    if (answer !== 'in' || opened !== from) return;
   }
   tell(order({ type: 'join', faction }));
   // The news should not wait until time runs again.
@@ -1200,6 +1207,7 @@ export async function loadCampaign(next: SavedCampaign): Promise<void> {
 function open(next: Pick<SavedCampaign, 'campaign'> & { readonly player: string | null }): void {
   dropMatch();
   stopLessons();
+  opened++;
   ({ campaign, player } = next);
   world = worldOf(campaign.scenarioId);
   useFlagsOf(world.scenario.startDate);

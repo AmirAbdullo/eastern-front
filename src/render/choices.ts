@@ -31,9 +31,7 @@ export type Choice = { readonly key: string } & (
 const BIG = 8;
 /** A battle that goes better than this, in percent, needs nobody. */
 const SAFE = 75;
-/** Most battles that ask at once. */
-const MOST_BATTLES = 2;
-
+/** All that qualify, the biggest first. How many of them ask at once is up to the tray, which knows what was put away. */
 function battles(state: CampaignState, world: World, side: string): Choice[] {
   return Object.keys(state.battles).flatMap((province) => {
     if (!canFight(state, world, side, province)) return [];
@@ -46,7 +44,7 @@ function battles(state: CampaignState, world: World, side: string): Choice[] {
     const { since } = state.battles[province]!;
     const lean = leanPercent(attacks ? balance : 1 - balance);
     return lean > SAFE ? [] : [{ kind: 'battle' as const, key: `battle ${province} ${since}`, province, units, lean }];
-  }).toSorted((a, b) => b.units - a.units).slice(0, MOST_BATTLES);
+  }).toSorted((a, b) => b.units - a.units);
 }
 
 /** The most pressing one first. A key says what a choice is about: put away, it stays away until its key is another one. */
