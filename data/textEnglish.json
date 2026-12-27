@@ -1845,6 +1845,8 @@
   "tray.units.one": "1 unit has no orders",
   "tray.units.other": "{count} units have no orders",
   "tray.units.text": "Give them an army or a place to go.",
+  "tray.units.unled": "Your staff can line them up along the front.",
+  "tray.units.setUp": "Set up",
   "tray.units.answer": "Pick",
   "join.title": "Join the {faction}?",
   "join.text": "You would be at war with {sides}. There is no way back to peace.",

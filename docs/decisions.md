@@ -367,6 +367,17 @@ How it works and how to change it is in [sound.md](sound.md). Why it is so:
 - **On automatic, a guard only ever makes the map plainer** (`src/render/guard.ts`). What a finer picture costs, only trying it would tell, and a map that goes back and forth is worse than one that is a little less sharp. The next visit starts fresh. A preset that the player picked is never changed for being slow, they only hear about it once.
 - **Motion can be set for this game alone.** Some people switch animations off for all of Windows, but want to see the sea move here, or the other way around.
 
+## The cockpit
+
+How it looks is in [STYLE.md](../STYLE.md#part-2-the-cockpit). `node scripts/look/cockpit.mjs <url> <folder>` clicks through it, and `scripts/look/sizes.mjs` looks whether it fits in windows of nine sizes.
+
+- **No gauge without a fact.** The rules of the game were not changed for the cockpit, so it only shows what they know. Politics is counted in focuses, because there are no political points. Resources are a flow, because nothing is stored. Manpower is counted in units.
+- **Lamps are always in the same places,** dark when all is well. Their limits (`src/render/alarms.ts`) are where something can be done: an army under 40% organization, a defense under 43%, a town with victory points and an enemy next door on land. A lamp that is on most of the time would be overlooked.
+- **The in-tray only asks what the player alone can answer** (`src/render/choices.ts`). What the staff does by itself is not in it. A slip that was put away stays away until it is about something else.
+- **News waits:** three at a time, at most twelve behind them, war and losses first. The more wait, the shorter each one stays. The dispatches keep all of them.
+- **The buttons on the army cards give the usual orders** (`src/screens/regroup.ts`), several at once. Nothing there can do what the player could not do by hand.
+- **Officers are nobody.** Family names that are common in their country, and faces from a random number. They change nothing in the game.
+
 ## Limits for now, on purpose
 
 - There is one campaign at a time in the browser. More than one means saving to files.

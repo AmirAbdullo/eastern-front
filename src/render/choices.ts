@@ -23,7 +23,8 @@ export type Choice = { readonly key: string } & (
   /** An army has a plan and waits for the word. */
   | { readonly kind: 'plan'; readonly group: string }
   | { readonly kind: 'factories'; readonly count: number }
-  | { readonly kind: 'units'; readonly count: number }
+  /** `led` is false while the country has no armies at all, so the staff could set them up. */
+  | { readonly kind: 'units'; readonly count: number; readonly led: boolean }
 );
 
 /** A battle with fewer units than this is left to the generals, unless it is about a city. */
@@ -56,6 +57,7 @@ export function choicesOf(state: CampaignState, world: World, side: string): Cho
   const open = current === null && !staff.focuses ? Object.keys(treeOf(world, side)).filter((id) => focusStatus(state, world, side, id) === 'open').length : 0;
   const factions = world.scenario.ideologies ? [...new Set(Object.values(state.factions))] : [];
   const idle = idleFactories(state, world, side);
+  const led = state.groups.some((group) => group.side === side);
   const loose = [...looseUnits(state, world, side).values()].reduce((sum, { length }) => sum + length, 0);
   return [
     ...(open > 0 ? [{ kind: 'focus' as const, key: `focus ${done.length}`, open, done: done.at(-1) ?? null }] : []),
@@ -64,6 +66,6 @@ export function choicesOf(state: CampaignState, world: World, side: string): Cho
       .map(({ id, plan }) => ({ kind: 'plan' as const, key: `plan ${id} ${plan!.type} ${plan!.provinces.at(-1)}`, group: id })),
     ...battles(state, world, side),
     ...(idle > 0 && !staff.lines ? [{ kind: 'factories' as const, key: 'factories', count: idle }] : []),
-    ...(loose > 0 ? [{ kind: 'units' as const, key: 'units', count: loose }] : []),
+    ...(loose > 0 ? [{ kind: 'units' as const, key: `units ${led}`, count: loose, led }] : []),
   ];
 }

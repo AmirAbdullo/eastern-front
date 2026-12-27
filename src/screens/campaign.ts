@@ -162,11 +162,7 @@ const panel = createCampaignPanel(screen, campaignRules, {
     refresh();
   },
   selectGroup: pickGroup,
-  organize() {
-    order({ type: 'organize' });
-    const armies = campaign.groups.filter(({ side }) => side === player).length;
-    panel.announce(t(armies === 1 ? 'group.organized.one' : 'group.organized.other', { count: armies }));
-  },
+  organize: setUpArmies,
   assign(group) {
     const units = chosen();
     if (units.length === 0) return;
@@ -247,6 +243,13 @@ const focuses = createFocusBoard(document.querySelector<HTMLDialogElement>('#foc
   },
   setStaff: (on) => order({ type: 'staff', focuses: on }),
 });
+
+/** The staff shares out everybody along the front. */
+function setUpArmies(): void {
+  order({ type: 'organize' });
+  const armies = campaign.groups.filter(({ side }) => side === player).length;
+  panel.announce(t(armies === 1 ? 'group.organized.one' : 'group.organized.other', { count: armies }));
+}
 
 function openProduction(): void {
   if (player === null) return;
@@ -329,8 +332,10 @@ function slipFor(choice: Choice): Slip {
     case 'plan':
       return slip(t('tray.plan', { army: groupName(campaign.groups.find(({ id }) => id === choice.group)!) }), t('tray.plan.text'));
     case 'factories':
-    case 'units':
-      return slip(t(`tray.${choice.kind}.${choice.count === 1 ? 'one' : 'other'}`, { count: choice.count }), t(`tray.${choice.kind}.text`));
+    case 'units': {
+      const one = slip(t(`tray.${choice.kind}.${choice.count === 1 ? 'one' : 'other'}`, { count: choice.count }), t(`tray.${choice.kind}.text`));
+      return choice.kind === 'units' && !choice.led ? { ...one, text: t('tray.units.unled'), answer: t('tray.units.setUp') } : one;
+    }
   }
 }
 
@@ -355,6 +360,10 @@ function decide(choice: Choice): void {
       openProduction();
       break;
     case 'units':
+      if (!choice.led) {
+        setUpArmies();
+        break;
+      }
       followAlarm(alarmsNow().find(({ id }) => id === 'units')!);
   }
 }
