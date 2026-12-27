@@ -30,14 +30,18 @@ export function wayOf(shapes: Pick<WorldShapes, 'around' | 'width'> & { readonly
   return [way, way.map((at) => ({ x: at.x + back, y: at.y }))];
 }
 
+/** Milliseconds until somebody looks again which lanes are in use. */
+const AGAIN = 700;
+
 export interface Convoys {
   readonly container: Container;
-  update(scene: WorldScene): void;
+  update(scene: WorldScene, now: number): void;
 }
 
 export function createConvoys(spot: Spot, shapes: WorldShapes): Convoys {
   const container = new Container();
   let known: readonly Convoy[] = [];
+  let asked = -Infinity;
   let strokes: { readonly stroke: Stroke; readonly alpha: number; readonly dashed: boolean }[] = [];
 
   function draw(convoys: readonly Convoy[]): void {
@@ -61,14 +65,17 @@ export function createConvoys(spot: Spot, shapes: WorldShapes): Convoys {
 
   return {
     container,
-    update(scene) {
+    update(scene, now) {
       const { state, world, camera: { scale }, mode = 'political', fire } = scene;
       const shown = markShare('convoy', mode, scale);
       container.visible = shown > 0;
       if (shown === 0) return;
-      const convoys = convoysOf(state, world, shapes);
-      if (convoys !== known) draw(convoys);
-      known = convoys;
+      // While the clock runs, units go somewhere all the time.
+      if (fire == null || now - asked > AGAIN) {
+        const convoys = convoysOf(state, world, shapes);
+        if (convoys !== known) draw(convoys);
+        [known, asked] = [convoys, now];
+      }
       const strong = isMain('convoy', mode);
       // Nobody sails while the clock stands still.
       const speed = fire == null ? 0 : SPEED;

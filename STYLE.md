@@ -205,10 +205,12 @@ A number, a lamp or a mark is only there if the rules know it. **Nothing is made
 
 ## Marks on the map
 
-- **Victory star:** brass, on the town, in three sizes for its points. **Port:** an anchor. **Air base:** a plane on a round plate, with the number of wings. **Fortress:** one to three square pips. All in ink and brass, all smaller than a counter, and gone when the map is so far away that they would be noise.
+- **Victory star:** brass, on the town, in three sizes for its points. **Port:** an anchor. **Air base:** a plane on a round plate, with the number of wings. **Fortress:** one to three square pips. All in ink and brass, all smaller than a counter, and gone when the map is so far away that they would be noise. A fortress that helps nobody, because an enemy of its country holds it, is a dim shadow of itself.
+- **Whose sea it is:** a ship on a small plate near the name of the sea, with the flag of whoever has the most ports around it. When an enemy has ports there too, his flag is beside it and the rim is red. The rules have no fleets, so the plate never counts any.
+- **Room:** marks come last. They keep clear of counters, names and each other, and one that finds no room waits until the map is closer. A map mode brings its own marks out from farther away and leaves out what has nothing to do with it.
 - **Convoys** are dashes that move along the lane, in the color of their side. They stand still with reduced motion.
 - **Counter:** enamel plate with flag, sign of the kind there is most of, number of brigades, veteran pips, strength and organization. Close up all of it, farther away less of it: first the pips go, then the organization, then the sign.
-- **Banner of an army:** when the map is far enough away, the counters of an army gather under one standard with its number, its size and its color.
+- **Banner of an army:** when the map is far enough away, the counters of an army gather under one standard with its number, its size and its color. It stands where most of them are. A picked army has a rim in pencil yellow, and units that are picked one by one stay on the map as counters.
 
 ## The edge
 
@@ -266,7 +268,7 @@ On the map of the **campaign**, the land matters more, so an army hides as littl
 
 - **Models** stand on the land itself, their feet exactly where the army is, with a soft shadow to the lower right. They are painted as large as they show, so they are sharp at every zoom.
 - **Pane:** under them lies the color of the side, a quarter opaque, with a bright rim. Up close it goes away, and the land carries the models.
-- **Sign:** a small enamel plate in front of them, with flag, number and bars. It is above all models, also those of others, and 15% smaller up close.
+- **Sign:** a small enamel plate in front of them, with flag, kind, number, pips and bars. It is above all models, also those of others, and 15% smaller up close.
 - **Formations:** up close an army is 1, 3, 5, 7 or 9 models for 1, 2-4, 5-9, 10-16 and more units, of the kinds that it has. Tanks stand in front, guns behind.
 - **Picked:** a yellow ring around all of its models, and a yellow rim on its sign.
 - **Crowded:** counters make room for each other, by .6 of their width at most, and the small ones more than the large ones. They glide there in 140 ms, or are there at once with reduced motion.
@@ -274,7 +276,7 @@ On the map of the **campaign**, the land matters more, so an army hides as littl
 For both:
 
 - **Strength bar:** green above 60%, yellow above 30%, then red. Its length says the same without color. Below it a thin pale bar shows organization, on the map of the campaign and only from close up.
-- **Air wings** of an army are a small plane over its shoulder.
+- **Air wings** of an army are the plate of an air base over its shoulder, and up close a small plane beside it.
 - **Done for this turn:** a gray wash over model and base, never see-through.
 - **From far away:** the largest armies as a small model with only the bar, all others as dots. From very far, only dots.
 

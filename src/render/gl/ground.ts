@@ -377,11 +377,11 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
     surface,
     drawing,
     glow,
-    update(scene, { renderer, timing, area, pixel, graphics, sky }) {
+    update(scene, { renderer, timing, area, pixel, graphics, sky, now: time }) {
       const { state, camera: { scale }, player, focus, selected } = scene;
       const now = [state.holders, state.owners, state.homes, state.wars, player];
       if (!lanes) drawLanes(scene);
-      convoys.update(scene);
+      convoys.update(scene, time);
       const changed = known === null || now.some((part, i) => part !== known!.politics[i]);
       if (changed) politics(scene);
       const [ordered, pointed] = [changed || known!.groups !== state.groups, changed || known!.focus !== focus || known!.selected !== selected];

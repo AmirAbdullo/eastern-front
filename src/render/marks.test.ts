@@ -4,7 +4,7 @@ import type { CampaignState } from '../core/campaign/types';
 import { areEnemies, areFriends, createCampaign } from '../core/campaign/world';
 import { shapesOf } from '../screens/shapes';
 import { worldOf } from '../screens/worlds';
-import { FLAT, type Rect } from './camera';
+import { FLAT, toScreen, type Rect } from './camera';
 import { wayOf } from './gl/convoys';
 import { meet } from './layer';
 import { marksIn } from './markPlaces';
@@ -131,6 +131,10 @@ describe('room for marks', () => {
     expect([...placeMarks([wish('a', 0)], [wall], new Map())]).toEqual([['a', 1]]);
   });
 
+  it('may ask for more than that, such as water', () => {
+    expect([...placeMarks([{ ...wish('a', 0), fits: ({ x }) => x > 10 }, { ...wish('b', 0), fits: () => false }], [], new Map())]).toEqual([['a', 1]]);
+  });
+
   it('stays the same while it is free', () => {
     expect(placeMarks([wish('a', 0)], [], new Map([['a', 1]])).get('a')).toBe(1);
     expect(placeMarks([wish('a', 20)], [wall], new Map([['a', 5]])).get('a')).toBe(0);
@@ -144,7 +148,10 @@ describe('room for marks', () => {
       const taken: Rect[] = [{ x: 600, y: 300, width: 300, height: 200 }];
       const { marks, places } = marksIn(scene, taken, new Map());
       expect(marks).toHaveLength(places.size);
-      for (const { x, y } of marks) expect(meet(taken[0]!, { x: x - 1, y: y - 1, width: 2, height: 2 })).toBe(false);
+      for (const { at, dx, dy } of marks) {
+        const { x, y } = toScreen(camera, at);
+        expect(meet(taken[0]!, { x: x + dx - 1, y: y + dy - 1, width: 2, height: 2 })).toBe(false);
+      }
       expect(marksIn(scene, taken, places).places).toEqual(places);
       if (scale === 0.9) expect(new Set(marks.map(({ kind }) => kind)).has('fort')).toBe(mode === 'political' || mode === 'terrain');
     }

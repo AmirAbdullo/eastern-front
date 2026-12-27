@@ -39,6 +39,18 @@ export const veteransOf = (state: Pick<CampaignState, 'tick'>, world: World, sid
 export const isManned = (state: CampaignState, world: World, province: string): boolean =>
   areFriends(state, homeOf(state, world, province), state.holders[province]!);
 
+const fortresses = new WeakMap<WorldShapes, readonly { readonly id: string; readonly town: Point; readonly pips: number }[]>();
+
+/** All fortresses of a map, the greatest first. They never change. */
+export function fortsOf({ scenario: { provinces } }: World, shapes: WorldShapes): readonly { readonly id: string; readonly town: Point; readonly pips: number }[] {
+  let found = fortresses.get(shapes);
+  if (!found) {
+    found = [...shapes.provinces].map(([id, { town }]) => ({ id, town, pips: fortPips(provinces[id]?.fort) })).filter(({ pips }) => pips > 0).toSorted((a, b) => b.pips - a.pips);
+    fortresses.set(shapes, found);
+  }
+  return found;
+}
+
 const spotKey = ({ x, y }: Point): string => `${Math.round(x)} ${Math.round(y)}`;
 const starred = new WeakMap<WorldShapes, (at: Point) => StarSize>();
 
@@ -350,6 +362,8 @@ export interface Wish {
   readonly spots: readonly Point[];
   readonly width: number;
   readonly height: number;
+  /** What else a place has to be, such as on the water. Asked last, because it takes longest. */
+  readonly fits?: (spot: Point) => boolean;
 }
 
 /**
@@ -359,12 +373,12 @@ export interface Wish {
 export function placeMarks(wishes: readonly Wish[], taken: readonly Rect[], before: ReadonlyMap<string, number>): Map<string, number> {
   const placed = new Map<string, number>();
   const boxes: Rect[] = [];
-  for (const { key, spots, width, height } of wishes) {
+  for (const { key, spots, width, height, fits } of wishes) {
     const boxAt = (at: Point): Rect => ({ x: at.x - width / 2, y: at.y - height / 2, width, height });
     const isFree = (at: Point | undefined): boolean => {
       if (!at) return false;
       const box = boxAt(at);
-      return !taken.some((other) => meet(other, box)) && !boxes.some((other) => meet(other, box));
+      return !taken.some((other) => meet(other, box)) && !boxes.some((other) => meet(other, box)) && (!fits || fits(at));
     };
     const last = before.get(key);
     const chosen = last !== undefined && isFree(spots[last]) ? last : spots.findIndex(isFree);

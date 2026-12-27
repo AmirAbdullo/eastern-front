@@ -1,7 +1,7 @@
 import type { Point } from '../core/hex';
 import { toScreen, type Rect } from './camera';
 import { drawBase, drawFort, drawPort, drawShip, MARKS } from './markSigns';
-import { fortPips, isAtSea, isMain, isManned, markShare, placeMarks, presenceOf, watersOf, type MarkKind, type Wish } from './marks';
+import { fortsOf, isAtSea, isMain, isManned, markShare, placeMarks, presenceOf, watersOf, type MarkKind, type Wish } from './marks';
 import { FAR } from './overview';
 import { gather } from './stands';
 import type { WorldScene } from './worldView';
@@ -17,9 +17,11 @@ export interface PlacedMark {
   /** Its picture. The same text is the same picture. */
   readonly look: string;
   readonly paint: (ctx: CanvasRenderingContext2D) => void;
-  /** Its middle on the screen, and how much of it shows. */
-  readonly x: number;
-  readonly y: number;
+  /** What it belongs to on the map, and how far its middle is from there on the screen. */
+  readonly at: Point;
+  readonly dx: number;
+  readonly dy: number;
+  /** How much of it shows. */
   readonly alpha: number;
 }
 
@@ -40,6 +42,8 @@ const ASTRAY = 48;
 export type Places = ReadonlyMap<string, number>;
 
 interface Wanted extends Wish {
+  readonly at: Point;
+  readonly offsets: Offsets;
   readonly kind: MarkKind;
   readonly look: string;
   readonly paint: (ctx: CanvasRenderingContext2D) => void;
@@ -49,7 +53,6 @@ interface Wanted extends Wish {
 export function marksIn(scene: WorldScene, taken: readonly Rect[], before: Places): { readonly marks: readonly PlacedMark[]; readonly places: Places } {
   const { state, world, shapes, camera, view, mode = 'political' } = scene;
   const { scale } = camera;
-  const { provinces } = world.scenario;
   const shareFor = (kind: MarkKind): number => markShare(kind, mode, scale);
   const wanted: Wanted[] = [];
   const want = (kind: MarkKind, key: string, at: Point, look: string, paint: Wanted['paint'], size: readonly [number, number], offsets: Offsets, isWet = false): void => {
@@ -57,9 +60,9 @@ export function marksIn(scene: WorldScene, taken: readonly Rect[], before: Place
     if (x < -60 || y < -60 || x > view.width + 60 || y > view.height + 60) return;
     /** All of it is on the water, and not only its middle. A port may touch the coast. */
     const ends = kind === 'port' ? [0] : [0, -size[0] / 2, size[0] / 2];
-    const isWater = ([dx, dy]: Offsets[number]): boolean => ends.every((end) => isAtSea(shapes, { x: at.x + (dx + end) / scale, y: at.y + dy / scale }));
-    const spots = (isWet ? offsets.filter(isWater) : offsets).map(([dx, dy]) => ({ x: x + dx, y: y + dy }));
-    wanted.push({ kind, key: `${kind} ${key}`, spots, width: size[0], height: size[1], look, paint });
+    const fits = (spot: Point): boolean => ends.every((end) => isAtSea(shapes, { x: at.x + (spot.x - x + end) / scale, y: at.y + (spot.y - y) / scale }));
+    const spots = offsets.map(([dx, dy]) => ({ x: x + dx, y: y + dy }));
+    wanted.push({ kind, key: `${kind} ${key}`, at, offsets, spots, width: size[0], height: size[1], look, paint, ...(isWet && { fits }) });
   };
 
   // What the mode is about comes first, and then the few before the many.
@@ -79,11 +82,7 @@ export function marksIn(scene: WorldScene, taken: readonly Rect[], before: Place
   }
   if (shareFor('fort') > 0) {
     const near = BY_TOWN.filter(([x, y], i) => i < 4 || Math.hypot(x, y) / scale < ASTRAY);
-    const forts = [...shapes.provinces].flatMap(([id, { town }]) => {
-      const pips = fortPips(provinces[id]?.fort);
-      return pips > 0 ? [{ id, town, pips }] : [];
-    });
-    for (const { id, town, pips } of forts.toSorted((a, b) => b.pips - a.pips)) {
+    for (const { id, town, pips } of fortsOf(world, shapes)) {
       const manned = isManned(state, world, id);
       want('fort', id, town, `fort ${pips} ${manned}`, (ctx) => drawFort(ctx, pips, manned), [MARKS.fort[0] - (3 - pips) * 4, MARKS.fort[1]], near);
     }
@@ -91,9 +90,11 @@ export function marksIn(scene: WorldScene, taken: readonly Rect[], before: Place
   if (shareFor('port') > 0) for (const { province, at } of watersOf(world, shapes).ports) want('port', province, at, 'port', drawPort, MARKS.port, BY_COAST, true);
 
   const places = placeMarks(wanted, taken, before);
-  const marks = wanted.flatMap(({ key, kind, look, paint, spots }): PlacedMark[] => {
+  const marks = wanted.flatMap(({ key, kind, look, paint, at, offsets }): PlacedMark[] => {
     const place = places.get(key);
-    return place === undefined ? [] : [{ key, kind, look, paint, ...spots[place]!, alpha: shareFor(kind) * (kind === 'ship' && !isMain(kind, mode) ? 0.85 : 1) }];
+    if (place === undefined) return [];
+    const [dx, dy] = offsets[place]!;
+    return [{ key, kind, look, paint, at, dx, dy, alpha: shareFor(kind) * (kind === 'ship' && !isMain(kind, mode) ? 0.85 : 1) }];
   });
   return { marks, places };
 }

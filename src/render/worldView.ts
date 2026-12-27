@@ -530,9 +530,9 @@ function drawMarks(ctx: CanvasRenderingContext2D, scene: WorldScene, taken: read
   const rooms = [...taken, ...marksOn(scene), ...numbers].map(({ x, y, width, height }) => ({ ...toScreen(camera, { x, y }), width: width * scale, height: height * scale }));
   const { marks, places } = marksIn(scene, rooms, lastPlaces.get(shapes) ?? new Map());
   lastPlaces.set(shapes, places);
-  for (const { x, y, alpha, paint } of marks) {
+  for (const { at, dx, dy, alpha, paint } of marks) {
     ctx.save();
-    ctx.translate((x - camera.x) / scale, (y - camera.y) / scale);
+    ctx.translate(at.x + dx / scale, at.y + dy / scale);
     ctx.scale(1 / scale, 1 / scale);
     ctx.globalAlpha = alpha;
     paint(ctx);
