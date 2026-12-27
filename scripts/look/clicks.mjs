@@ -49,10 +49,15 @@ await withChrome(async (open) => {
     const seen = await page.js(boxes);
     const inside = ({ x, y }, box) => x > box.x && y > box.y && x < box.x + box.width && y < box.y + box.height;
     const middle = ({ x, y, width, height }) => ({ x: Math.round(x + width / 2), y: Math.round(y + height / 2) });
-    const result = { found: 0, 'someone else': 0, nobody: 0 };
+    const result = { found: 0, covered: 0, 'someone else': 0, nobody: 0 };
     const wrong = [];
     for (const { parts } of seen) for (const part of parts) {
       const at = middle(part);
+      // Slips and buttons lie on the map, and what is under them cannot be clicked.
+      if (await page.js(`!document.elementFromPoint(${at.x}, ${at.y})?.closest('canvas')`)) {
+        result.covered++;
+        continue;
+      }
       const front = seen.findLast((one) => inside(at, one.parts[0])) ?? seen.findLast((one) => one.parts.some((box) => inside(at, box)));
       await page.cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
       const text = await page.js(tip);
