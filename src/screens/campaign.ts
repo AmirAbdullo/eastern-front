@@ -39,6 +39,9 @@ import { seenFrom, type WorldShapes } from '../render/regionShapes';
 import { standsOf, type Stand } from '../render/stands';
 import { beside } from '../render/camera';
 import { createMapStage } from '../render/mapStage';
+import { keepMode, keptMode, nextMode, type MapMode } from '../render/mapMode';
+import { createMinimap } from '../render/minimap';
+import { createModeButtons } from '../render/modeButtons';
 import { createViewport } from '../render/viewport';
 import { whenOf } from '../render/when';
 import { battleAt, counterAt } from '../render/worldView';
@@ -324,6 +327,29 @@ const viewport = createViewport(
   },
 );
 
+/** What the colors of the land say, on the large map and on the small one. */
+let mode: MapMode = keptMode();
+const showMode = createModeButtons(screen, setMode);
+showMode(mode);
+
+export function setMode(next: MapMode): void {
+  if (next === mode) return;
+  mode = next;
+  keepMode(mode);
+  showMode(mode);
+  panel.announce(t('mapMode.now', { mode: t(`mapMode.${mode}`), text: t(`tooltip.mapMode.${mode}.text`) }));
+  redraw();
+}
+
+const minimap = createMinimap(screen, {
+  lookAt(point, atOnce) {
+    moveByHand();
+    if (atOnce) viewport.jump(point);
+    else viewport.center(point);
+  },
+  redraw,
+});
+
 /** Moves the pieces to where they belong, and remembers where they are seen. */
 const mover = createMover();
 let seenStands: readonly Stand[] = [];
@@ -362,9 +388,11 @@ function redraw(): void {
         hungry: new Set(stands.filter(({ units }) => hungryUnits().has(units[0]!.id)).map(({ key }) => key)),
         balances: balances(),
         fire: clock.paused || reducedMotion() ? null : now,
+        mode,
       },
       now,
     );
+    minimap.update({ state: campaign, world, shapes, player, mode, seen: viewport });
     placeMark();
     // Only now: pieces are found where the last picture shows them.
     if (cameraRests) {
@@ -1156,6 +1184,11 @@ document.addEventListener('keydown', (event) => {
   if (document.querySelector('dialog[open]')) return;
   const { target } = event;
   if (event.key === ' ' && !(target instanceof Element && target.closest('button, a, input'))) togglePause();
+  // Also with the focus on the map, which has no other use for this key.
+  else if (event.key.toLowerCase() === 'v' && !isSteeringKey(event) && !(target instanceof Element && target.closest('input, select, textarea'))) {
+    setMode(nextMode(mode, event.shiftKey ? -1 : 1));
+    play('click');
+  }
   else if (/^[1-9]$/.test(event.key) && Number(event.key) <= clock.speeds) clock.setSpeed(Number(event.key));
   else return;
   event.preventDefault();
