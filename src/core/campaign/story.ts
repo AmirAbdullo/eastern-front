@@ -1,4 +1,5 @@
 import { IllegalActionError } from '../actions';
+import { nextRandom } from '../random';
 import { apply, isMet, matters } from './focus';
 import type {
   CampaignEvent, CampaignState, Consequence, DecisionDef, FocusCondition, FocusEffect, OptionDef, SideStory, World,
@@ -71,7 +72,7 @@ export function drawPaths(world: World, seed: number): Readonly<Record<string, s
       return def.from >= world.scenario.startDate || historyOf(def) === option;
     }));
     const all = open.reduce((sum, [, { weight }]) => sum + weight, 0);
-    let at = (((Math.imul(seed + i * 7919, 2654435761) >>> 0) % 10_007) / 10_007) * all;
+    let at = nextRandom(Math.imul(seed + i * 7919, 2654435761) >>> 0).value * all;
     const found = open.find(([, { weight }]) => (at -= weight) < 0);
     return found ? [[side, found[0]]] : [];
   }));

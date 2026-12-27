@@ -21,10 +21,10 @@
     "winner": null
   },
   "grandCampaign": {
-    "hash": "d59e797e2afb3268",
+    "hash": "9960ce79b018c055",
     "day": "1942-07-27",
-    "units": 398,
-    "battles": 5,
+    "units": 425,
+    "battles": 8,
     "winner": null
   },
   "barbarossa": {
@@ -35,11 +35,11 @@
     "winner": null
   },
   "overlord": {
-    "hash": "2e18fcd97889bb8b",
-    "day": "1945-05-08",
-    "units": 264,
-    "battles": 1,
-    "winner": "germany"
+    "hash": "653cc1a75dc748b9",
+    "day": "1944-10-18",
+    "units": 235,
+    "battles": 6,
+    "winner": "allies"
   },
   "rostov": {
     "hash": "5b992ef79c92de65",

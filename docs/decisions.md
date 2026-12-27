@@ -199,39 +199,55 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 
 ### Balance of the three campaigns in Europe
 
-The AI on all sides: 80 campaigns of each of the first two, 40 of the third.
+The winners of history should win 60 to 75% of the games that the computer plays alone. Measured in December 2026, after battle control, pockets and the new focuses:
 
-| Campaign | Won by | Ends (middle) |
-|---|---|---|
-| Eastern Front, 1941 | Germany 46%, USSR 54% | June 1942 |
-| Western Front, 1944 | Allies 51%, Germany 49% | May 1945 |
-| Grand Campaign, 1941 | Germany 48%, USSR and Allies 52% | Nov 1942 |
+| Campaign | Games | Won by | Ends (middle) |
+|---|---|---|---|
+| Eastern Front, 1941 | 60 | USSR 65%, Germany 35% | July 1942 |
+| Western Front, 1944 | 40 | Allies 67.5%, Germany 32.5% | March 1945 |
+| Grand Campaign, 1941 | 40 | USSR and Allies 67.5%, Germany 32.5% | Sept 1942 |
+
+The day until which one side is `surprised` was enough to get there on the last two.
 
 ### Balance of the world
 
-- **The aim is that history rhymes,** not that both sides win equally often. With the AI on all sides, the Allies won every one of the 18 games below. Only a person changes that.
-- **`skill` in the scenario is the main lever:** how well a country's troops fight, with dates. The German army starts ahead and loses its lead, the Red Army learns from 1941 on, Japan peaks in 1942. The side panel shows the number for each country.
-- **`node scripts/run-milestones.mjs world1939 8`** plays games side by side and prints when each big event happened next to the real date. It takes numbers to try, like `run-tune.mjs`.
-- Fortifying the Japanese home islands stopped the early landings there, but most games then never ended. A stronger Japan until 1943 works better.
+The same aim. 16 games each, with the computer on all sides:
 
-Dates with provinces, in 4 games from 1936 and 7 each from 1939 and 1941 (the middle one and the range, or how often):
+| Start | Allies or USSR | Axis |
+|---|---|---|
+| 1936, as in history | 69% | 31% |
+| 1936, off the path of history | 69% | 31% |
+| 1939 | 75% | 25% |
+| 1941 | 62.5% | 37.5% |
+
+16 games are not many: each of these numbers can be off by about 12 points. All 64 together give 69% and 31%.
+
+- **`skill` in the scenario is the main lever:** how well a country's troops fight, with dates. The German army starts ahead and loses its lead, the Red Army learns from 1941 on, Japan peaks in 1942. The side panel shows the number for each country. Each start has numbers of its own for Germany and the USSR, because the armies that meet in June 1941 are not the same.
+- **What is changed after December 1941 leaves the history tests alone.** They end before that.
+- **The war in the east snowballs.** One or two hundredths in the winter of 1941 decide whether Moscow falls in none or in half of the games. So change those numbers in small steps, and play at least 8 games after each.
+- **The other ways of Germany have a clock** instead of worse troops: see `strategy`, `pact` and `barbarossa` in `data/decisions/germany.ts`. In 8 games each while tuning, *Britain first* won 4 and *the east first* 2.
+- **`node scripts/run-milestones.mjs world1939 8`** plays games side by side and prints when each big event happened next to the real date. It takes numbers to try, like `run-tune.mjs`.
+
+When things happen, in 16 games from each start (the middle one of those where it happened, the range, and how often):
 
 | Event | Really | From 1936 | From 1939 | From 1941 |
 |---|---|---|---|---|
-| Japan attacks China | July 1937 | Aug 1937, always | | |
-| Austria joins Germany | March 1938 | March 1938, always | | |
-| Germany attacks Poland | Sept 1939 | Sept 1939, always | at the start | |
-| Poland falls | Oct 1939 | Sept 1939, once Oct | Dec 1939 (Oct 1939 to Feb 1940) | |
-| France falls | June 1940 | Dec 1940 to Feb 1941 | Aug 1940 (April to Dec 1940) | |
-| Germany attacks the USSR | June 1941 | June 1941, always | June 1941, always | at the start |
-| Kiev is taken | Sept 1941 | Aug and Oct 1941, in 2 of 4 | Nov 1941, in 4 of 7 | Sept 1941, in 5 of 7 |
-| Japan attacks the USA | Dec 1941 | Dec 1941, always | Dec 1941, always | Dec 1941, always |
-| Italy falls | Sept 1943 | April 1942 to Feb 1944 | July 1943 (Jan 1943 to April 1944) | Feb 1943 (Oct 1942 to Jan 1944) |
-| Paris is freed | Aug 1944 | May 1942 to June 1943 | July 1943, in 5 of 7 | Dec 1942, in 3 of 7 |
-| Germany gives up | May 1945 | March 1943 to May 1944 | Jan 1944 (Sept 1943 to Aug 1944) | July 1943 (May 1943 to April 1944) |
-| The war ends | Aug 1945 | Jan to Aug 1945 | May 1945 (Aug 1944 to the limit in 1948) | Aug 1944 (July 1944 to Feb 1947) |
+| Japan attacks China | 1937-07 | 1937-07, always | | |
+| Austria joins Germany | 1938-03 | 1938-03, always | | |
+| Germany attacks Poland | 1939-09 | 1939-09, always | | |
+| Poland falls | 1939-10 | 1939-09 (1939-09 to 1939-10), always | 1939-10 (1939-10 to 1940-02), always | |
+| France falls | 1940-06 | 1940-12 (1940-03 to 1941-01), always | 1940-06 (1940-03 to 1940-11), always | |
+| Germany attacks USSR | 1941-06 | 1941-06, always | 1941-06, always | |
+| Kiev taken | 1941-09 | 1941-11 (1941-08 to 1943-07), 13 of 16 | 1941-10 (1941-09 to 1942-01), 14 of 16 | 1941-11 (1941-09 to 1942-07), 12 of 16 |
+| Japan attacks USA | 1941-12 | 1941-12, always | 1941-12, always | 1941-12, always |
+| Italy falls | 1943-09 | 1945-09 (1943-02 to 1947-04), 10 of 16 | 1945-03 (1944-06 to 1946-06), 12 of 16 | 1943-11 (1942-12 to 1947-01), 10 of 16 |
+| Paris freed | 1944-08 | 1945-11 (1944-05 to 1946-08), 6 of 16 | 1945-04 (1944-02 to 1946-10), 9 of 16 | 1943-12 (1942-08 to 1947-08), 8 of 16 |
+| Germany falls | 1945-05 | 1946-02 (1945-03 to 1946-07), 8 of 16 | 1944-09 (1944-05 to 1945-08), 6 of 16 | 1944-03 (1943-08 to 1944-06), 7 of 16 |
+| USSR falls | never | 1943-01 (1942-12 to 1943-06), 4 of 16 | 1942-06 (1942-02 to 1943-06), 6 of 16 | 1942-06 (1942-03 to 1942-08), 9 of 16 |
+| The war ends | 1945-08 | 1948-01 (1945-08 to 1948-01), always | 1947-08 (1945-05 to 1948-01), always | 1948-01 (1945-01 to 1948-01), always |
 
-- **What does not rhyme:** Germany falls between nine months and two years early, and where Paris is freed, that is mostly early too. Nobody has looked into why. From 1936, France holds out half a year longer than it did. In 4 of the 18 games the war with Japan goes on into 1947 or 1948.
+- **Up to December 1941 it rhymes well.** After that it is open, and that is the price of an Axis that can win: the Soviet Union falls in 19 of 48 games, and half of the wars go on until the last day of 1947.
+- **From 1936, France holds out half a year longer than it did** in about half of the games.
 
 ## Saves
 
@@ -430,7 +446,7 @@ The rules are in `src/core/campaign/story.ts`, the decisions in `data/decisions/
 
 ## Trees with several ways, since December 2026
 
-Germany has 66 focuses and the USSR 31. `node scripts/look/focuses.mjs <url> <folder>` shows the board.
+Germany has 67 focuses and the USSR 31. `node scripts/look/focuses.mjs <url> <folder>` shows the board.
 
 - **A lane is a part of the tree** with a heading (`inLane` in `data/focuses/effects.ts`, names under `focusLane`). Germany has three for its ways through the war, and one each for the economy and the army, which every way needs.
 - **Decisions open a way, focuses go down it.** `when: [chose('strategy', 'west')]` is all it takes. Once a decision speaks against a focus for good, it counts as "decided against", and nothing waits for it any more. No tree needs pairs of focuses that shut each other out.

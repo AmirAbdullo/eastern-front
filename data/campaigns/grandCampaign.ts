@@ -16,7 +16,7 @@ export const grandCampaign: CampaignScenario = {
   loading: 12,
   landings: ['allies'],
   deadline: { date: '1945-05-08', winner: 'germany' },
-  surprised: { ...barbarossa.surprised!, until: '1941-09-01' },
+  surprised: { ...barbarossa.surprised!, org: 65, until: '1941-08-10' },
   aid: barbarossa.aid!,
   focuses: {
     ...barbarossa.focuses,
