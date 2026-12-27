@@ -37,6 +37,7 @@ setMuted(true);
 | For | Sounds |
 |---|---|
 | Interface | `hover` `click` `open` `close` `stamp` (something decided) `type` (one key of a typewriter) `error` |
+| The desk | `pick` (a card or a counter) `slip` (a new choice in the in-tray) `lens` (another map mode) `alarm` (an amber lamp comes on) `alarmGrave` (a red one) |
 | Campaign | `order` `march` `factoryDone` `focusDone` `warDeclared` `regionTaken` `regionLost` `battleStarts` |
 | Battle | `rifle` `machineGun` `tankGun` `howitzer` `flak` `whistle` (one second, so start it one second before the shell lands) `impactGround` `impactArmor` `explosion` `explosionFar` `plane` (passes after 0.8 seconds) `engine` `wheels` `boots` `destroyed` `turn` `medal` |
 | Music for a moment | `victory` `defeat` `battleWon` `battleLost` |

@@ -42,7 +42,7 @@ const INTERFACE: readonly EffectName[] = ['click', 'hover', 'open', 'close', 'st
 const BATTLE: readonly EffectName[] = [
   'tankGun', 'rifle', 'machineGun', 'howitzer', 'impactGround', 'impactArmor', 'explosion', 'destroyed', 'engine', 'boots', 'wheels', 'flak', 'turn', 'whistle', 'plane',
 ];
-const CAMPAIGN: readonly EffectName[] = ['march', 'battleStarts', 'regionTaken', 'regionLost', 'factoryDone', 'focusDone', 'warDeclared'];
+const CAMPAIGN: readonly EffectName[] = ['pick', 'slip', 'lens', 'alarm', 'alarmGrave', 'march', 'battleStarts', 'regionTaken', 'regionLost', 'factoryDone', 'focusDone', 'warDeclared'];
 
 interface Engine {
   readonly context: AudioContext;

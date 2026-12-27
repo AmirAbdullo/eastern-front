@@ -16,7 +16,7 @@ import {
 } from '../core/campaign/world';
 import { heightOf, placeOn, seasonOn } from '../render/battle/season';
 import type { Point } from '../core/hex';
-import { alarmsOf, type Alarm, type AlarmId } from '../render/alarms';
+import { alarmsOf, isGrave, type Alarm, type AlarmId } from '../render/alarms';
 import { createCampaignPanel, type News, type Tool } from '../render/campaignPanel';
 import { choicesOf, type Choice } from '../render/choices';
 import { countDays, countFront, countUnits, dateOf, groupName, leanPercent, meanOrg, shortDate, splitText, totalHp } from '../render/campaignText';
@@ -414,6 +414,7 @@ function say(text: string): void {
 
 /** Adds units to those that are picked, or leaves them out when all of them are. */
 function addUnits(units: readonly CampaignUnit[]): void {
+  play('pick');
   const next = new Set(groupId === null ? chosenIds : groupUnits());
   const leaving = units.every(({ id }) => next.has(id));
   for (const { id } of units) {
@@ -441,11 +442,16 @@ let cockpitOf: CampaignState | null = null;
 
 function refreshCockpit(): void {
   if (cockpitOf === campaign) return;
+  // What was already so when the campaign opened is no news.
+  const opens = cockpitOf === null;
   cockpitOf = campaign;
   ledger.update(world, campaign, player);
-  lamps.update(alarmsNow(), namesOf);
+  const lit = lamps.update(alarmsNow(), namesOf);
   // A lesson is about one thing at a time.
-  tray.update(player === null || inLessons() ? [] : choicesOf(campaign, world, player));
+  const asked = tray.update(player === null || inLessons() ? [] : choicesOf(campaign, world, player));
+  if (opens) return;
+  if (lit.length > 0) play(lit.some(isGrave) ? 'alarmGrave' : 'alarm');
+  if (asked > 0) play('slip', { delay: lit.length > 0 ? 0.7 : 0 });
 }
 
 /* ---------- Time ---------- */
@@ -1289,6 +1295,7 @@ const pointer = listenToMap(canvas, {
       }
     }
     if (group !== null) {
+      play('pick');
       if (group === groupId) select(null);
       else pickGroup(group);
       return;
@@ -1299,6 +1306,7 @@ const pointer = listenToMap(canvas, {
       return;
     }
     if (piece && piece.stand.side === player) {
+      play('pick');
       const all = piece.stand.units.every(({ id }) => chosenIds.has(id));
       if (all) select(null);
       else choose(piece.stand.units);
