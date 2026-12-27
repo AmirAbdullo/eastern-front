@@ -79,6 +79,8 @@ The dates of all big events are in [docs/decisions.md](docs/decisions.md#balance
 - **The single-front maps** (1941 in the east, 1944 in the west) have no decisions, peace or trade. They show armies, not governments.
 - **The numbers were set with the computer on both sides.** Nobody has tuned them for people yet.
 
+**The desktop app:** the zip and the folder are built from this version. The installer is not, because Smart App Control in Windows stopped it. [BUILD_DESKTOP.md](BUILD_DESKTOP.md) says more.
+
 ## The next countries
 
 | Order | Country | Why then | What it needs |

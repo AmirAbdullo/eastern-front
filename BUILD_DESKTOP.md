@@ -86,6 +86,8 @@ The app is not signed, so Windows does not know who made it. Two different prote
 
 Newer Windows 11 computers can have Smart App Control, and **it is on on the computer where this was built.** It asks Microsoft about every new program, and blocks unsigned ones that Microsoft cannot judge. Each build is a new program, so one build may start and the next may not: here several builds started and were tested, and then one was blocked. There is no "Run anyway", and no exception for a single app.
 
+**It can stop the build too.** While the installer is made, the builder starts an unfinished copy of it. On 27 December 2026 Smart App Control blocked that, and `npm run desktop` ended with `spawn UNKNOWN`. The zip and `win-unpacked` are done by then and can be used. What is left of the installer is a file of 0.4 MB that does nothing: delete it. A computer without Smart App Control builds the installer, and so does this one once the app is signed.
+
 What you can do:
 
 1. **Start the game with the Electron that everybody uses.** Microsoft knew that file here, so it started. It is the same game with the same saves, only without its own icon in the taskbar:
