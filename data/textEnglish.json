@@ -76,7 +76,7 @@
   "help.goal": "The start screen says what each side needs to win, usually the enemy capital. Goals have a star on the map. To take a city, you need the province it is in. Some campaigns end on a fixed date.",
   "help.land": "Provinces are the small pieces of the map: armies stand in them, march through them and fight for them. Several of them make a state, with its city, factories and resources, and it goes over when its last province falls. Until then the factories work as far as their owner still holds the land, and not at all without the city, so city provinces matter most.",
   "help.time": "Time runs in steps of six hours. Pause it whenever you like, and pick one of five speeds. Orders count at any time, also while it is paused.",
-  "help.cockpit": "The row below the clock says what your country has. Amber means short. The lamps at the top right light up when something is wrong, such as a battle you are losing or a town nobody holds: click one to go there, and again for the next place. Slips of paper on the map are choices that wait for you.",
+  "help.cockpit": "The row below the clock says what your country has. Amber means short. The lamps at the top right light up when something is wrong, such as a battle you are losing or a town nobody holds: click one to go there, and again for the next place. Slips of paper at the foot of the panel are choices that wait for you.",
   "help.cards": "Your armies lie as cards below the map. Click one to pick it. With Shift or Ctrl, a card or a counter on the map joins what is picked. Split cuts an army and its front in two, Merge puts several together, and Reorganize takes in units nearby that have no army.",
   "help.armies": "Your units are in armies, each with a part of the front in its own color. An army holds its front by itself: it spreads out, moves up reserves and fills gaps. Pick one by its card below the map, or by its number on the map.",
   "help.plans": "To attack, draw a plan for an army: a line it advances to, or an arrow it strikes along. Drag over the map, or tap provinces. Then choose Advance. Careful armies wait for good odds, bold ones take risks.",
@@ -1925,5 +1925,5 @@
   "tooltip.card.merge": "Merge",
   "tooltip.card.merge.text": "Puts all of these armies into the biggest one, with their fronts. It keeps its own plan, or takes over one if it has none.",
   "tooltip.tray": "In-tray",
-  "tooltip.tray.text": "Choices that wait for you. Folds the slips on the map away, and opens them again."
+  "tooltip.tray.text": "Choices that wait for you. Folds the slips at the foot of the panel away, and opens them again."
 }

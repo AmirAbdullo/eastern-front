@@ -1,4 +1,4 @@
-/* The second row of the bar: what the country has. Below it on the map lie the slips of the in-tray. The lamps sit in the bar itself. */
+/* The second row of the bar: what the country has. The lamps sit in the bar above it. The slips of the in-tray lie at the foot of the panel. */
 
 /* ---------- Alarm lamps ---------- */
 
@@ -198,15 +198,29 @@
 
 /* ---------- The in-tray ---------- */
 
+/* Never on the map, where they would hide counters. At the foot of the panel nothing above moves when one comes. */
 .tray {
-  position: absolute;
+  position: sticky;
   z-index: 1;
-  top: 0.75rem;
-  left: 0.75rem;
+  bottom: 0;
   display: grid;
+  flex: none;
   gap: 0.4rem;
-  width: min(20rem, calc(100% - 1.5rem));
-  pointer-events: none;
+  margin-top: auto;
+}
+
+/* One at a time is enough in a low panel. The number in the bar counts them all. */
+@media (max-height: 800px) {
+  .tray > :nth-child(n + 2) {
+    display: none;
+  }
+}
+
+/* In a window this low the panel scrolls, and a slip that stays in sight would lie on its buttons. */
+@media (max-height: 640px) {
+  .tray {
+    position: static;
+  }
 }
 
 /* Slips of paper, because somebody asks */
@@ -220,7 +234,6 @@
   background: var(--paper-grain), var(--paper-sheet);
   box-shadow: 0 1px 0 rgb(255 255 255 / 0.5) inset, 0 4px 12px rgb(0 0 0 / 0.55);
   color: var(--ink);
-  pointer-events: auto;
 }
 
 .slip.for-battle {
@@ -281,7 +294,7 @@
   font-size: var(--size-small);
 }
 
-/* One card at a time in this corner. The number in the bar stays. */
+/* Only one voice at a time. The number in the bar stays. */
 :root:has(.coach:not([hidden])) .tray {
   display: none;
 }

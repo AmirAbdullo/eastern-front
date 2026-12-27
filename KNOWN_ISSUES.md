@@ -77,13 +77,12 @@ The causes come from reading the code. Where one is only a guess, it says so. Li
 
 From the judging and the code review of the tag `cockpit-1`. Everything else that they found has been repaired.
 
-41. **Slips in the in-tray lie on the map** and hide the counters below them. They can be put away one by one, or all with the button at the top right.
-42. **Nearly every town has a star,** because nearly every town counts for something. Only the size tells them apart. One judge would give the smallest ones a dot.
-43. **The faces of the officers look alike on the small cards,** because all officers of a country wear the same cap.
-44. **The odds in the rings of battles are small** since they have a percent sign, which keeps them apart from the numbers of armies. From far away they are hard to read.
-45. **The battles in the in-tray are also in the list at the right.** The slips are there to lead them by hand, the list to look at them.
-46. **Marks that find no room are left out** until the map is closer, so not every port or fort shows where it is crowded. While the map moves, a mark can touch a name for a moment.
-47. **The plain map without WebGL is simpler:** its convoys stand still, and marks and map modes change without a fade.
+41. **Nearly every town has a star,** because nearly every town counts for something. Only the size tells them apart. One judge would give the smallest ones a dot.
+42. **The faces of the officers look alike on the small cards,** because all officers of a country wear the same cap.
+43. **The odds in the rings of battles are small** since they have a percent sign, which keeps them apart from the numbers of armies. From far away they are hard to read.
+44. **The battles in the in-tray are also in the list at the right.** The slips are there to lead them by hand, the list to look at them.
+45. **Marks that find no room are left out** until the map is closer, so not every port or fort shows where it is crowded. While the map moves, a mark can touch a name for a moment.
+46. **The plain map without WebGL is simpler:** its convoys stand still, and marks and map modes change without a fade.
 
 ## Not checked
 

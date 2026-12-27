@@ -25,7 +25,7 @@ export interface Tray {
   reset(): void;
 }
 
-/** The slips of paper with what waits for the player, over the upper left of the map, and the button in the bar that folds them away. */
+/** The slips of paper with what waits for the player, at the foot of the panel, and the button in the bar that folds them away. */
 export function createTray(
   host: HTMLElement, button: HTMLButtonElement, say: (choice: Choice) => Slip, act: (choice: Choice) => void,
 ): Tray {

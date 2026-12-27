@@ -8,14 +8,14 @@ if (!url || !folder) throw new Error('node scripts/look/sizes.mjs <url> <outdir>
 const sizes = (options.only ?? '2560x1440,1920x1080,1600x900,1366x768,1280x720,1280x1024,1024x768,960x540,1720x720').split(',');
 const save = await readSave('world');
 
-/** Everything around the map that should be inside the window, and what should not lie on each other. */
+/** Everything around the map that should be inside the window, and what should not lie on each other. In a low window the panel scrolls, with its slips. */
 const measure = `(() => {
   const seen = (selector) => [...document.querySelectorAll('#campaign ' + selector)].filter((node) => node.checkVisibility()).map((node) => ({ selector, box: node.getBoundingClientRect() }));
   const found = [];
-  for (const { selector, box } of ['.topbar > *', '.ledger > *', '.tray .slip', '.minimap > *', '.hand > *', '.zoom', '.rack'].flatMap(seen)) {
+  for (const { selector, box } of ['.topbar > *', '.ledger > *', ...(innerHeight > 640 ? ['.tray .slip'] : []), '.minimap > *', '.hand > *', '.zoom', '.rack'].flatMap(seen)) {
     if (box.width > 0 && (box.left < -1 || box.top < -1 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1)) found.push(selector + ' sticks out: ' + [box.left, box.top, box.right, box.bottom].map(Math.round));
   }
-  const pairs = [['.tray .slip', '.zoom'], ['.tray .slip', '.toast'], ['.hand', '.rack'], ['.minimap', '.cards'], ['.topbar > *', '.topbar > *'], ['.legend', '.zoom'], ['.legend', '.tray .slip']];
+  const pairs = [['.tray .slip', '.zoom'], ['.tray .slip', '.toast'], ['.hand', '.rack'], ['.minimap', '.cards'], ['.topbar > *', '.topbar > *'], ['.legend', '.zoom'], ['.map', '.tray .slip'], ['.actions > *', '.tray .slip'], ['.army', '.tray .slip']];
   for (const [a, b] of pairs) for (const one of seen(a)) for (const other of seen(b)) {
     const [p, q] = [one.box, other.box];
     if (p === q || (a === b && p.left >= q.left)) continue;

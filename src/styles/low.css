@@ -281,9 +281,4 @@
   .plate {
     min-height: 1.75rem;
   }
-
-  /* Two at a time are enough on a low map. */
-  .slip:nth-child(n + 3) {
-    display: none;
-  }
 }
