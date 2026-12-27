@@ -8,8 +8,8 @@ import { meet } from './layer';
 import { share } from './lod';
 import { COLOR } from './mapView';
 import type { WorldShapes } from './regionShapes';
-import { gather, type Counter } from './stands';
-import { battleMarks, pieceOf, type WorldScene } from './worldView';
+import type { Counter } from './stands';
+import { battleMarks, countersAt, pieceOf, type WorldScene } from './worldView';
 
 /*
  * The map from far away: names of countries in place of provinces, and small models or dots in place of armies. Everything here has
@@ -188,7 +188,7 @@ function chooseModels(
 /** A small model for the larger armies, a dot for every other one, and a ring where they fight. */
 export function drawDots(ctx: CanvasRenderingContext2D, scene: WorldScene, taken: readonly Rect[], pixelRatio: number): void {
   const { camera: { scale }, chosen } = scene;
-  const stands = gather(scene.stands, scale);
+  const stands = countersAt(scene);
   const models = chooseModels(scene, stands, taken);
   const circle = (at: Point, pixels: number): void => {
     ctx.beginPath();

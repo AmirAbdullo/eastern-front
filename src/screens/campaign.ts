@@ -37,7 +37,7 @@ import { createMover } from '../render/mover';
 import { firstClash, waysTo, type Way } from '../render/orderText';
 import { cityAt, isFar } from '../render/overview';
 import { placeList, placeName } from '../render/placeNames';
-import { badgeBox, badgeSpot } from '../render/plans';
+import { armyRoom, badgeSpot } from '../render/plans';
 import { createFocusBoard } from '../render/focusBoard';
 import { createProductionBoard } from '../render/productionBoard';
 import { ask } from '../render/question';
@@ -1292,12 +1292,14 @@ const cityUnder = (at: Point): string | null => (isFar(viewport.camera) ? cityAt
 /** The province of a point of the map, whatever stands there. */
 const provinceOn = (point: Point): string | null => provinceAtSpot(shapes, point, Math.max(ISLAND, 12 / viewport.camera.scale));
 
-/** The army whose number on the map is under the finger. */
+/** The army whose number or banner on the map is under the finger. */
 function groupUnder(at: Point): string | null {
   const point = viewport.toMap(at);
   const found = campaign.groups.find((group) => {
     const spot = group.side === player && badgeSpot(campaign, shapes, group);
-    return spot && near(beside(viewport.camera, point, spot), spot, badgeBox(spot, viewport.camera.scale).width / 2);
+    if (!spot) return false;
+    const [{ x, y }, room] = [beside(viewport.camera, point, spot), armyRoom(shapes, group, spot, viewport.camera.scale)];
+    return Math.abs(x - spot.x) <= room.width / 2 && Math.abs(y - spot.y) <= room.height / 2;
   });
   return found?.id ?? null;
 }

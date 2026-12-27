@@ -130,6 +130,8 @@ const drawings = {
 } as const satisfies Readonly<Record<string, Drawing>>;
 
 export type IconName = keyof typeof drawings;
+/** The lines of an icon, and its tinted part, for a canvas. */
+export const linesOf = (name: IconName): Drawing => drawings[name];
 
 export const iconNames = Object.keys(drawings) as readonly IconName[];
 

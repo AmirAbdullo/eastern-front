@@ -42,6 +42,15 @@ const table = {
   // Small models and counters change places at FAR of overview.ts: in time and not in scale, so that a map at rest never shows half of each.
   counterBase: { to: [1.6, 2.2] },
   formations: { from: [1.6, 2.2] },
+  /** The marks of STYLE.md: those of the plain map, and those that a mode brings out from farther away. */
+  bigStars: { from: [0.2, 0.2] },
+  ports: { from: [0.55, 0.8] },
+  portsAtSea: { from: [0.24, 0.34] },
+  forts: { from: [0.62, 0.85] },
+  fortsOnGround: { from: [0.3, 0.42] },
+  convoys: { from: [0.16, 0.3] },
+  ships: { from: [0.24, 0.34], to: [1.3, 1.8] },
+  always: {},
 } as const satisfies Record<string, Range>;
 
 export type LodName = keyof typeof table;

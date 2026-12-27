@@ -2,6 +2,7 @@ import { groupColors } from '../../data/look';
 import type { ArmyGroup, CampaignState } from '../core/campaign/types';
 import { areEnemies, areFriends } from '../core/campaign/world';
 import type { Point } from '../core/hex';
+import { BANNER_STEPS, bannerRoom, bannersOf, drawBanner, type Banner } from './banners';
 import type { Rect } from './camera';
 import { meet, sharedArea } from './layer';
 import { FONT, numberIn, plateIn } from './pieces';
@@ -148,9 +149,20 @@ export function drawPlan(
 /** The numbers of the player's armies, as large as the room that was kept for them. They come after the counters, because a tap on them counts first as well. */
 export function drawBadges(ctx: CanvasRenderingContext2D, { state, shapes, player, group: open, camera: { scale } }: WorldScene): void {
   const zoom = badgeSize(scale) / scale;
+  const banners = bannersAt(shapes);
   for (const group of state.groups) {
     const spot = group.side === player && badgeSpot(state, shapes, group);
-    if (spot) drawBadge(ctx, spot, String(group.number), colorOf(group), group.id === open, zoom);
+    if (!spot) continue;
+    const banner = banners.get(group.id);
+    if (!banner) {
+      drawBadge(ctx, spot, String(group.number), colorOf(group), group.id === open, zoom);
+      continue;
+    }
+    ctx.save();
+    ctx.translate(spot.x, spot.y);
+    ctx.scale(1 / scale, 1 / scale);
+    drawBanner(ctx, group, colorOf(group), banner, group.id === open);
+    ctx.restore();
   }
 }
 
@@ -298,7 +310,48 @@ const HIDES = { soldiers: 0.1, plate: 1, number: 20 };
 const TWITCH = 0.15;
 
 /** Where the numbers of the armies were drawn last. */
-const placed = new WeakMap<WorldShapes, { readonly scale: number; readonly spots: ReadonlyMap<string, Point> }>();
+const placed = new WeakMap<WorldShapes, { readonly scale: number; readonly spots: ReadonlyMap<string, Point>; readonly banners: ReadonlyMap<string, Banner> }>();
+const NONE: ReadonlyMap<string, Banner> = new Map();
+/** The armies that show as banners, as they were placed last. All others have their number on their front. */
+export const bannersAt = (shapes: WorldShapes): ReadonlyMap<string, Banner> => placed.get(shapes)?.banners ?? NONE;
+
+/** The room that an army takes at its spot on the map: that of its number, or from far away of its banner. */
+export const armyRoom = (shapes: WorldShapes, { id }: Pick<ArmyGroup, 'id'>, spot: Point, scale: number): Rect =>
+  (bannersAt(shapes).has(id) ? bannerRoom(spot, 1 / scale) : badgeBox(spot, scale));
+
+/** Which of its places each banner had the last time. */
+const steps = new WeakMap<WorldShapes, Map<string, number>>();
+/** How bad it is for a banner to hide a sign or a battle, or another banner, and to be a step farther from its army. */
+const BANNER_HIDES = { sign: 1, other: 8, step: 0.012 };
+
+/** Puts banners where most of each army is, or next to that when something else is there. Those of armies side by side make room for each other. */
+function placeBanners({ state, shapes, camera: { scale } }: WorldScene, banners: ReadonlyMap<string, Banner>, counters: readonly Rect[], marks: readonly Rect[]): Map<string, Point> {
+  let last = steps.get(shapes);
+  if (!last) steps.set(shapes, (last = new Map()));
+  const spots = new Map<string, Point>();
+  const others: Rect[] = [];
+  const plates = [...counters.map(plateIn), ...marks];
+  for (const { id } of state.groups) {
+    const banner = banners.get(id);
+    if (!banner) continue;
+    const places = BANNER_STEPS.map(({ x, y }) => ({ x: banner.at.x + x / scale, y: banner.at.y + y / scale }));
+    const near = { x: banner.at.x - 130 / scale, y: banner.at.y - 150 / scale, width: 260 / scale, height: 260 / scale };
+    const [close, rivals] = [plates.filter((box) => meet(box, near)), others.filter((box) => meet(box, near))];
+    const harm = (at: Point, i: number): number => {
+      const own = bannerRoom(at, 1 / scale);
+      const hidden = (boxes: readonly Rect[]) => boxes.reduce((sum, box) => sum + sharedArea(box, own), 0) / (own.width * own.height);
+      return hidden(close) * BANNER_HIDES.sign + hidden(rivals) * BANNER_HIDES.other + i * BANNER_HIDES.step;
+    };
+    const harms = places.map(harm);
+    const best = harms.indexOf(Math.min(...harms));
+    const known = last.get(id);
+    const chosen = known !== undefined && harms[known]! <= harms[best]! + TWITCH ? known : best;
+    last.set(id, chosen);
+    spots.set(id, places[chosen]!);
+    others.push(bannerRoom(places[chosen]!, 1 / scale));
+  }
+  return spots;
+}
 
 /**
  * Puts the numbers of the player's armies where they hide nothing, each as close to the middle of its front as there is room.
@@ -307,15 +360,17 @@ const placed = new WeakMap<WorldShapes, { readonly scale: number; readonly spots
  * long as the zoom is the same, one stays where it is while it can, or it would jump about whenever somebody marches by.
  */
 export function placeBadges(
-  { state, shapes, player, camera: { scale } }: WorldScene, counters: readonly Rect[], marks: readonly Rect[] = [],
+  scene: WorldScene, counters: readonly Rect[], marks: readonly Rect[] = [],
 ): ReadonlyMap<string, Point> {
+  const { state, shapes, player, camera: { scale } } = scene;
   const last = placed.get(shapes);
-  const spots = new Map<string, Point>();
+  const banners = isFar({ scale }) ? bannersOf(scene) : NONE;
+  const spots = placeBanners(scene, banners, counters, marks);
   const boxAt = (at: Point): Rect => badgeBox(at, scale);
   const { width: wide } = boxAt({ x: 0, y: 0 });
   const signs = [...marks];
   for (const group of state.groups) {
-    if (group.side !== player) continue;
+    if (group.side !== player || banners.has(group.id)) continue;
     const way = numberWay(state, shapes, group);
     const { spots: along, box: { x, y, width, height } } = way;
     if (along.length === 0) continue;
@@ -351,7 +406,7 @@ export function placeBadges(
     spots.set(group.id, spot);
     signs.push(boxAt(spot));
   }
-  placed.set(shapes, { scale, spots });
+  placed.set(shapes, { scale, spots, banners });
   return spots;
 }
 
