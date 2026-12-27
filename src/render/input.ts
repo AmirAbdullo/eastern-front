@@ -2,8 +2,8 @@ import type { Point } from '../core/hex';
 import { desktop } from '../desktop';
 
 export interface MapInput {
-  /** `touch` is true for a finger, which had no way to hover first. */
-  tap(at: Point, touch: boolean): void;
+  /** `touch` is true for a finger, which had no way to hover first. With `more`, Shift or Ctrl was held down: it adds to what is picked. */
+  tap(at: Point, touch: boolean, more: boolean): void;
   /** A right click, or a finger held still. */
   hold?(at: Point): void;
   /** While this says yes, one finger or the left button draws instead of moving the map. The middle button always moves it. */
@@ -141,7 +141,7 @@ export function listenToMap(canvas: HTMLCanvasElement, input: MapInput): MapPoin
       missed = false;
     }
     if (!wasDown || dragging) return;
-    input.tap(position(event), event.pointerType === 'touch');
+    input.tap(position(event), event.pointerType === 'touch', event.shiftKey || event.ctrlKey || event.metaKey);
   });
   canvas.addEventListener('pointercancel', (event) => {
     clearTimeout(holding);

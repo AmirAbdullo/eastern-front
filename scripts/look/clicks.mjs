@@ -32,7 +32,8 @@ const boxes = `(() => {
       side: counter.side, units: counter.units.length,
       parts: parts().map((box) => ({ x: spot.x + (box.x - at.x) * scale + left, y: spot.y + (box.y - at.y) * scale + top, width: box.width * scale, height: box.height * scale })),
     };
-  }).filter(({ parts }) => parts.every((box) => box.x > left && box.y > top && box.x + box.width < left + width - 60 && box.y + box.height < top + height));
+    // Those at the rim are not tried out, but they can stand in front of others.
+  }).map((one) => ({ ...one, isWhole: one.parts.every((box) => box.x > left && box.y > top && box.x + box.width < left + width - 60 && box.y + box.height < top + height) }));
 })()`;
 const tip = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
   const card = document.querySelector('#campaign .tip');
@@ -46,14 +47,20 @@ await withChrome(async (open) => {
   for (const scale of (options.scale ?? '0.3,0.8,1.5,2.5,5').split(',')) {
     await goTo(page, [32, 54.8], Number(scale));
     await sleep(500);
-    const seen = await page.js(boxes);
+    const all = await page.js(boxes);
+    const seen = all.filter(({ isWhole }) => isWhole);
     const inside = ({ x, y }, box) => x > box.x && y > box.y && x < box.x + box.width && y < box.y + box.height;
     const middle = ({ x, y, width, height }) => ({ x: Math.round(x + width / 2), y: Math.round(y + height / 2) });
-    const result = { found: 0, 'someone else': 0, nobody: 0 };
+    const result = { found: 0, covered: 0, 'someone else': 0, nobody: 0 };
     const wrong = [];
     for (const { parts } of seen) for (const part of parts) {
       const at = middle(part);
-      const front = seen.findLast((one) => inside(at, one.parts[0])) ?? seen.findLast((one) => one.parts.some((box) => inside(at, box)));
+      // Slips and buttons lie on the map, and what is under them cannot be clicked.
+      if (await page.js(`!document.elementFromPoint(${at.x}, ${at.y})?.closest('canvas')`)) {
+        result.covered++;
+        continue;
+      }
+      const front = all.findLast((one) => inside(at, one.parts[0])) ?? all.findLast((one) => one.parts.some((box) => inside(at, box)));
       await page.cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
       const text = await page.js(tip);
       const isRight = text !== null && text.includes(names[`side.${front.side}`]) && Number(/\d+/.exec(text)?.[0]) === front.units;

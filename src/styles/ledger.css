@@ -1,0 +1,303 @@
+/* The second row of the bar: what the country has. Below it on the map lie the slips of the in-tray. The lamps sit in the bar itself. */
+
+/* ---------- Alarm lamps ---------- */
+
+.alerts {
+  display: flex;
+  flex: none;
+  gap: 0.3rem;
+  margin-left: auto;
+  padding: 0.25rem;
+  border-radius: 2px;
+  background: rgb(0 0 0 / 0.35);
+  box-shadow: var(--sunk);
+}
+
+.lamp {
+  --light: var(--amber);
+  position: relative;
+  width: max(2.35rem, var(--press));
+  min-height: max(2.35rem, var(--press));
+  padding: 0;
+  border-color: #050606;
+  background: radial-gradient(circle at 38% 28%, rgb(255 255 255 / 0.1), transparent 42%), #14181a;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05), inset 0 3px 7px #000;
+  color: #59615d;
+}
+
+.lamp.grave {
+  --light: #f0583c;
+}
+
+.lamp .icon {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.lamp.lit {
+  border-color: #1a1006;
+  background: radial-gradient(circle at 42% 30%, rgb(255 255 255 / 0.65), transparent 38%), radial-gradient(circle at 50% 50%, var(--light), color-mix(in srgb, var(--light) 48%, #120803) 88%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.25), 0 0 11px color-mix(in srgb, var(--light) 60%, transparent);
+  color: #170c04;
+}
+
+.lamp[aria-disabled='true'] {
+  cursor: default;
+}
+
+.lamp-count:empty {
+  display: none;
+}
+
+:is(.lamp-count, .tray-button .badge) {
+  position: absolute;
+  right: -0.3rem;
+  bottom: -0.3rem;
+  min-width: 1.15rem;
+  padding: 0.05rem 0.25rem;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  background: #0d100f;
+  color: #fff3d6;
+  font: 700 var(--size-label) / 1.15 var(--type);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.tray-button {
+  position: relative;
+  flex: none;
+  width: 2.95rem;
+  min-height: 2.75rem;
+  padding: 0;
+}
+
+.tray-button > .icon {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.tray-button.lit {
+  color: var(--brass-200);
+}
+
+.tray-button .badge {
+  border-color: #4d1a10;
+  background: var(--red);
+}
+
+/* ---------- The ledger ---------- */
+
+.ledger {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 1px;
+  min-width: 0;
+  min-height: 2.3rem;
+  overflow: hidden;
+  border-bottom: 1px solid var(--edge);
+  background: #060807;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.5);
+}
+
+.plate {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0;
+  min-width: max-content;
+  min-height: 2.2rem;
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(180deg, #0c0f0e, #1a1f1d 55%, #151918);
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.65), inset 0 -1px 0 rgb(255 255 255 / 0.06);
+  font-weight: 600;
+}
+
+.plate:hover {
+  background: linear-gradient(180deg, #151a18, #262d2a 55%, #1e2422);
+}
+
+.plate:focus-visible {
+  z-index: 1;
+  outline-offset: -3px;
+}
+
+.plate > span {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0 0.42rem;
+  font-size: var(--size-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.plate .symbol {
+  width: 1.2rem;
+  height: 1.2rem;
+  color: var(--brass-400);
+}
+
+.plate-mark {
+  align-self: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-right: 0.1rem;
+  color: var(--text-soft);
+}
+
+/* The sum of a plate stands before its parts. */
+.plate.for-factories > span:first-child {
+  margin-right: 0.15rem;
+  border-right: 1px solid rgb(255 255 255 / 0.12);
+  color: #fff;
+  font-size: 1.2rem;
+}
+
+.plate .short,
+.plate .short .symbol {
+  color: var(--amber);
+}
+
+.plate.for-supply .short,
+.plate.for-supply .short .symbol {
+  color: var(--red-bright);
+}
+
+/* What is left out first is also on the board of production. */
+@media (max-width: 1360px) {
+  .topbar .focus-button {
+    flex: 0 1 13rem;
+    min-width: 7rem;
+  }
+
+  .plate.for-stores {
+    display: none;
+  }
+}
+
+@media (max-width: 1120px) {
+  .plate:is(.for-trade, .for-politics) {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .plate.for-factories > span:not(:first-child) {
+    display: none;
+  }
+
+  .plate > span {
+    padding: 0 0.25rem;
+  }
+}
+
+/* ---------- The in-tray ---------- */
+
+.tray {
+  position: absolute;
+  z-index: 1;
+  top: 0.75rem;
+  left: 0.75rem;
+  display: grid;
+  gap: 0.4rem;
+  width: min(20rem, calc(100% - 1.5rem));
+  pointer-events: none;
+}
+
+/* Slips of paper, because somebody asks */
+.slip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem 0.15rem 0.35rem 0.6rem;
+  border-left: 4px solid var(--brass-500);
+  background: var(--paper-grain), var(--paper-sheet);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.5) inset, 0 4px 12px rgb(0 0 0 / 0.55);
+  color: var(--ink);
+  pointer-events: auto;
+}
+
+.slip.for-battle {
+  border-left-color: var(--red);
+}
+
+.slip > .icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: #6b4a1a;
+}
+
+.slip h3 {
+  font: 700 var(--size-text) / 1.15 var(--type);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.slip p {
+  color: var(--ink-soft);
+  font-size: var(--size-small);
+  line-height: 1.2;
+}
+
+.slip-answer {
+  min-height: 2.1rem;
+  padding: 0 0.7rem;
+  font-size: var(--size-small);
+}
+
+.slip-away {
+  width: 1.75rem;
+  min-height: 2.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink-soft);
+}
+
+.slip-away:not(:disabled):is(:hover, :active) {
+  background: rgb(90 66 24 / 0.16);
+  box-shadow: none;
+  color: var(--ink);
+}
+
+.slip-away .icon {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+.tray-more {
+  justify-self: start;
+  padding: 0.1rem 0.6rem;
+  background: var(--paper-400);
+  box-shadow: 0 3px 8px rgb(0 0 0 / 0.5);
+  color: var(--ink);
+  font-size: var(--size-small);
+}
+
+/* One card at a time in this corner. The number in the bar stays. */
+:root:has(.coach:not([hidden])) .tray {
+  display: none;
+}
+
+/* Narrow windows have no room for lamps that are dark. */
+@media (max-width: 1120px) {
+  .lamp:not(.lit) {
+    display: none;
+  }
+
+  .alerts:not(:has(.lit)) {
+    visibility: hidden;
+  }
+
+  .topbar .focus-button {
+    flex: 0 1 11rem;
+    min-width: 2.75rem;
+  }
+}

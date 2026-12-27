@@ -9,14 +9,16 @@ import type { Rect } from '../camera';
 import { meet } from '../layer';
 import { roomsOn } from '../formations';
 import { share } from '../lod';
+import { keepWritten, starSize, starsOf, type StarSize } from '../marks';
+import { drawStar, starRoom } from '../markSigns';
 import { goalCities, isFar, keepCities, type SeenCity } from '../overview';
 import { gather } from '../stands';
 import { FONT, plateIn } from '../pieces';
-import { badgeBox, badgeSpot } from '../plans';
+import { armyRoom, badgeSpot } from '../plans';
 import { provinceAtSpot } from '../provinceFinder';
 import { toScreen } from '../camera';
 import type { WorldShapes } from '../regionShapes';
-import { marksOn, type WorldScene } from '../worldView';
+import { countersAt, marksOn, type WorldScene } from '../worldView';
 import type { Bakery } from './bakery';
 import type { FrameInfo, MapLayer } from './frame';
 import { abroadLabels, countryNames, isPainted, pictureOf, seaLabels, SERIF, sweepPictures, type CountryName, type MapLabel, type Picture, type Water } from './labels';
@@ -49,8 +51,6 @@ const SWITCH = 250;
 const APART = 30;
 /** Width and height of the star of a goal. */
 const STAR = 16;
-/** The same of the ring of every other town. */
-const DOT = 8;
 /** Where the star of a goal goes when something lies on its city: the closest places first, 24 pixels away at most. */
 const STEPS_ASIDE: readonly (readonly [number, number])[] = [[0, 0], ...[10, 17, 24].flatMap((far) =>
   [0, 180, 90, 270, 45, 135, 225, 315].map((turn): [number, number] => [Math.round(far * Math.cos((turn * Math.PI) / 180)), Math.round(far * Math.sin((turn * Math.PI) / 180))]))];
@@ -359,24 +359,22 @@ export function createNames(bakery: Bakery): Names {
     });
   };
 
-  /** The mark of a town: a ring, or a star where the campaign is decided. */
-  const markOf = (goal: boolean, resolution: number): Texture => bakery.get(`mark ${goal} ${resolution}`, 26 * resolution, 26 * resolution, (ctx) => {
+  /** The mark of a town: a ring, or a star where there are victory points, and the brightest one where the campaign is decided. */
+  const markOf = (star: StarSize, goal: boolean, resolution: number): Texture => bakery.get(`mark ${star} ${goal} ${resolution}`, 26 * resolution, 26 * resolution, (ctx) => {
     ctx.scale(resolution, resolution);
+    if (goal || star > 0) {
+      drawStar(ctx, star, goal);
+      return;
+    }
     ctx.beginPath();
-    if (goal) {
-      for (let i = 0; i < 10; i++) {
-        const [r, turn] = [i % 2 === 0 ? 7.6 : 3.3, (i * Math.PI) / 5 - Math.PI / 2];
-        ctx.lineTo(Math.cos(turn) * r, Math.sin(turn) * r);
-      }
-      ctx.closePath();
-    } else ctx.arc(0, 0, 3.1, 0, Math.PI * 2);
+    ctx.arc(0, 0, 3.1, 0, Math.PI * 2);
     ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
     ctx.shadowBlur = 3 * resolution;
     ctx.strokeStyle = '#1c170b';
-    ctx.lineWidth = goal ? 2.6 : 3;
+    ctx.lineWidth = 3;
     ctx.stroke();
     ctx.shadowColor = 'transparent';
-    ctx.fillStyle = goal ? '#e3b75c' : '#fbf4e0';
+    ctx.fillStyle = '#fbf4e0';
     ctx.fill();
   });
 
@@ -512,7 +510,7 @@ export function createNames(bakery: Bakery): Names {
     const things = [...rooms, ...marksOn(scene)].map((box) => sized(box, HIDES));
     for (const group of state.groups) {
       const at = group.side === player && badgeSpot(state, shapes, group);
-      if (at) things.push(sized(badgeBox(at, scale), HIDES));
+      if (at) things.push(sized(armyRoom(shapes, group, at, scale), HIDES));
     }
     const armies = new Map<string, Rect>();
     if (!far) gather(scene.stands, scale).forEach(({ next, province }, i) => { if (next === null && !armies.has(province)) armies.set(province, rooms[i]!); });
@@ -833,7 +831,7 @@ export function createNames(bakery: Bakery): Names {
     const far = isFar(camera);
     const goals = goalCities(world);
     const { vital, capitals } = ranksOf(state, world, shapes);
-    const counters = gather(scene.stands, scale);
+    const counters = countersAt(scene);
     const rooms = roomsOn(scene, formations);
     /** The counter that stands in each province, and its room. From far away only those with a model have one. */
     const crowded = new Map<string, { at: Point; room: Rect | undefined }>();
@@ -845,9 +843,12 @@ export function createNames(bakery: Bakery): Names {
     const taken = createField();
     /** The part of it that nothing may ever be written on. */
     const kept = createField();
+    /** Everything that the marks of gl/marks.ts keep clear of. */
+    const everything: Rect[] = [];
     const take = (box: Rect) => {
       taken.add(box);
       kept.add(box);
+      everything.push(box);
     };
     /** Letters of countries and seas. Nothing that has another place to go to is written on them. */
     const letters = createField();
@@ -855,7 +856,10 @@ export function createNames(bakery: Bakery): Names {
       for (const letter of all) {
         const [across, down] = [(letter.x + letter.width / 2 - x) * grown, (letter.y + letter.height / 2 - y) * grown];
         const middle = toScreen(camera, { x: x + across, y: y + down });
-        if (onScreen(middle, 200)) letters.add(around(middle.x, middle.y, letter.width * grown * scale + 2 * BESIDE, letter.height * grown * scale + BESIDE));
+        if (!onScreen(middle, 200)) continue;
+        const box = around(middle.x, middle.y, letter.width * grown * scale + 2 * BESIDE, letter.height * grown * scale + BESIDE);
+        letters.add(box);
+        everything.push(box);
       }
     };
     for (const { lit, spot } of written.values()) if (lit) addLetters(spot.at, spot.letters, 1);
@@ -900,7 +904,11 @@ export function createNames(bakery: Bakery): Names {
       if (stay.since !== null) isWaiting = true;
       return stay.place;
     };
-    const placeOf = (text: string, style: Style, x: number, y: number, side: number, star: Point): Place => ({ x, y, side, box: boxOf(text, style, x, y), star });
+    /** `lead` is room in front of the name. */
+    const placeOf = (text: string, style: Style, x: number, y: number, side: number, star: Point, lead = 0): Place => {
+      const box = boxOf(text, style, x, y);
+      return { x, y, side, box: lead === 0 ? box : { ...box, x: box.x - lead / 2, width: box.width + lead }, star };
+    };
     const show = (key: string, texture: () => Texture, { x, y }: Point): void => {
       if (onScreen({ x, y })) wanted.set(key, { texture: texture(), x, y });
     };
@@ -912,6 +920,7 @@ export function createNames(bakery: Bakery): Names {
     const isNear = (box: Rect) => meet(box, { x: -200, y: -200, width: view.width + 400, height: view.height + 400 });
     const pieces = rooms.map(boxOnScreen).filter(isNear);
     for (const box of pieces) {
+      everything.push(box);
       taken.add(box);
       kept.add(plateIn(box));
     }
@@ -919,7 +928,7 @@ export function createNames(bakery: Bakery): Names {
     const badges = marksOn(scene).map(boxOnScreen).filter(isNear);
     for (const group of state.groups) {
       const spot = group.side === player && badgeSpot(state, shapes, group);
-      if (spot) badges.push(boxOnScreen(badgeBox(spot, scale)));
+      if (spot) badges.push(boxOnScreen(armyRoom(shapes, group, spot, scale)));
     }
     for (const box of badges) take(box);
     /**
@@ -941,7 +950,7 @@ export function createNames(bakery: Bakery): Names {
       const found = settle(`region ${id}`, places, tests, !isUnsettled);
       const star = found?.star ?? spot;
       take(starAt(star));
-      show(`mark ${id}`, () => markOf(true, resolution), star);
+      show(`mark ${id}`, () => markOf(3, true, resolution), star);
       if (!found) return;
       take(found.box);
       show(`region ${id}`, () => write(text, 'goal', resolution), found);
@@ -961,7 +970,8 @@ export function createNames(bakery: Bakery): Names {
       const own = army?.room && boxOnScreen(army.room);
       if (!onScreen(spot, 160)) return [];
       // The mark would hide how many units a counter has that stands on the place, or lie under a badge.
-      const mark = around(spot.x, spot.y, goal ? STAR : DOT, goal ? STAR : DOT);
+      const size = starSize(world.scenario.provinces[id]?.points);
+      const mark = around(spot.x, spot.y, starRoom(size, goal), starRoom(size, goal));
       const over = busy ? undefined : (pieces.find((box) => meet(plateIn(box), mark)) ?? badges.find((box) => meet(box, mark)));
       // An army that belongs to another province can stand on the dot as well.
       const guest = busy ? undefined : pieces.find((box) => meet(box, mark));
@@ -970,13 +980,15 @@ export function createNames(bakery: Bakery): Names {
       if (star) take(star);
       if (!busy && !guest && !star) dots.add(mark);
       const [head, foot] = own ? [spot.y - own.y, own.y + own.height - spot.y + PLATE / 2 + 1] : [0, 0];
-      return [{ id, goal, busy, spot, mark, star, own, over, guest, head, foot, factories: state.factories[id] ?? 0 }];
+      return [{ id, goal, size, busy, spot, mark, star, own, over, guest, head, foot, factories: state.factories[id] ?? 0 }];
     });
-    for (const { id, goal, busy, spot, mark, star, own, over, guest, head, foot, factories } of places) {
+    for (const { id, goal, size, busy, spot, mark, star, own, over, guest, head, foot, factories } of places) {
       const above = busy ? head + 7 : goal ? 14 : 12;
       const isVital = vital.has(id) || (!far && scene.selected === id);
       const [text, style] = [t(`region.${id}`), goal ? 'goal' : factories > 0 || capitals.has(id) ? 'city' : 'place'] as const;
-      const half = widthOf(text, style) / 2;
+      // Whoever stands on the city hides its star, so that goes in front of the name.
+      const lead = (goal || size > 0) && (busy || over || guest) ? starRoom(size, goal) + 4 : 0;
+      const half = (widthOf(text, style) + lead) / 2;
       if (goal && !busy && (far || over)) {
         putGoal(id, text, spot);
         continue;
@@ -998,14 +1010,18 @@ export function createNames(bakery: Bakery): Names {
       }
       const clear = ({ box }: Place): boolean => isClear(box, star, mark);
       const tests = isVital && !isUnsettled ? [clear, ({ box }: Place) => isFree(box, star), ({ box }: Place) => isNearlyFree(box, star)] : [clear];
-      const found = settle(`region ${id}`, ways.map(([dx, dy], i) => placeOf(text, style, spot.x + dx, spot.y + dy, i, spot)), tests, isVital && !isUnsettled);
+      const found = settle(`region ${id}`, ways.map(([dx, dy], i) => placeOf(text, style, spot.x + dx, spot.y + dy, i, spot, lead)), tests, isVital && !isUnsettled);
       if (found) {
         take(found.box);
-        show(`region ${id}`, () => write(text, style, resolution), found);
+        show(`region ${id}`, () => write(text, style, resolution), { x: found.x + lead / 2, y: found.y });
+        if (lead > 0) show(`mark ${id}`, () => markOf(size, goal, resolution), { x: found.box.x + lead / 2, y: found.y - 0.5 });
       }
       // A city without a name still has its dot, or nobody would know where its factories are.
-      const dotted = goal || (found && !guest) || (factories > 0 && isFree(around(spot.x, spot.y, DOT, DOT), star));
-      if (!busy && !over && dotted) show(`mark ${id}`, () => markOf(goal, resolution), spot);
+      const dotted = goal || (found && !guest) || (factories > 0 && isFree(mark, star));
+      if (!busy && !over && dotted && lead === 0) {
+        show(`mark ${id}`, () => markOf(size, goal, resolution), spot);
+        everything.push(mark);
+      }
     }
     for (const { country, at } of shapes.abroad) {
       if (!(country in sideLook)) continue;
@@ -1036,10 +1052,12 @@ export function createNames(bakery: Bakery): Names {
       take(found.box);
       show(`plate ${id}`, () => plateOf(factories, coming, resolution), found);
     }
+    const starAt = starsOf(world, shapes);
     if (share('mainTowns', scale) > 0) for (const { name, at, important } of shapes.towns) {
       const spot = toScreen(camera, at);
       if (!(important || share('towns', scale) > 0) || !onScreen(spot)) continue;
-      const dot = around(spot.x, spot.y, DOT, DOT);
+      const size = starAt(at);
+      const dot = around(spot.x, spot.y, starRoom(size), starRoom(size));
       const beside = widthOf(name, 'town') / 2 + 8;
       const style = isSnowyAt(shapes, day, at) ? 'snowy' : 'town';
       const ways: readonly (readonly [number, number])[] = [[0, -10], [0, 11], [beside, 0], [-beside, 0]];
@@ -1047,8 +1065,20 @@ export function createNames(bakery: Bakery): Names {
       if (!found) continue;
       take(found.box);
       show(`town ${name}`, () => write(name, style, resolution), found);
-      show(`mark ${name}`, () => markOf(false, resolution), spot);
+      show(`mark ${name}`, () => markOf(size, false, resolution), spot);
+      everything.push(dot);
     }
+    // From far away the few great cities have a star before they have a name.
+    if (far && share('bigStars', scale) > 0) for (const [id, { city }] of shapes.regions) {
+      const size = starSize(world.scenario.provinces[id]?.points);
+      if (size < 3 || goals.has(id) || isNamed(id)) continue;
+      const spot = toScreen(camera, city);
+      const mark = around(spot.x, spot.y, starRoom(size), starRoom(size));
+      if (!onScreen(spot) || !isClear(mark, null)) continue;
+      take(mark);
+      show(`mark ${id}`, () => markOf(size, false, resolution), spot);
+    }
+    keepWritten(shapes, everything);
 
     return wanted;
   }

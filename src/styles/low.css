@@ -212,3 +212,78 @@
     gap: 0.25rem 0.6rem;
   }
 }
+
+/* ---------- The desk around the map of the campaign ---------- */
+
+/* The cards show only their heads, so that the map keeps the room. */
+@media (max-height: 640px) and (aspect-ratio > 4/3) {
+  .deck {
+    height: 3.6rem;
+    padding-block: 0.4rem 0.3rem;
+  }
+
+  .rack {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .card.large {
+    grid-template-columns: minmax(0, 1fr);
+    width: 9.5rem;
+  }
+
+  .hand {
+    max-width: none;
+  }
+
+  /* No room for several beside each other: the biggest one speaks for all. */
+  .card.large:not(:last-child),
+  .card.small .card-picture > .portrait {
+    display: none;
+  }
+
+  .card.small {
+    grid-template-columns: 1.4rem minmax(0, 1fr);
+  }
+
+  .rack {
+    scrollbar-width: none;
+  }
+
+  .card.large + .card.large {
+    margin-left: 0;
+  }
+
+  .card.large :is(.card-picture, .card-officer, .card-status, .card-kinds, .card-bars :is(.icon, b)) {
+    display: none;
+  }
+
+  .card.large .card-words {
+    padding-block: 0.15rem;
+  }
+
+  .card.large .card-bars {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .hand-orders:not([hidden]) {
+    grid-auto-flow: column;
+  }
+
+  .hand-orders button {
+    width: 2.6rem;
+  }
+
+  .hand-orders button span {
+    font-size: 0;
+  }
+
+  .ledger,
+  .plate {
+    min-height: 1.75rem;
+  }
+
+  /* Two at a time are enough on a low map. */
+  .slip:nth-child(n + 3) {
+    display: none;
+  }
+}

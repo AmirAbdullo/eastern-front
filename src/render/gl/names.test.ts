@@ -92,14 +92,14 @@ describe('the name of a city', () => {
     // The lowest bar of the army ends right above the dot.
     const find = look({ x: 0, y: -(top + height) - 5 });
     expect(find(name)!.y).toBeGreaterThan(0);
-    expect(find('mark false')).not.toBeNull();
+    expect(find('mark ')).not.toBeNull();
     expect(meet(around(find(name)!, 34), around(find('plate 2')!, 30))).toBe(false);
   });
 
   it('is on the other side when an army stands beside the dot', () => {
     const find = look({ x: 27, y: -9 });
     expect(find(name)!.x).toBeLessThan(-10);
-    expect(find('mark false')).toMatchObject({ x: 0, y: 0 });
+    expect(find('mark ')).toMatchObject({ x: 0, y: 0 });
     expect(find('plate 2')).not.toBeNull();
   });
 
@@ -115,7 +115,9 @@ describe('the name of a city', () => {
   it('is above an army that stands on the dot, and the factories are below that', () => {
     const find = look({ x: 0, y: 8 });
     expect(find(name)!.y).toBeLessThan(8 + top);
-    expect(find('mark false')).toBeNull();
+    // Its star would be below the army, so that goes in front of the name.
+    expect(find('mark ')!.x).toBeLessThan(find(name)!.x);
+    expect(Math.abs(find('mark ')!.y - find(name)!.y)).toBeLessThan(2);
     expect(find('plate 2')!.y).toBeGreaterThan(8 + top + height);
   });
 });
@@ -189,7 +191,7 @@ describe('a city that decides the campaign, from far away', () => {
     ({ ...sceneOf([]), stands, camera: centerOn(berlin, scale, { ...bounds, globe }, view) });
   /** The names and stars of the last picture: the middle of each, and how wide and high it is. */
   const drawn = () => written.flatMap(({ key, x, y }): (Rect & { name: string | null })[] => {
-    if (key === 'mark true 1') return [{ name: null, x, y, width: 16, height: 16 }];
+    if (key === 'mark 3 true 1') return [{ name: null, x, y, width: 16, height: 16 }];
     const name = /^name goal 1 (.*)/.exec(key)?.[1];
     return name ? [{ name, x, y, width: 6 * name.length, height: 15 }] : [];
   });

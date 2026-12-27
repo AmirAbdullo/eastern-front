@@ -8,6 +8,7 @@ import { attackersOf, forecast } from '../core/campaign/combat';
 import { applyOrder, canFight } from '../core/campaign/orders';
 import { BadSaveError, type SavedCampaign } from '../core/campaign/save';
 import { canGuard, frontProvinces } from '../core/campaign/groups';
+import { joinProblem } from '../core/campaign/politics';
 import type { ArmyGroup, CampaignEvent, CampaignState, CampaignUnit, Order, World } from '../core/campaign/types';
 import {
   areEnemies, areFriends, armyIn, createCampaign, dayOf, isThere, neighborsOf, onGround, provinceDef, regionOf, sharesVictory, suppliedProvinces,
@@ -15,7 +16,9 @@ import {
 } from '../core/campaign/world';
 import { heightOf, placeOn, seasonOn } from '../render/battle/season';
 import type { Point } from '../core/hex';
+import { alarmsOf, isGrave, type Alarm, type AlarmId } from '../render/alarms';
 import { createCampaignPanel, type News, type Tool } from '../render/campaignPanel';
+import { choicesOf, type Choice } from '../render/choices';
 import { countDays, countFront, countUnits, dateOf, groupName, leanPercent, meanOrg, shortDate, splitText, totalHp } from '../render/campaignText';
 import { isSteeringKey, listenForSteering, listenToMap } from '../render/input';
 import { useFlagsOf, whenFlagLoads } from '../render/flags';
@@ -23,14 +26,18 @@ import { whenBaked } from '../render/models/sprites';
 import { named, plain } from '../render/named';
 import { element, flaggedLine, nationChips } from '../render/parts';
 import { equipmentRow } from '../render/pictures';
+import { createDeck } from '../render/deck';
+import { createLamps } from '../render/lamps';
+import { createLedger, type LedgerAction } from '../render/ledger';
 import { createTip } from '../render/tip';
 import { createToasts } from '../render/toasts';
+import { createTray, type Slip } from '../render/tray';
 import { reducedMotion } from '../render/motion';
 import { createMover } from '../render/mover';
 import { firstClash, waysTo, type Way } from '../render/orderText';
 import { cityAt, isFar } from '../render/overview';
 import { placeList, placeName } from '../render/placeNames';
-import { badgeBox, badgeSpot } from '../render/plans';
+import { armyRoom, badgeSpot } from '../render/plans';
 import { createFocusBoard } from '../render/focusBoard';
 import { createProductionBoard } from '../render/productionBoard';
 import { ask } from '../render/question';
@@ -39,6 +46,9 @@ import { seenFrom, type WorldShapes } from '../render/regionShapes';
 import { standsOf, type Stand } from '../render/stands';
 import { beside } from '../render/camera';
 import { createMapStage } from '../render/mapStage';
+import { keepMode, keptMode, nextMode, type MapMode } from '../render/mapMode';
+import { createMinimap } from '../render/minimap';
+import { createModeButtons } from '../render/modeButtons';
 import { createViewport } from '../render/viewport';
 import { whenOf } from '../render/when';
 import { battleAt, counterAt } from '../render/worldView';
@@ -51,6 +61,7 @@ import { createNewsroom, type Newsroom } from './news';
 import { store } from './saves';
 import { loadBattlegrounds } from './battlegrounds';
 import { opening } from './lessons';
+import { mergeArmies, reorganizeArmy, splitArmy } from './regroup';
 import { beginLessons, inLessons, regionToMark, stopLessons, teach } from './teacher';
 import { inSight } from './inSight';
 import { shapesOf } from './shapes';
@@ -74,7 +85,10 @@ const screen = document.querySelector<HTMLElement>('#campaign')!;
 const canvas = screen.querySelector<HTMLCanvasElement>('.map')!;
 const bar = screen.querySelector<HTMLElement>('.topbar')!;
 // The news hang below it on small screens.
-new ResizeObserver(() => document.documentElement.style.setProperty('--bar', `${bar.offsetHeight}px`)).observe(bar);
+const ledgerRow = screen.querySelector<HTMLElement>('.ledger')!;
+const barWatch = new ResizeObserver(() => document.documentElement.style.setProperty('--bar', `${bar.offsetHeight + ledgerRow.offsetHeight}px`));
+barWatch.observe(bar);
+barWatch.observe(ledgerRow);
 const toBattle = screen.querySelector<HTMLElement>('[data-action=open-battle]')!;
 
 /* ---------- State: the campaign itself, and what the player is looking at ---------- */
@@ -151,11 +165,7 @@ const panel = createCampaignPanel(screen, campaignRules, {
     refresh();
   },
   selectGroup: pickGroup,
-  organize() {
-    order({ type: 'organize' });
-    const armies = campaign.groups.filter(({ side }) => side === player).length;
-    panel.announce(t(armies === 1 ? 'group.organized.one' : 'group.organized.other', { count: armies }));
-  },
+  organize: setUpArmies,
   assign(group) {
     const units = chosen();
     if (units.length === 0) return;
@@ -202,19 +212,10 @@ const panel = createCampaignPanel(screen, campaignRules, {
       region: placeName(region), type: t(`unit.${unitType}`), days: countDays(world.rules.trainDays[unitType]!),
     }));
   },
-  openProduction() {
-    if (player === null) return;
-    production.update(world, campaign, player);
-    production.open();
-  },
-  openFocuses() {
-    if (player === null) return;
-    focuses.update(world, campaign, player);
-    focuses.open();
-  },
+  openFocuses,
   halt: haltChosen,
   declareWar: (on) => void declareWar(on),
-  joinFaction: (faction) => tell(order({ type: 'join', faction })),
+  joinFaction: (faction) => void joinFaction(faction),
   fight() {
     const { province } = screen.querySelector<HTMLElement>('.fight')!.dataset;
     if (province) fight(province);
@@ -245,6 +246,229 @@ const focuses = createFocusBoard(document.querySelector<HTMLDialogElement>('#foc
   },
   setStaff: (on) => order({ type: 'staff', focuses: on }),
 });
+
+/** The staff shares out everybody along the front. */
+function setUpArmies(): void {
+  order({ type: 'organize' });
+  const armies = campaign.groups.filter(({ side }) => side === player).length;
+  panel.announce(t(armies === 1 ? 'group.organized.one' : 'group.organized.other', { count: armies }));
+}
+
+function openProduction(): void {
+  if (player === null) return;
+  production.update(world, campaign, player);
+  production.open();
+}
+
+function openFocuses(): void {
+  if (player === null) return;
+  focuses.update(world, campaign, player);
+  focuses.open();
+}
+
+/* ---------- The cockpit: what the country has, what is wrong, and what waits for a word ---------- */
+
+const ledger = createLedger(ledgerRow, (action: LedgerAction) => {
+  switch (action) {
+    case 'production':
+      openProduction();
+      break;
+    case 'focuses':
+      openFocuses();
+      break;
+    case 'men':
+      selectNextGroup();
+      break;
+    case 'supply':
+      // The map of supply shows it all. Units that are cut off come into view as well.
+      setMode('supply');
+      followAlarm(alarmsNow().find(({ id }) => id === 'supply')!);
+  }
+});
+
+/** Which of its places each lamp has shown last. */
+const followed = new Map<AlarmId, number>();
+
+/** Goes to the next place that a lamp is about. */
+function followAlarm({ id, spots }: Alarm): void {
+  if (spots.length === 0) return;
+  const next = ((followed.get(id) ?? -1) + 1) % spots.length;
+  followed.set(id, next);
+  const spot = spots[next]!;
+  if (spot === 'production') openProduction();
+  else if ('group' in spot) pickGroup(spot.group);
+  else {
+    // Where units are the matter, they are picked at once.
+    if (id === 'supply' || id === 'units') select(spot.province);
+    else look(spot.province);
+    viewport.show(centerOf(spot.province), RIM);
+  }
+}
+
+/** Most names that a lamp gives. */
+const MOST_NAMES = 5;
+
+function namesOf({ id, spots, goods }: Alarm): string[] {
+  if (goods) return goods.map((one) => t(`${id === 'resources' ? 'resource' : 'line'}.${one}`));
+  return spots.slice(0, MOST_NAMES).flatMap((spot) => {
+    if (spot === 'production') return [];
+    if ('province' in spot) return [placeName(spot.province)];
+    const group = campaign.groups.find((one) => one.id === spot.group);
+    return group ? [groupName(group)] : [];
+  });
+}
+
+const lamps = createLamps(screen.querySelector<HTMLElement>('.alerts')!, followAlarm);
+
+const tray = createTray(
+  screen.querySelector<HTMLElement>('.tray')!, screen.querySelector<HTMLButtonElement>('.tray-button')!, slipFor, decide,
+);
+
+function slipFor(choice: Choice): Slip {
+  const slip = (title: string, text: string): Slip => ({ title, text, answer: t(`tray.${choice.kind}.answer`) });
+  switch (choice.kind) {
+    case 'focus':
+      return slip(t('tray.focus'), choice.done === null ? t('tray.focus.first', { count: choice.open })
+        : t('tray.focus.done', { focus: t(`focus.${choice.done}`), count: choice.open }));
+    case 'join':
+      return slip(t('tray.join', { faction: t(`faction.${choice.faction}`) }), t('tray.join.text'));
+    case 'battle':
+      return slip(t('tray.battle', { place: placeName(choice.province) }), t('tray.battle.text', { units: countUnits(choice.units), percent: choice.lean }));
+    case 'plan':
+      return slip(t('tray.plan', { army: groupName(campaign.groups.find(({ id }) => id === choice.group)!) }), t('tray.plan.text'));
+    case 'factories':
+    case 'units': {
+      const one = slip(t(`tray.${choice.kind}.${choice.count === 1 ? 'one' : 'other'}`, { count: choice.count }), t(`tray.${choice.kind}.text`));
+      return choice.kind === 'units' && !choice.led ? { ...one, text: t('tray.units.unled'), answer: t('tray.units.setUp') } : one;
+    }
+  }
+}
+
+/** The player takes up a slip from the tray. */
+function decide(choice: Choice): void {
+  switch (choice.kind) {
+    case 'focus':
+      openFocuses();
+      break;
+    case 'join':
+      void joinFaction(choice.faction);
+      break;
+    case 'battle':
+      look(choice.province);
+      viewport.show(centerOf(choice.province), RIM);
+      break;
+    case 'plan':
+      order({ type: 'manage', group: choice.group, running: true });
+      play('march');
+      break;
+    case 'factories':
+      openProduction();
+      break;
+    case 'units':
+      if (!choice.led) {
+        setUpArmies();
+        break;
+      }
+      followAlarm(alarmsNow().find(({ id }) => id === 'units')!);
+  }
+}
+
+const deck = createDeck(screen.querySelector<HTMLElement>('.cards')!, {
+  pick(card, more) {
+    if (more) addUnits(card.units);
+    else if (card.group) {
+      // The card of what is picked already puts it down again, or shows where it is while there are others beside it.
+      if (groupId === card.group.id) select(null);
+      else pickGroup(card.group.id);
+    } else if (card.units.every(({ id }) => chosenIds.has(id)) && chosenIds.size === card.units.length) select(null);
+    else {
+      choose(card.units);
+      viewport.show(centerOf(card.units[0]!.province), RIM);
+    }
+  },
+  reorganize(id) {
+    const group = campaign.groups.find((one) => one.id === id);
+    if (!group) return;
+    const done = reorganizeArmy(campaign, world, group);
+    if (done) putDown(done.state, id);
+    say(done ? t('card.reorganized', { army: groupName(group), joined: countUnits(done.joined), left: done.left }) : t('card.tidy', { army: groupName(group) }));
+  },
+  split(id) {
+    const group = campaign.groups.find((one) => one.id === id);
+    const next = group && splitArmy(campaign, world, group);
+    if (!next) return;
+    const known = new Set(campaign.groups.map((one) => one.id));
+    putDown(next, id);
+    say(t('card.divided', { army: groupName(group), other: groupName(next.groups.find((one) => !known.has(one.id))!) }));
+  },
+  merge(ids) {
+    const done = player === null ? null : mergeArmies(campaign, world, player, ids);
+    if (!done) return;
+    putDown(done.state, done.into);
+    say(t('card.merged', { army: groupName(pickedGroup()!) }));
+  },
+});
+
+/** The armies have been changed by several orders at once, and one of them is picked now. */
+function putDown(next: CampaignState, id: string): void {
+  campaign = next;
+  dropPicked();
+  selected = null;
+  groupId = id;
+  play('order');
+  refresh();
+  panel.scrollUp();
+}
+
+/** What a button has done, for the eyes as well when it is not to be seen elsewhere. */
+function say(text: string): void {
+  toasts.show([{ kind: 'info', text, province: null }]);
+  panel.announce(text);
+}
+
+/** Adds units to those that are picked, or leaves them out when all of them are. */
+function addUnits(units: readonly CampaignUnit[]): void {
+  play('pick');
+  const next = new Set(groupId === null ? chosenIds : groupUnits());
+  const leaving = units.every(({ id }) => next.has(id));
+  for (const { id } of units) {
+    if (leaving) next.delete(id);
+    else next.add(id);
+  }
+  dropPicked();
+  // One whole army and nobody else is that army.
+  const [first] = next;
+  const army = campaign.units.find(({ id }) => id === first)?.group ?? null;
+  if (army !== null && campaign.units.every(({ id, group }) => next.has(id) === (group === army))) {
+    groupId = army;
+    selected = null;
+  } else {
+    chosenIds = offeredIds = next;
+    if (next.size === 0) selected = null;
+  }
+  refresh();
+  panel.scrollUp();
+  panel.announce(t('card.added', { units: countUnits(next.size) }));
+}
+
+/** The campaign that the cockpit shows. The mouse on the map asks for a new picture all the time, and changes nothing here. */
+let cockpitOf: CampaignState | null = null;
+/** Which campaign this is, counted since the page was loaded. A question that was asked in an earlier one has no answer in this one. */
+let opened = 0;
+
+function refreshCockpit(): void {
+  if (cockpitOf === campaign) return;
+  // What was already so when the campaign opened is no news.
+  const opens = cockpitOf === null;
+  cockpitOf = campaign;
+  ledger.update(world, campaign, player);
+  const lit = lamps.update(alarmsNow(), namesOf);
+  // A lesson is about one thing at a time.
+  const asked = tray.update(player === null || inLessons() ? [] : choicesOf(campaign, world, player));
+  if (opens) return;
+  if (lit.length > 0) play(lit.some(isGrave) ? 'alarmGrave' : 'alarm');
+  if (asked > 0) play('slip', { delay: lit.length > 0 ? 0.7 : 0 });
+}
 
 /* ---------- Time ---------- */
 
@@ -324,6 +548,29 @@ const viewport = createViewport(
   },
 );
 
+/** What the colors of the land say, on the large map and on the small one. */
+let mode: MapMode = keptMode();
+const showMode = createModeButtons(screen, setMode);
+showMode(mode);
+
+export function setMode(next: MapMode): void {
+  if (next === mode) return;
+  mode = next;
+  keepMode(mode);
+  showMode(mode);
+  panel.announce(t('mapMode.now', { mode: t(`mapMode.${mode}`), text: t(`tooltip.mapMode.${mode}.text`) }));
+  redraw();
+}
+
+const minimap = createMinimap(screen, {
+  lookAt(point, atOnce) {
+    moveByHand();
+    if (atOnce) viewport.jump(point);
+    else viewport.center(point);
+  },
+  redraw,
+});
+
 /** Moves the pieces to where they belong, and remembers where they are seen. */
 const mover = createMover();
 let seenStands: readonly Stand[] = [];
@@ -362,9 +609,11 @@ function redraw(): void {
         hungry: new Set(stands.filter(({ units }) => hungryUnits().has(units[0]!.id)).map(({ key }) => key)),
         balances: balances(),
         fire: clock.paused || reducedMotion() ? null : now,
+        mode,
       },
       now,
     );
+    minimap.update({ state: campaign, world, shapes, player, mode, seen: viewport });
     placeMark();
     // Only now: pieces are found where the last picture shows them.
     if (cameraRests) {
@@ -430,6 +679,9 @@ export async function startTutorial(): Promise<void> {
       location.hash = 'title';
     },
   });
+  // The in-tray was filled before the first lesson, and stays empty from now on.
+  cockpitOf = null;
+  refresh();
   count('tutorial_start', {});
   location.hash = 'campaign';
 }
@@ -478,6 +730,8 @@ function refresh(): void {
     speed: clock.speed,
     speeds: clock.speeds,
   });
+  refreshCockpit();
+  deck.update({ world, state: campaign, player, group, chosen: chosen() });
   if (player !== null) {
     production.update(world, campaign, player);
     focuses.update(world, campaign, player);
@@ -535,6 +789,8 @@ const standsNow = (): Stand[] => standsOf(campaign, world, shapes, part);
 const hungryUnits = memo((state) => new Set(
   state.units.filter((unit) => !suppliedProvinces(state, world, unit.side).has(unit.province)).map(({ id }) => id),
 ));
+
+const alarmsNow = memo((state): readonly Alarm[] => (player === null ? [] : alarmsOf(state, world, player)));
 
 const atWar = memo((state) => player !== null && world.scenario.sides.some((side) => areEnemies(state, player!, side)));
 
@@ -798,11 +1054,17 @@ export function currentCampaign(): SavedCampaign | null {
   return player === null || campaign.winner || isGone() || world === tutorialWorld ? null : { player, campaign };
 }
 
+/** The countries that an order would bring the player into war with. */
+function foesAfter(next: Order): string[] {
+  const { events } = applyOrder(campaign, world, player!, next);
+  return events.flatMap((event) => (event.type === 'war' && event.side === player ? [named(event.on)] : []));
+}
+
 /** War cannot be taken back, so the player first sees with whom it would be. */
 async function declareWar(on: string): Promise<void> {
-  if (player === null) return;
-  const { events } = applyOrder(campaign, world, player, { type: 'declare', on });
-  const foes = events.flatMap((event) => (event.type === 'war' && event.side === player ? [named(event.on)] : []));
+  if (player === null || campaign.winner !== null || campaign.hexBattle !== null) return;
+  const from = opened;
+  const foes = foesAfter({ type: 'declare', on });
   const answer = await ask(document.querySelector<HTMLDialogElement>('#campaign-question')!, {
     title: t('declare.title', { side: named(on) }),
     lines: [t('declare.text', { sides: new Intl.ListFormat('en-GB').format(foes) })],
@@ -810,8 +1072,28 @@ async function declareWar(on: string): Promise<void> {
     dismiss: 'peace',
     grave: 'war',
   });
-  if (answer !== 'war') return;
+  if (answer !== 'war' || opened !== from) return;
   tell(order({ type: 'declare', on }));
+  // The news should not wait until time runs again.
+  refresh();
+}
+
+/** The wars of a faction come with it. */
+async function joinFaction(faction: string): Promise<void> {
+  if (player === null || campaign.winner !== null || campaign.hexBattle !== null || joinProblem(campaign, world, player, faction) !== null) return;
+  const from = opened;
+  const foes = foesAfter({ type: 'join', faction });
+  if (foes.length > 0) {
+    const answer = await ask(document.querySelector<HTMLDialogElement>('#campaign-question')!, {
+      title: t('join.title', { faction: t(`faction.${faction}`) }),
+      lines: [t('join.text', { sides: new Intl.ListFormat('en-GB').format(foes) })],
+      answers: [{ id: 'out', text: t('join.no') }, { id: 'in', text: t('join.yes') }],
+      dismiss: 'out',
+      grave: 'in',
+    });
+    if (answer !== 'in' || opened !== from) return;
+  }
+  tell(order({ type: 'join', faction }));
   // The news should not wait until time runs again.
   refresh();
 }
@@ -925,6 +1207,7 @@ export async function loadCampaign(next: SavedCampaign): Promise<void> {
 function open(next: Pick<SavedCampaign, 'campaign'> & { readonly player: string | null }): void {
   dropMatch();
   stopLessons();
+  opened++;
   ({ campaign, player } = next);
   world = worldOf(campaign.scenarioId);
   useFlagsOf(world.scenario.startDate);
@@ -932,6 +1215,10 @@ function open(next: Pick<SavedCampaign, 'campaign'> & { readonly player: string 
   report = [];
   newsroom = player === null ? null : createNewsroom(world, player, campaign);
   toasts.clear();
+  cockpitOf = null;
+  followed.clear();
+  lamps.reset();
+  tray.reset();
   part = 0;
   mover.reset();
   focus = null;
@@ -1013,12 +1300,14 @@ const cityUnder = (at: Point): string | null => (isFar(viewport.camera) ? cityAt
 /** The province of a point of the map, whatever stands there. */
 const provinceOn = (point: Point): string | null => provinceAtSpot(shapes, point, Math.max(ISLAND, 12 / viewport.camera.scale));
 
-/** The army whose number on the map is under the finger. */
+/** The army whose number or banner on the map is under the finger. */
 function groupUnder(at: Point): string | null {
   const point = viewport.toMap(at);
   const found = campaign.groups.find((group) => {
     const spot = group.side === player && badgeSpot(campaign, shapes, group);
-    return spot && near(beside(viewport.camera, point, spot), spot, badgeBox(spot, viewport.camera.scale).width / 2);
+    if (!spot) return false;
+    const [{ x, y }, room] = [beside(viewport.camera, point, spot), armyRoom(shapes, group, spot, viewport.camera.scale)];
+    return Math.abs(x - spot.x) <= room.width / 2 && Math.abs(y - spot.y) <= room.height / 2;
   });
   return found?.id ?? null;
 }
@@ -1043,9 +1332,19 @@ function overview(): void {
 const pointer = listenToMap(canvas, {
   drawing: () => tool !== null,
   stroke,
-  tap(at) {
+  tap(at, _, more) {
     const group = groupUnder(at);
+    if (more) {
+      const piece = pieceUnder(at);
+      const added = group !== null ? campaign.units.filter((unit) => unit.group === group)
+        : piece && 'stand' in piece && piece.stand.side === player ? piece.stand.units : [];
+      if (added.length > 0) {
+        addUnits(added);
+        return;
+      }
+    }
     if (group !== null) {
+      play('pick');
       if (group === groupId) select(null);
       else pickGroup(group);
       return;
@@ -1056,6 +1355,7 @@ const pointer = listenToMap(canvas, {
       return;
     }
     if (piece && piece.stand.side === player) {
+      play('pick');
       const all = piece.stand.units.every(({ id }) => chosenIds.has(id));
       if (all) select(null);
       else choose(piece.stand.units);
@@ -1144,7 +1444,7 @@ canvas.addEventListener('keydown', (event) => {
   else if (event.key.toLowerCase() === 'g') selectNextGroup();
   else if (event.key.toLowerCase() === 'm') sendTo(cursor);
   else if (event.key.toLowerCase() === 'f') screen.querySelector<HTMLElement>('.focus-button')!.click();
-  else if (event.key.toLowerCase() === 'p') screen.querySelector<HTMLElement>('.purse')!.click();
+  else if (event.key.toLowerCase() === 'p') openProduction();
   else if (event.key.toLowerCase() === 'h') haltChosen();
   else return;
   event.preventDefault();
@@ -1156,6 +1456,11 @@ document.addEventListener('keydown', (event) => {
   if (document.querySelector('dialog[open]')) return;
   const { target } = event;
   if (event.key === ' ' && !(target instanceof Element && target.closest('button, a, input'))) togglePause();
+  // Also with the focus on the map, which has no other use for this key.
+  else if (event.key.toLowerCase() === 'v' && !isSteeringKey(event) && !(target instanceof Element && target.closest('input, select, textarea'))) {
+    setMode(nextMode(mode, event.shiftKey ? -1 : 1));
+    play('lens');
+  }
   else if (/^[1-9]$/.test(event.key) && Number(event.key) <= clock.speeds) clock.setSpeed(Number(event.key));
   else return;
   event.preventDefault();

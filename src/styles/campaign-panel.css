@@ -525,3 +525,8 @@ button.news:not(:disabled):active {
     display: none;
   }
 }
+
+/* Organization is pale everywhere, as on the counters: in the gauges, and at the foot of every line about units. */
+#campaign :is(.gauge[data-tip='organization']:not(.poor), .unit:not(.battle-row, [data-level='poor'])) > .bar {
+  --level: #cfe3ee;
+}

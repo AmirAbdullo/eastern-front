@@ -135,6 +135,54 @@ export const sounds = {
     ],
   },
 
+  // A card or a counter is taken up from the table
+  pick: {
+    loud: -33, variants: 4, vary: [0.07, 0.15], most: 2, gap: 70,
+    layers: [
+      { from: 'noise', color: 'pink', length: 0.07, rise: 0.02, volume: 0.5, filters: [band([[0, 1500], [0.06, 3000]], 0.8)] },
+      { from: 'body', at: 0.045, length: 0.07, volume: 0.7, partials: [[470, 1, 0.05], [1190, 0.4, 0.025]] },
+    ],
+  },
+  // A slip of paper slides into a wire tray
+  slip: {
+    loud: -30, variants: 3, vary: [0.06, 0.15], most: 1, gap: 1500, far: 0.06,
+    layers: [
+      { from: 'noise', length: 0.2, rise: 0.07, volume: 0.55, filters: [band([[0, 1700], [0.18, 3400]], 0.7)], flutter: [44, 0.5] },
+      { from: 'grains', length: 0.19, rise: 0.05, volume: 0.3, rate: 210, grain: 0.003, filters: [high(2200), low(6500)] },
+      { from: 'body', at: 0.17, length: 0.2, volume: 0.35, partials: [[1320, 1, 0.16], [2110, 0.5, 0.1], [3050, 0.2, 0.05]] },
+    ],
+  },
+  // A heavy knob turns by one notch, and a slide falls into place behind the glass
+  lens: {
+    loud: -29, variants: 3, vary: [0.04, 0.12], most: 2, gap: 80, far: 0.04,
+    layers: [
+      { from: 'noise', length: 0.014, volume: 0.7, filters: [band(1500, 0.8)] },
+      { from: 'body', length: 0.1, volume: 0.7, partials: [[215, 1, 0.09], [560, 0.6, 0.05], [1390, 0.3, 0.02]] },
+      { from: 'noise', color: 'pink', at: 0.05, length: 0.09, rise: 0.03, volume: 0.4, filters: [band([900, 1900], 0.9)] },
+      { from: 'body', at: 0.13, length: 0.08, volume: 0.6, partials: [[340, 1, 0.06], [905, 0.5, 0.03]] },
+    ],
+  },
+  // An amber lamp: the field telephone rings once, short
+  alarm: {
+    loud: -29, variants: 2, vary: [0.02, 0.1], most: 1, gap: 6000, far: 0.16,
+    layers: [
+      {
+        from: 'body', length: 0.3, volume: 0.6, partials: [[1046, 1, 0.24], [1318, 0.7, 0.2], [2640, 0.25, 0.08]],
+        again: { count: 7, every: 0.052, loose: 0.08, fade: 0.97 },
+      },
+      { from: 'noise', length: 0.01, volume: 0.25, filters: [band(2400)], again: { count: 7, every: 0.052, loose: 0.08, fade: 0.97 } },
+    ],
+  },
+  // A red lamp: a buzzer in an iron box, twice
+  alarmGrave: {
+    loud: -26, variants: 2, vary: [0.01, 0.08], most: 1, gap: 6000, far: 0.14,
+    layers: [
+      { from: 'tone', wave: 'square', length: 0.24, rise: 0.008, hold: 0.14, volume: 0.5, pitch: 196, filters: [low(1500), band(620, 0.5)], drive: 1.6, flutter: [50, 0.55], again: { count: 2, every: 0.31 } },
+      { from: 'tone', wave: 'saw', length: 0.24, rise: 0.008, hold: 0.14, volume: 0.25, pitch: 233, filters: [low(1200)], flutter: [50, 0.55], again: { count: 2, every: 0.31 } },
+      { from: 'body', length: 0.14, volume: 0.35, partials: [[180, 1, 0.12], [435, 0.5, 0.06]], again: { count: 2, every: 0.31 } },
+    ],
+  },
+
   /* ---------- The campaign ---------- */
 
   // A wooden piece is pushed over the map and put down

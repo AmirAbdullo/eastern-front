@@ -40,6 +40,10 @@ export interface Piece {
   readonly spent?: boolean;
   /** How many units it stands for. */
   readonly pile?: number;
+  /** The type of unit that makes up most of it, also when the model is a ship. Only for signs. */
+  readonly kind?: string | undefined;
+  /** How well the troops of its country fight, from 0 to 5, or nothing where the campaign does not say. Only for signs. */
+  readonly pips?: number | undefined;
   /** Where the model is, away from the middle of its base: a kick, or a shiver. */
   readonly shift?: Point;
   /** From 0 to 1: how brightly a hit lights it up. */
@@ -100,7 +104,7 @@ const [WIDE, HIGH] = [18.5, 10.5];
  * The room that a counter takes around its middle, from the heads of its soldiers down to its lowest bar. Whatever is written
  * on a map keeps clear of it.
  */
-export const outlineOf = ({ x, y }: Point, size: number): Rect => ({ x: x - 19 * size, y: y - 20 * size, width: 38 * size, height: 44 * size });
+export const outlineOf = ({ x, y }: Point, size: number): Rect => ({ x: x - 19 * size, y: y - 20 * size, width: 38 * size, height: 46.5 * size });
 /** The same for a counter seen from far away, with its larger plate and only one bar. */
 export const smallOutlineOf = ({ x, y }: Point, size: number): Rect => ({ x: x - 20.5 * size, y: y - 20 * size, width: 41 * size, height: 44.5 * size });
 /** The part of either with the flag, the number and the bars: the lower half. */
@@ -214,7 +218,7 @@ const [PANE, PANE_HIGH] = [17, 9.5];
 /** Where the sign begins, below the middle. */
 export const SIGN_TOP = 6.5;
 /** Width and height of the sign, with its rim. */
-export const [SIGN, SIGN_HIGH] = [32, 16.6];
+export const [SIGN, SIGN_HIGH] = [32, 19];
 
 /** A soft shadow on the ground. The light comes from the upper left, so it lies to the lower right of what throws it. */
 function drawShadow(ctx: CanvasRenderingContext2D, x: number, y: number, wide: number, high: number, strength: number): void {
@@ -296,47 +300,104 @@ export function drawFigure(
   ctx.restore();
 }
 
+/** From so many pixels for each unit of the drawing on, a sign says this much. Smaller, it would only be dirt. */
+const SAYS = { kind: 1, order: 0.75, pips: 1.2 } as const;
+const [INK, CREAM] = ['#15180f', '#fff6df'];
+
+/** The sign of a kind of unit, as on maps of staffs: crossed lines, a track, a gun seen from above, and wings. Around the middle of its tile. */
+function drawKind(ctx: CanvasRenderingContext2D, kind: string, x: number, y: number, wide: number, high: number): void {
+  const [left, top] = [x - wide / 2, y - high / 2];
+  ctx.fillStyle = CREAM;
+  ctx.fillRect(left, top, wide, high);
+  ctx.strokeStyle = ctx.fillStyle = INK;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  if (kind === 'infantry') {
+    for (const way of [1, -1]) {
+      ctx.moveTo(left + 0.4, y - (way * high) / 2 + way * 0.4);
+      ctx.lineTo(left + wide - 0.4, y + (way * high) / 2 - way * 0.4);
+    }
+    ctx.stroke();
+  } else if (kind === 'tank') {
+    ctx.lineWidth = 1.2;
+    ctx.ellipse(x, y, wide * 0.34, high * 0.27, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (kind === 'artillery') {
+    ctx.arc(x, y, high * 0.27, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === 'air') {
+    // Two wings that meet in the middle
+    ctx.moveTo(x, y);
+    ctx.bezierCurveTo(x - wide * 0.2, y - high * 0.42, x - wide * 0.42, y - high * 0.36, x - wide * 0.42, y);
+    ctx.bezierCurveTo(x - wide * 0.42, y + high * 0.36, x - wide * 0.2, y + high * 0.42, x, y);
+    ctx.bezierCurveTo(x + wide * 0.2, y - high * 0.42, x + wide * 0.42, y - high * 0.36, x + wide * 0.42, y);
+    ctx.bezierCurveTo(x + wide * 0.42, y + high * 0.36, x + wide * 0.2, y + high * 0.42, x, y);
+    ctx.fill();
+  }
+}
+
+/** How much of a sign can be read at so many pixels for each unit of the drawing. */
+export const signSays = ({ kind, order, pips }: Pick<Piece, 'kind' | 'order' | 'pips'>, pixels: number): { kind: boolean; order: boolean; pips: boolean } => ({
+  kind: kind !== undefined && pixels >= SAYS.kind, order: order !== undefined && pixels > SAYS.order, pips: pips !== undefined && pixels >= SAYS.pips,
+});
+
 /**
- * The sign of an army around the middle: whose it is, how many units it has, and below that how strong they are and how well they
- * are organized. That second bar is too thin to be seen from further away.
+ * The sign of an army around the middle: whose it is, what kind of units it mostly has and how many, how well they fight, and
+ * below that how strong they are and how well they are organized. From farther away it says less, first of all without the pips.
  */
-export function drawSign(ctx: CanvasRenderingContext2D, { side, nation = side, text, health, order, selected }: Piece, pixels: number): void {
+export function drawSign(ctx: CanvasRenderingContext2D, piece: Piece, pixels: number): void {
+  const { side, nation = side, text, health, order = 0, selected, kind, pips = 0 } = piece;
+  const says = signSays(piece, pixels);
   const [left, top] = [-SIGN / 2, -SIGN_HIGH / 2];
   const { color } = sideLook[side]!;
-  const isWhole = order !== undefined && pixels > 0.75;
-  const high = isWhole ? SIGN_HIGH : SIGN_HIGH - 2.2;
+  /** The enamel, then the bars below it. */
+  const row = says.pips ? 12.4 : 10.2;
+  const high = row + (says.order ? 6.6 : 4.2);
   ctx.save();
   ctx.shadowColor = 'rgba(8, 10, 4, 0.7)';
   ctx.shadowBlur = 2.6 * pixels;
   [ctx.shadowOffsetX, ctx.shadowOffsetY] = [0.9 * pixels, 1.1 * pixels];
   ctx.beginPath();
   ctx.roundRect(left, top, SIGN, high, 2);
-  ctx.fillStyle = selected ? '#ffe14d' : '#15180f';
+  ctx.fillStyle = selected ? '#ffe14d' : INK;
   ctx.fill();
   ctx.restore();
   // The enamel, a little lighter toward the lamp
-  const enamel = ctx.createLinearGradient(0, top, 0, top + 11);
-  enamel.addColorStop(0, light(color, 0.2));
+  const enamel = ctx.createLinearGradient(0, top, 0, top + row);
+  enamel.addColorStop(0, light(color, 0.22));
   enamel.addColorStop(0.5, color);
   enamel.addColorStop(1, color);
   ctx.beginPath();
-  ctx.roundRect(left + 0.9, top + 0.9, SIGN - 1.8, 10.2, [1.3, 1.3, 0, 0]);
+  ctx.roundRect(left + 0.9, top + 0.9, SIGN - 1.8, row, [1.3, 1.3, 0, 0]);
   ctx.fillStyle = enamel;
   ctx.fill();
-  drawFlag(ctx, nation, left + 2.2, top + 2.2, 11.4, 7.6);
+  // The flag, what kind of units, and how many
+  if (says.kind) {
+    drawFlag(ctx, nation, left + 1.9, top + 2.1, 10, 6.8);
+    drawKind(ctx, kind!, left + 16.6, top + 5.5, 8, 6.6);
+  } else drawFlag(ctx, nation, left + 2.2, top + 2.2, 11.4, 7.6);
   ctx.fillStyle = '#ffffff';
-  ctx.font = `800 12px ${FONT}`;
+  const size = says.kind ? (text.length > 2 ? 8.4 : text.length > 1 ? 11 : 11.6) : 12;
+  ctx.font = `800 ${size}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(text, 7.2, top + 10.1);
+  ctx.fillText(text, says.kind ? 10.6 : 7.2, top + 0.9 + row / 2 + size * 0.34);
+  if (says.pips) {
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath();
+      ctx.arc(left + 3.6 + i * 4, top + 11.2, 1.05, 0, Math.PI * 2);
+      ctx.fillStyle = i < pips ? CREAM : 'rgba(14, 16, 8, 0.42)';
+      ctx.fill();
+    }
+  }
   const bar = (y: number, tall: number, part: number, paint: string): void => {
-    ctx.fillStyle = '#15180f';
+    ctx.fillStyle = INK;
     ctx.fillRect(left + 0.9, top + y - 0.4, SIGN - 1.8, tall + 0.8);
     ctx.fillStyle = paint;
     ctx.fillRect(left + 0.9, top + y, (SIGN - 1.8) * Math.min(Math.max(part, 0), 1), tall);
   };
-  bar(11.6, 2.6, health, healthColor(health));
-  if (isWhole) bar(14.5, 1.3, order, '#cfe3ee');
+  bar(row + 1.4, 2.4, health, healthColor(health));
+  if (says.order) bar(row + 4.4, 1.5, order, '#cfe3ee');
 }
 
 /** All of a counter at once, for the map without a graphics card. */
@@ -359,25 +420,11 @@ export function drawSmallPiece(ctx: CanvasRenderingContext2D, center: Point, pie
   drawFigure(ctx, piece.model, piece.nation ?? piece.side, 0, piece.heading ?? AT_EASE, pixels);
   ctx.translate(0, SIGN_TOP + (SIGN_HIGH / 2) * 1.2);
   ctx.scale(1.2, 1.2);
-  drawSign(ctx, { ...piece, order: undefined }, pixels);
+  drawSign(ctx, { ...piece, order: undefined, kind: undefined, pips: undefined }, pixels);
   ctx.restore();
 }
 
-/** A plane over the shoulder of an army that has air wings, with how many there are. */
-export function drawWings(ctx: CanvasRenderingContext2D, center: Point, side: string, nation: string, count: number, pixels: number): void {
-  const at = { x: center.x - 17, y: center.y - 12 };
-  if (!drawModel(ctx, { x: at.x, y: at.y + 8 }, 'air', nation, 0, AT_EASE, pixels, 0.62)) return;
-  if (count === 1) return;
-  ctx.beginPath();
-  ctx.roundRect(at.x - 14, at.y - 13, 13, 10, 3);
-  ctx.fillStyle = sideLook[side]!.color;
-  ctx.fill();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 0.9;
-  ctx.stroke();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = `800 9.5px ${FONT}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(String(count), at.x - 7.5, at.y - 7.6);
+/** A plane over the shoulder of an army that has air wings. How many there are is on a plate of its own. */
+export function drawPlane(ctx: CanvasRenderingContext2D, nation: string, pixels: number): void {
+  drawModel(ctx, { x: -17, y: -4 }, 'air', nation, 0, AT_EASE, pixels, 0.62);
 }

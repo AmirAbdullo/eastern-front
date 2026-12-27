@@ -1,13 +1,16 @@
 import { BufferImageSource, Container, Mesh, RenderTexture, Shader, UniformGroup } from 'pixi.js';
 import { mapColorOf, occupied, oklab, sea as seaLook, seaRamp, zoomLook, zooms } from '../../../data/mapLook';
+import { laneLook } from '../../../data/lensLook';
 import { project } from '../../../data/map/projection';
 import { areEnemies } from '../../core/campaign/world';
 import type { Point } from '../../core/hex';
+import { laneKind, lensFor, type LaneKind, type Lens } from '../lens';
 import { share } from '../lod';
 import { colorOf, facedBy } from '../plans';
 import { boxOf, seenFrom } from '../regionShapes';
 import type { WorldScene } from '../worldView';
 import type { MapLayer } from './frame';
+import { createConvoys } from './convoys';
 import { chain, fillSteps, quad, ribbons, ribbonSteps, showSome, someOf, twinOf, type Area, type Line, type Parts } from './geometry';
 import type { Pictures } from './pictures';
 import type { Relief } from './relief';
@@ -30,6 +33,8 @@ const AROUND = Math.max(...zooms.map(({ band, reach }) => Math.max(band, reach))
 const WIDEST = 2.2;
 /** The pictures of owners and edges are smaller than the screen: they are only ever seen blurred. */
 const HALF = 0.5;
+/** Another map mode comes up in so many milliseconds. */
+const LENS_MS = 200;
 
 const smooth = (from: number, to: number, x: number): number => {
   const part = Math.min(Math.max((x - from) / (to - from), 0), 1);
@@ -42,8 +47,8 @@ const table = (width: number, height: number): BufferImageSource => new BufferIm
 });
 
 /** Colors of countries, in OKLab. Finer than bytes, because the mixing takes its differences from them. */
-const colorTable = (width: number): BufferImageSource => new BufferImageSource({
-  resource: new Float32Array(width * 4), width, height: 1, format: 'rgba32float', alphaMode: 'no-premultiply-alpha',
+const colorTable = (width: number, height = 1): BufferImageSource => new BufferImageSource({
+  resource: new Float32Array(width * height * 4), width, height, format: 'rgba32float', alphaMode: 'no-premultiply-alpha',
   scaleMode: 'nearest', addressMode: 'clamp-to-edge', autoGenerateMipmaps: false,
 });
 
@@ -144,6 +149,8 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
     (regionTable.resource as Uint8Array).set([state & 255, state >> 8], (ids.length + 1 + i + 1) * 4);
   });
   const countryTable = colorTable(MOST_SIDES + 1);
+  // What a map mode says of each province, with land outside the war first, and in the second row what it was before
+  const lensTable = colorTable(ids.length + 1, 2);
   const warTable = table(MOST_SIDES + 1, MOST_SIDES + 1);
   const sides: string[] = [''];
   const sideNumber = (side: string): number => {
@@ -179,11 +186,11 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
   let distance = RenderTexture.create({ width: 4, height: 4, scaleMode: 'linear' });
   const landState = new UniformGroup({
     uFieldArea: vec(0, 0, 1, 1), uTint: vec(0, 0, 1, 0), uEdge: vec(0, 0), uWash: vec(1, 0, 0), uPull: f32(0), uBand: f32(1), uRelief: f32(1), uReady: vec(0, 0, 0, 0), uLayers: f32(3), uTrees: f32(0), uInsetArea: vec(...pictures.insetArea),
-    uStripes: vec(occupied.apart, occupied.wide, occupied.share, occupied.step),
+    uStripes: vec(occupied.apart, occupied.wide, occupied.share, occupied.step), uLens: vec(0, 1),
   });
   const landLook = {
     ...onSurface.shared, landState, uSlopes: pictures.slopes, uHeights: pictures.heights, uBiomesA: pictures.biomesA, uBiomesB: pictures.biomesB,
-    uClimate: pictures.climate, uHorizon: relief.source, uCoast: shore, uNoise: pictures.noise, uDetail: pictures.detail, uInset: pictures.inset, uField: field.source, uDistance: distance.source, uOwner: owners.source, uRegions: regionTable, uCountries: countryTable,
+    uClimate: pictures.climate, uHorizon: relief.source, uCoast: shore, uNoise: pictures.noise, uDetail: pictures.detail, uInset: pictures.inset, uField: field.source, uDistance: distance.source, uOwner: owners.source, uRegions: regionTable, uCountries: countryTable, uLenses: lensTable,
   };
   // The land below the provinces has the same look, and leaves out what they cover.
   const [baseShader, landShader] = [1, 0].map((under) => new Shader({ glProgram: landProgram(), resources: { ...landLook, under: new UniformGroup({ uUnder: f32(under) }) } })) as [Shader, Shader];
@@ -198,7 +205,8 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
   // Sea lanes under the land, from one province's middle to the other's
   let lanes: Stroke | null = null;
   const laneSpot = new Container();
-  surface.addChild(sea, laneSpot, coastShade.mesh, dry, dryMask);
+  const convoys = createConvoys(onSurface, shapes);
+  surface.addChild(sea, laneSpot, convoys.container, coastShade.mesh, dry, dryMask);
   if (basis.lakes) surface.addChild(meshOf(basis.lakes, waterProgram(), { ...water, waterState: waterState(1) }));
 
   // Countries outside the war have no color of their own, so only this line says where they end: dark for sand and snow, with a pale
@@ -354,18 +362,67 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
     }
   }
 
-  function drawLanes({ world }: WorldScene): void {
+  function linesOver({ world }: WorldScene, counts: (id: string, to: string) => boolean): Line[] {
     const lines: Line[] = [];
     for (const [id, { sea: over = [] }] of Object.entries(world.scenario.provinces)) {
       for (const to of over) {
         const [a, b] = [shapes.provinces.get(id)!.center, shapes.provinces.get(to)!.center];
         const end = seenFrom(shapes, a, b);
-        if (id < to || end !== b) lines.push({ points: [a, end] });
+        if ((id < to || end !== b) && counts(id, to)) lines.push({ points: [a, end] });
       }
     }
+    return lines;
+  }
+
+  function drawLanes(scene: WorldScene): void {
+    const lines = linesOver(scene, () => true);
     lanes = strokeOf(onSurface, ribbons(lines).geometry, '#d9ecee', 0.5, { width: 2.4, least: 1.2 });
     lanes.uniforms.uDash.set([9, 4, 0]);
     laneSpot.addChild(lanes.mesh);
+  }
+
+  /** The lanes in the color of who holds both ends, for the naval mode. */
+  let ownedLanes: Stroke[] = [];
+  const ownedSpot = new Container();
+  laneSpot.addChild(ownedSpot);
+
+  function drawOwnedLanes(scene: WorldScene, lens: Lens): void {
+    clear(ownedSpot);
+    ownedLanes = (['others', 'enemy', 'own'] as const satisfies readonly LaneKind[]).flatMap((kind) => {
+      const lines = linesOver(scene, (id, to) => laneKind(lens, id, to) === kind);
+      if (lines.length === 0) return [];
+      const stroke = strokeOf(onSurface, ribbons(lines).geometry, laneLook[kind], 0.9, { width: 3 });
+      stroke.uniforms.uDash.set([11, 7, 0]);
+      ownedSpot.addChild(stroke.mesh);
+      return [stroke];
+    });
+  }
+
+  /** What the land is seen through, since when, and what it was before. Undefined until the first picture. */
+  let lensNow: Lens | null | undefined;
+  let [lensSince, wasNaval] = [-Infinity, false];
+
+  /** Follows the map mode. Returns how far it has come up, from 0 to 1. */
+  function follow(scene: WorldScene, now: number, still: boolean): number {
+    const lens = lensFor(scene);
+    if (lens !== lensNow) {
+      const rows = lensTable.resource as Float32Array;
+      // Only another mode fades. What changes in the same one is there at once, as are the colors of countries.
+      const isOther = lensNow !== undefined && lens?.mode !== lensNow?.mode;
+      if (isOther) {
+        rows.copyWithin(rows.length / 2, 0, rows.length / 2);
+        [lensSince, wasNaval] = [now, lensNow?.mode === 'naval'];
+      }
+      if (lens) [lens.outside, ...ids.map((id) => lens.paints.get(id)!)].forEach(({ color, share: covers }, i) => rows.set([...oklab(color), covers], i * 4));
+      // The colors stay for what is left of them, so that nothing passes through black.
+      else for (let i = 3; i < rows.length / 2; i += 4) rows[i] = 0;
+      lensTable.update();
+      if (lens?.mode === 'naval') drawOwnedLanes(scene, lens);
+      lensNow = lens;
+    }
+    const come = still ? 1 : Math.min(Math.max((now - lensSince) / LENS_MS, 0), 1);
+    landState.uniforms.uLens.set([lens || come < 1 ? 1 : 0, come]);
+    return come;
   }
 
   innerLine.uniforms.uAppear.set([14, 42]);
@@ -375,10 +432,11 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
     surface,
     drawing,
     glow,
-    update(scene, { renderer, timing, area, pixel, graphics, sky }) {
+    update(scene, { renderer, timing, area, pixel, graphics, sky, now: time, still }) {
       const { state, camera: { scale }, player, focus, selected } = scene;
       const now = [state.holders, state.owners, state.homes, state.wars, player];
       if (!lanes) drawLanes(scene);
+      convoys.update(scene, time);
       const changed = known === null || now.some((part, i) => part !== known!.politics[i]);
       if (changed) politics(scene);
       const [ordered, pointed] = [changed || known!.groups !== state.groups, changed || known!.focus !== focus || known!.selected !== selected];
@@ -387,7 +445,8 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
       // The front looks different on snow, which comes and goes with the days.
       const isLater = Math.abs(sky.day - paintedOn) > 1;
       if (isLater) paintedOn = sky.day;
-      const said = { more: false, drawing: ordered || pointed || isLater };
+      const come = follow(scene, time, still);
+      const said = { more: come < 1, drawing: ordered || pointed || isLater };
       known = { politics: now, focus, selected, groups: state.groups };
 
       // Lines keep a least width on the screen, and from far away the small ones fade.
@@ -425,7 +484,13 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
       river.uniforms.uAlpha = 0.4 + 0.58 * smooth(0.1, 0.5, scale);
       banks.uniforms.uAlpha = smooth(0.45, 0.9, scale);
       banks.mesh.visible = scale > 0.45;
-      lanes!.uniforms.uColor4[3] = 0.1 + 0.4 * share('lanes', scale);
+      const naval = (lensNow?.mode === 'naval' ? come : 0) + (wasNaval ? 1 - come : 0);
+      lanes!.uniforms.uColor4[3] = (0.1 + 0.4 * share('lanes', scale)) * (1 - naval);
+      ownedSpot.visible = naval > 0;
+      for (const { uniforms } of ownedLanes) {
+        uniforms.uColor4[3] = (0.6 + 0.35 * share('lanes', scale)) * naval;
+        [uniforms.uWidth, uniforms.uLeast] = [3 * slim, 1.7];
+      }
 
       // From far away it is a political map, and close up mostly land.
       const { inside, edge, state: stateEdge, line, keep, common, pull, edgePull, band, reach, wash, relief: steeper } = zoomLook(scale);
@@ -476,7 +541,7 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
       // Before the pictures that its shaders look at
       discard([surface, drawing, glow, ownerStage, fieldQuad, acrossQuad, distanceQuad], basis, [borderLines.geometry]);
       for (const texture of [owners, field, across, distance]) texture.destroy(true);
-      for (const source of [regionTable, countryTable, warTable, ramp]) source.destroy();
+      for (const source of [regionTable, countryTable, lensTable, warTable, ramp]) source.destroy();
     },
   };
 }

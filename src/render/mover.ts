@@ -165,7 +165,14 @@ export function createSlider(): Slider {
         gone.push({ counter, at: { x: to.x + (from.x - to.x) * share, y: to.y + (from.y - to.y) * share }, alpha: share });
       }
       for (const { from, since } of slides.values()) if (from !== NONE && now - since < SLIDE_MS) settled = false;
-      return { at: (counter) => seenAt(slides.get(counter.key)!, now), leaving: gone, settled };
+      return {
+        // One that is not among them, on its way out, is where it belongs.
+        at(counter) {
+          const slide = slides.get(counter.key);
+          return slide ? seenAt(slide, now) : counter.at;
+        },
+        leaving: gone, settled,
+      };
     },
   };
 }

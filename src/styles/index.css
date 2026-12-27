@@ -6,7 +6,10 @@
 @import './menu.css';
 @import './title.css';
 @import './topbar.css';
+@import './ledger.css';
 @import './campaign-panel.css';
+@import './deck.css';
+@import './minimap.css';
 @import './battle-panel.css';
 @import './boards.css';
 @import './papers.css';

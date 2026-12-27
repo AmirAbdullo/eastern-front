@@ -42,7 +42,7 @@ const INTERFACE: readonly EffectName[] = ['click', 'hover', 'open', 'close', 'st
 const BATTLE: readonly EffectName[] = [
   'tankGun', 'rifle', 'machineGun', 'howitzer', 'impactGround', 'impactArmor', 'explosion', 'destroyed', 'engine', 'boots', 'wheels', 'flak', 'turn', 'whistle', 'plane',
 ];
-const CAMPAIGN: readonly EffectName[] = ['march', 'battleStarts', 'regionTaken', 'regionLost', 'factoryDone', 'focusDone', 'warDeclared'];
+const CAMPAIGN: readonly EffectName[] = ['pick', 'slip', 'lens', 'alarm', 'alarmGrave', 'march', 'battleStarts', 'regionTaken', 'regionLost', 'factoryDone', 'focusDone', 'warDeclared'];
 
 interface Engine {
   readonly context: AudioContext;
@@ -235,6 +235,7 @@ export function listenForClicks(): void {
     if (!pressed) return;
     const action = pressed.dataset.action ?? '';
     if (pressed.getAttribute('aria-disabled') === 'true') play('error');
+    else if (action === 'map-mode') play('lens');
     else play(action.startsWith('open-') ? 'open' : action.startsWith('close-') ? 'close' : 'click');
   });
   document.addEventListener('pointerover', ({ target, relatedTarget, pointerType }) => {

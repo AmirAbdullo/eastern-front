@@ -2,12 +2,14 @@ import { Container, Graphics, GraphicsContext } from 'pixi.js';
 import { sideLook } from '../../../data/look';
 import { climateAt } from '../../../data/map/climate';
 import { locate } from '../../../data/map/projection';
+import type { ArmyGroup } from '../../core/campaign/types';
 import type { Point } from '../../core/hex';
 import { toScreen } from '../camera';
 import { roomsOn } from '../formations';
 import { share } from '../lod';
 import { FONT, PIECE } from '../pieces';
-import { BADGE, badgeSize, colorOf, evened, frontLines, marchesOf, meanOf, middleOf, placeBadges } from '../plans';
+import { BANNER, BANNER_HIGH, drawBanner, type Banner } from '../banners';
+import { BADGE, badgeSize, bannersAt, colorOf, evened, frontLines, marchesOf, meanOf, middleOf, placeBadges } from '../plans';
 import { wayThrough } from '../regionShapes';
 import { marksOn, pieceSize, type WorldScene } from '../worldView';
 import { bow, drawInkArrow, drawStaffLine, drawTrail, drawWedge, smoothLine, trailOf, type Trail } from './arrows';
@@ -56,6 +58,8 @@ const PLAINS = 150;
 
 /** While the map rests, the numbers of armies look for other places so often, in milliseconds. */
 const REST = 100;
+/** Banners and numbers of armies come in so many milliseconds. */
+const COMES = 200;
 
 export function createOrders(bakery: Bakery): Orders {
   const [plans, moves, pencil] = [new Graphics(), new Container(), new Graphics()];
@@ -85,6 +89,15 @@ export function createOrders(bakery: Bakery): Orders {
       ctx.textBaseline = 'middle';
       ctx.fillText(String(number), 0, -2.4);
     });
+
+  /** Organization in so many steps, or each hour would need another picture. */
+  const bannerOf = (army: ArmyGroup, { units, order }: Banner, picked: boolean, resolution: number) => {
+    const step = Math.round(order * 12) / 12;
+    return bakery.get(`banner ${army.number} ${units} ${step} ${picked} ${resolution}`, (BANNER + 7) * resolution, (BANNER_HIGH + 7) * resolution, (ctx) => {
+      ctx.scale(resolution, resolution);
+      drawBanner(ctx, army, colorOf(army), { units, order: step }, picked);
+    }, `banner ${army.id}`);
+  };
 
   function drawPlans({ state, shapes, player, group: open }: WorldScene, zoom: number): void {
     plans.clear();
@@ -228,6 +241,8 @@ export function createOrders(bakery: Bakery): Orders {
     return true;
   }
 
+  /** Whether armies show as banners, and since when. */
+  let far: { readonly is: boolean; readonly since: number } | null = null;
   let badged: { since: number; scale: number; groups: unknown; shapes: unknown; spots: ReadonlyMap<string, Point> } =
     { since: -Infinity, scale: 0, groups: null, shapes: null, spots: new Map() };
 
@@ -261,14 +276,22 @@ export function createOrders(bakery: Bakery): Orders {
         badged = { since: time, scale: camera.scale, groups: state.groups, shapes, spots: placeBadges(scene, roomsOn(scene, graphics.formations), marksOn(scene)) };
       }
       const { spots } = badged;
+      const banners = bannersAt(shapes);
+      const isBanner = banners.size > 0;
+      if (far?.is !== isBanner) far = { is: isBanner, since: far && !still ? time : -Infinity };
+      const shown = Math.min((time - far.since) / COMES, 1);
       for (const army of state.groups) {
         const spot = spots.get(army.id);
         if (!spot) continue;
         const { x, y } = toScreen(camera, spot);
-        badges.take(badgeOf(army.number, colorOf(army), army.id === group, resolution), x, y, badgeSize(camera.scale) / resolution);
+        const banner = banners.get(army.id);
+        if (banner) {
+          const snap = (value: number) => Math.round(value * resolution) / resolution;
+          badges.take(bannerOf(army, banner, army.id === group, resolution), snap(x), snap(y), 1 / resolution, shown);
+        } else badges.take(badgeOf(army.number, colorOf(army), army.id === group, resolution), x, y, badgeSize(camera.scale) / resolution, shown);
       }
       badges.end();
-      return { more: waits, drawing: planned || moved };
+      return { more: waits || shown < 1, drawing: planned || moved };
     },
   };
 }

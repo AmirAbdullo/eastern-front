@@ -1,0 +1,135 @@
+/* The small map in the deck, the buttons of the map modes, and the legend on the large map */
+
+.minimap-map {
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  background: var(--iron-950);
+  box-shadow: 0 0 0 1px var(--brass-line);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+/* One below the other, and all of them as high as the small map */
+.map-modes {
+  display: grid;
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  gap: 0.15rem;
+  min-height: 0;
+}
+
+.map-modes button {
+  width: 1.75rem;
+  min-height: 0;
+  padding: 0;
+}
+
+.map-modes .icon {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+/* ---------- The legend: beside the zoom buttons, and never in the way of the mouse ---------- */
+
+.legend:not([hidden]) {
+  position: absolute;
+  z-index: 1;
+  bottom: 0.75rem;
+  left: calc(max(2.5rem, var(--press)) + 1.75rem);
+  display: grid;
+  gap: 0.3rem;
+  max-width: min(21rem, calc(100% - 5.5rem));
+  padding: 0.4rem 0.7rem 0.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  background: var(--iron-face);
+  box-shadow: var(--bevel), inset 0 2px 0 var(--brass-line), 0 3px 10px rgb(0 0 0 / 0.5);
+  font-size: var(--size-small);
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.legend-title {
+  color: var(--brass-400);
+  font-size: var(--size-label);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.legend ul {
+  display: grid;
+  gap: 0.22rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.legend-signs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+}
+
+.legend-signs i {
+  display: block;
+  width: 1.15rem;
+  height: 0.8rem;
+  border: 1px solid var(--edge);
+  background: var(--color);
+}
+
+/* A lane is a dash on dark water. */
+.legend-signs .lane {
+  background: linear-gradient(90deg, var(--color) 40%, transparent 40% 60%, var(--color) 60%) center / 100% 3px no-repeat, var(--sea);
+}
+
+/* In the color of its side on the map, here in brass */
+.legend-signs .convoy {
+  background: linear-gradient(#f4f1de, #f4f1de) center / 100% 5px no-repeat, var(--sea);
+}
+
+.legend-signs .convoy::before {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--brass-500) 60%, transparent 0) center / 7px 3px repeat-x;
+  content: '';
+}
+
+.legend-note {
+  color: var(--text-soft);
+}
+
+/* A low deck has no room for the small map, and the buttons lie side by side. */
+@media (max-height: 640px) {
+  .minimap {
+    grid-template-columns: auto;
+  }
+
+  .minimap-map {
+    display: none;
+  }
+
+  .map-modes {
+    grid-template-rows: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+
+  .map-modes button {
+    width: 2.4rem;
+  }
+}
+
+/* The zoom buttons lie side by side there, see low.css. */
+@media (max-height: 560px) and (aspect-ratio > 4/3) {
+  .legend:not([hidden]) {
+    bottom: calc(max(2.5rem, var(--press)) + 1.6rem);
+    left: 0.75rem;
+  }
+}

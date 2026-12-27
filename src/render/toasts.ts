@@ -10,10 +10,28 @@ export const newsIcons: Readonly<Record<NewsKind, IconName>> = {
   supply: 'supply', factory: 'factory', aid: 'aid', plan: 'check', info: 'info',
 };
 
-/** How long one stays, in milliseconds. */
+/** How long one stays, in milliseconds: the more others wait, the shorter. */
 const STAY_MS = 5500;
-const MOST = 4;
+const HURRY: readonly (readonly [waiting: number, stay: number])[] = [[7, 2000], [3, 3200], [1, 4400]];
+const MOST = 3;
+/** More than this never wait. The dispatches have all of them. */
+const MOST_WAITING = 12;
 const LEAVE_MS = 180;
+/** What goes to the front of the queue. */
+const URGENT: ReadonlySet<NewsKind> = new Set(['war', 'capitulation', 'regionLost', 'battleLost']);
+
+/** How long a slip may stay while so many others wait. */
+export const stayFor = (waiting: number): number => HURRY.find(([many]) => waiting >= many)?.[1] ?? STAY_MS;
+
+/** The queue with some more news in it: the urgent before the others, and each kind in the order it came. */
+export function lineUpNews(waiting: readonly News[], more: readonly News[]): News[] {
+  const all = [...waiting, ...more];
+  const isUrgent = ({ kind }: News): boolean => URGENT.has(kind);
+  const [urgent, others] = [all.filter(isUrgent), all.filter((one) => !isUrgent(one))];
+  // The oldest give way, and the urgent only when there is nobody else.
+  const room = Math.max(MOST_WAITING - urgent.length, 0);
+  return [...urgent.slice(-MOST_WAITING), ...(room > 0 ? others.slice(-room) : [])];
+}
 
 export interface Toasts {
   show(news: readonly News[]): void;
@@ -27,6 +45,9 @@ export interface Toasts {
 export function createToasts(host: HTMLElement, go: (province: string) => void): Toasts {
   /** What is on the screen, the oldest first, with the time each has left. */
   const shown: { readonly node: HTMLElement; left: number }[] = [];
+  let waiting: readonly News[] = [];
+  /** Says below the slips how many more there are. */
+  const more = element('p', 'toast-more');
   let paused = false;
   let last = 0;
   let timer = 0;
@@ -37,6 +58,21 @@ export function createToasts(host: HTMLElement, go: (province: string) => void):
     shown.splice(index, 1);
     node.classList.add('leaving');
     setTimeout(() => node.remove(), LEAVE_MS);
+    fill();
+  }
+
+  /** Lets the next ones in, as far as there is room. */
+  function fill(): void {
+    while (shown.length < MOST && waiting.length > 0) {
+      const [next, ...others] = waiting as [News, ...News[]];
+      waiting = others;
+      add(next);
+    }
+    for (const toast of shown) toast.left = Math.min(toast.left, stayFor(waiting.length));
+    if (waiting.length > 0) {
+      more.textContent = t(waiting.length === 1 ? 'toast.more.one' : 'toast.more.other', { count: waiting.length });
+      host.append(more);
+    } else more.remove();
   }
 
   function run(): void {
@@ -72,7 +108,7 @@ export function createToasts(host: HTMLElement, go: (province: string) => void):
     const mark = element('span', 'toast-icon');
     mark.append(icon(newsIcons[kind]));
     node.append(mark, body, close);
-    host.append(node);
+    host.insertBefore(node, more.isConnected ? more : null);
     shown.push({ node, left: STAY_MS });
   }
 
@@ -85,12 +121,14 @@ export function createToasts(host: HTMLElement, go: (province: string) => void):
 
   return {
     show(news) {
-      for (const one of news.slice(-MOST)) add(one);
-      while (shown.length > MOST) drop(shown[0]!.node);
-      last = performance.now();
+      waiting = lineUpNews(waiting, news);
+      if (shown.length === 0) last = performance.now();
+      fill();
       timer ||= window.setTimeout(run, 200);
     },
     clear() {
+      waiting = [];
+      more.remove();
       for (const { node } of shown.splice(0)) node.remove();
     },
   };

@@ -36,11 +36,17 @@ main {
   min-height: 0;
 }
 
-/* The map lies in its frame, a little lower than the iron around it. */
+/*
+ * The map lies in its frame, a little lower than the iron around it. The lamp hangs above, so the bar at the top throws the longest
+ * shadow, and the sides and the deck a short one. The middle of the map stays as it is.
+ */
 .screen > main:has(.map)::after {
   position: absolute;
   inset: 0;
-  box-shadow: inset 0 0 0 1px var(--edge), inset 0 0 0 2px rgb(168 132 63 / 0.35), inset 0 3px 14px 2px rgb(0 0 0 / 0.55), inset 0 0 90px rgb(8 10 9 / 0.35);
+  box-shadow:
+    inset 0 0 0 1px var(--edge), inset 0 0 0 2px rgb(168 132 63 / 0.35), inset 0 0 7px 2px rgb(0 0 0 / 0.6),
+    inset 0 3.4rem 3rem -2.6rem rgb(0 0 0 / 0.75), inset 1.9rem 0 2.2rem -1.7rem rgb(0 0 0 / 0.6), inset -1.9rem 0 2.2rem -1.7rem rgb(0 0 0 / 0.6),
+    inset 0 -1.5rem 1.8rem -1.4rem rgb(0 0 0 / 0.55), inset 0 0 7rem rgb(8 10 9 / 0.3);
   pointer-events: none;
   content: '';
 }
