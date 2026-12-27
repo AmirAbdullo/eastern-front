@@ -1,9 +1,9 @@
-import { dealsFor, offerId } from '../core/campaign/deals';
+import { dealsFor, offerId, tradeBetween } from '../core/campaign/deals';
 import { heldBy, sumOf } from '../core/campaign/prisoners';
 import type { CampaignState, Deal, World } from '../core/campaign/types';
-import { areEnemies, areFriends, dayOf, isThere } from '../core/campaign/world';
+import { areEnemies, areFriends, dayOf, isThere, pairOf } from '../core/campaign/world';
 import { t } from '../text';
-import { countMen, reasonList, termsOf } from './dealText';
+import { countMen, dealTitle, isGift, listOf, reasonList, regionsOf, termsOf } from './dealText';
 import { closeFromOutside } from './dialogs';
 import { fill, flagged } from './flags';
 import { named } from './named';
@@ -29,11 +29,12 @@ export function createTalksBoard(dialog: HTMLDialogElement, offer: (to: string, 
   function card(state: CampaignState, world: World, player: string, to: string, { deal, own, theirs }: ReturnType<typeof dealsFor>[number], index: number): HTMLElement {
     const node = element('article', 'deal');
     const words = element('div', 'deal-words');
-    const { gains, costs } = termsOf(deal, true, to);
+    const { gains, costs } = termsOf(deal, true, to, regionsOf(state, world, player, to, deal));
     const terms = element('ul', 'terms');
     terms.append(...gains.map((line) => flaggedLine('li', 'gain', line, 15)), ...costs.map((line) => flaggedLine('li', 'cost', line, 15)));
-    words.append(element('h3', '', t(`deal.${deal.type}`)), terms);
-    if (sumOf(own) < 0) words.append(element('p', 'stats', t('talks.poor')));
+    words.append(element('h3', '', dealTitle(deal)), terms);
+    // A present is not meant to pay off.
+    if (sumOf(own) < 0 && !isGift(deal)) words.append(element('p', 'stats', t('talks.poor')));
     const id = offerId(player, to, deal);
     const waiting = state.offers.find((one) => one.id === id);
     const button = element('button', 'main-button', t(waiting ? 'talks.waiting' : 'talks.offer')) as HTMLButtonElement;
@@ -58,7 +59,10 @@ export function createTalksBoard(dialog: HTMLDialogElement, offer: (to: string, 
     }
     const to = other;
     fill(title, flagged(t('talks.title', { side: named(to) }), 24));
-    const relation = areEnemies(state, player, to) ? 'war' : areFriends(state, player, to) ? 'friend' : 'neutral';
+    const until = state.truces[pairOf(player, to)];
+    const trade = tradeBetween(state, player, to);
+    const [get, give] = trade ? (trade.a === player ? [trade.get, trade.give] : [trade.give, trade.get]) : [{}, {}];
+    const relation = areEnemies(state, player, to) ? (until === undefined ? 'war' : 'truce') : areFriends(state, player, to) ? 'friend' : 'neutral';
     summary.textContent = t(`country.${relation}`);
     const [ours, theirs] = [heldBy(state, player, to), heldBy(state, to, player)];
     const options = dealsFor(state, world, player, to);
@@ -66,6 +70,10 @@ export function createTalksBoard(dialog: HTMLDialogElement, offer: (to: string, 
       ...(ours + theirs > 0 ? [element('p', 'prisoners-line', [
         ...(theirs > 0 ? [t('talks.lost', { men: countMen(theirs) })] : []), ...(ours > 0 ? [t('talks.held', { men: countMen(ours) })] : []),
       ].join(' '))] : []),
+      ...(relation === 'truce' ? [element('p', 'note', t('talks.truce', { date: shortDate(dayOf(world, until!)) }))] : []),
+      ...(trade ? [element('p', 'note', t('talks.trade', {
+        date: shortDate(dayOf(world, trade.until)), get: listOf(get) || t('talks.trade.gift'), give: listOf(give) || t('talks.trade.gift'),
+      }))] : []),
       ...options.map((option, i) => card(state, world, player, to, option, i)),
       ...(options.length === 0 ? [element('p', 'note', t('talks.nothing'))] : []),
     ];

@@ -6,7 +6,7 @@ import { warProblem } from '../core/campaign/politics';
 import { heldBy, hopeOf, pocketAt } from '../core/campaign/prisoners';
 import type { ArmyGroup, CampaignRules, CampaignState, CampaignUnit, Stance, World } from '../core/campaign/types';
 import {
-  aimsOf, areEnemies, areFriends, armyIn, dayOf, hasWon, homeOf, hourOf, isAtWar, isThere, isWing, onGround, provinceDef, regionDef, regionOf, sharesOf, sharesVictory, ticksPerDay,
+  aimsOf, areEnemies, areFriends, armyIn, dayOf, hasWon, homeOf, hourOf, isAtWar, isOnHold, isThere, isWing, onGround, provinceDef, regionDef, regionOf, sharesOf, sharesVictory, ticksPerDay,
   trainingProblem,
 } from '../core/campaign/world';
 import type { SoundName } from '../sound';
@@ -383,7 +383,7 @@ export function createCampaignPanel(
   /** How a country is governed, where it stands, and what it is to the player. */
   function describeCountry(world: World, state: CampaignState, player: string, side: string): HTMLElement[] {
     const faction = state.factions[side];
-    const relation = areEnemies(state, player, side) ? 'war' : areFriends(state, player, side) ? 'friend'
+    const relation = areEnemies(state, player, side) ? (isOnHold(state, player, side) ? 'truce' : 'war') : areFriends(state, player, side) ? 'friend'
       : warProblem(state, world, player, side) === 'democracy' ? 'democracy' : 'neutral';
     const stand = element('p', `relation ${relation}`, t(`country.${relation}`));
     stand.prepend(icon(relation === 'war' ? 'war' : relation === 'friend' ? 'faction' : 'peace'));

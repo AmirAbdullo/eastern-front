@@ -38,7 +38,7 @@ export function createCampaign(world: World, seed = 1, free = false): CampaignSt
     ...Object.keys(goals), ...Object.keys(factions), ...wars.flat(), ...aid.map(({ side }) => side),
     ...Object.keys(scenario.focuses ?? {}), ...Object.keys(scenario.capitals ?? {}), ...Object.entries(scenario.followers ?? {}).flat(),
     ...(scenario.guarantees ?? []).flat(), ...(deadline?.winner ? [deadline.winner] : []), ...(scenario.majors ?? []),
-    ...Object.keys(scenario.ideologies ?? {}), ...Object.keys(scenario.men ?? {}), ...Object.keys(scenario.skill ?? {}), ...(scenario.landings ?? []), ...(surprised ? [surprised.side] : []),
+    ...Object.keys(scenario.ideologies ?? {}), ...Object.keys(scenario.men ?? {}), ...Object.keys(scenario.skill ?? {}), ...(scenario.landings ?? []), ...(scenario.blockades ?? []), ...(surprised ? [surprised.side] : []),
   ];
   if (!named.every((side) => sides.includes(side))) throw problem('it names a side that is not in it');
 
@@ -108,6 +108,8 @@ export function createCampaign(world: World, seed = 1, free = false): CampaignSt
     offers: [],
     asked: {},
     truces: {},
+    trades: [],
+    begun: {},
     hexBattle: null,
     winner: null,
   };
@@ -171,6 +173,13 @@ export function areEnemies({ wars }: Relations, a: string, b: string): boolean {
   return known.get(a)?.has(b) ?? false;
 }
 
+/** Whether two sides may not attack each other for now. Enemies who have an armistice are still at war. */
+export function isOnHold({ truces }: Pick<CampaignState, 'truces'>, a: string, b: string): boolean {
+  // This is asked very often, and there is hardly ever one.
+  for (const _ in truces) return truces[pairOf(a, b)] !== undefined;
+  return false;
+}
+
 /** Whether two sides fight together. They may use each other's land. */
 export function areFriends({ factions }: Relations, a: string, b: string): boolean {
   return a === b || (factions[a] !== undefined && factions[a] === factions[b]);
@@ -201,11 +210,18 @@ function hasShips({ focus, lasting }: Pick<CampaignState, 'focus' | 'lasting'>, 
   return ships;
 }
 
-/**
- * Whether a side can attack one province from its neighbor. A friend who is at peace with the enemy lets troops pass, but
- * nobody starts an attack from there.
- */
+/** Whether a side can attack one province from its neighbor now. */
 export function canInvade(
+  state: Pick<CampaignState, 'focus' | 'lasting' | 'holders' | 'factions' | 'wars' | 'truces'>, world: World, side: string, from: string, to: string,
+): boolean {
+  return couldInvade(state, world, side, from, to) && !isOnHold(state, side, state.holders[to]!);
+}
+
+/**
+ * The same as if there was no armistice, which is what the fronts go by. A friend who is at peace with the enemy lets troops
+ * pass, but nobody starts an attack from there.
+ */
+export function couldInvade(
   state: Pick<CampaignState, 'focus' | 'lasting' | 'holders' | 'factions' | 'wars'>, world: World, side: string, from: string, to: string,
 ): boolean {
   const enemy = state.holders[to]!;

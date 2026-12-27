@@ -1,4 +1,4 @@
-import type { Amounts, FocusCondition, FocusDef, FocusEffect, Stat } from '../../src/core/campaign/types';
+import type { Amounts, Deal, FocusCondition, FocusDef, FocusEffect, PeaceTerms, Stat } from '../../src/core/campaign/types';
 
 /* Short words for what focuses do, so that a tree reads like a table. */
 
@@ -24,6 +24,9 @@ export const ships: FocusEffect = { type: 'ships' };
 
 export const trust = (side: string, by: number): FocusEffect => ({ type: 'trust', side, by });
 export const aim = (...cities: string[]): FocusEffect => ({ type: 'aim', cities });
+/** An offer to another country, which weighs it like any other. */
+export const propose = (to: string, deal: Deal): FocusEffect => ({ type: 'propose', to, deal });
+export const peace = (terms: PeaceTerms): Deal => ({ type: 'peace', terms });
 /** Something that another country does. */
 export const as = (side: string, effect: FocusEffect): FocusEffect => ({ type: 'as', side, effect });
 

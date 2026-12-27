@@ -1,6 +1,7 @@
 // Shows what waits for a word between countries: a pocket that can fight on or surrender, an offer from the enemy, and the
 // board for talks. Says what did not do what it should.
 //   node scripts/look/talks.mjs <url> <outdir> [--size 1920x1080]
+import { goTo } from './camera.mjs';
 import { readOptions, sleep, withChrome } from './chrome.mjs';
 import { readSave } from './save.mjs';
 
@@ -35,8 +36,32 @@ await withChrome(async (open) => {
   await sleep(500);
   check('the offer is answered', (await count('.slip.for-offer')) === 0);
   await page.shot(folder, 'after');
-  // The capital of the enemy, from the keyboard: the panel offers to talk.
-  await page.js("document.querySelector('#campaign-map, #campaign canvas')?.focus()");
+  /** Points at a place on the map and talks to whoever holds it. */
+  const talkTo = async (at) => {
+    await goTo(page, at, 14);
+    const [x, y] = await page.js("(({ left, top, width, height }) => [left + width / 2, top + height / 2])(document.querySelector('#campaign .map').getBoundingClientRect())");
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.cmd('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1 });
+    await sleep(400);
+    await page.press('#campaign .talk');
+    await sleep(500);
+  };
+  const cards = () => page.js("[...document.querySelectorAll('#talks .deal h3')].map((node) => node.textContent)");
+  await talkTo([13.2, 52.4]);
+  await page.shot(folder, 'enemy');
+  const enemy = await cards();
+  check('an enemy can be offered an armistice and peace', enemy.includes('Armistice') && enemy.some((title) => title.startsWith('Peace')), enemy.join(', '));
+  check('it says why they would say yes or no', (await count('#talks .deal .reasons li')) >= 6);
+  check('nothing is wider than the board', await page.js("(() => { const body = document.querySelector('#talks .deals'); return body.scrollWidth <= body.clientWidth; })()"));
+  await page.press('#talks .deal:last-child [data-action=make-offer]');
+  await sleep(300);
+  check('an offer is out', await page.js("document.querySelector('#talks .deal:last-child [data-action=make-offer]').disabled"));
+  await page.js("document.querySelector('#talks .deals').scrollTop = 9999");
+  await page.shot(folder, 'offered');
+  await page.press('#talks [data-action=close-talks]');
+  await talkTo([16.5, 59.6]);
+  await page.shot(folder, 'neutral');
+  const neutral = await cards();
+  check('with a neutral country there is trade', neutral.some((title) => ['Trade', 'Goods for nothing'].includes(title)), neutral.join(', '));
   check('no errors', page.errors.length === 0, page.errors.join('\n'));
   if (wrong > 0) process.exitCode = 1;
 }, 90);

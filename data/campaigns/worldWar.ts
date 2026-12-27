@@ -75,6 +75,7 @@ const common = {
   landing: 0.35,
   loading: 12,
   landings: ['uk', 'usa', 'japan', 'italy'],
+  blockades: ['uk', 'usa'],
   // Trade with countries that are not at war, and synthetic goods
   imports: {
     germany: { steel: 10, oil: 4, rubber: 4 }, italy: { steel: 4, oil: 3, rubber: 2 }, japan: { steel: 4, oil: 5, rubber: 2 },

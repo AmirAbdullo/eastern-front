@@ -1,6 +1,6 @@
 import type { Amounts, CampaignEvent, CampaignState, CampaignUnit, World } from './types';
 import {
-  areEnemies, areFriends, heirOf, homeOf, isAtWar, isThere, neighborsOf, onGround, pairOf, provinceDef, provincesOf, regionOf, sharesOf,
+  areEnemies, areFriends, heirOf, homeOf, isAtWar, isOnHold, isThere, neighborsOf, onGround, pairOf, provinceDef, provincesOf, regionOf, sharesOf,
 } from './world';
 
 /*
@@ -19,7 +19,15 @@ export function enemiesOf(state: Pick<CampaignState, 'wars'>, side: string): str
 function fightEachOther(state: CampaignState, a: string, b: string, events: CampaignEvent[]): CampaignState {
   if (a === b || areEnemies(state, a, b) || areFriends(state, a, b)) return state;
   events.push({ type: 'war', side: a, on: b });
-  return { ...state, wars: [...state.wars, pairOf(a, b)].toSorted() };
+  // Whatever they had agreed on is worth nothing now.
+  const { [pairOf(a, b)]: _, ...truces } = state.truces;
+  return { ...state, truces, begun: { ...state.begun, [pairOf(a, b)]: state.tick }, wars: [...state.wars, pairOf(a, b)].toSorted() };
+}
+
+/** Changes what two sides think of each other. */
+export function trusted(state: CampaignState, a: string, b: string, by: number): CampaignState {
+  const pair = pairOf(a, b);
+  return { ...state, trust: { ...state.trust, [pair]: Math.min(Math.max((state.trust[pair] ?? 0) + by, -100), 100) } };
 }
 
 /**
@@ -70,10 +78,10 @@ export function joinFaction(
   return state;
 }
 
-/** Declares war on everybody a friend is fighting. */
+/** Declares war on everybody a friend is fighting, apart from those it has just made peace with. */
 export function enterWars(state: CampaignState, world: World, side: string, friend: string, events: CampaignEvent[]): CampaignState {
   for (const enemy of enemiesOf(state, friend)) {
-    if (isThere(state, world, enemy)) state = fightEachOther(state, side, enemy, events);
+    if (isThere(state, world, enemy) && !isOnHold(state, side, enemy)) state = fightEachOther(state, side, enemy, events);
   }
   return state;
 }
@@ -110,7 +118,7 @@ export function takeRegions(
 const WAY_OUT = 15;
 
 /** Units on land that is no longer their side's or a friend's go to the closest that is. Some have no way there. */
-function goBack(state: CampaignState, world: World, provinces: ReadonlySet<string>): CampaignUnit[] {
+export function goBack(state: CampaignState, world: World, provinces: ReadonlySet<string>): CampaignUnit[] {
   return state.units.flatMap((unit) => {
     const ours = (id: string) => areFriends(state, state.holders[id]!, unit.side);
     if (!provinces.has(unit.province) || ours(unit.province)) return [unit];
@@ -156,8 +164,21 @@ function weightOf(world: World, id: string): number {
   return ((0.5 + factories) * (1 + points)) / all;
 }
 
+const losses = new WeakMap<object, WeakMap<object, { world: World; shares: Map<string, number> }>>();
+
 /** How much of its own land and factories the enemies of a country hold, from 0 to 1. */
 export function shareLost(state: CampaignState, world: World, side: string): number {
+  // It only changes with the land and the wars. Where land belongs changes together with one of them.
+  let byWars = losses.get(state.holders);
+  if (!byWars) losses.set(state.holders, (byWars = new WeakMap()));
+  let known = byWars.get(state.wars);
+  if (known?.world !== world) byWars.set(state.wars, (known = { world, shares: new Map() }));
+  let share = known!.shares.get(side);
+  if (share === undefined) known!.shares.set(side, (share = measureLoss(state, world, side)));
+  return share;
+}
+
+function measureLoss(state: CampaignState, world: World, side: string): number {
   let all = 0;
   let lost = 0;
   for (const id of mainland(state, world, side)) {
@@ -277,9 +298,10 @@ export function joinProblem(state: CampaignState, world: World, side: string, fa
 }
 
 /** Why a side cannot attack another one now, or null when it can. */
-export function warProblem(state: CampaignState, world: World, side: string, on: string): 'friend' | 'war' | 'democracy' | null {
+export function warProblem(state: CampaignState, world: World, side: string, on: string): 'friend' | 'war' | 'truce' | 'democracy' | null {
   if (areFriends(state, side, on)) return 'friend';
   if (areEnemies(state, side, on) || !isThere(state, world, on)) return 'war';
+  if (isOnHold(state, side, on)) return 'truce';
   // Democracies only take on those who are fighting others already.
   const { ideologies = {} } = world.scenario;
   if (ideologies[side] !== 'democratic') return null;

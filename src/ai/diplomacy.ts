@@ -1,4 +1,4 @@
-import { AGAIN, dealsFor, offerId, wouldTake } from '../core/campaign/deals';
+import { AGAIN, mayTalk, offerId, openDeals, weighOwn, wouldTake } from '../core/campaign/deals';
 import { hopeOf, sumOf } from '../core/campaign/prisoners';
 import { choiceOf } from '../core/campaign/story';
 import type { CampaignState, Order, World } from '../core/campaign/types';
@@ -29,10 +29,12 @@ export function planTalks(state: CampaignState, world: World, side: string): Ord
   if (answers.length > 0) return answers.slice(0, 1);
   const pause = AGAIN * ticksPerDay(world);
   for (const other of world.scenario.sides) {
-    if (other === side || !isThere(state, world, other)) continue;
-    for (const { deal, own } of dealsFor(state, world, side, other)) {
+    if (other === side || !isThere(state, world, other) || !mayTalk(state, world, side, other)) continue;
+    for (const deal of openDeals(state, world, side, other)) {
+      // Presents are for those who have plans with somebody.
+      if (deal.type === 'trade' && Object.keys(deal.get).length === 0) continue;
       const asked = Math.max(state.asked[offerId(side, other, deal)] ?? -Infinity, state.asked[offerId(other, side, deal)] ?? -Infinity);
-      if (state.tick - asked < pause || sumOf(own) < 0 || !wouldTake(state, world, other, { from: side, deal })) continue;
+      if (state.tick - asked < pause || sumOf(weighOwn(state, world, side, other, deal)) < 0 || !wouldTake(state, world, other, { from: side, deal })) continue;
       return [{ type: 'offer', to: other, deal }];
     }
   }

@@ -414,6 +414,20 @@ The rules are in `src/core/campaign/story.ts`, the decisions in `data/decisions/
 - **What was decided before the first day** of a campaign counts as decided like in history, together with what it still leads to.
 - **What really happened** stands below each decision once it is made. Where a decision was tied to crimes, the text says so. None of that is a mechanic of the game.
 
+## What countries agree on, since December 2026
+
+`src/core/campaign/deals.ts` holds the offers and how they are weighed, `peace.ts` how a war ends, and `src/ai/diplomacy.ts` who asks when. `node scripts/look/talks.mjs <url> <folder>` clicks through it.
+
+- **Five deals:** an exchange of prisoners, a trade for a year, an armistice for 90 days, and a peace where everybody keeps what they run or gives it back.
+- **No dice.** `weigh` lists reasons with a weight, and whoever is asked says yes when the sum is not below zero. A player sees the same list before asking, and gets the same one with every offer.
+- **What counts** for the end of a war: how it goes for the whole side and how much land is lost, other enemies, allies who would be left alone, how long it has gone on, trust, prisoners, and the land that would change hands. Great powers with different ideologies hardly ever stop, and governments in exile never do.
+- **Prisoners are a chip** in every one of them. An armistice can be sweetened by sending some home, and the side that holds more is in the better place when it is about peace.
+- **An armistice is not a peace.** The war stays on the books (`wars`), and only attacks are ruled out (`truces`, see `isOnHold`). So the front lines, the war economy and the prisoners stay as they are.
+- **A great power signs for the small countries of its faction** and for friends who have lost their capital. A small country signs for itself, with everybody on the other side at once. Then it leaves its faction, unless it has another war in common with it.
+- **After a peace, nobody attacks for a year.** A focus of history or a promise to help still can break it.
+- **Trade** goes by what one side has left over and the other lacks. The fleets in `blockades` close the sea to their enemies, who can then only trade with their neighbors.
+- **Maps of a single front have no peace.** They show armies, not governments.
+
 ## Limits for now, on purpose
 
 - There is one campaign at a time in the browser. More than one means saving to files.

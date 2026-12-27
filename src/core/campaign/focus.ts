@@ -1,7 +1,8 @@
 import { IllegalActionError } from '../actions';
 import {
-  addTo, annex, catchOffGuard, declareWar, enterWars, joinFaction, mainRegion, takeRegions,
+  addTo, annex, catchOffGuard, declareWar, enterWars, joinFaction, mainRegion, takeRegions, trusted,
 } from './politics';
+import { dealProblem, makeOffer } from './deals';
 import { isRuledOut, lastingEffect } from './story';
 import type {
   Amounts, CampaignEvent, CampaignState, FocusCondition, FocusDef, FocusEffect, FocusTree, Stat, World,
@@ -128,6 +129,8 @@ export function matters(state: CampaignState, world: World, side: string, effect
       return effect.to.some((other) => isThere(state, world, other));
     case 'trust':
       return isThere(state, world, effect.side);
+    case 'propose':
+      return dealProblem(state, world, side, effect.to, effect.deal) === null;
     case 'finish':
       return !state.focus[side]?.done.includes(effect.focus) && treeOf(world, side)[effect.focus] !== undefined;
     case 'as':
@@ -236,10 +239,10 @@ function siteFor(state: CampaignState, world: World, side: string, wanted: strin
 
 export function apply(state: CampaignState, world: World, side: string, effect: FocusEffect, events: CampaignEvent[]): CampaignState {
   switch (effect.type) {
-    case 'trust': {
-      const pair = pairOf(side, effect.side);
-      return { ...state, trust: { ...state.trust, [pair]: Math.min(Math.max((state.trust[pair] ?? 0) + effect.by, -100), 100) } };
-    }
+    case 'trust':
+      return trusted(state, side, effect.side, effect.by);
+    case 'propose':
+      return matters(state, world, side, effect) ? makeOffer(state, world, side, effect.to, effect.deal, events) : state;
     case 'aim': {
       const faction = state.factions[side];
       return faction ? { ...state, aims: { ...state.aims, [faction]: effect.cities } } : state;

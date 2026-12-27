@@ -22,7 +22,7 @@ import { alarmsOf, isGrave, type Alarm, type AlarmId } from '../render/alarms';
 import { createCampaignPanel, type News, type Tool } from '../render/campaignPanel';
 import { choicesOf, type Choice } from '../render/choices';
 import { countDays, countFront, countUnits, dateOf, groupName, leanPercent, meanOrg, shortDate, splitText, totalHp } from '../render/campaignText';
-import { countMen, reasonList, termsOf } from '../render/dealText';
+import { countMen, dealTitle, reasonList, regionsOf, termsOf } from '../render/dealText';
 import { isSteeringKey, listenForSteering, listenToMap } from '../render/input';
 import { useFlagsOf, whenFlagLoads } from '../render/flags';
 import { whenBaked } from '../render/models/sprites';
@@ -1179,11 +1179,11 @@ async function answerOffer(id: string): Promise<void> {
   const offer = campaign.offers.find((one) => one.id === id);
   if (!offer || player === null || campaign.winner !== null || campaign.hexBattle !== null) return;
   const from = opened;
-  const { gains, costs } = termsOf(offer.deal, false, offer.from);
+  const { gains, costs } = termsOf(offer.deal, false, offer.from, regionsOf(campaign, world, player, offer.from, offer.deal));
   const answer = await ask(document.querySelector<HTMLDialogElement>('#campaign-question')!, {
-    title: t('offer.title', { side: named(offer.from), deal: t(`deal.${offer.deal.type}`) }),
+    title: t('offer.title', { side: named(offer.from), deal: dealTitle(offer.deal) }),
     lines: [...gains, ...costs],
-    more: reasonList('deal', weigh(campaign, world, player, offer)),
+    more: reasonList('offer', weigh(campaign, world, player, offer)),
     answers: [{ id: 'yes', text: t('offer.yes') }, { id: 'no', text: t('offer.no') }, { id: 'later', text: t('offer.later') }],
     dismiss: 'later',
   });

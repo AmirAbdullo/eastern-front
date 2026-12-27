@@ -215,6 +215,6 @@ describe('an exchange of prisoners', () => {
     expect(done.prisoners).toEqual({});
     // It does not come back the next day, even with new prisoners.
     expect(planTalks({ ...done, prisoners: state.prisoners }, world, 'red')).toEqual([]);
-    expect(dealsFor(withPrisoners(1, 1), world, 'red', 'blue')).toEqual([]);
+    expect(dealsFor(withPrisoners(1, 1), world, 'red', 'blue').filter(({ deal }) => deal.type === 'exchange')).toEqual([]);
   });
 });

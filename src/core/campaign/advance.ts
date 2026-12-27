@@ -1,9 +1,10 @@
 import { nextRandom } from '../random';
 import { hitOn, isSurprised, lineUp } from './combat';
-import { dealProblem } from './deals';
+import { dealProblem, endTrades } from './deals';
 import { boost, focusADay } from './focus';
 import { groupForNew, lookAfterFronts, shiftFronts } from './groups';
 import { factoriesOf, needsOf, trimLines, workADay } from './industry';
+import { endTruces } from './peace';
 import { backHome, capitulate, handTo, mustGiveUp, settleEstates } from './politics';
 import { burdenOf, captorAt, sendHome, watchPockets, withMore } from './prisoners';
 import { canEnter, daysTo } from './route';
@@ -13,7 +14,7 @@ import {
   type World,
 } from './types';
 import {
-  areEnemies, areFriends, atlasOf, dayOf, hasWon, heirOf, homeOf, isThere, isWing, neighborsOf, newUnit, provinceDef,
+  areEnemies, areFriends, atlasOf, dayOf, hasWon, heirOf, homeOf, isOnHold, isThere, isWing, neighborsOf, newUnit, provinceDef,
   provincesWithin, regionDef, regionOf, suppliedProvinces, ticksPerDay,
 } from './world';
 
@@ -58,7 +59,7 @@ function dealWithEachOther(draft: CampaignState, world: World, events: CampaignE
   }
   const settled = settleEstates(next, world, events);
   if (settled !== next) next = refit(settled, world);
-  return clearTable(sendHome(next, world, events), world);
+  return clearTable(endTrades(sendHome(endTruces(next, events), world, events), world), world);
 }
 
 /** Offers that nobody has answered in time, or that have lost their point, are off the table. */
@@ -372,7 +373,7 @@ function mopUp(draft: Draft, world: World, armies: Armies, events: CampaignEvent
         if (sea?.includes(near)) continue;
         const other = draft.holders[near]!;
         if (areFriends(draft, holder, other)) pocket.add(near);
-        else if (areEnemies(draft, holder, other)) winners.set(other, (winners.get(other) ?? 0) + 1);
+        else if (areEnemies(draft, holder, other) && !isOnHold(draft, holder, other)) winners.set(other, (winners.get(other) ?? 0) + 1);
         else open = true;
       }
     }

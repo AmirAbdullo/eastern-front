@@ -13,7 +13,7 @@ import type {
   ArmyGroup, CampaignEvent, CampaignResult, CampaignState, CampaignUnit, Order, Stance, World,
 } from '../core/campaign/types';
 import {
-  areEnemies, areFriends, atlasOf, canInvade, contactsOf, dayOf, homeOf, isAtWar, isThere, isWing, menFor, neighborsOf, provinceDef, provincesOf,
+  areEnemies, areFriends, atlasOf, contactsOf, couldInvade, dayOf, homeOf, isAtWar, isThere, isWing, menFor, neighborsOf, provinceDef, provincesOf,
   provincesWithin, regionDef, sizeOf, suppliedProvinces, supplyReach, trainingProblem,
 } from '../core/campaign/world';
 
@@ -466,7 +466,7 @@ function planAttack(survey: Survey, province: string, busy: ReadonlySet<string>)
     // Somebody stays when another enemy army could walk in.
     const others = neighborsOf(world, from).some(
       (id) => id !== province && areEnemies(state, side, state.holders[id]!) &&
-        canInvade(state, world, state.holders[id]!, id, from) && ground(survey, id).length > 0,
+        couldInvade(state, world, state.holders[id]!, id, from) && ground(survey, id).length > 0,
     );
     const stay = survey.vital.includes(from) ? 2 : others || survey.strongholds.includes(from) ? 1 : 0;
     const free = here.length - here.filter((unit) => busy.has(unit.id)).length - stay;
@@ -560,7 +560,7 @@ function deploy(survey: Survey, busy: ReadonlySet<string>): Order[] {
       continue;
     }
     const reach = neighborsOf(world, id).filter(
-      (next) => areFriends(state, side, state.holders[next]!) && canInvade(state, world, enemies[0]!.side, id, next),
+      (next) => areFriends(state, side, state.holders[next]!) && couldInvade(state, world, enemies[0]!.side, id, next),
     );
     const { sea = [], strait = [] } = provinceDef(world, id);
     for (const next of reach) {
@@ -581,7 +581,7 @@ function deploy(survey: Survey, busy: ReadonlySet<string>): Order[] {
   const harbors = new Set(places.filter((id) => {
     const { points = 0, sea = [], strait } = provinceDef(world, id);
     return points > 1 && sea.some((far) => !strait?.includes(far) && areEnemies(state, side, state.holders[far]!) &&
-      canInvade(state, world, state.holders[far]!, far, id));
+      couldInvade(state, world, state.holders[far]!, far, id));
   }));
   // Coasts with nothing but water in front of them are no front line, only a place to keep an eye on.
   const isShore = (id: string) => {

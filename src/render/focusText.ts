@@ -1,6 +1,7 @@
 import type { FocusCondition, FocusDef, FocusEffect } from '../core/campaign/types';
 import { t } from '../text';
 import { longDate } from './campaignText';
+import { dealTitle } from './dealText';
 import { named } from './named';
 
 const list = (items: readonly string[]): string => new Intl.ListFormat('en-GB').format(items);
@@ -57,6 +58,8 @@ export function effectText(effect: FocusEffect): string {
       return t('effect.trust', { side: named(effect.side), by: `${effect.by > 0 ? '+' : '−'}${Math.abs(effect.by)}` });
     case 'aim':
       return t('effect.aim', { regions: list(effect.cities.map((id) => t(`region.${id}`))) });
+    case 'propose':
+      return t('effect.propose', { side: named(effect.to), deal: dealTitle(effect.deal) });
     case 'finish':
       return t('effect.finish', { focus: t(`focus.${effect.focus}`) });
     case 'as':

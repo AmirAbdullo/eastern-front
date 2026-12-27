@@ -8,7 +8,7 @@ const GUARDED_DETOUR = 4;
 /** And the way over the water, with loading and landing. */
 const SEA_DETOUR = 1.5;
 
-type Holdings = Pick<CampaignState, 'holders' | 'factions' | 'wars' | 'focus' | 'lasting'>;
+type Holdings = Pick<CampaignState, 'holders' | 'factions' | 'wars' | 'focus' | 'lasting' | 'truces'>;
 
 /** Whether units of a side can go from a province into the next one, fighting if need be. */
 export function canEnter(state: Holdings, world: World, side: string, from: string, to: string): boolean {

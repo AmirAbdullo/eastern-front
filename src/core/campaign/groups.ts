@@ -2,7 +2,7 @@ import { IllegalActionError } from '../actions';
 import { findRoute, stepsTo } from './route';
 import type { ArmyGroup, CampaignEvent, CampaignState, CampaignUnit, GroupPlan, World } from './types';
 import {
-  areEnemies, areFriends, armyIn, atlasOf, canInvade, contactsOf, neighborsOf, onGround, provinceDef, ticksPerDay,
+  areEnemies, areFriends, armyIn, atlasOf, canInvade, contactsOf, couldInvade, neighborsOf, onGround, provinceDef, ticksPerDay,
 } from './world';
 
 /*
@@ -34,7 +34,7 @@ export function frontProvinces(state: CampaignState, world: World, side: string)
     for (const [id, other] of [[a, b], [b, a]] as const) {
       const holder = state.holders[other]!;
       if (!areEnemies(state, side, holder) || front.has(id) || !areFriends(state, side, state.holders[id]!)) continue;
-      if (canInvade(state, world, holder, other, id) || canInvade(state, world, side, id, other)) front.add(id);
+      if (couldInvade(state, world, holder, other, id) || couldInvade(state, world, side, id, other)) front.add(id);
     }
   }
   return atlasOf(world).ids.filter((id) => front.has(id));
@@ -45,7 +45,7 @@ export function isFront(
 ): boolean {
   return areFriends(state, side, state.holders[id]!) && neighborsOf(world, id).some((other) => {
     const owner = state.holders[other]!;
-    return areEnemies(state, side, owner) && (canInvade(state, world, owner, other, id) || canInvade(state, world, side, id, other));
+    return areEnemies(state, side, owner) && (couldInvade(state, world, owner, other, id) || couldInvade(state, world, side, id, other));
   });
 }
 
@@ -270,9 +270,9 @@ export function takeOver(group: ArmyGroup, provinces: readonly string[]): ArmyGr
 export function threatTo(state: CampaignState, world: World, side: string, id: string): number {
   return neighborsOf(world, id).reduce((sum, near) => {
     const holder = state.holders[near]!;
-    if (!areEnemies(state, side, holder) || !canInvade(state, world, holder, near, id)) return sum;
+    if (!areEnemies(state, side, holder) || !couldInvade(state, world, holder, near, id)) return sum;
     const places = neighborsOf(world, near).filter((next) =>
-      areFriends(state, side, state.holders[next]!) && canInvade(state, world, holder, near, next));
+      areFriends(state, side, state.holders[next]!) && couldInvade(state, world, holder, near, next));
     return sum + onGround(world, armyIn(state, near)).length / places.length;
   }, 0);
 }

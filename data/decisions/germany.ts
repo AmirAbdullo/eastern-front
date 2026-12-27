@@ -1,6 +1,6 @@
 import type { DecisionDef, PathDef } from '../../src/core/campaign/types';
 import {
-  aim, annex, any, as, atPeace, atWar, boost, chose, equipment, factories, fallen, friends, holds, invite, join, not, resources, send, ships, trust, trusts, units, war,
+  aim, annex, any, as, atPeace, atWar, boost, chose, equipment, factories, fallen, friends, holds, invite, join, not, peace, propose, resources, send, ships, trust, trusts, units, war,
 } from '../focuses/effects';
 
 /*
@@ -167,6 +167,19 @@ export const germany: Readonly<Record<string, DecisionDef>> = {
       },
     },
   },
+  october: {
+    from: '1939-10-01', until: '1940-03-01', when: [atWar('uk'), fallen('poland'), not(fallen('france'))], days: 14,
+    options: {
+      speech: {},
+      restore: {
+        effects: [propose('uk', peace('before')), trust('uk', 5), trust('usa', 5)],
+        later: [
+          { after: 120, when: [atWar('uk')], effects: [boost('organization', -4)] },
+          { after: 150, when: [atPeace('uk')], effects: [resources({ steel: 3, oil: 2, rubber: 1 })] },
+        ],
+      },
+    },
+  },
   north: {
     from: '1940-02-10', until: '1941-04-01', when: [atWar('uk'), atPeace('norway')], days: 18,
     options: {
@@ -212,6 +225,10 @@ export const germany: Readonly<Record<string, DecisionDef>> = {
       south: {
         effects: [as('italy', units('tank', 3, 'tripoli')), as('italy', units('infantry', 4, 'tripoli')), equipment({ tanks: -20 })],
         later: [{ after: 200, when: [trusts('spain', 20)], effects: [as('spain', join('axis'))] }],
+      },
+      talks: {
+        effects: [propose('uk', peace('lines')), trust('uk', 5)],
+        later: [{ after: 150, when: [atWar('uk')], effects: [as('uk', units('air', 4, 'southampton')), as('uk', factories(2))] }],
       },
     },
   },
@@ -287,6 +304,10 @@ export const germany: Readonly<Record<string, DecisionDef>> = {
         effects: [boost('defense', 6, 'infantry'), boost('attack', -6), units('infantry', 6)],
         later: [{ after: 330, effects: [resources({ steel: -2 }), boost('repair', 6)] }],
       },
+      talks: {
+        effects: [propose('ussr', peace('before')), trust('ussr', 10)],
+        later: [{ after: 150, when: [atWar('ussr')], effects: [as('usa', send(['ussr'], { guns: 8, tanks: 4 }))] }],
+      },
     },
   },
   italy: {
@@ -306,6 +327,20 @@ export const germany: Readonly<Record<string, DecisionDef>> = {
       east: {
         effects: [boost('defense', 5, 'infantry', 'tank'), boost('attack', -5)],
         later: [{ after: 90, effects: [as('usa', boost('speed', 8))] }],
+      },
+    },
+  },
+  end: {
+    from: '1945-02-01', when: [atWar('usa'), atWar('ussr'), holds('berlin')], days: 21,
+    options: {
+      fightOn: {},
+      west: {
+        effects: [propose('usa', peace('before')), propose('uk', peace('before')), trust('ussr', -20)],
+        later: [{ after: 30, when: [atWar('ussr')], effects: [as('ussr', units('infantry', 8, 'moscow')), as('ussr', boost('attack', 5))] }],
+      },
+      all: {
+        effects: [propose('usa', { type: 'armistice', men: 0 }), propose('uk', { type: 'armistice', men: 0 }), propose('ussr', { type: 'armistice', men: 0 })],
+        later: [{ after: 30, effects: [boost('organization', -10)] }],
       },
     },
   },

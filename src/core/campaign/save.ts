@@ -61,7 +61,7 @@ export function readSave(text: string, worlds: readonly World[]): SavedCampaign 
 }
 
 /** What came later than the first saves of this version. */
-const EMPTY = { paths: {}, lasting: {}, trust: {}, aims: {}, pockets: [], prisoners: {}, offers: [], asked: {}, truces: {} };
+const EMPTY = { paths: {}, lasting: {}, trust: {}, aims: {}, pockets: [], prisoners: {}, offers: [], asked: {}, truces: {}, trades: [], begun: {} };
 
 /** Fills in what a save from before a new rule does not have yet. Everything else is checked as it is. */
 function upToDate(saved: CampaignState, world: World): CampaignState {
@@ -213,6 +213,11 @@ function checkCampaign(state: CampaignState, world: World): void {
   need(list(state.pockets) && state.pockets.every(({ side, provinces: cut, unitIds, since }) =>
     isSide(side) && cut.length > 0 && cut.every(isProvince) && unitIds.length > 0 && unitIds.every((id) => typeof id === 'string') && whole(since, 0)), 'pockets');
   need(isTable(state.truces) && Object.entries(state.truces).every(([key, until]) => isPair(key) && whole(until, 0)), 'truces');
+  need(isTable(state.begun) && Object.entries(state.begun).every(([key, tick]) => isPair(key) && whole(tick, 0)), 'wars');
+  need(list(state.trades) && state.trades.every(({ a, b, give, get, until }) => {
+    const known = [give, get].every((goods) => isTable(goods) && Object.keys(goods).every((kind) => rules.industry.resources.includes(kind)));
+    return isSide(a) && isSide(b) && a !== b && known && isDeal({ type: 'trade', give, get }) && whole(until, 0);
+  }), 'trades');
   need(isTable(state.asked) && Object.values(state.asked).every((tick) => whole(tick, 0)), 'offers');
   need(list(state.offers) && state.offers.every(({ id, from, to, deal, until }) =>
     isSide(from) && isSide(to) && from !== to && id === offerId(from, to, deal) && whole(until, 0) && isDeal(deal)), 'offers');

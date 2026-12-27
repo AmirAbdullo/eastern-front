@@ -225,14 +225,9 @@ export function sendHome(state: CampaignState, world: World, events: CampaignEve
     if (!isThere(state, world, side)) {
       // There is no army left that they could go back to.
       if (!state.factions[side]) state = release(state, world, holder, side, Infinity, events);
-    } else if (!isThere(state, world, holder) || state.fallen.includes(holder) || (!areEnemies(state, holder, side) && !isOnHold(state, holder, side))) {
+    } else if (!isThere(state, world, holder) || state.fallen.includes(holder) || !areEnemies(state, holder, side)) {
       state = release(state, world, holder, side, Infinity, events);
     }
   }
   return state;
-}
-
-/** Whether two sides have only stopped shooting. Until there is peace, they keep their prisoners. */
-export function isOnHold({ truces }: Pick<CampaignState, 'truces'>, a: string, b: string): boolean {
-  return truces[a < b ? `${a}|${b}` : `${b}|${a}`] !== undefined;
 }

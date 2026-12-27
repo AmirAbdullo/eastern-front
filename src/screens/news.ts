@@ -1,9 +1,10 @@
 import type { CampaignEvent, CampaignState, World } from '../core/campaign/types';
-import { areEnemies, areFriends, armyIn, atlasOf, onGround, regionDef, regionOf, ticksPerDay } from '../core/campaign/world';
+import { areEnemies, areFriends, armyIn, atlasOf, dayOf, onGround, regionDef, regionOf, ticksPerDay } from '../core/campaign/world';
 import { attackersOf } from '../core/campaign/combat';
+import { isMajor } from '../core/campaign/peace';
 import type { News, NewsKind } from '../render/campaignPanel';
-import { countUnits, groupName } from '../render/campaignText';
-import { countMen } from '../render/dealText';
+import { countUnits, groupName, shortDate } from '../render/campaignText';
+import { countMen, dealTitle } from '../render/dealText';
 import { decisionText } from '../render/decisionBoard';
 import { named } from '../render/named';
 import { placeName, shortList } from '../render/placeNames';
@@ -129,10 +130,18 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
         return isOurs(event.side) ? [line('prisoners', 'freed', null, { side: named(event.from), men: countMen(event.men) })]
           : isOurs(event.from) ? [{ ...line('prisoners', 'sentHome', null, { side: named(event.side), men: countMen(event.men) }), quiet: true }] : [];
       case 'offered':
-        return isOurs(event.offer.to) ? [line('talks', 'offered', null, { side: named(event.offer.from), deal: t(`deal.${event.offer.deal.type}`) })] : [];
+        return isOurs(event.offer.to) ? [line('talks', 'offered', null, { side: named(event.offer.from), deal: dealTitle(event.offer.deal) })] : [];
       case 'answered':
         return isOurs(event.offer.from)
-          ? [line('talks', event.yes ? 'taken' : 'turnedDown', null, { side: named(event.offer.to), deal: t(`deal.${event.offer.deal.type}`) })] : [];
+          ? [line('talks', event.yes ? 'taken' : 'turnedDown', null, { side: named(event.offer.to), deal: dealTitle(event.offer.deal) })] : [];
+      case 'armistice':
+      case 'truceOver': {
+        if (majors && !isOurs(event.side, event.with) && !(isMajor(state, world, event.side) && isMajor(state, world, event.with))) return [];
+        const date = event.type === 'armistice' ? shortDate(dayOf(world, event.until)) : '';
+        return [line('talks', event.type, null, { side: named(event.side), enemy: named(event.with), date })];
+      }
+      case 'peace':
+        return [line('talks', `peace.${event.terms}`, null, { side: named(event.side), enemy: named(event.with) })];
       case 'decision':
         return isOurs(event.side) ? [{ ...line('decision', 'decision', null, { decision: decisionText(world, event.side, event.decision) }), quiet: true }] : [];
       case 'decided': {
@@ -213,7 +222,7 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
       const news = [...describeWars(events, player), ...events.flatMap((event) => describe(event, events, state))];
       if (state.tick % ticksPerDay(world) === 0) news.push(...countTrapped());
       // Land that goes over with a signature is no advance.
-      if (events.some(({ type }) => type === 'capitulated' || type === 'annexed' || type === 'handedOver')) week = { ...week, holders: state.holders };
+      if (events.some(({ type }) => type === 'capitulated' || type === 'peace' || type === 'annexed' || type === 'handedOver')) week = { ...week, holders: state.holders };
       if (state.tick - week.tick < WEEK * ticksPerDay(world)) return news;
       news.push(...sumUp(state));
       week = { tick: state.tick, holders: state.holders };

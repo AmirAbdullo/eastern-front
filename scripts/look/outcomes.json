@@ -1,48 +1,48 @@
 {
   "world1936": {
-    "hash": "b643505cdde4a821",
+    "hash": "03b191e3a77ef900",
     "day": "1937-02-04",
-    "units": 1109,
+    "units": 1119,
     "battles": 0,
     "winner": null
   },
   "world1939": {
-    "hash": "f9f534c48dd9ef7f",
+    "hash": "01e171a5ee76c29c",
     "day": "1940-10-05",
-    "units": 1250,
-    "battles": 8,
+    "units": 1155,
+    "battles": 6,
     "winner": null
   },
   "world1941": {
-    "hash": "becc2a4ba0072c26",
+    "hash": "662b2340340fedd7",
     "day": "1942-07-27",
-    "units": 1213,
-    "battles": 18,
+    "units": 1258,
+    "battles": 9,
     "winner": null
   },
   "grandCampaign": {
-    "hash": "59a6beae1c664315",
+    "hash": "65a57db0df1ab218",
     "day": "1942-07-27",
     "units": 402,
     "battles": 12,
     "winner": null
   },
   "barbarossa": {
-    "hash": "696b3a45cba5dba5",
+    "hash": "ab0b9223a041cc05",
     "day": "1942-07-27",
     "units": 251,
     "battles": 8,
     "winner": null
   },
   "overlord": {
-    "hash": "5cc1e242d839f428",
+    "hash": "b5bb63e944148b52",
     "day": "1945-05-08",
     "units": 272,
     "battles": 2,
     "winner": "germany"
   },
   "rostov": {
-    "hash": "00a9eb6149b34862",
+    "hash": "5b992ef79c92de65",
     "day": "1941-12-31",
     "units": 35,
     "battles": 0,

@@ -85,6 +85,14 @@ function resourceFlow(state: CampaignState, world: World): ReadonlyMap<string, R
     const share = outputShare(state, world, id);
     for (const kind in here) row[kind]!.own += here[kind]! * share;
   }
+  for (const { a, b, give, get } of state.trades) {
+    for (const [from, to, goods] of [[a, b, give], [b, a, get]] as const) {
+      for (const kind in goods) {
+        table.get(from)![kind]!.own -= goods[kind]!;
+        table.get(to)![kind]!.own += goods[kind]!;
+      }
+    }
+  }
   for (const [side, row] of table) {
     for (const [line, { factories }] of Object.entries(state.industry[side]!.lines)) {
       const needs = equipment[line]?.needs ?? {};
@@ -103,7 +111,7 @@ function resourceFlow(state: CampaignState, world: World): ReadonlyMap<string, R
         missing += Math.max(theirs.need - theirs.own, 0);
       }
       const short = Math.max(need - own, 0);
-      row[kind]!.got = Math.min(own, need) + (missing > 0 ? short * Math.min(spare / missing, 1) : 0);
+      row[kind]!.got = Math.max(Math.min(own, need), 0) + (missing > 0 ? short * Math.min(spare / missing, 1) : 0);
     }
   }
   flows.set(state, (known = table));

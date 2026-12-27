@@ -73,6 +73,8 @@ export interface CampaignScenario {
   readonly startDate: string;
   /** Sides with the ships to land on an enemy coast. Without this, everybody can. */
   readonly landings?: readonly string[];
+  /** Sides whose fleets close the seas to the trade of their enemies. */
+  readonly blockades?: readonly string[];
   /** A side wins as soon as it and its friends hold all of these. */
   readonly goals: Readonly<Record<string, readonly string[]>>;
   /**
@@ -310,6 +312,8 @@ export type FocusEffect =
   | { readonly type: 'aim'; readonly cities: readonly string[] }
   /** A focus is done without the work. */
   | { readonly type: 'finish'; readonly focus: string }
+  /** An offer to another side, which weighs it like any other. */
+  | { readonly type: 'propose'; readonly to: string; readonly deal: Deal }
   /** Something that another side does. */
   | { readonly type: 'as'; readonly side: string; readonly effect: FocusEffect };
 
@@ -532,13 +536,31 @@ export interface Reason {
   readonly weight: number;
 }
 
+/** How a peace draws the borders: everybody keeps the regions they run, or gives back what belongs to the others. */
+export type PeaceTerms = 'lines' | 'before';
+
 /** What one country proposes to another. `give` and `get` are meant from the one who makes the offer. */
 export type Deal =
   /** So many prisoners go home on both sides, in HP. */
-  | { readonly type: 'exchange'; readonly give: number; readonly get: number };
+  | { readonly type: 'exchange'; readonly give: number; readonly get: number }
+  /** So much of these resources every month, for some time. */
+  | { readonly type: 'trade'; readonly give: Amounts; readonly get: Amounts }
+  /** The guns fall silent for some time. To make that easier, the one who asks for it sends so many prisoners home, in HP. */
+  | { readonly type: 'armistice'; readonly men: number }
+  | { readonly type: 'peace'; readonly terms: PeaceTerms };
+
+/** A trade that is going on. What `a` gives, `b` gets. */
+export interface Trade {
+  readonly a: string;
+  readonly b: string;
+  readonly give: Amounts;
+  readonly get: Amounts;
+  /** The tick on which it ends. */
+  readonly until: number;
+}
 
 export interface Offer {
-  /** "from|to|type": there is only one of a kind at a time. */
+  /** "from|to|kind": there is only one of a kind at a time. */
   readonly id: string;
   readonly from: string;
   readonly to: string;
@@ -570,6 +592,8 @@ export interface CampaignState {
   readonly focus: Readonly<Record<string, FocusState>>;
   /** Pairs of sides at war, as "a|b" with the two in alphabetical order. */
   readonly wars: readonly string[];
+  /** The tick on which a war began, by its pair. Those of the start are not in it. */
+  readonly begun: Readonly<Record<string, number>>;
   readonly units: readonly CampaignUnit[];
   readonly groups: readonly ArmyGroup[];
   /** Factories in each region that has any. */
@@ -599,8 +623,9 @@ export interface CampaignState {
   readonly offers: readonly Offer[];
   /** When an offer of a kind was last made, by its id: nobody asks for the same thing every day. */
   readonly asked: Readonly<Record<string, number>>;
-  /** Sides that have only stopped shooting, as "a|b" like wars, and the tick on which that ends. */
+  /** Sides that may not attack each other, as "a|b" like wars, and the tick on which that ends: in an armistice, or after a peace. */
   readonly truces: Readonly<Record<string, number>>;
+  readonly trades: readonly Trade[];
   /** The side that took the last goal, or that held out. Nothing happens after that. */
   readonly winner: string | null;
 }
@@ -686,6 +711,10 @@ export type CampaignEvent =
   | { readonly type: 'consequence'; readonly side: string; readonly decision: string; readonly option: string; readonly index: number }
   | { readonly type: 'offered'; readonly offer: Offer }
   | { readonly type: 'answered'; readonly offer: Offer; readonly yes: boolean }
+  /** Two sides have stopped shooting until a tick, and that time is over. */
+  | { readonly type: 'armistice'; readonly side: string; readonly with: string; readonly until: number }
+  | { readonly type: 'truceOver'; readonly side: string; readonly with: string }
+  | { readonly type: 'peace'; readonly side: string; readonly with: string; readonly terms: PeaceTerms }
   | { readonly type: 'arrived'; readonly side: string; readonly region: string; readonly unitType: string }
   /** An army has taken all that its plan was about. */
   | { readonly type: 'planDone'; readonly side: string; readonly group: string; readonly province: string }
