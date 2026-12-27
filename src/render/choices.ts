@@ -1,0 +1,69 @@
+import { attackersOf, forecast } from '../core/campaign/combat';
+import { focusStatus, treeOf } from '../core/campaign/focus';
+import { canFight } from '../core/campaign/orders';
+import { joinProblem } from '../core/campaign/politics';
+import type { CampaignState, World } from '../core/campaign/types';
+import { areFriends, armyIn, isThere, onGround } from '../core/campaign/world';
+import { leanPercent } from './campaignText';
+import { idleFactories } from './ledgerSums';
+import { looseUnits } from './alarms';
+
+/*
+ * What waits for a word of the player: the slips in the in-tray. Each one is something the player can do right now, and that
+ * nobody does for them.
+ */
+
+export type Choice = { readonly key: string } & (
+  /** No focus is under way. `done` is the last one that was finished. */
+  | { readonly kind: 'focus'; readonly open: number; readonly done: string | null }
+  /** A faction would take the country in. */
+  | { readonly kind: 'join'; readonly faction: string }
+  /** A big battle that the player could lead. `lean` is how it goes for them, in percent. */
+  | { readonly kind: 'battle'; readonly province: string; readonly units: number; readonly lean: number }
+  /** An army has a plan and waits for the word. */
+  | { readonly kind: 'plan'; readonly group: string }
+  | { readonly kind: 'factories'; readonly count: number }
+  | { readonly kind: 'units'; readonly count: number }
+);
+
+/** A battle with fewer units than this is left to the generals, unless it is about a city. */
+const BIG = 8;
+/** A battle that goes better than this, in percent, needs nobody. */
+const SAFE = 75;
+/** Most battles that ask at once. */
+const MOST_BATTLES = 2;
+
+function battles(state: CampaignState, world: World, side: string): Choice[] {
+  return Object.keys(state.battles).flatMap((province) => {
+    if (!canFight(state, world, side, province)) return [];
+    const attackers = attackersOf(state, world, province);
+    const defenders = onGround(world, armyIn(state, province));
+    const units = attackers.length + defenders.length;
+    if (attackers.length === 0 || defenders.length === 0 || (units < BIG && state.factories[province] === undefined)) return [];
+    const { balance } = forecast(state, world, attackers, defenders, province);
+    const attacks = areFriends(state, side, state.battles[province]!.attacker);
+    const { since } = state.battles[province]!;
+    const lean = leanPercent(attacks ? balance : 1 - balance);
+    return lean > SAFE ? [] : [{ kind: 'battle' as const, key: `battle ${province} ${since}`, province, units, lean }];
+  }).toSorted((a, b) => b.units - a.units).slice(0, MOST_BATTLES);
+}
+
+/** The most pressing one first. A key says what a choice is about: put away, it stays away until its key is another one. */
+export function choicesOf(state: CampaignState, world: World, side: string): Choice[] {
+  if (state.winner !== null || state.hexBattle !== null || !isThere(state, world, side)) return [];
+  const { done, current } = state.focus[side]!;
+  const { staff } = state.industry[side]!;
+  const open = current === null && !staff.focuses ? Object.keys(treeOf(world, side)).filter((id) => focusStatus(state, world, side, id) === 'open').length : 0;
+  const factions = world.scenario.ideologies ? [...new Set(Object.values(state.factions))] : [];
+  const idle = idleFactories(state, world, side);
+  const loose = [...looseUnits(state, world, side).values()].reduce((sum, { length }) => sum + length, 0);
+  return [
+    ...(open > 0 ? [{ kind: 'focus' as const, key: `focus ${done.length}`, open, done: done.at(-1) ?? null }] : []),
+    ...factions.filter((faction) => joinProblem(state, world, side, faction) === null).map((faction) => ({ kind: 'join' as const, key: `join ${faction}`, faction })),
+    ...state.groups.filter((group) => group.side === side && group.plan !== null && !group.running)
+      .map(({ id, plan }) => ({ kind: 'plan' as const, key: `plan ${id} ${plan!.type} ${plan!.provinces.at(-1)}`, group: id })),
+    ...battles(state, world, side),
+    ...(idle > 0 && !staff.lines ? [{ kind: 'factories' as const, key: 'factories', count: idle }] : []),
+    ...(loose > 0 ? [{ kind: 'units' as const, key: 'units', count: loose }] : []),
+  ];
+}

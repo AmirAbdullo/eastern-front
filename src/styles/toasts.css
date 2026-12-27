@@ -92,6 +92,19 @@ button.toast-text:not(:disabled):active {
   height: 0.95rem;
 }
 
+/* How many are still to come, on the foot of the stack */
+.toast-more {
+  justify-self: end;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  background: var(--iron-face);
+  box-shadow: var(--bevel);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 900px) {
   .toasts {
     top: 0.5rem;

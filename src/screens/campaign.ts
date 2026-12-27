@@ -8,6 +8,7 @@ import { attackersOf, forecast } from '../core/campaign/combat';
 import { applyOrder, canFight } from '../core/campaign/orders';
 import { BadSaveError, type SavedCampaign } from '../core/campaign/save';
 import { canGuard, frontProvinces } from '../core/campaign/groups';
+import { joinProblem } from '../core/campaign/politics';
 import type { ArmyGroup, CampaignEvent, CampaignState, CampaignUnit, Order, World } from '../core/campaign/types';
 import {
   areEnemies, areFriends, armyIn, createCampaign, dayOf, isThere, neighborsOf, onGround, provinceDef, regionOf, sharesVictory, suppliedProvinces,
@@ -15,7 +16,9 @@ import {
 } from '../core/campaign/world';
 import { heightOf, placeOn, seasonOn } from '../render/battle/season';
 import type { Point } from '../core/hex';
+import { alarmsOf, type Alarm, type AlarmId } from '../render/alarms';
 import { createCampaignPanel, type News, type Tool } from '../render/campaignPanel';
+import { choicesOf, type Choice } from '../render/choices';
 import { countDays, countFront, countUnits, dateOf, groupName, leanPercent, meanOrg, shortDate, splitText, totalHp } from '../render/campaignText';
 import { isSteeringKey, listenForSteering, listenToMap } from '../render/input';
 import { useFlagsOf, whenFlagLoads } from '../render/flags';
@@ -23,8 +26,11 @@ import { whenBaked } from '../render/models/sprites';
 import { named, plain } from '../render/named';
 import { element, flaggedLine, nationChips } from '../render/parts';
 import { equipmentRow } from '../render/pictures';
+import { createLamps } from '../render/lamps';
+import { createLedger, type LedgerAction } from '../render/ledger';
 import { createTip } from '../render/tip';
 import { createToasts } from '../render/toasts';
+import { createTray, type Slip } from '../render/tray';
 import { reducedMotion } from '../render/motion';
 import { createMover } from '../render/mover';
 import { firstClash, waysTo, type Way } from '../render/orderText';
@@ -74,7 +80,10 @@ const screen = document.querySelector<HTMLElement>('#campaign')!;
 const canvas = screen.querySelector<HTMLCanvasElement>('.map')!;
 const bar = screen.querySelector<HTMLElement>('.topbar')!;
 // The news hang below it on small screens.
-new ResizeObserver(() => document.documentElement.style.setProperty('--bar', `${bar.offsetHeight}px`)).observe(bar);
+const ledgerRow = screen.querySelector<HTMLElement>('.ledger')!;
+const barWatch = new ResizeObserver(() => document.documentElement.style.setProperty('--bar', `${bar.offsetHeight + ledgerRow.offsetHeight}px`));
+barWatch.observe(bar);
+barWatch.observe(ledgerRow);
 const toBattle = screen.querySelector<HTMLElement>('[data-action=open-battle]')!;
 
 /* ---------- State: the campaign itself, and what the player is looking at ---------- */
@@ -202,19 +211,10 @@ const panel = createCampaignPanel(screen, campaignRules, {
       region: placeName(region), type: t(`unit.${unitType}`), days: countDays(world.rules.trainDays[unitType]!),
     }));
   },
-  openProduction() {
-    if (player === null) return;
-    production.update(world, campaign, player);
-    production.open();
-  },
-  openFocuses() {
-    if (player === null) return;
-    focuses.update(world, campaign, player);
-    focuses.open();
-  },
+  openFocuses,
   halt: haltChosen,
   declareWar: (on) => void declareWar(on),
-  joinFaction: (faction) => tell(order({ type: 'join', faction })),
+  joinFaction: (faction) => void joinFaction(faction),
   fight() {
     const { province } = screen.querySelector<HTMLElement>('.fight')!.dataset;
     if (province) fight(province);
@@ -245,6 +245,129 @@ const focuses = createFocusBoard(document.querySelector<HTMLDialogElement>('#foc
   },
   setStaff: (on) => order({ type: 'staff', focuses: on }),
 });
+
+function openProduction(): void {
+  if (player === null) return;
+  production.update(world, campaign, player);
+  production.open();
+}
+
+function openFocuses(): void {
+  if (player === null) return;
+  focuses.update(world, campaign, player);
+  focuses.open();
+}
+
+/* ---------- The cockpit: what the country has, what is wrong, and what waits for a word ---------- */
+
+const ledger = createLedger(ledgerRow, (action: LedgerAction) => {
+  switch (action) {
+    case 'production':
+      openProduction();
+      break;
+    case 'focuses':
+      openFocuses();
+      break;
+    case 'men':
+      selectNextGroup();
+      break;
+    case 'supply':
+      followAlarm(alarmsNow().find(({ id }) => id === 'supply')!);
+  }
+});
+
+/** Which of its places each lamp has shown last. */
+const followed = new Map<AlarmId, number>();
+
+/** Goes to the next place that a lamp is about. */
+function followAlarm({ id, spots }: Alarm): void {
+  if (spots.length === 0) return;
+  const next = ((followed.get(id) ?? -1) + 1) % spots.length;
+  followed.set(id, next);
+  const spot = spots[next]!;
+  if (spot === 'production') openProduction();
+  else if ('group' in spot) pickGroup(spot.group);
+  else {
+    // Where units are the matter, they are picked at once.
+    if (id === 'supply' || id === 'units') select(spot.province);
+    else look(spot.province);
+    viewport.show(centerOf(spot.province), RIM);
+  }
+}
+
+/** Most names that a lamp gives. */
+const MOST_NAMES = 5;
+
+function namesOf({ id, spots, goods }: Alarm): string[] {
+  if (goods) return goods.map((one) => t(`${id === 'resources' ? 'resource' : 'line'}.${one}`));
+  return spots.slice(0, MOST_NAMES).flatMap((spot) => {
+    if (spot === 'production') return [];
+    if ('province' in spot) return [placeName(spot.province)];
+    const group = campaign.groups.find((one) => one.id === spot.group);
+    return group ? [groupName(group)] : [];
+  });
+}
+
+const lamps = createLamps(screen.querySelector<HTMLElement>('.alerts')!, followAlarm);
+
+const tray = createTray(
+  screen.querySelector<HTMLElement>('.tray')!, screen.querySelector<HTMLButtonElement>('.tray-button')!, slipFor, decide,
+);
+
+function slipFor(choice: Choice): Slip {
+  const slip = (title: string, text: string): Slip => ({ title, text, answer: t(`tray.${choice.kind}.answer`) });
+  switch (choice.kind) {
+    case 'focus':
+      return slip(t('tray.focus'), choice.done === null ? t('tray.focus.first', { count: choice.open })
+        : t('tray.focus.done', { focus: t(`focus.${choice.done}`), count: choice.open }));
+    case 'join':
+      return slip(t('tray.join', { faction: t(`faction.${choice.faction}`) }), t('tray.join.text'));
+    case 'battle':
+      return slip(t('tray.battle', { place: placeName(choice.province) }), t('tray.battle.text', { units: countUnits(choice.units), percent: choice.lean }));
+    case 'plan':
+      return slip(t('tray.plan', { army: groupName(campaign.groups.find(({ id }) => id === choice.group)!) }), t('tray.plan.text'));
+    case 'factories':
+    case 'units':
+      return slip(t(`tray.${choice.kind}.${choice.count === 1 ? 'one' : 'other'}`, { count: choice.count }), t(`tray.${choice.kind}.text`));
+  }
+}
+
+/** The player takes up a slip from the tray. */
+function decide(choice: Choice): void {
+  switch (choice.kind) {
+    case 'focus':
+      openFocuses();
+      break;
+    case 'join':
+      void joinFaction(choice.faction);
+      break;
+    case 'battle':
+      look(choice.province);
+      viewport.show(centerOf(choice.province), RIM);
+      break;
+    case 'plan':
+      order({ type: 'manage', group: choice.group, running: true });
+      play('march');
+      break;
+    case 'factories':
+      openProduction();
+      break;
+    case 'units':
+      followAlarm(alarmsNow().find(({ id }) => id === 'units')!);
+  }
+}
+
+/** The campaign that the cockpit shows. The mouse on the map asks for a new picture all the time, and changes nothing here. */
+let cockpitOf: CampaignState | null = null;
+
+function refreshCockpit(): void {
+  if (cockpitOf === campaign) return;
+  cockpitOf = campaign;
+  ledger.update(world, campaign, player);
+  lamps.update(alarmsNow(), namesOf);
+  // A lesson is about one thing at a time.
+  tray.update(player === null || inLessons() ? [] : choicesOf(campaign, world, player));
+}
 
 /* ---------- Time ---------- */
 
@@ -478,6 +601,7 @@ function refresh(): void {
     speed: clock.speed,
     speeds: clock.speeds,
   });
+  refreshCockpit();
   if (player !== null) {
     production.update(world, campaign, player);
     focuses.update(world, campaign, player);
@@ -535,6 +659,8 @@ const standsNow = (): Stand[] => standsOf(campaign, world, shapes, part);
 const hungryUnits = memo((state) => new Set(
   state.units.filter((unit) => !suppliedProvinces(state, world, unit.side).has(unit.province)).map(({ id }) => id),
 ));
+
+const alarmsNow = memo((state): readonly Alarm[] => (player === null ? [] : alarmsOf(state, world, player)));
 
 const atWar = memo((state) => player !== null && world.scenario.sides.some((side) => areEnemies(state, player!, side)));
 
@@ -798,11 +924,16 @@ export function currentCampaign(): SavedCampaign | null {
   return player === null || campaign.winner || isGone() || world === tutorialWorld ? null : { player, campaign };
 }
 
+/** The countries that an order would bring the player into war with. */
+function foesAfter(next: Order): string[] {
+  const { events } = applyOrder(campaign, world, player!, next);
+  return events.flatMap((event) => (event.type === 'war' && event.side === player ? [named(event.on)] : []));
+}
+
 /** War cannot be taken back, so the player first sees with whom it would be. */
 async function declareWar(on: string): Promise<void> {
   if (player === null) return;
-  const { events } = applyOrder(campaign, world, player, { type: 'declare', on });
-  const foes = events.flatMap((event) => (event.type === 'war' && event.side === player ? [named(event.on)] : []));
+  const foes = foesAfter({ type: 'declare', on });
   const answer = await ask(document.querySelector<HTMLDialogElement>('#campaign-question')!, {
     title: t('declare.title', { side: named(on) }),
     lines: [t('declare.text', { sides: new Intl.ListFormat('en-GB').format(foes) })],
@@ -812,6 +943,25 @@ async function declareWar(on: string): Promise<void> {
   });
   if (answer !== 'war') return;
   tell(order({ type: 'declare', on }));
+  // The news should not wait until time runs again.
+  refresh();
+}
+
+/** The wars of a faction come with it. */
+async function joinFaction(faction: string): Promise<void> {
+  if (player === null || joinProblem(campaign, world, player, faction) !== null) return;
+  const foes = foesAfter({ type: 'join', faction });
+  if (foes.length > 0) {
+    const answer = await ask(document.querySelector<HTMLDialogElement>('#campaign-question')!, {
+      title: t('join.title', { faction: t(`faction.${faction}`) }),
+      lines: [t('join.text', { sides: new Intl.ListFormat('en-GB').format(foes) })],
+      answers: [{ id: 'out', text: t('join.no') }, { id: 'in', text: t('join.yes') }],
+      dismiss: 'out',
+      grave: 'in',
+    });
+    if (answer !== 'in') return;
+  }
+  tell(order({ type: 'join', faction }));
   // The news should not wait until time runs again.
   refresh();
 }
@@ -932,6 +1082,10 @@ function open(next: Pick<SavedCampaign, 'campaign'> & { readonly player: string 
   report = [];
   newsroom = player === null ? null : createNewsroom(world, player, campaign);
   toasts.clear();
+  cockpitOf = null;
+  followed.clear();
+  lamps.reset();
+  tray.reset();
   part = 0;
   mover.reset();
   focus = null;
@@ -1144,7 +1298,7 @@ canvas.addEventListener('keydown', (event) => {
   else if (event.key.toLowerCase() === 'g') selectNextGroup();
   else if (event.key.toLowerCase() === 'm') sendTo(cursor);
   else if (event.key.toLowerCase() === 'f') screen.querySelector<HTMLElement>('.focus-button')!.click();
-  else if (event.key.toLowerCase() === 'p') screen.querySelector<HTMLElement>('.purse')!.click();
+  else if (event.key.toLowerCase() === 'p') openProduction();
   else if (event.key.toLowerCase() === 'h') haltChosen();
   else return;
   event.preventDefault();

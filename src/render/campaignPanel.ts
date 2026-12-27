@@ -1,7 +1,7 @@
 import { sideLook } from '../../data/look';
 import { attackersOf, forecast, skillOf } from '../core/campaign/combat';
 import { daysLeft, treeOf } from '../core/campaign/focus';
-import { factoriesFor, factoriesOf, needsOf, resourcesOf, supplyOf } from '../core/campaign/industry';
+import { factoriesFor, needsOf } from '../core/campaign/industry';
 import { warProblem } from '../core/campaign/politics';
 import type { ArmyGroup, CampaignRules, CampaignState, CampaignUnit, Stance, World } from '../core/campaign/types';
 import {
@@ -89,7 +89,6 @@ export interface CampaignPanelActions {
   toggleRecruits(): void;
   disband(): void;
   train(unitType: string): void;
-  openProduction(): void;
   openFocuses(): void;
   halt(): void;
   fight(): void;
@@ -171,11 +170,9 @@ export function createCampaignPanel(
 
     const badge = part(screen, 'side');
     badge.hidden = player === null;
-    purse.hidden = player === null;
     if (player === null) focusButton.hidden = true;
     if (player === null) return;
     showSide(badge, player, 24);
-    updatePurse(world, state, player);
     updateFocus(world, state, player);
   }
 
@@ -200,49 +197,6 @@ export function createCampaignPanel(
       focusDays.textContent = current === null ? '' : countDays(left);
       focusButton.style.setProperty('--share', current === null ? '0' : String(1 - left / tree[current]!.days));
     }
-  }
-
-  const purse = part(screen, 'purse');
-  purse.addEventListener('click', actions.openProduction);
-  setTip(purse, () => tipText('production'), 'production');
-
-  /** The factories, and what is in store. */
-  function updatePurse(world: World, state: CampaignState, player: string): void {
-    const { pool } = state.industry[player]!;
-    const facts: { id: string; text: string; short: boolean; resource?: IconName }[] = [
-      { id: 'building', text: String(factoriesOf(state, world, player)), short: false },
-      ...Object.keys(rules.industry.equipment).map((id) => ({
-        id, text: String(Math.floor(pool[id]!)), short: pool[id]! < 1 || supplyOf(state, world, player, id).short !== null,
-      })),
-    ];
-    // Only on a wide screen: what the factories run on, and turn red about.
-    const needs = resourcesOf(state, world, player);
-    const flows = Object.entries(needs).map(([id, { need, got, own }]) => ({
-      id, text: String(Math.round(Math.max(own, got))), short: got < need - 0.05, resource: id as IconName, need: Math.round(need),
-    }));
-    const now = [...facts, ...flows].map(({ text, short }) => text + short).join();
-    if (purse.dataset.now === now) return;
-    purse.dataset.now = now;
-    purse.setAttribute('aria-label', t('production.open', {
-      factories: facts[0]!.text,
-      stock: new Intl.ListFormat('en-GB').format(facts.slice(1).map(({ id, text }) => `${t(`line.${id}`)} ${text}`)),
-    }));
-    purse.replaceChildren(...[...facts, ...flows].map((one) => {
-      const { id, text, short, resource } = one;
-      const node = element('span', `${short ? 'short' : ''} ${resource ? 'flow' : ''}`.trim());
-      node.append(resource ? icon(resource, 'symbol') : symbolIcon(id), text);
-      setTip(node, () => (resource
-        ? tipText('resource', {
-          title: t(`resource.${id}`), icon: resource,
-          facts: [[t('tooltip.resource.have'), text], [t('tooltip.resource.need'), String((one as typeof flows[number]).need)]],
-          ...(short ? { warning: t('tooltip.resource.short') } : {}),
-        })
-        : tipText(id === 'building' ? 'factories' : 'stock', {
-          title: `${t(id === 'building' ? 'tooltip.factories' : `line.${id}`)}: ${text}`, key: 'P',
-          ...(short ? { warning: t('tooltip.stock.short') } : {}),
-        })), `purse-${id}`);
-      return node;
-    }));
   }
 
   /* ---------- Other countries ---------- */

@@ -1,0 +1,112 @@
+import type { Choice } from './choices';
+import { t } from '../text';
+import { icon, type IconName } from './icons';
+import { element, flaggedLine } from './parts';
+
+/** Most slips that lie open. The rest is a number at the foot of the stack. */
+const MOST = 3;
+
+const pictures: Readonly<Record<Choice['kind'], IconName>> = {
+  focus: 'focus', join: 'faction', battle: 'battle', plan: 'arrow', factories: 'idle', units: 'units',
+};
+
+export interface Slip {
+  readonly title: string;
+  readonly text: string;
+  /** What its button does. */
+  readonly answer: string;
+}
+
+export interface Tray {
+  update(choices: readonly Choice[]): number;
+  /** Nothing has been put away yet. */
+  reset(): void;
+}
+
+/** The slips of paper with what waits for the player, over the upper left of the map, and the button in the bar that folds them away. */
+export function createTray(
+  host: HTMLElement, button: HTMLButtonElement, say: (choice: Choice) => Slip, act: (choice: Choice) => void,
+): Tray {
+  const badge = button.querySelector<HTMLElement>('.badge')!;
+  /** Keys of the slips that were put away. */
+  let away = new Set<string>();
+  let folded = false;
+  let last: readonly Choice[] = [];
+
+  function draw(): void {
+    const open = last.filter(({ key }) => !away.has(key));
+    badge.hidden = open.length === 0;
+    badge.textContent = String(open.length);
+    button.classList.toggle('lit', open.length > 0);
+    button.setAttribute('aria-expanded', String(!folded));
+    button.setAttribute('aria-label', t(open.length === 1 ? 'tray.count.one' : 'tray.count.other', { count: open.length }));
+    host.hidden = folded || open.length === 0;
+    if (host.hidden) return;
+    const active = document.activeElement instanceof HTMLElement && host.contains(document.activeElement) ? document.activeElement : null;
+    const [key, action] = [active?.closest<HTMLElement>('.slip')?.dataset.key, active?.dataset.action];
+    const slips = open.slice(0, MOST).map(slipOf);
+    const more = open.length - MOST;
+    const nodes = [...slips, ...(more > 0 ? [element('p', 'tray-more', t('tray.more', { count: more }))] : [])];
+    // Only what has changed, so that nothing moves away under the mouse.
+    nodes.forEach((node, i) => {
+      const old = host.children[i];
+      if (!old) host.append(node);
+      else if (!old.isEqualNode(node)) old.replaceWith(node);
+    });
+    while (host.childElementCount > nodes.length) host.lastElementChild!.remove();
+    if (!active || host.contains(document.activeElement)) return;
+    const slip = [...host.querySelectorAll<HTMLElement>('.slip')].find((one) => one.dataset.key === key) ?? host.querySelector<HTMLElement>('.slip');
+    slip?.querySelector<HTMLElement>(`[data-action=${action}]`)?.focus({ preventScroll: true });
+  }
+
+  function slipOf(choice: Choice): HTMLElement {
+    const { title, text, answer } = say(choice);
+    const node = element('article', `slip ${choice.kind}`);
+    node.dataset.key = choice.key;
+    const words = element('div', 'slip-words');
+    words.append(flaggedLine('h3', '', title, 15), flaggedLine('p', '', text, 13));
+    const yes = element('button', 'slip-answer', answer) as HTMLButtonElement;
+    yes.type = 'button';
+    yes.dataset.action = 'answer-choice';
+    const no = element('button', 'slip-away') as HTMLButtonElement;
+    no.type = 'button';
+    no.dataset.action = 'put-away';
+    no.dataset.tip = 'putAway';
+    no.setAttribute('aria-label', t('tray.away'));
+    no.append(icon('close'));
+    node.append(icon(pictures[choice.kind]), words, yes, no);
+    return node;
+  }
+
+  // One listener for all of them, because the slips are made anew all the time.
+  host.addEventListener('click', ({ target }) => {
+    const pressed = target instanceof Element ? target.closest<HTMLElement>('[data-action]') : null;
+    const key = pressed?.closest<HTMLElement>('.slip')?.dataset.key;
+    const choice = last.find((one) => one.key === key);
+    if (!choice) return;
+    if (pressed!.dataset.action === 'put-away') {
+      away.add(choice.key);
+      draw();
+    } else act(choice);
+  });
+  button.addEventListener('click', () => {
+    folded = !folded;
+    draw();
+  });
+
+  return {
+    update(choices) {
+      const before = new Set(last.map(({ key }) => key));
+      last = choices;
+      // Whatever is settled may ask again another time.
+      const keys = new Set(choices.map(({ key }) => key));
+      away = new Set([...away].filter((key) => keys.has(key)));
+      draw();
+      return choices.filter(({ key }) => !before.has(key)).length;
+    },
+    reset() {
+      away = new Set();
+      last = [];
+    },
+  };
+}
