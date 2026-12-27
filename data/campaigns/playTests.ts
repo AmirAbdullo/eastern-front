@@ -84,7 +84,7 @@ export function testRandomPlay(id: string): void {
 }
 
 /** Speed 5 needs a tick to take a few milliseconds. This leaves room for a slow machine, and more for the shared one that publishes the game. */
-export const SLOWEST = process.env.CI ? 500 : 150;
+export const SLOWEST = import.meta.env.VITE_SLOW_MACHINE ? 500 : 150;
 
 /** The computer against itself in one of the shorter campaigns. */
 export function testComputer(id: string): void {
