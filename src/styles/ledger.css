@@ -4,6 +4,7 @@
 
 .alerts {
   display: flex;
+  flex: none;
   gap: 0.3rem;
   margin-left: auto;
   padding: 0.25rem;
@@ -65,6 +66,7 @@
 
 .tray-button {
   position: relative;
+  flex: none;
   width: 2.95rem;
   min-height: 2.75rem;
   padding: 0;
@@ -269,4 +271,20 @@
 /* One card at a time in this corner. The number in the bar stays. */
 :root:has(.coach:not([hidden])) .tray {
   display: none;
+}
+
+/* Narrow windows have no room for lamps that are dark. */
+@media (max-width: 1120px) {
+  .lamp:not(.lit) {
+    display: none;
+  }
+
+  .alerts:not(:has(.lit)) {
+    visibility: hidden;
+  }
+
+  .topbar .focus-button {
+    flex: 0 1 11rem;
+    min-width: 2.75rem;
+  }
 }
