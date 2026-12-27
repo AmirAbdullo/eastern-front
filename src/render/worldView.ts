@@ -1,5 +1,6 @@
 import { provinceFacts } from '../../data/map/provinces';
 import { groundLook, sideLook, terrainLook } from '../../data/look';
+import type { MapMode } from './mapMode';
 import type { CampaignState, CampaignUnit, World } from '../core/campaign/types';
 import { areEnemies } from '../core/campaign/world';
 import type { Point } from '../core/hex';
@@ -50,6 +51,8 @@ export interface WorldScene {
   readonly balances: ReadonlyMap<string, number>;
   /** Milliseconds that flicker the fire of battles, or null when nothing should move. */
   readonly fire?: number | null;
+  /** What the colors of the land say. Without it, who holds what. */
+  readonly mode?: MapMode;
 }
 
 const LAND_OUTSIDE = '#aaa78f';

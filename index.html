@@ -109,8 +109,10 @@
           <button type="button" class="faster" data-action="faster" data-icon="faster" data-label="clock.faster" data-tip="faster"></button>
         </div>
         <button type="button" class="focus-button" data-action="open-focuses" data-icon="focus"><span class="label"></span><span class="days"></span></button>
-        <button type="button" class="purse" data-action="open-production"></button>
+        <div class="alerts" role="group" data-label="alert.label"></div>
+        <button type="button" class="tray-button" data-action="toggle-tray" data-icon="inbox" data-tip="tray" aria-expanded="true" aria-controls="tray"><span class="badge" hidden></span></button>
       </header>
+      <div class="ledger" role="group" data-label="ledger.label"></div>
       <main>
         <canvas class="map" id="campaign-map" tabindex="0" role="application" data-label="campaignMap.label" aria-describedby="campaign-help"></canvas>
         <p class="map-wait" role="status"></p>
@@ -122,6 +124,8 @@
         <div class="corner">
           <a class="switch" href="#battle" data-action="open-battle" data-icon="battle" hidden><span data-text="screen.backToBattle"></span></a>
         </div>
+        <section class="tray" id="tray" data-label="tray.label" data-tip-side="right"></section>
+        <div class="legend" hidden></div>
         <div class="toasts" role="group" data-label="toast.label"></div>
         <section class="banner" aria-labelledby="campaign-banner-title">
           <h2 class="banner-title" id="campaign-banner-title" tabindex="-1"></h2>
@@ -131,6 +135,13 @@
         <p id="campaign-help" class="for-readers" data-text="campaignMap.help"></p>
         <dialog class="question" id="campaign-question"></dialog>
       </main>
+      <footer class="deck" data-tip-side="top">
+        <div class="minimap">
+          <canvas class="minimap-map"></canvas>
+          <div class="map-modes" role="group" data-label="mapMode.label"></div>
+        </div>
+        <div class="cards" role="group" data-label="card.label"></div>
+      </footer>
       <aside data-tip-side="left">
         <section class="details"></section>
         <div class="actions">

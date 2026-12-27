@@ -1,6 +1,6 @@
 # Style: a war room
 
-The player sits in a war room. On the table lies a staff map with painted miniatures. Around it stand iron cabinets with brass fittings, and messages arrive on paper. This file has two parts: [the room](#part-1-the-room), which is every screen, panel and button, and [the table](#part-2-the-table), which is the maps and the models.
+The player sits in a war room. On the table lies a staff map with painted miniatures. Around it stand iron cabinets with brass fittings, and messages arrive on paper. This file has three parts: [the room](#part-1-the-room), which is every screen, panel and button, [the cockpit](#part-2-the-cockpit), which is how the screen of the campaign is laid out, and [the table](#part-3-the-table), which is the maps and the models.
 
 # Part 1: the room
 
@@ -101,7 +101,7 @@ A button that is off but should still explain itself has `aria-disabled`, not `d
 ## News (toasts)
 
 - `src/render/toasts.ts`, at the top right of the map. Icon in a colored field: green for good news, red for bad, brass for politics.
-- Four at most, two in a very narrow window, for 5.5 seconds. They wait while the mouse or the focus is on them.
+- Three at most, two in a very narrow window, for 5.5 seconds. They wait while the mouse or the focus is on them. [The rest waits its turn](#news-waits-its-turn).
 - A click goes to the place. The cross puts one away. All of them stay in the list of dispatches.
 - Only what the player would want to know. Everything else goes only into the list.
 
@@ -127,7 +127,94 @@ A button that is off but should still explain itself has `aria-disabled`, not `d
 | use a line with a small heading to separate | use empty space the size of a panel |
 | check 1280, 1920 and 2560 pixels, and a browser zoom of 200% | check only your own screen |
 
-# Part 2: the table
+# Part 2: the cockpit
+
+The screen of the campaign is one desk. The map lies in the middle, sunk into the iron, and everything the player has to know stands around it. Nothing floats over the map except what is about the map.
+
+| Place | Class | What is there |
+| --- | --- | --- |
+| First row at the top | `.topbar` | country, calendar, clock, focus, alarm lamps, the in-tray |
+| Second row, the ledger | `.ledger` | what the country has: factories, stores, men, resources, supply, politics, trade |
+| Right | `aside` | the dossier of what is picked, and the dispatches |
+| Bottom, the deck | `.deck` | small map with the map modes, then a card for each army |
+| Upper left of the map | `.tray` | slips of paper: choices that wait for the player |
+| Upper right of the map | `.toasts` | news, one after the other |
+
+## No gauge without a fact
+
+A number, a lamp or a mark is only there if the rules know it. **Nothing is made up to fill a place.** This is what stands for what:
+
+| On the desk | In the rules |
+| --- | --- |
+| Factories by type | the lines they work on: guns, artillery, tanks, planes, building |
+| Stores | equipment in the pool, and what is made, worn out and sent in a month |
+| Manpower | units in the field and in training, against the most the country can raise. In peace that is less |
+| Fuel, steel, rubber | the flow: what comes in against what the factories need. **Nothing is stored** |
+| Supply | the share of the units with a chain of provinces back to a home city |
+| Politics | national focuses: done, days left, and how many could start now. **There are no points to spend** |
+| Trade | resources from outside the map, and equipment that others send |
+| Veterans | how well the troops of this country fight on this day, in five steps. **It belongs to the country, not to the unit** |
+| Brigades | the units in a counter |
+| Convoys | sea lanes that troops cross now, or that supply for units overseas has to take |
+| Ships at sea | whose ports lie around a sea. **There are no fleets to command**, so there are no fleet cards: troops at sea have a card of their own |
+| Air bases | where air wings stand, and how many |
+
+## Ledger
+
+- One group is one button, sunk into the iron, with an engraved line between two of them. The numbers in it have their icons and no names: the explanation has the names and the whole sum.
+- Amber means short. The number and a warning in the explanation say it too.
+- On narrow windows the stores go first, then trade and politics. The production board has all of it.
+
+## Alarm lamps
+
+- A small square lamp each, always in the same place. **Dark and engraved when all is well, so that a light means something.** Amber: look at this soon. Red: units are being lost.
+- Every lamp has an icon and, when lit, a number. The explanation names the places.
+- A click goes to the first place, the next click to the next one. A dark lamp does nothing, and says that all is well.
+- A lamp that goes on makes one short sound, and no more until it has been dark.
+
+## In-tray
+
+- One slip for each choice that is open now: no focus, a faction that would take the country in, a battle the player can lead, an army whose plan is drawn and waits, factories without work, units without an army.
+- A slip has an icon, a title, one line, one button that does it and a cross for "not now". Put away, it comes back only when something about it has changed.
+- Three lie open, the rest is a number at the foot of the stack. The button in the bar shows how many there are and folds the tray.
+
+## News waits its turn
+
+- Three slips at a time. The others wait below as "4 more" and come up as room gets free; while many wait, each stays for a shorter time.
+- War, a lost capital and other red news goes to the front of the queue. More than twelve never wait: the oldest go to the dispatches only.
+
+## Deck and army cards
+
+- A card is an iron plate with a strip in the color of its army on the left, a portrait in a brass frame, name and officer, what the army is made of, and the two bars for strength and organization.
+- **Portraits are painted by code** from cap, uniform and face, in the light of a desk lamp, one half in shadow. They are nobody: no real officer, no medals that mean something, no emblem on the cap. The names are common family names of the country.
+- With nothing picked, all armies lie side by side. With several picked, their cards lie on each other like cards in a hand, and the one under the mouse comes forward. Shift and a click adds an army or a counter.
+- Buttons on the card: **Reorganize** (takes in free units nearby, and hands over those that stand at another army's front), **Split** (half of every kind becomes a new army), and **Merge** when several are picked.
+
+## Map modes
+
+| Mode | Shows |
+| --- | --- |
+| Political | who holds what |
+| Terrain | the kind of ground, with the colors of the countries nearly gone |
+| Supply | where supply gets to and where not, from the player's side |
+| Air | what the wings of each side can reach, and where both can |
+| Naval | ports, sea lanes and whose they are; the land steps back |
+
+- `V` goes on to the next, `Shift` and `V` back. The small map and the large one always show the same.
+- Every mode has a legend with words. A mode changes colors only: armies, fronts and orders stay readable.
+
+## Marks on the map
+
+- **Victory star:** brass, on the town, in three sizes for its points. **Port:** an anchor. **Air base:** a plane on a round plate, with the number of wings. **Fortress:** one to three square pips. All in ink and brass, all smaller than a counter, and gone when the map is so far away that they would be noise.
+- **Convoys** are dashes that move along the lane, in the color of their side. They stand still with reduced motion.
+- **Counter:** enamel plate with flag, sign of the kind there is most of, number of brigades, veteran pips, strength and organization. Close up all of it, farther away less of it: first the pips go, then the organization, then the sign.
+- **Banner of an army:** when the map is far enough away, the counters of an army gather under one standard with its number, its size and its color.
+
+## The edge
+
+The map lies lower than the desk. A shadow falls on it from the bar at the top and more weakly from the sides, and it never takes a click.
+
+# Part 3: the table
 
 Everything on the maps should look like it stands on one table: a printed staff map, and on it small painted models that somebody moves by hand. When in doubt, ask what a good miniature painter would do. This file says how to keep new pictures in line with the old ones.
 

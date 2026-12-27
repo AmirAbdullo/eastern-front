@@ -1728,5 +1728,12 @@
   "tooltip.defenseValue": "Defense",
   "tooltip.defenseValue.text": "How well it stands up to an attack.",
   "tooltip.rangeValue": "Range",
-  "tooltip.rangeValue.text": "How many hexes away it can hit."
+  "tooltip.rangeValue.text": "How many hexes away it can hit.",
+  "alert.label": "Alarms",
+  "ledger.label": "What your country has",
+  "tray.label": "Choices that wait for you",
+  "mapMode.label": "What the map shows",
+  "card.label": "Your armies",
+  "tooltip.tray": "In-tray",
+  "tooltip.tray.text": "Choices that wait for you. Folds the slips on the map away, and opens them again."
 }
