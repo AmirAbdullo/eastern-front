@@ -8,6 +8,7 @@ import { colorOf, facedBy } from '../plans';
 import { boxOf, seenFrom } from '../regionShapes';
 import type { WorldScene } from '../worldView';
 import type { MapLayer } from './frame';
+import { createConvoys } from './convoys';
 import { chain, fillSteps, quad, ribbons, ribbonSteps, showSome, someOf, twinOf, type Area, type Line, type Parts } from './geometry';
 import type { Pictures } from './pictures';
 import type { Relief } from './relief';
@@ -198,7 +199,8 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
   // Sea lanes under the land, from one province's middle to the other's
   let lanes: Stroke | null = null;
   const laneSpot = new Container();
-  surface.addChild(sea, laneSpot, coastShade.mesh, dry, dryMask);
+  const convoys = createConvoys(onSurface, shapes);
+  surface.addChild(sea, laneSpot, convoys.container, coastShade.mesh, dry, dryMask);
   if (basis.lakes) surface.addChild(meshOf(basis.lakes, waterProgram(), { ...water, waterState: waterState(1) }));
 
   // Countries outside the war have no color of their own, so only this line says where they end: dark for sand and snow, with a pale
@@ -379,6 +381,7 @@ export function* createGround(basis: Basis, made: GroundShapes, pictures: Pictur
       const { state, camera: { scale }, player, focus, selected } = scene;
       const now = [state.holders, state.owners, state.homes, state.wars, player];
       if (!lanes) drawLanes(scene);
+      convoys.update(scene);
       const changed = known === null || now.some((part, i) => part !== known!.politics[i]);
       if (changed) politics(scene);
       const [ordered, pointed] = [changed || known!.groups !== state.groups, changed || known!.focus !== focus || known!.selected !== selected];

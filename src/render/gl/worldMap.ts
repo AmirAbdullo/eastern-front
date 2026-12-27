@@ -14,6 +14,7 @@ import { createFrame, type FrameInfo, type MapLayer } from './frame';
 import { createGround, groundShapes } from './ground';
 import { forgetLabels, prepareLabels, SERIF } from './labels';
 import { CardGone, withFewCompiles } from './lost';
+import { createMarks } from './marks';
 import { createNames } from './names';
 import { createOrders } from './orders';
 import { loadPictures, type PictureSet } from './pictures';
@@ -227,7 +228,7 @@ async function makeMap(first: WorldScene, canvas: HTMLCanvasElement, gl: WebGL2R
 
   forgetLabels();
   const bakery = createBakery(quality.bakery);
-  const [names, armies, orders] = [createNames(bakery), createArmies(bakery), createOrders(bakery)];
+  const [names, armies, orders, marks] = [createNames(bakery), createArmies(bakery), createOrders(bakery), createMarks(bakery)];
   const frame = createFrame(renderer, quality);
   const maps = new Map<WorldShapes, Kept>();
   let shown: readonly MapLayer[] | null = null;
@@ -245,7 +246,7 @@ async function makeMap(first: WorldScene, canvas: HTMLCanvasElement, gl: WebGL2R
     frame.drawing.addChild(...filled('drawing'), names.drawing, orders.drawing);
     // One that is empty has no children to add.
     for (const kind of ['glow', 'flames'] as const) for (const part of filled(kind)) frame[kind].addChild(part);
-    frame.screen.addChild(armies.screen, names.screen, armies.top, orders.top);
+    frame.screen.addChild(marks.screen, armies.screen, names.screen, armies.top, orders.top);
     return true;
   }
 
@@ -307,7 +308,7 @@ async function makeMap(first: WorldScene, canvas: HTMLCanvasElement, gl: WebGL2R
     // The names ask it whose land they lie on.
     yield* prepareFinder(scene.shapes);
     yield* names.prepare(scene, frame.look(scene, 0, false));
-    for (const part of [orders, names, armies]) {
+    for (const part of [orders, names, marks, armies]) {
       part.update(scene, frame.look(scene, 0, false));
       yield 'enough';
     }
@@ -335,14 +336,14 @@ async function makeMap(first: WorldScene, canvas: HTMLCanvasElement, gl: WebGL2R
   /** Nothing of it is needed any more, and it would hold on to hundreds of megabytes. */
   function drop(): void {
     for (const kept of maps.values()) forget(kept);
-    for (const part of [names, armies, orders, frame, ...(world ? [world.relief] : [])]) part.destroy();
+    for (const part of [names, armies, orders, marks, frame, ...(world ? [world.relief] : [])]) part.destroy();
     renderer.destroy();
     world?.set.destroy();
   }
 
-  /** Names come after the orders, because they keep clear of the numbers of armies. */
+  /** Names come after the orders, because they keep clear of the numbers of armies, and marks after both. */
   function update(layers: readonly MapLayer[], scene: WorldScene, info: FrameInfo): { more: boolean; drawing: boolean } {
-    const changes = [...layers, orders, names, armies].map((layer) => layer.update(scene, info));
+    const changes = [...layers, orders, names, marks, armies].map((layer) => layer.update(scene, info));
     return { more: changes.some(({ more }) => more), drawing: changes.some(({ drawing }) => drawing) };
   }
 

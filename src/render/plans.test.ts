@@ -21,7 +21,7 @@ const groupOf = (number: number, front: readonly string[]): ArmyGroup => ({ id: 
 const front = facing('germany', 'poland');
 const [group, twin] = [groupOf(1, front), groupOf(2, front)];
 const state = { ...start, groups: [group, twin] };
-const sceneAt = (scale: number) => ({ state, shapes, player: 'germany', camera: { ...FLAT, x: 0, y: 0, scale } }) as unknown as WorldScene;
+const sceneAt = (scale: number) => ({ state, shapes, stands: [], chosen: new Set(), group: null, player: 'germany', camera: { ...FLAT, x: 0, y: 0, scale } }) as unknown as WorldScene;
 const around = ({ x, y }: { x: number; y: number }, size: number) => ({ x: x - size / 2, y: y - size / 2, width: size, height: size });
 
 describe('the number of an army', () => {
