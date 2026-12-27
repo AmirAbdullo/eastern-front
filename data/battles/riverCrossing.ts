@@ -51,6 +51,11 @@ export const riverCrossing: BattleScenario = {
     { side: 'ussr', type: 'artillery', at: [16, 6] },
     { side: 'ussr', type: 'artillery', at: [16, 10] },
   ],
+  home: { germany: 'left', ussr: 'right' },
+  reserve: [
+    { side: 'germany', type: 'tank' },
+    { side: 'ussr', type: 'infantry' },
+  ],
   wings: [
     { side: 'germany', type: 'air' },
     { side: 'ussr', type: 'air' },

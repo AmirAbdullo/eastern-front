@@ -287,6 +287,10 @@ export interface BattlefieldRules {
   /** Most units an army brings to the map, and most air wings. */
   readonly units: number;
   readonly wings: number;
+  /** Most units that come along and wait in the reserve, when an army has more. */
+  readonly reserve: number;
+  /** Organization that a wing loses with every call. */
+  readonly callOrg: number;
   /** Columns and rows for the smallest armies, and for full ones. */
   readonly smallest: readonly [cols: number, rows: number];
   readonly largest: readonly [cols: number, rows: number];

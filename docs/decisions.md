@@ -378,6 +378,18 @@ How it looks is in [STYLE.md](../STYLE.md#part-2-the-cockpit). `node scripts/loo
 - **The buttons on the army cards give the usual orders** (`src/screens/regroup.ts`), several at once. Nothing there can do what the player could not do by hand.
 - **Officers are nobody.** Family names that are common in their country, and faces from a random number. They change nothing in the game.
 
+## Battle control, since December 2026
+
+The plan for the whole Germany pilot is in [germany-plan.md](germany-plan.md). Its first part gives a battle on the hex map more to decide. `node scripts/look/battle.mjs <url> <folder>` clicks through it. All numbers are in `data/ruleset.ts` under `control`.
+
+- **Flanks count hexes, not facing.** Units have no front of their own. A friend beside the target at 120 degrees from the attacker makes it a flank, one right behind the target a rear attack. This needs no new button, and the yellow arrows show it.
+- **Trenches come from standing still,** a level per turn, up to three. From the side or behind they are worth half. In a campaign, days in a province count as trenches from the first turn.
+- **The reserve is the next best units** that did not fit into the line, and whoever is held back in the first turn. One can come in per turn. It counts for the breaking point only once it is there, so holding back is a risk.
+- **Wings have one to three calls,** by their organization, and every call costs them some. Before, a wing could strike every turn for free.
+- **A cut-off unit that breaks is routed:** half of it is taken prisoner. When the battle is lost, that goes for everybody who has no way to their own edge. The campaign takes these as losses of the battle.
+- **On the big map** an attack from several provinces already has a wider front than one from a single province (`flank` in `data/campaigns/campaignRules.ts`), so battles that nobody leads know flanks as well.
+- **Old saves** with an open battle get the new fields when they are read: no trenches, no reserve, one call per wing.
+
 ## Limits for now, on purpose
 
 - There is one campaign at a time in the browser. More than one means saving to files.
@@ -387,6 +399,6 @@ How it looks is in [STYLE.md](../STYLE.md#part-2-the-cockpit). `node scripts/loo
 - The tactical AI does not know about the breaking point. As a defender with a turn limit it stays on its flags, unless it is much stronger or time runs on.
 - Unit numbers, city outputs and dates are set for play, not taken from records.
 - There is one difficulty level.
-- The USSR is somewhat favored in the practice battle: it won 112 of 200.
+- Germany is somewhat favored in the practice battle: it won 123 of 200.
 - Balance was measured with the AI on both sides. Nobody has yet tuned it for how people play.
 - `riverCrossing` is a practice map, not a historical place.

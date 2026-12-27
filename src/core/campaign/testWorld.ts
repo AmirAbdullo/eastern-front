@@ -17,7 +17,7 @@ const battle: Ruleset = {
     gun: { moveClass: 'any', cost: 5, movement: 1, hp: 10, attack: 6, defense: 1, range: [2, 3] },
     wing: { moveClass: 'air', cost: 4, movement: 0, hp: 10, attack: 4, defense: 0, range: [0, 0], air: true },
   },
-  combat: { baseDamage: 3, luck: 0.2, weakest: 0.5, breakAt: 0.5, trappedLoss: 2, groundFire: 1 },
+  combat: { baseDamage: 3, luck: 0.2, weakest: 0.5, breakAt: 0.5, trappedLoss: 2, groundFire: 1, control: { flank: [0, 0], digIn: 0, dugMost: 0, routed: 0.5, fresh: 0, reserve: 2, calls: 9 } },
 };
 
 export const testRules: CampaignRules = {
@@ -59,7 +59,7 @@ export const testRules: CampaignRules = {
     digIn: 0, digDays: 4, flak: 0.05, openGround: 'open',
   },
   battlefield: {
-    units: 4, wings: 1, smallest: [9, 7], largest: [13, 9], turns: 6, giveWay: 0.5, flagGround: 'fort',
+    units: 4, wings: 1, reserve: 0, callOrg: 0, smallest: [9, 7], largest: [13, 9], turns: 6, giveWay: 0.5, flagGround: 'fort',
     ground: { fort: [{ terrain: 'fort', share: 0.3, size: 4 }] },
   },
 };

@@ -147,7 +147,7 @@ describe('tactical AI', () => {
 
 describe('strikes from the air', () => {
   const withWings = (state: BattleState, hp = 10): BattleState => ({
-    ...state, wings: [{ id: 'me-air-1', side: 'me', type: 'air', number: 1, hp, struck: false }],
+    ...state, wings: [{ id: 'me-air-1', side: 'me', type: 'air', number: 1, hp, struck: false, calls: 9 }],
   });
 
   it('are flown once every turn, at whatever hurts the enemy most', () => {

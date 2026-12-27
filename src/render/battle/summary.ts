@@ -124,7 +124,7 @@ export function createSummary(screen: HTMLElement, ruleset: Ruleset): Summary {
     const facts = element('dl', 'after-facts');
     const flags = state.objectives.filter(({ owner }) => owner === player).length;
     for (const [name, value] of [
-      ['after.turns', report.turns], ['after.kills', enemy.unitsLost], ['after.flags', t('after.flagsOf', { count: flags, total: state.objectives.length })],
+      ['after.turns', report.turns], ['after.kills', enemy.unitsLost], ['after.prisoners', own.prisoners], ['after.flags', t('after.flagsOf', { count: flags, total: state.objectives.length })],
     ] as const) {
       const pair = element('div', '');
       const shown = element('dd', '', String(value));

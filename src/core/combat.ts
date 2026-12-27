@@ -1,6 +1,6 @@
 import { terrainAt, terrainDef, unitTypeDef } from './battle';
-import { hexDistance, hexKey, neighbors, type Hex } from './hex';
-import { enterCost } from './movement';
+import { hexDistance, hexKey, neighbors, sameHex, type Hex } from './hex';
+import { enterCost, hasWayOut } from './movement';
 import type { BattleState, Ruleset, Unit, Wing } from './types';
 
 /** The enemies this unit can attack from where it stands, this turn. */
@@ -31,6 +31,8 @@ export function hitSize(
   targetType: string,
   terrain: string,
   luck: number,
+  /** What else makes the hit bigger or smaller. */
+  factor = 1,
 ): number {
   const from = unitTypeDef(rules, attacker.type);
   const to = unitTypeDef(rules, targetType);
@@ -41,10 +43,42 @@ export function hitSize(
   const attack = from.attack * strength * (1 + (ground.assault[from.moveClass] ?? 0));
   const defense = to.defense * (1 + (ground.cover[to.moveClass] ?? 0));
   const roll = 1 - spread + 2 * spread * luck;
-  return Math.max(1, Math.round(baseDamage * (attack / defense) * roll));
+  return Math.max(1, Math.round(baseDamage * (attack / defense) * factor * roll));
 }
 
-/** The same for two units in a battle. */
+/** From how many sides a unit is attacked: only the front, the side as well, or from right behind. */
+export type Flank = 'none' | 'side' | 'rear';
+
+/**
+ * How well friends pin the target down. The attacker counts when it stands next to the target, and so does every friend that can
+ * fight there: guns cannot. What matters is the widest angle between two of them.
+ */
+export function flankOf(state: BattleState, rules: Ruleset, attacker: Unit, target: Unit): Flank {
+  const around = neighbors(target.hex);
+  const near = state.units.filter((unit) => unit.side === attacker.side && unit.id !== attacker.id && unitTypeDef(rules, unit.type).range[0] === 1);
+  const sides = around.flatMap((hex, i) => (near.some((unit) => sameHex(unit.hex, hex)) ? [i] : []));
+  const own = around.findIndex((hex) => sameHex(hex, attacker.hex));
+  let widest = 0;
+  for (const a of own >= 0 ? [own] : sides) {
+    for (const b of sides) {
+      const turn = Math.abs(a - b);
+      widest = Math.max(widest, Math.min(turn, 6 - turn));
+    }
+  }
+  return widest === 3 ? 'rear' : widest === 2 ? 'side' : 'none';
+}
+
+/** What a flank adds to an attack, as a share. */
+export function flankBonus(rules: Ruleset, flank: Flank): number {
+  return flank === 'none' ? 0 : rules.combat.control.flank[flank === 'side' ? 0 : 1];
+}
+
+/** What trenches add to the defense, as a share. They face the front. */
+export function trenchBonus(rules: Ruleset, target: Pick<Unit, 'dug'>, flank: Flank): number {
+  return rules.combat.control.digIn * target.dug * (flank === 'none' ? 1 : 0.5);
+}
+
+/** The same for two units in a battle, with all that their places do. */
 export function damage(
   state: BattleState,
   rules: Ruleset,
@@ -52,7 +86,14 @@ export function damage(
   target: Unit,
   luck: number,
 ): number {
-  return hitSize(rules, attacker, target.type, terrainAt(state, target.hex)!, luck);
+  const flank = flankOf(state, rules, attacker, target);
+  const attack = 1 + flankBonus(rules, flank) + (attacker.fresh ? rules.combat.control.fresh : 0);
+  return hitSize(rules, attacker, target.type, terrainAt(state, target.hex)!, luck, attack / (1 + trenchBonus(rules, target, flank)));
+}
+
+/** A strike from the air has no side to come from, but trenches help against it. */
+export function strikeSize(state: BattleState, rules: Ruleset, wing: Wing, target: Unit, luck: number): number {
+  return hitSize(rules, wing, target.type, terrainAt(state, target.hex)!, luck, 1 / (1 + trenchBonus(rules, target, 'none')));
 }
 
 export interface HitResult {
@@ -60,6 +101,8 @@ export interface HitResult {
   readonly damage: number;
   /** HP lost on top because it had to fall back and could not. */
   readonly trappedLoss: number;
+  /** HP lost as prisoners because it had to fall back and had no way out. */
+  readonly captured: number;
   readonly hpLeft: number;
   /** Where the target falls back to, or null when it stays or is destroyed. */
   readonly retreatTo: Hex | null;
@@ -75,12 +118,16 @@ export function resolveHit(
   target: Unit,
   hit: number,
 ): HitResult {
-  const { breakAt, trappedLoss } = rules.combat;
+  const { breakAt, trappedLoss, control } = rules.combat;
   const lost = Math.min(hit, target.hp);
   const left = target.hp - lost;
-  const result = { damage: lost, trappedLoss: 0, hpLeft: left, retreatTo: null, holds: left > 0 };
+  const result = { damage: lost, trappedLoss: 0, captured: 0, hpLeft: left, retreatTo: null, holds: left > 0 };
   if (left === 0 || lost < target.hp * breakAt) return result;
 
+  if (!hasWayOut(state, rules, target)) {
+    const captured = Math.ceil(left * control.routed);
+    return { ...result, captured, hpLeft: left - captured, holds: false };
+  }
   const retreatTo = retreatHex(state, rules, attacker, target);
   if (retreatTo) return { ...result, retreatTo, holds: false };
   const extra = Math.min(trappedLoss, left);
@@ -124,9 +171,9 @@ export function counterattacker(
 
 /* ---------- Strikes from the air ---------- */
 
-/** The enemies this wing can strike this turn: all of them, once. */
+/** The enemies this wing can strike this turn: all of them, once, and only while it can still be called. */
 export function strikeTargets(state: BattleState, wing: Wing): Unit[] {
-  if (state.victory || wing.struck) return [];
+  if (state.victory || wing.struck || wing.calls <= 0) return [];
   return state.units.filter((unit) => unit.side !== wing.side);
 }
 
@@ -143,16 +190,18 @@ export function forecastStrike(state: BattleState, rules: Ruleset, wing: Wing, t
   const terrain = terrainAt(state, target.hex)!;
   const spread = (size: (luck: number) => number, most: number): [number, number] =>
     [Math.min(size(0), most), Math.min(size(1), most)];
-  const dealt = spread((luck) => hitSize(rules, wing, target.type, terrain, luck), target.hp);
+  const dealt = spread((luck) => strikeSize(state, rules, wing, target, luck), target.hp);
   const taken = spread((luck) => flakSize(rules, terrain, luck), wing.hp);
-  const low = hitSize(rules, wing, target.type, terrain, 0);
-  const high = hitSize(rules, wing, target.type, terrain, 1);
+  const low = strikeSize(state, rules, wing, target, 0);
+  const high = strikeSize(state, rules, wing, target, 1);
   const deadly = Math.max(0, high - Math.max(low, target.hp) + 1) / (high - low + 1);
   return {
     dealt,
     taken,
     destroys: deadly === 0 ? 'no' : deadly === 1 ? 'yes' : 'maybe',
     retreats: 'no',
+    routs: 'no',
+    flank: 'none',
     average: { dealt: (dealt[0] + dealt[1]) / 2, taken: (taken[0] + taken[1]) / 2, destroys: deadly, retreats: 0 },
   };
 }
@@ -166,6 +215,9 @@ export interface Forecast {
   readonly taken: readonly [number, number];
   readonly destroys: Chance;
   readonly retreats: Chance;
+  /** Whether it breaks with no way out. */
+  readonly routs: Chance;
+  readonly flank: Flank;
   /** The same as plain averages over the possible hits, for the AI. */
   readonly average: {
     readonly dealt: number;
@@ -195,7 +247,7 @@ export function forecast(
       taken.push(back ? Math.min(damage(state, rules, back, attacker, luck), attacker.hp) : 0);
     }
   }
-  const dealt = results.map((result) => result.damage + result.trappedLoss);
+  const dealt = results.map((result) => result.damage + result.trappedLoss + result.captured);
   const share = (test: (result: HitResult) => boolean) =>
     results.filter(test).length / results.length;
   const chance = (part: number): Chance => (part === 0 ? 'no' : part === 1 ? 'yes' : 'maybe');
@@ -207,6 +259,8 @@ export function forecast(
     taken: [Math.min(...taken), Math.max(...taken)],
     destroys: chance(destroys),
     retreats: chance(retreats),
+    routs: chance(share((result) => result.captured > 0)),
+    flank: flankOf(state, rules, attacker, target),
     average: { dealt: mean(dealt), taken: mean(taken), destroys, retreats },
   };
 }

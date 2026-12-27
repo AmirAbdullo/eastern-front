@@ -1,6 +1,6 @@
 import { fromOffset, gridIndex, hexKey, inGrid, sameHex, type Hex } from './hex';
 import type {
-  BattleScenario, BattleState, Ruleset, TerrainDef, Unit, UnitTypeDef, Wing, WingPlacement,
+  BattleScenario, BattleState, Ruleset, TerrainDef, Unit, UnitTypeDef, Waiting, Wing, WingPlacement,
 } from './types';
 
 /**
@@ -55,12 +55,14 @@ export function createBattle(scenario: BattleScenario, rules: Ruleset, seed = 1)
     const ground = rules.terrain[terrain[gridIndex(map, hex)]!]!;
     if (ground.moveCost[def.moveClass] === undefined) fail(`cannot stand on this terrain: ${where}`);
     taken.add(hexKey(hex));
-    return { ...unit, hex, movesLeft: def.movement, attacked: false };
+    return { ...unit, hex, movesLeft: def.movement, attacked: false, dug: Math.min(placement.dug ?? 0, rules.combat.control.dugMost), fresh: false };
   });
   const wings = (scenario.wings ?? []).map((placement): Wing => ({
-    ...enlist(placement, `${placement.side} ${placement.type}`, true), struck: false,
+    ...enlist(placement, `${placement.side} ${placement.type}`, true), struck: false, calls: placement.calls ?? rules.combat.control.calls,
   }));
-  const ids = [...units, ...wings].map(({ id }) => id);
+  const reserve = (scenario.reserve ?? []).map((placement): Waiting => enlist(placement, `${placement.side} ${placement.type}`, false));
+  if (reserve.some(({ side }) => !scenario.home?.[side])) fail('a reserve needs an edge to come in from');
+  const ids = [...units, ...wings, ...reserve].map(({ id }) => id);
   if (new Set(ids).size < ids.length) fail('two units have the same id');
 
   const objectives = scenario.objectives.map(({ at: [col, row], owner }) => {
@@ -78,7 +80,7 @@ export function createBattle(scenario: BattleScenario, rules: Ruleset, seed = 1)
   const startHp = Object.fromEntries(scenario.sides.map((side) => [side, armyHp(units, side)]));
 
   return {
-    schema: 2,
+    schema: 3,
     scenarioId: scenario.id,
     seed: seed >>> 0,
     turn: 1,
@@ -88,6 +90,10 @@ export function createBattle(scenario: BattleScenario, rules: Ruleset, seed = 1)
     objectives,
     units,
     wings,
+    reserve,
+    committed: false,
+    home: scenario.home ?? null,
+    captured: {},
     limits: limits ? { ...limits, startHp } : null,
     victory: null,
   };

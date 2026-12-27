@@ -1,5 +1,5 @@
-import { hexKey, inGrid, type Hex } from '../hex';
-import type { Unit, Wing } from '../types';
+import { hexKey, inGrid, toOffset, type Hex } from '../hex';
+import type { BattleState, Waiting, Wing } from '../types';
 import { treeOf } from './focus';
 import { factoriesOf, lineIds } from './industry';
 import { FULL_ORG, type ArmyGroup, type CampaignState, type HexBattle, type World } from './types';
@@ -44,7 +44,7 @@ export function readSave(text: string, worlds: readonly World[]): SavedCampaign 
     need(save.game === GAME, 'game');
     if (whole(save.schema, 1, SCHEMA - 1)) throw new BadSaveError('old map', true);
     need(save.schema === SCHEMA, 'version');
-    const campaign = save.campaign as CampaignState;
+    const campaign = upToDate(save.campaign as CampaignState);
     const world = worlds.find(({ scenario }) => scenario.id === campaign.scenarioId);
     need(world !== undefined, 'scenario');
     checkCampaign(campaign, world);
@@ -55,6 +55,30 @@ export function readSave(text: string, worlds: readonly World[]): SavedCampaign 
     if (error instanceof TypeError) throw new BadSaveError(error.message);
     throw error;
   }
+}
+
+/** Fills in what a save from before a new rule does not have yet. Everything else is checked as it is. */
+function upToDate(state: CampaignState): CampaignState {
+  const { hexBattle } = state;
+  if (!hexBattle || (hexBattle.state.schema as number) !== 2) return state;
+  const { state: old } = hexBattle;
+  const middle = (side: string): number => {
+    const columns = old.units.filter((unit) => unit.side === side).map(({ hex }) => toOffset(hex).col);
+    return columns.reduce((sum, col) => sum + col, 0) / columns.length;
+  };
+  const [first, second] = old.sides as readonly [string, string];
+  const left = !(middle(first) > middle(second));
+  const battle: BattleState = {
+    ...old,
+    schema: 3,
+    units: old.units.map((unit) => ({ ...unit, dug: 0, fresh: false })),
+    wings: old.wings.map((wing) => ({ ...wing, calls: 1 })),
+    reserve: [],
+    committed: false,
+    home: { [first]: left ? 'left' : 'right', [second]: left ? 'right' : 'left' },
+    captured: {},
+  };
+  return { ...state, hexBattle: { ...hexBattle, state: battle } };
 }
 
 type Loose = Record<string, unknown>;
@@ -184,7 +208,7 @@ function checkBattle(battle: HexBattle, campaign: CampaignState, world: World): 
   need(defenderIds.some((id) => armyIn(campaign, province).some((unit) => unit.id === id)), 'defenders');
 
   const { map, limits, victory } = state;
-  need(state.schema === 2 && whole(state.seed, 0) && whole(state.turn, 1), 'battle turn');
+  need(state.schema === 3 && whole(state.seed, 0) && whole(state.turn, 1), 'battle turn');
   need(state.sides.join() === sides.join() && sides.includes(state.activeSide), 'battle sides');
   need(whole(map.cols, 1, 99) && whole(map.rows, 1, 99), 'map size');
   need(map.terrain.length === map.cols * map.rows, 'map size');
@@ -196,20 +220,24 @@ function checkBattle(battle: HexBattle, campaign: CampaignState, world: World): 
     need(onMap(hex) && (owner === null || sides.includes(owner)), 'objective');
   }
   /** Whether it is one of the units that came to fight. */
-  const isReal = (unit: Unit | Wing, wing: boolean): boolean => {
+  const isReal = (unit: Waiting | Wing, wing: boolean): boolean => {
     const real = known.get(unit.id);
     const side = attackerIds.includes(unit.id) ? attacker : defenderIds.includes(unit.id) ? defender : null;
     return real !== undefined && side === unit.side && real.type === unit.type && real.nation === unit.nation &&
       real.number === unit.number && whole(unit.hp, 1, rules.unitTypes[unit.type]!.hp) && isWing(world, real) === wing;
   };
-  for (const wing of state.wings) need(isReal(wing, true) && typeof wing.struck === 'boolean', 'wing');
+  for (const wing of state.wings) need(isReal(wing, true) && typeof wing.struck === 'boolean' && whole(wing.calls, 0, 99), 'wing');
   need(unique(state.wings.map(({ id }) => id)), 'wing ids');
   for (const unit of state.units) {
     need(isReal(unit, false), 'battle unit');
     need(whole(unit.movesLeft, 0, rules.unitTypes[unit.type]!.movement), 'battle unit');
     need(typeof unit.attacked === 'boolean' && onMap(unit.hex), 'battle unit');
+    need(whole(unit.dug, 0, rules.combat.control.dugMost) && typeof unit.fresh === 'boolean', 'battle unit');
   }
-  need(unique(state.units.map(({ id }) => id)), 'battle unit ids');
+  for (const unit of state.reserve) need(isReal(unit, false), 'reserve');
+  need(typeof state.committed === 'boolean' && isTable(state.home) && sides.every((side) => ['left', 'right'].includes(state.home![side]!)), 'reserve');
+  need(isTable(state.captured) && Object.entries(state.captured).every(([id, hp]) => known.has(id) && whole(hp, 1, 999)), 'prisoners');
+  need(unique([...state.units, ...state.reserve].map(({ id }) => id)), 'battle unit ids');
   need(unique(state.units.map(({ hex }) => hexKey(hex))), 'battle unit places');
   need(limits !== null && sides.includes(limits.holder) && whole(limits.lastTurn, 1), 'limits');
   need(limits.giveWay > 0 && limits.giveWay <= 1, 'limits');

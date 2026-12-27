@@ -43,6 +43,24 @@ describe('saves', () => {
     expect(pass(world, campaign, 20)).toEqual(pass(world, days, 20));
   });
 
+  it('from before there were trenches and reserves still open in the middle of a battle', () => {
+    const save = JSON.parse(writeSave({ player: 'germany', campaign: fighting }));
+    const { state } = save.campaign.hexBattle;
+    state.schema = 2;
+    for (const key of ['reserve', 'committed', 'home', 'captured']) delete state[key];
+    for (const unit of state.units) {
+      delete unit.dug;
+      delete unit.fresh;
+    }
+    for (const wing of state.wings) delete wing.calls;
+    const { campaign } = readSave(JSON.stringify(save), worlds);
+    const { state: read } = campaign.hexBattle!;
+    expect(read).toMatchObject({ schema: 3, reserve: [], committed: false, captured: {}, home: fighting.hexBattle!.state.home });
+    expect(read.units.every(({ dug, fresh }) => dug === 0 && !fresh)).toBe(true);
+    // And it can be played on.
+    expect(() => give(world, campaign, read.activeSide, { type: 'battle', action: { type: 'endTurn' } })).not.toThrow();
+  });
+
   it('are refused when they are something else', () => {
     for (const text of ['', 'hello', 'null', '3', '[]', '{}', '{"game":"eastern-front","schema":3}']) {
       expect(() => readSave(text, worlds), text).toThrow(BadSaveError);

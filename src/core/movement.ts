@@ -1,5 +1,5 @@
 import { terrainAt, terrainDef, unitTypeDef } from './battle';
-import { gridIndex, hexKey, inGrid, neighbors, type Hex, type HexKey } from './hex';
+import { allHexes, gridIndex, hexKey, inGrid, neighbors, toOffset, type Hex, type HexKey } from './hex';
 import type { BattleMap, BattleState, Ruleset, Unit } from './types';
 
 export interface ReachedHex {
@@ -62,6 +62,55 @@ export function reachableHexes(state: BattleState, rules: Ruleset, unit: Unit): 
     }
   }
   return done;
+}
+
+/** Whether a hex lies at the edge that a side comes from, at most this many columns in. */
+export function atHome({ map, home }: BattleState, side: string, hex: Hex, depth = 1): boolean {
+  const { col } = toOffset(hex);
+  return home !== null && inGrid(map, hex) && (home[side] === 'left' ? col < depth : col >= map.cols - depth);
+}
+
+/** Where a side can bring in a reserve: a free hex near its own edge, with no enemy beside it. */
+export function entryHexes(state: BattleState, rules: Ruleset, unitType: string, side: string): Hex[] {
+  const { moveClass } = unitTypeDef(rules, unitType);
+  const taken = new Set(state.units.map(({ hex }) => hexKey(hex)));
+  const enemies = new Set(state.units.filter((unit) => unit.side !== side).map(({ hex }) => hexKey(hex)));
+  return allHexes(state.map).filter((hex) => atHome(state, side, hex, 2) && !taken.has(hexKey(hex)) &&
+    terrainDef(rules, terrainAt(state, hex)!).moveCost[moveClass] !== undefined &&
+    !neighbors(hex).some((near) => enemies.has(hexKey(near))));
+}
+
+/**
+ * Whether a unit could get out by the edge of its own side. Enemies block the hexes they stand on and those beside them, unless
+ * a friend stands there. The first step does not count, or nobody in a fight could ever fall back.
+ */
+export function hasWayOut(state: BattleState, rules: Ruleset, unit: Pick<Unit, 'side' | 'type' | 'hex'>): boolean {
+  if (!state.home?.[unit.side] || atHome(state, unit.side, unit.hex)) return true;
+  const { moveClass } = unitTypeDef(rules, unit.type);
+  const friends = new Set<HexKey>();
+  const enemies = new Set<HexKey>();
+  const watched = new Set<HexKey>();
+  for (const other of state.units) {
+    if (other.side === unit.side) friends.add(hexKey(other.hex));
+    else {
+      enemies.add(hexKey(other.hex));
+      for (const near of neighbors(other.hex)) watched.add(hexKey(near));
+    }
+  }
+  const seen = new Set([hexKey(unit.hex)]);
+  const open: Hex[] = [unit.hex];
+  for (let first = true; open.length > 0; first = false) {
+    for (const hex of neighbors(open.shift()!)) {
+      const key = hexKey(hex);
+      if (seen.has(key) || enemies.has(key) || (!first && watched.has(key) && !friends.has(key))) continue;
+      const terrain = terrainAt(state, hex);
+      if (terrain === undefined || terrainDef(rules, terrain).moveCost[moveClass] === undefined) continue;
+      if (atHome(state, unit.side, hex)) return true;
+      seen.add(key);
+      open.push(hex);
+    }
+  }
+  return false;
 }
 
 /** The hexes from the unit to the target, both included. Empty when the target is out of reach. */

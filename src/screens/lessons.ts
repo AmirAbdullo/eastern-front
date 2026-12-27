@@ -89,6 +89,8 @@ export const lessons: readonly Lesson[] = [
   { id: 'battle.pick', done: (desk) => !inBattle(desk) || desk.pickedInBattle !== null || acted(desk) },
   { id: 'battle.act', done: (desk) => !inBattle(desk) || acted(desk) },
   { id: 'battle.end', show: '[data-action=end-turn]', done: (desk) => !inBattle(desk) || endedTurn(desk) },
+  { id: 'battle.flank', read: true, done: (desk) => !inBattle(desk) || calledReserve(desk) },
+  { id: 'battle.wayOut', read: true, done: (desk) => !inBattle(desk) },
   { id: 'battle.win', done: (desk) => !inBattle(desk) },
   { id: 'production', show: '[data-action=open-production]', holds: true, done: (desk) => desk.board === 'production' },
   { id: 'lines', holds: true, done: (desk) => desk.board !== 'production' },
@@ -114,6 +116,12 @@ function sent(desk: Desk, from: string): boolean {
 function endedTurn(desk: Desk): boolean {
   const state = inBattle(desk);
   return !!state && (state.turn > 1 || (state.sides[0] === desk.player && state.activeSide !== desk.player));
+}
+
+/** In a battle of the campaign, whether the player has already brought in a unit of the reserve this turn. */
+function calledReserve(desk: Desk): boolean {
+  const state = inBattle(desk);
+  return !!state && state.committed && state.activeSide === desk.player;
 }
 
 /** In a battle of the campaign, whether the player has moved or attacked. */

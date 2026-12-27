@@ -380,12 +380,25 @@ export function createStage(ruleset: Ruleset): Stage {
             noise(start + 330, 'flak');
           }
           float({ x: at.x + 58, y: at.y - 40 }, event.damage, start + (play ? PLANE_MS * 0.66 : 0), own);
-        } else if (event.type === 'trapped') {
+        } else if (event.type === 'trapped' || event.type === 'routed') {
           const when = (struck.get(event.unitId) ?? start) + (play ? 160 : 0);
-          const unit = unitById(before, event.unitId)!;
+          const unit = unitById(before, event.unitId) ?? unitById(after, event.unitId)!;
           lose(unit, event.damage, when);
           float({ x: point(event.hex).x + 24, y: point(event.hex).y + 6 }, event.damage, when, unit.side === player);
-        } else if (event.type === 'retreated') {
+        } else if (event.type === 'committed') {
+          const unit = unitById(after, event.unitId)!;
+          const to = point(event.hex);
+          const from = { x: to.x + (after.home?.[unit.side] === 'left' ? -ENTER_WAY : ENTER_WAY) / 2, y: to.y };
+          looks.set(unit.id, [{ to: headingOf(from, to), start: -Infinity }]);
+          noise(start, FEET[unit.type] ?? 'march');
+          if (!play) continue;
+          tracks.set(unit.id, { points: [from, to], start, end: start + ENTER_MS, arrives: true });
+          for (const part of [0.3, 0.6, 0.85]) {
+            add(start + part * ENTER_MS, 620, (p, seed) => ({ kind: 'dust', at: { ...along(from, to, ease(part)), y: to.y + 7 }, part: p, seed, size: unit.type === 'infantry' ? 9 : 15 }));
+          }
+          last = Math.max(last, start + ENTER_MS);
+        } else if (event.type === 'heldBack') noise(start, 'march');
+        else if (event.type === 'retreated') {
           const from = (struck.get(event.unitId) ?? start) + 220;
           drive(event.unitId, [event.from, event.to].map(point), from);
         } else if (event.type === 'destroyed') {

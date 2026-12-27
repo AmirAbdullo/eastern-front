@@ -279,3 +279,29 @@ tr + tr {
     font-size: clamp(1rem, 4.4vw, 1.25rem);
   }
 }
+
+/* ---------- The reserve, and units that are cut off ---------- */
+
+#battle .unit.held {
+  border-style: dashed;
+  opacity: 0.85;
+}
+
+#battle .unit.cut-off .unit-name::after {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: 0.4rem;
+  border-radius: 50%;
+  background: var(--red);
+  vertical-align: 0.1em;
+  content: '';
+}
+
+.hold-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: 100%;
+}

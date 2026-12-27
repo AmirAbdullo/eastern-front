@@ -42,10 +42,10 @@
     "winner": "germany"
   },
   "rostov": {
-    "hash": "74418a984d3e91d3",
-    "day": "1942-01-01",
-    "units": 33,
-    "battles": 1,
+    "hash": "c92b5a3e8ba33c7d",
+    "day": "1941-12-31",
+    "units": 35,
+    "battles": 0,
     "winner": "ussr"
   }
 }

@@ -1,6 +1,6 @@
 import { ruleset } from '../../../data/ruleset';
 import type { Forecast } from '../../core/combat';
-import { hexToPoint, inGrid, sameHex, type Hex, type Point } from '../../core/hex';
+import { hexDistance, hexToPoint, inGrid, sameHex, type Hex, type Point } from '../../core/hex';
 import type { Reach } from '../../core/movement';
 import type { BattleState } from '../../core/types';
 import { t } from '../../text';
@@ -16,6 +16,7 @@ import { hash } from './random';
 import { seasonKey, type Season } from './season';
 import { drawTable, drawVignette } from './tray';
 import { drawClouds, drawWater } from './water';
+import { drawCutOff, drawPin, drawWorks, facingOf } from './works';
 
 export interface Target {
   readonly hex: Hex;
@@ -44,6 +45,8 @@ export interface BoardScene {
   readonly targets: readonly Target[];
   /** The country that attacks them. */
   readonly attacker: string | null;
+  /** Units with no way out to their own edge of the map. */
+  readonly cutOff: ReadonlySet<string>;
   /** Units of the active side with nothing left to do this turn. */
   readonly spent: ReadonlySet<string>;
   /** Nothing moves by itself, for players who want less motion. */
@@ -128,7 +131,7 @@ const at = (hex: Hex): Point => hexToPoint(hex, HEX_SIZE);
 
 function drawOrders(ctx: CanvasRenderingContext2D, { state, reach, focus, firm, path, selectedId, targets, stage }: BoardScene, time: number): void {
   const selected = state.units.find(({ id }) => id === selectedId);
-  if (reach && selected && !stage.acting) drawReach(ctx, reach, groundArea(state.map), selected.hex);
+  if (reach && !stage.acting) drawReach(ctx, reach, groundArea(state.map), selected?.hex ?? null);
   for (const { hex, owner } of state.objectives) drawObjectiveRing(ctx, at(hex), owner);
   if (focus && !targets.some(({ hex }) => sameHex(hex, focus))) drawFocus(ctx, focus, (hex) => inGrid(state.map, hex), firm);
   if (path.length > 1) drawPath(ctx, path, time);
@@ -140,6 +143,11 @@ function drawActors(ctx: CanvasRenderingContext2D, scene: BoardScene, time: numb
   const { stage, camera, pixelRatio, now, still, state, path, selectedId, targets, focus } = scene;
   const pixels = camera.scale * pixelRatio;
   const { actors, wrecks, effects } = stage;
+  for (const { unit, at: spot, alpha } of actors) {
+    ctx.globalAlpha = alpha;
+    drawWorks(ctx, spot, unit.dug, facingOf(state, unit.side), unit.number * 7 + unit.type.length);
+  }
+  ctx.globalAlpha = 1;
   const draw = (...kinds: readonly Effect['kind'][]): void => {
     for (const effect of effects) if (kinds.includes(effect.kind)) drawEffect(ctx, effect, pixels);
   };
@@ -188,7 +196,16 @@ function drawActors(ctx: CanvasRenderingContext2D, scene: BoardScene, time: numb
   draw('flak', 'plane');
 }
 
-function drawWords(ctx: CanvasRenderingContext2D, { targets, focus, attacker, stage, still, state }: BoardScene): void {
+function drawWords(ctx: CanvasRenderingContext2D, { targets, focus, attacker, stage, still, state, cutOff, selectedId }: BoardScene): void {
+  if (!stage.acting) for (const { id, hex } of state.units) if (cutOff.has(id)) drawCutOff(ctx, at(hex));
+  const picked = targets.find(({ hex, forecast }) => forecast.flank !== 'none' && focus !== null && sameHex(hex, focus));
+  if (picked) {
+    const side = state.units.find(({ hex }) => sameHex(hex, picked.hex))!.side;
+    for (const { id, hex, side: own, type } of state.units) {
+      const pins = own !== side && id !== selectedId && hexDistance(hex, picked.hex) === 1 && ruleset.unitTypes[type as keyof typeof ruleset.unitTypes].range[0] === 1;
+      if (pins) drawPin(ctx, at(hex), at(picked.hex));
+    }
+  }
   for (const { hex, forecast } of targets) {
     const target = state.units.find((unit) => sameHex(unit.hex, hex));
     if (target && attacker) drawForecast(ctx, hex, forecast, focus !== null && sameHex(hex, focus), attacker, target.nation ?? target.side);

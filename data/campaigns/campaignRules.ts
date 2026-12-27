@@ -72,7 +72,9 @@ export const campaignRules: CampaignRules = {
   focuses,
   battlefield: {
     units: 8,
-    wings: 2,
+    wings: 3,
+    reserve: 2,
+    callOrg: 8,
     smallest: [13, 9],
     largest: [19, 13],
     turns: 10,

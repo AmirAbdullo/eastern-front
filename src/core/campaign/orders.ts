@@ -2,7 +2,7 @@ import { applyAction, IllegalActionError } from '../actions';
 import { createBattle } from '../battle';
 import { nextRandom } from '../random';
 import { fallBackFrom } from './advance';
-import { buildBattlefield } from './battlefield';
+import { buildBattlefield, callsOf } from './battlefield';
 import { attackersOf, wingsNear } from './combat';
 import {
   canGuard, freeSent, givePlan, groupOf, lookAfterFronts, newGroup, organize, ownFront, shareOut, startArrow, takeOver, threatTo,
@@ -287,11 +287,14 @@ function pick(world: World, units: readonly CampaignUnit[], most: number): Campa
 
 function fight(state: CampaignState, world: World, side: string, province: string): CampaignResult {
   if (!canFight(state, world, side, province)) throw new IllegalActionError(`No battle to fight in ${province}`);
-  const { units: most, wings: mostWings } = world.rules.battlefield;
-  const attackers = pick(world, attackersOf(state, world, province), most);
-  const defenders = pick(
-    world, onGround(world, armyIn(state, province)).filter((unit) => areEnemies(state, unit.side, attackers[0]!.side)), most,
-  );
+  const { units: most, wings: mostWings, reserve: mostWaiting } = world.rules.battlefield;
+  const attacking = pick(world, attackersOf(state, world, province), most + mostWaiting);
+  const armies = [attacking, pick(
+    world, onGround(world, armyIn(state, province)).filter((unit) => areEnemies(state, unit.side, attacking[0]!.side)), most + mostWaiting,
+  )] as const;
+  const [attackers, defenders] = [armies[0].slice(0, most), armies[1].slice(0, most)];
+  /** The next best, who wait behind the lines. */
+  const waiting = [armies[0].slice(most), armies[1].slice(most)] as const;
   const wings = wingsNear(world, state.units, province);
   const helping = (army: readonly CampaignUnit[]) =>
     pick(world, wings.filter((wing) => areFriends(state, wing.side, army[0]!.side)), mostWings);
@@ -302,7 +305,8 @@ function fight(state: CampaignState, world: World, side: string, province: strin
   // Units with little organization left go in weakened, as they would on the big map.
   const fit = (army: readonly CampaignUnit[], as: string) => army.map((unit) => ({ ...unit, side: as, hp: battleHp(world, unit) }));
   const sides = [fit(all[0], attacker), fit(all[1], defender)] as const;
-  const scenario = buildBattlefield(world, sides[0], sides[1], province, state.seed);
+  const reserve = [...fit(waiting[0], attacker), ...fit(waiting[1], defender)];
+  const scenario = buildBattlefield(world, sides[0], sides[1], province, state.seed, reserve);
   const { seed } = nextRandom(state.seed);
   return {
     state: {
@@ -310,8 +314,8 @@ function fight(state: CampaignState, world: World, side: string, province: strin
       seed,
       hexBattle: {
         province, attacker, defender,
-        attackerIds: all[0].map(({ id }) => id),
-        defenderIds: all[1].map(({ id }) => id),
+        attackerIds: [...all[0], ...waiting[0]].map(({ id }) => id),
+        defenderIds: [...all[1], ...waiting[1]].map(({ id }) => id),
         state: createBattle(scenario, world.rules.battle, state.seed),
       },
     },
@@ -345,7 +349,8 @@ function settle(state: CampaignState, world: World): CampaignResult {
   if (!hexBattle?.state.victory) throw new IllegalActionError('There is no finished battle');
   const { province, attacker, defender, attackerIds, defenderIds, state: hex } = hexBattle;
   const won = hex.victory!.side === attacker;
-  const left = new Map([...hex.units, ...hex.wings].map((unit) => [unit.id, unit.hp]));
+  const left = new Map([...hex.units, ...hex.wings, ...hex.reserve].map((unit) => [unit.id, unit.hp]));
+  const calls = new Map(hex.wings.map((wing) => [wing.id, wing.calls]));
   const fought = new Map<string, boolean>([...attackerIds.map((id) => [id, true] as const), ...defenderIds.map((id) => [id, false] as const)]);
   const losses = { true: 0, false: 0 };
   /** Friends of the defender who are on their way there did not take part in anything yet. */
@@ -361,7 +366,10 @@ function settle(state: CampaignState, world: World): CampaignResult {
     if (attacked !== undefined) losses[`${attacked}`] += unit.hp - hp;
     if (hp <= 0) return [];
     const winner = (attacked ?? attacks(unit)) === won;
-    if (isWing(world, unit)) return [{ ...unit, hp }];
+    if (isWing(world, unit)) {
+      const flown = callsOf(world, unit) - (calls.get(unit.id) ?? 0);
+      return [{ ...unit, hp, org: Math.max(unit.org - Math.max(flown, 0) * world.rules.battlefield.callOrg, 0) }];
+    }
     return [{
       ...unit,
       hp,

@@ -39,8 +39,11 @@ export const ruleset = {
     tank: { moveClass: 'tracked', cost: 6, movement: 6, hp: 10, attack: 7, defense: 6, range: [1, 1] },
     // Cannot hit anything next to it, not even back.
     artillery: { moveClass: 'towed', cost: 5, movement: 3, hp: 10, attack: 5, defense: 2, range: [2, 3] },
-    // Off the map: strikes one enemy a turn, wherever it stands.
+    // Off the map: strikes one enemy a turn, wherever it stands, and only as often as it can be called.
     air: { moveClass: 'air', cost: 4, movement: 0, hp: 10, attack: 3, defense: 0, range: [0, 0], air: true },
   },
-  combat: { baseDamage: 3.5, luck: 0.2, weakest: 0.5, breakAt: 0.5, trappedLoss: 2, groundFire: 1 },
+  combat: {
+    baseDamage: 3.5, luck: 0.2, weakest: 0.5, breakAt: 0.5, trappedLoss: 2, groundFire: 1,
+    control: { flank: [0.15, 0.3], digIn: 0.1, dugMost: 3, routed: 0.5, fresh: 0.25, reserve: 3, calls: 3 },
+  },
 } as const satisfies Ruleset;

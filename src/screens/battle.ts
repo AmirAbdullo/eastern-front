@@ -13,8 +13,8 @@ import { canAct, forecast, forecastStrike, strikeTargets, targetsOf } from '../c
 import {
   fromOffset, hexKey, hexToPoint, inGrid, pointToHex, sameHex, toOffset, type Hex, type Point,
 } from '../core/hex';
-import { pathTo, reachableHexes, type Reach } from '../core/movement';
-import type { ActionResult, BattleAction, BattleEvent, BattleState, Unit, Wing } from '../core/types';
+import { entryHexes, hasWayOut, pathTo, reachableHexes, type Reach } from '../core/movement';
+import type { ActionResult, BattleAction, BattleEvent, BattleState, Unit, Waiting, Wing } from '../core/types';
 import { createBoard, type Target } from '../render/battle/board';
 import { createHud } from '../render/battle/hud';
 import { cameraArea } from '../render/battle/layout';
@@ -127,6 +127,9 @@ const panel = createPanel(screen, ruleset, {
     }
     if (unit) bringIntoView(unit.hex);
   },
+  holdBack(id) {
+    if (isPlayersTurn()) order({ type: 'holdBack', unitId: id });
+  },
   endTurn,
   skip: pace.skip,
   newBattle,
@@ -141,6 +144,7 @@ let idle = 0;
 /** Attacks that are possible, and units that are done. Worked out when something changes, and not for every frame. */
 let aims: readonly Target[] = [];
 let spent: ReadonlySet<string> = new Set();
+let cutOff: ReadonlySet<string> = new Set();
 const steering = listenForSteering({
   ready: () => !screen.hidden && !document.querySelector('dialog[open]') && !hud.opening,
   atEdge: scrollsAtEdge,
@@ -193,12 +197,16 @@ function redraw(): void {
       targets: seen.acting ? [] : aims,
       attacker: actor && (actor.nation ?? actor.side),
       spent,
+      cutOff,
       still,
     });
     if (seen.busy || travels || moving || painting || hud.opening) redraw();
     else if (!still) idle = window.setTimeout(redraw, IDLE_MS);
   });
 }
+
+/** The state that `cutOff` was worked out for. The mouse asks for a refresh much more often than the battle changes. */
+let cutOffIn: BattleState | null = null;
 
 function refresh(): void {
   const unit = selectedUnit();
@@ -208,6 +216,10 @@ function refresh(): void {
     forecast: wing ? forecastStrike(battle, ruleset, wing, target) : forecast(battle, ruleset, unit!, target),
   }));
   spent = battle.victory ? new Set() : spentUnits();
+  if (cutOffIn !== battle) {
+    cutOffIn = battle;
+    cutOff = new Set(battle.victory ? [] : battle.units.filter((one) => !hasWayOut(battle, ruleset, one)).map(({ id }) => id));
+  }
   toCampaign.hidden = match === null;
   finishButton.hidden = match === null || autopilot || battle.victory !== null;
   panel.update({
@@ -218,6 +230,8 @@ function refresh(): void {
     player,
     selected: unit,
     wing,
+    waiting: selectedWaiting(),
+    cutOff,
     reach,
     targets: targets(),
     spent,
@@ -259,6 +273,16 @@ function selectedWing(): Wing | null {
   return selectedId === null ? null : (wingById(battle, selectedId) ?? null);
 }
 
+function selectedWaiting(): Waiting | null {
+  return battle.reserve.find(({ id }) => id === selectedId) ?? null;
+}
+
+/** The hexes where a unit of the reserve can come in right now, in the form of a reach: it pays nothing for them. */
+function entryReach(unit: Waiting): Reach {
+  const open = isPlayersTurn() && !battle.committed && battle.turn > 1 ? entryHexes(battle, ruleset, unit.type, unit.side) : [];
+  return new Map(open.map((hex) => [hexKey(hex), { hex, cost: 0, from: null, canStop: true }]));
+}
+
 function targets(): Unit[] {
   const wing = selectedWing();
   if (wing) return strikeTargets(battle, wing);
@@ -273,19 +297,27 @@ function readyIds(): string[] {
   return [
     ...own(battle.units).filter((unit) => canAct(battle, ruleset, unit)),
     ...own(battle.wings).filter((wing) => strikeTargets(battle, wing).length > 0),
+    ...own(battle.reserve).filter((unit) => entryReach(unit).size > 0),
   ].map(({ id }) => id);
 }
 
 function spentUnits(): Set<string> {
   const ready = new Set(readyIds());
-  const own = [...battle.units, ...battle.wings].filter(({ side }) => side === battle.activeSide);
+  const own = [...battle.units, ...battle.wings, ...battle.reserve].filter(({ side }) => side === battle.activeSide);
   return new Set(own.map(({ id }) => id).filter((id) => !ready.has(id)));
 }
 
 function select(id: string | null): void {
   selectedId = id;
   const unit = selectedUnit();
-  reach = unit && reachableHexes(battle, ruleset, unit);
+  const waiting = selectedWaiting();
+  reach = unit ? reachableHexes(battle, ruleset, unit) : waiting && entryReach(waiting);
+  if (waiting) {
+    focus = null;
+    panel.announce(t(reach!.size > 0 ? 'reserve.selected' : 'reserve.selectedLater', { unit: unitName(waiting), hp: waiting.hp }));
+    const [entry] = reach!.values();
+    if (entry) bringIntoView(entry.hex);
+  }
   if (unit) {
     cursor = unit.hex;
     focus = unit.hex;
@@ -294,7 +326,7 @@ function select(id: string | null): void {
   const wing = selectedWing();
   if (wing) {
     focus = null;
-    panel.announce(t(wing.struck ? 'wing.selectedSpent' : 'wing.selected', { unit: unitName(wing), hp: wing.hp }));
+    panel.announce(t(wing.calls === 0 ? 'wing.selectedDone' : wing.struck ? 'wing.selectedSpent' : 'wing.selected', { unit: unitName(wing), hp: wing.hp }));
   }
   refresh();
 }
@@ -323,6 +355,11 @@ function activate(hex: Hex): void {
     if (touch && !wasFocused) refresh();
     else if (wing) order({ type: 'strike', wingId: wing.id, targetId: here.id });
     else order({ type: 'attack', unitId: unit!.id, targetId: here.id });
+    return;
+  }
+  const waiting = selectedWaiting();
+  if (waiting && reach?.has(hexKey(hex))) {
+    order({ type: 'commit', unitId: waiting.id, to: hex });
     return;
   }
   if (unit && !sameHex(unit.hex, hex) && reach?.get(hexKey(hex))?.canStop) {
@@ -355,7 +392,7 @@ function perform(action: BattleAction): string {
   return tell(before, result.events);
 }
 
-/** The player moves or attacks with a unit, or strikes with a wing. */
+/** The player moves or attacks with a unit, strikes with a wing, or calls on the reserve. */
 function order(action: Exclude<BattleAction, { type: 'endTurn' }>): void {
   const news = perform(action);
   report = news ? [news] : [];
@@ -373,7 +410,7 @@ function order(action: Exclude<BattleAction, { type: 'endTurn' }>): void {
 
 /** Puts the events into words. Names come from the state before, since a unit may be gone now. */
 function tell(before: BattleState, events: readonly BattleEvent[]): string {
-  const name = (id: string) => fullName(unitById(before, id) ?? wingById(before, id)!);
+  const name = (id: string) => fullName(unitById(before, id) ?? wingById(before, id) ?? before.reserve.find((unit) => unit.id === id)!);
   const lines = events.flatMap((event): string[] => {
     switch (event.type) {
       case 'hit': {
@@ -398,6 +435,12 @@ function tell(before: BattleState, events: readonly BattleEvent[]): string {
       }
       case 'won':
         return [t('report.won', { side: t(`side.${event.victory.side}`) })];
+      case 'routed':
+        return [t('report.routed', { unit: name(event.unitId), damage: event.damage })];
+      case 'heldBack':
+        return [t('report.heldBack', { unit: name(event.unitId) })];
+      case 'committed':
+        return [t('report.committed', { unit: name(event.unitId) })];
       case 'moved':
         return [];
     }

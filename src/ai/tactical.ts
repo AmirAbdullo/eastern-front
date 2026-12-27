@@ -1,8 +1,8 @@
 import { holdsAllObjectives } from '../core/actions';
-import { unitTypeDef } from '../core/battle';
+import { armyHp, breakingPoint, unitTypeDef } from '../core/battle';
 import { damage, forecast, forecastStrike, strikeTargets, targetsOf } from '../core/combat';
 import { allHexes, gridIndex, hexDistance, hexKey, sameHex, type Hex, type HexKey } from '../core/hex';
-import { reachableHexes, travelCosts } from '../core/movement';
+import { entryHexes, reachableHexes, travelCosts } from '../core/movement';
 import type { BattleAction, BattleState, Ruleset, Unit, Wing } from '../core/types';
 
 /**
@@ -38,6 +38,11 @@ export interface TacticalWeights {
   readonly screen: number;
   /** For each friend next to it, up to two. */
   readonly company: number;
+  /** What a call for the air force has to be worth early in a battle, while few are left. */
+  readonly call: number;
+  /** The reserve comes in when an army has only this share of what it can lose left, or from this turn on. */
+  readonly commitAt: number;
+  readonly commitTurn: number;
   /** Size of the random part, so that two battles do not open the same way. */
   readonly whim: number;
 }
@@ -85,7 +90,25 @@ export function planNextStep(
     const plan = bestStrike(situation, wing);
     if (plan && (!best || plan.gain > best.gain)) best = plan;
   }
-  return best ? best.actions : [{ type: 'endTurn' }];
+  return callReserve(situation) ?? (best ? best.actions : [{ type: 'endTurn' }]);
+}
+
+/** Brings in a unit that waits, once the battle needs it: where it is safest and closest to what matters. */
+function callReserve(situation: Situation): readonly BattleAction[] | null {
+  const { state, rules, weights, friends } = situation;
+  const unit = state.reserve.find(({ side }) => side === state.activeSide);
+  if (!unit || state.committed || state.turn < 2) return null;
+  const breaks = breakingPoint(state, unit.side) ?? 0;
+  const spare = armyHp(state.units, unit.side) - breaks;
+  const lost = state.objectives.some(({ hex, owner }) => owner !== unit.side && hexDistance(hex, friends[0]!.hex) <= 3);
+  if (spare > weights.commitAt * breaks && state.turn < weights.commitTurn && !lost) return null;
+  const movesLeft = unitTypeDef(rules, unit.type).movement;
+  let best: { readonly to: Hex; readonly value: number } | null = null;
+  for (const to of entryHexes(state, rules, unit.type, unit.side)) {
+    const value = placeValue(situation, { ...unit, hex: to, movesLeft, attacked: false, dug: 0, fresh: true }, to);
+    if (!best || value > best.value) best = { to, value };
+  }
+  return best && [{ type: 'commit', unitId: unit.id, to: best.to }];
 }
 
 function assess(state: BattleState, rules: Ruleset, weights: TacticalWeights): Situation {
@@ -190,7 +213,7 @@ function bestPlan(situation: Situation, unit: Unit): Plan | null {
 
   for (const { hex, canStop } of reachableHexes(state, rules, unit).values()) {
     if (!canStop) continue;
-    const there: Unit = { ...unit, hex };
+    const there: Unit = { ...unit, hex, dug: sameHex(hex, unit.hex) ? unit.dug : 0 };
     const move: BattleAction[] = sameHex(hex, unit.hex)
       ? []
       : [{ type: 'move', unitId: unit.id, to: hex }];
@@ -211,10 +234,12 @@ function bestPlan(situation: Situation, unit: Unit): Plan | null {
   return best;
 }
 
-/** The strike that gains the most. It costs nothing but the ground fire, so nearly any will do. */
+/** The strike that gains the most. Calls are few, so early in a battle it has to be a good one. */
 function bestStrike({ state, rules, weights, caution }: Situation, wing: Wing): Plan | null {
   const own = unitTypeDef(rules, wing.type);
   const price = Math.min(1, caution) * weights.damage;
+  const left = state.limits ? state.limits.lastTurn - state.turn + 1 : wing.calls;
+  const least = Math.max(WORTH_IT, weights.call * (1 - wing.calls / Math.max(left, wing.calls, 1)));
   let best: Plan | null = null;
   for (const target of strikeTargets(state, wing)) {
     const other = unitTypeDef(rules, target.type);
@@ -225,7 +250,7 @@ function bestStrike({ state, rules, weights, caution }: Situation, wing: Wing): 
     gain += weights.weakened * (1 - target.hp / other.hp);
     gain -= price * own.cost * (average.taken / own.hp);
     if (average.taken >= wing.hp) gain -= price * weights.kill * own.cost;
-    if (gain > WORTH_IT && (!best || gain > best.gain)) {
+    if (gain > least && (!best || gain > best.gain)) {
       best = { gain, actions: [{ type: 'strike', wingId: wing.id, targetId: target.id }] };
     }
   }
@@ -285,7 +310,7 @@ function placeValue(
   }
 
   // Danger: what the enemy could do to it here. The damage formula already knows the terrain.
-  const here: Unit = { ...unit, hex };
+  const here: Unit = { ...unit, hex, dug: sameHex(hex, unit.hex) ? unit.dug : 0 };
   const key = hexKey(hex);
   let loss = 0;
   for (const enemy of enemies) {

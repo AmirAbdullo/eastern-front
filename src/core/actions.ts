@@ -1,7 +1,7 @@
-import { armyHp, breakingPoint, terrainAt, unitById, unitTypeDef, wingById } from './battle';
-import { counterattacker, damage, flakSize, hitSize, resolveHit, strikeTargets, targetsOf } from './combat';
+import { armyHp, breakingPoint, terrainAt, terrainDef, unitById, unitTypeDef, wingById } from './battle';
+import { counterattacker, damage, flakSize, resolveHit, strikeSize, strikeTargets, targetsOf } from './combat';
 import { hexKey, sameHex, type Hex } from './hex';
-import { pathTo, reachableHexes } from './movement';
+import { entryHexes, hasWayOut, pathTo, reachableHexes } from './movement';
 import { nextRandom } from './random';
 import type {
   ActionResult, BattleAction, BattleEvent, BattleState, Ruleset, Unit, Victory,
@@ -26,6 +26,10 @@ export function applyAction(
       return attack(state, rules, action.unitId, action.targetId);
     case 'strike':
       return strike(state, rules, action.wingId, action.targetId);
+    case 'holdBack':
+      return holdBack(state, rules, action.unitId);
+    case 'commit':
+      return commit(state, rules, action.unitId, action.to);
     case 'endTurn':
       return endTurn(state, rules);
   }
@@ -56,10 +60,62 @@ function moveUnit(state: BattleState, rules: Ruleset, unitId: string, to: Hex): 
   const target = reach.get(hexKey(to));
   if (!target?.canStop) throw new IllegalActionError(`${unitId} cannot move to ${hexKey(to)}`);
 
-  const moved = { ...unit, hex: target.hex, movesLeft: unit.movesLeft - target.cost };
+  const moved = { ...unit, hex: target.hex, movesLeft: unit.movesLeft - target.cost, dug: 0 };
   return claimObjectives(withUnit(state, moved), [
     { type: 'moved', unitId, path: pathTo(reach, to) },
   ]);
+}
+
+/* ---------- The reserve ---------- */
+
+/** Why a unit cannot be held back now, or null when it can. */
+export function holdProblem(state: BattleState, rules: Ruleset, unit: Unit): 'late' | 'acted' | 'full' | 'few' | null {
+  if (state.turn > 1 || !state.home?.[unit.side]) return 'late';
+  if (unit.attacked || unit.fresh || unit.movesLeft < unitTypeDef(rules, unit.type).movement) return 'acted';
+  if (state.reserve.filter(({ side }) => side === unit.side).length >= rules.combat.control.reserve) return 'full';
+  return state.units.filter(({ side }) => side === unit.side).length < 3 ? 'few' : null;
+}
+
+function holdBack(state: BattleState, rules: Ruleset, unitId: string): ActionResult {
+  const unit = activeUnit(state, unitId);
+  const problem = holdProblem(state, rules, unit);
+  if (problem) throw new IllegalActionError(`${unitId} cannot be held back: ${problem}`);
+  const { hex, movesLeft: _, attacked: __, dug: ___, fresh: ____, ...waiting } = unit;
+  return {
+    state: {
+      ...withBrought(state, unit.side, -unit.hp),
+      units: state.units.filter((other) => other !== unit),
+      reserve: [...state.reserve, waiting],
+    },
+    events: [{ type: 'heldBack', unitId, hex }],
+  };
+}
+
+function commit(state: BattleState, rules: Ruleset, unitId: string, to: Hex): ActionResult {
+  const unit = state.reserve.find(({ id }) => id === unitId);
+  if (!unit) throw new IllegalActionError(`No unit "${unitId}" in the reserve`);
+  if (unit.side !== state.activeSide) throw new IllegalActionError(`It is not ${unit.side}'s turn`);
+  if (state.committed || state.turn < 2) throw new IllegalActionError('No reserve can come in now');
+  if (!entryHexes(state, rules, unit.type, unit.side).some((hex) => sameHex(hex, to))) {
+    throw new IllegalActionError(`${unitId} cannot come in at ${hexKey(to)}`);
+  }
+  const arrived: Unit = { ...unit, hex: { q: to.q, r: to.r }, movesLeft: unitTypeDef(rules, unit.type).movement, attacked: false, dug: 0, fresh: true };
+  return claimObjectives({
+    ...withBrought(state, unit.side, unit.hp),
+    units: [...state.units, arrived],
+    reserve: state.reserve.filter((other) => other !== unit),
+    committed: true,
+  }, [{ type: 'committed', unitId, hex: arrived.hex }]);
+}
+
+/** An army breaks by what it has on the map, so whoever comes in gives it new heart. */
+function withBrought(state: BattleState, side: string, hp: number): BattleState {
+  const { limits } = state;
+  return limits ? { ...state, limits: { ...limits, startHp: { ...limits.startHp, [side]: limits.startHp[side]! + hp } } } : state;
+}
+
+function withCaptured(state: BattleState, unitId: string, hp: number): BattleState {
+  return hp > 0 ? { ...state, captured: { ...state.captured, [unitId]: (state.captured[unitId] ?? 0) + hp } } : state;
 }
 
 /* ---------- Attack ---------- */
@@ -82,13 +138,15 @@ function attack(
   // Attacking ends the unit's turn.
   let state = withUnit(
     { ...before, seed: luck.seed },
-    { ...attacker, movesLeft: 0, attacked: true },
+    { ...attacker, movesLeft: 0, attacked: true, fresh: false },
   );
   state = withUnit(state, {
     ...target,
     hp: result.hpLeft,
     hex: result.retreatTo ?? target.hex,
+    dug: result.retreatTo ? 0 : target.dug,
   });
+  state = withCaptured(state, targetId, result.captured);
   events.push({
     type: 'hit', unitId: targetId, byId: unitId, hex: target.hex, damage: result.damage, counter: false,
   });
@@ -97,6 +155,7 @@ function attack(
       type: 'trapped', unitId: targetId, hex: target.hex, damage: result.trappedLoss,
     });
   }
+  if (result.captured > 0) events.push({ type: 'routed', unitId: targetId, hex: target.hex, damage: result.captured });
   if (result.retreatTo) {
     events.push({ type: 'retreated', unitId: targetId, from: target.hex, to: result.retreatTo });
   }
@@ -109,7 +168,7 @@ function attack(
     const hp = attacker.hp - lost;
     state = withUnit(
       { ...state, seed: backLuck.seed },
-      { ...attacker, hp, movesLeft: 0, attacked: true },
+      { ...attacker, hp, movesLeft: 0, attacked: true, fresh: false },
     );
     events.push({
       type: 'hit', unitId, byId: targetId, hex: attacker.hex, damage: lost, counter: true,
@@ -117,7 +176,7 @@ function attack(
     if (hp === 0) events.push({ type: 'destroyed', unitId });
   }
 
-  return afterLosses(state, events);
+  return afterLosses(state, events, rules);
 }
 
 /** A wing hits any enemy unit, and the ground shoots back. */
@@ -131,14 +190,14 @@ function strike(before: BattleState, rules: Ruleset, wingId: string, targetId: s
   const terrain = terrainAt(before, target.hex)!;
   const luck = nextRandom(before.seed);
   const flakLuck = nextRandom(luck.seed);
-  const hit = Math.min(hitSize(rules, wing, target.type, terrain, luck.value), target.hp);
+  const hit = Math.min(strikeSize(before, rules, wing, target, luck.value), target.hp);
   const flak = Math.min(flakSize(rules, terrain, flakLuck.value), wing.hp);
 
   const state: BattleState = {
     ...withUnit({ ...before, seed: flakLuck.seed }, { ...target, hp: target.hp - hit }),
     wings: before.wings.flatMap((other) => {
       if (other.id !== wingId) return [other];
-      return flak < wing.hp ? [{ ...wing, hp: wing.hp - flak, struck: true }] : [];
+      return flak < wing.hp ? [{ ...wing, hp: wing.hp - flak, struck: true, calls: wing.calls - 1 }] : [];
     }),
   };
   const events: BattleEvent[] = [
@@ -147,16 +206,16 @@ function strike(before: BattleState, rules: Ruleset, wingId: string, targetId: s
   if (hit === target.hp) events.push({ type: 'destroyed', unitId: targetId });
   if (flak > 0) events.push({ type: 'shotAt', wingId, hex: target.hex, damage: flak });
   if (flak === wing.hp) events.push({ type: 'destroyed', unitId: wingId });
-  return afterLosses(state, events);
+  return afterLosses(state, events, rules);
 }
 
 /** Flags change hands, and an army can be gone or have had enough. */
-function afterLosses(state: BattleState, events: readonly BattleEvent[]): ActionResult {
+function afterLosses(state: BattleState, events: readonly BattleEvent[], rules: Ruleset): ActionResult {
   const claimed = claimObjectives(state, events);
   const standing = new Set(claimed.state.units.map((unit) => unit.side));
-  if (standing.size === 1) return win(claimed, { side: [...standing][0]!, by: 'destruction' });
+  if (standing.size === 1) return win(claimed, { side: [...standing][0]!, by: 'destruction' }, rules);
   const standsFirm = stillFirm(claimed.state);
-  return standsFirm ? win(claimed, { side: standsFirm, by: 'rout' }) : claimed;
+  return standsFirm ? win(claimed, { side: standsFirm, by: 'rout' }, rules) : claimed;
 }
 
 /** The side that wins because the other one has lost too much, or null. */
@@ -185,11 +244,11 @@ function endTurn(state: BattleState, rules: Ruleset): ActionResult {
     ...state,
     activeSide,
     turn: current + step >= count ? state.turn + 1 : state.turn,
-    units: state.units.map((unit) =>
-      unit.side === activeSide
-        ? { ...unit, movesLeft: unitTypeDef(rules, unit.type).movement, attacked: false }
-        : unit,
-    ),
+    committed: false,
+    units: state.units.map((unit) => {
+      if (unit.side !== activeSide) return unit.side === state.activeSide ? settled(state, rules, unit) : unit;
+      return { ...unit, movesLeft: unitTypeDef(rules, unit.type).movement, attacked: false };
+    }),
     wings: state.wings.map((wing) => (wing.side === activeSide ? { ...wing, struck: false } : wing)),
   };
   const result: ActionResult = {
@@ -198,12 +257,21 @@ function endTurn(state: BattleState, rules: Ruleset): ActionResult {
   };
   // Holding every objective wins once the others have had a full turn to take one back.
   if (holdsAllObjectives(next, activeSide)) {
-    return win(result, { side: activeSide, by: 'objectives' });
+    return win(result, { side: activeSide, by: 'objectives' }, rules);
   }
   const { limits } = next;
   return limits && next.turn > limits.lastTurn
-    ? win(result, { side: limits.holder, by: 'time' })
+    ? win(result, { side: limits.holder, by: 'time' }, rules)
     : result;
+}
+
+/** A unit at the end of its turn: whoever has stood still and held their fire has dug in deeper. Nobody digs in water. */
+function settled(state: BattleState, rules: Ruleset, unit: Unit): Unit {
+  const { moveClass, movement } = unitTypeDef(rules, unit.type);
+  const still = !unit.attacked && unit.movesLeft === movement;
+  const wet = (terrainDef(rules, terrainAt(state, unit.hex)!).cover[moveClass] ?? 0) < 0;
+  const dug = still && !wet ? Math.min(unit.dug + 1, rules.combat.control.dugMost) : unit.dug;
+  return dug === unit.dug ? unit : { ...unit, dug };
 }
 
 /* ---------- Objectives and winning ---------- */
@@ -227,6 +295,16 @@ function claimObjectives(state: BattleState, events: readonly BattleEvent[]): Ac
   };
 }
 
-function win({ state, events }: ActionResult, victory: Victory): ActionResult {
-  return { state: { ...state, victory }, events: [...events, { type: 'won', victory }] };
+/** The battle is over. Those of the beaten who have no way out lose a part of their men as prisoners. */
+function win({ state, events }: ActionResult, victory: Victory, rules: Ruleset): ActionResult {
+  const lost: BattleEvent[] = [];
+  let next = state;
+  for (const unit of state.units) {
+    if (unit.side === victory.side || hasWayOut(state, rules, unit)) continue;
+    const captured = Math.ceil(unit.hp * rules.combat.control.routed);
+    next = withCaptured(withUnit(next, { ...unit, hp: unit.hp - captured }), unit.id, captured);
+    lost.push({ type: 'routed', unitId: unit.id, hex: unit.hex, damage: captured });
+    if (captured === unit.hp) lost.push({ type: 'destroyed', unitId: unit.id });
+  }
+  return { state: { ...next, victory }, events: [...events, ...lost, { type: 'won', victory }] };
 }

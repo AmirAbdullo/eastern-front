@@ -22,12 +22,12 @@ function traceHex(ctx: CanvasRenderingContext2D, center: Point, size: number, ba
 }
 
 /** The land that the selected unit cannot get to lies in the dark. A pencil line runs around the rest. */
-export function drawReach(ctx: CanvasRenderingContext2D, reach: Reach, area: Rect, home: Hex): void {
+export function drawReach(ctx: CanvasRenderingContext2D, reach: Reach, area: Rect, home: Hex | null): void {
   const inside = [...reach.values()];
   ctx.beginPath();
   ctx.rect(area.x, area.y, area.width, area.height);
   for (const { hex } of inside) traceHex(ctx, at(hex), HEX_SIZE + 0.2, true);
-  if (!reach.has(hexKey(home))) traceHex(ctx, at(home), HEX_SIZE + 0.2, true);
+  if (home && !reach.has(hexKey(home))) traceHex(ctx, at(home), HEX_SIZE + 0.2, true);
   ctx.fillStyle = 'rgba(10, 14, 12, 0.46)';
   ctx.fill('nonzero');
 
@@ -43,7 +43,7 @@ export function drawReach(ctx: CanvasRenderingContext2D, reach: Reach, area: Rec
   // Where it can stop
   ctx.beginPath();
   for (const { hex, canStop } of inside) {
-    if (!canStop || (hex.q === home.q && hex.r === home.r)) continue;
+    if (!canStop || (hex.q === home?.q && hex.r === home.r)) continue;
     const { x, y } = at(hex);
     ctx.moveTo(x + 2.3, y);
     ctx.arc(x, y, 2.3, 0, Math.PI * 2);

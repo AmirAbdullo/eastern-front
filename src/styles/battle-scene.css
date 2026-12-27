@@ -457,7 +457,7 @@
 
 .after-facts {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   margin: 0.6rem 0 0.7rem;
   border-block: 1px solid rgb(94 74 31 / 0.55);
 }

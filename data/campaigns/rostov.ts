@@ -33,7 +33,7 @@ export const rostov: CampaignScenario = {
   // The Germans hold the bank of the Don south of the city, so the first battle begins as soon as time runs. The Soviet tanks have
   // a longer way around the back, and reach the city about when the infantry has crossed the river.
   armies: {
-    'krasnodar-4': { infantry: 6, artillery: 2 },
+    'krasnodar-4': { infantry: 8, artillery: 2 },
     'stalingrad-9': { tank: 4 },
     'stalingrad-5': { infantry: 2 },
     'voronezh-6': { infantry: 4 },

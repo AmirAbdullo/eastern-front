@@ -13,12 +13,13 @@ const source = async () => (await runnerImport(from('./late.ts'))).module;
 async function make(war) {
   console.log(`Playing half a year of war (${war}), once...`);
   mkdirSync(KEPT, { recursive: true });
-  writeFileSync(`${KEPT}${war}.json`, (await source()).lateWar(war));
+  const module = await source();
+  writeFileSync(`${KEPT}${war}.json`, war === 'battle' ? module.midBattle() : module.lateWar(war));
 }
 
-/** A save as text: the late war in the `east` or in the `world`, or one from a file. */
+/** A save as text: the late war in the `east` or in the `world`, a `battle` on the hex map, or one from a file. */
 export async function readSave(war) {
-  if (war !== 'east' && war !== 'world') return readFileSync(war, 'utf8');
+  if (!['east', 'world', 'battle'].includes(war)) return readFileSync(war, 'utf8');
   if (!existsSync(`${KEPT}${war}.json`)) await make(war);
   return readFileSync(`${KEPT}${war}.json`, 'utf8');
 }
@@ -43,4 +44,4 @@ export async function onDay(save, date) {
   return JSON.stringify(all);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) for (const war of ['east', 'world']) await make(war);
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) for (const war of ['east', 'world', 'battle']) await make(war);

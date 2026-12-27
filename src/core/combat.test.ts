@@ -20,7 +20,7 @@ const rules: Ruleset = {
     gun: { moveClass: 'any', cost: 1, movement: 3, hp: 10, attack: 1, defense: 1, range: [2, 3] },
     wing: { moveClass: 'air', cost: 1, movement: 0, hp: 10, attack: 3, defense: 0, range: [0, 0], air: true },
   },
-  combat: { baseDamage: 4, luck: 0, weakest: 0.5, breakAt: 0.5, trappedLoss: 2, groundFire: 1 },
+  combat: { baseDamage: 4, luck: 0, weakest: 0.5, breakAt: 0.5, trappedLoss: 2, groundFire: 1, control: { flank: [0, 0], digIn: 0, dugMost: 0, routed: 0.5, fresh: 0, reserve: 2, calls: 9 } },
 };
 
 type Placement = readonly [side: string, type: string, col: number, row: number, hp?: number];

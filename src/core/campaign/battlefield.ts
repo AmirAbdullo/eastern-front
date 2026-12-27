@@ -1,13 +1,15 @@
 import { allHexes, fromOffset, hexDistance, hexKey, inGrid, neighbors, toOffset, type Hex } from '../hex';
 import { nextRandom } from '../random';
 import type { BattleScenario, UnitPlacement } from '../types';
-import type { CampaignUnit, World } from './types';
+import { FULL_ORG, type CampaignUnit, type World } from './types';
 import { isWing, onGround, provinceDef } from './world';
 
 type Spot = readonly [col: number, row: number];
 
 /** Columns between an army's front line and its edge of the map. */
 const FRONT = 4;
+/** How much farther those have come who attack from another side. */
+const AHEAD = 3;
 const GUNS = 2;
 /** How many hexes of detour a defender accepts for +100% defense. Attackers just come as they are. */
 const DEFENDER_CARE = 4;
@@ -16,10 +18,16 @@ const ATTACKER_CARE = 0.5;
 const BAD_GROUND = 5;
 const NO_FLAG = ['river', 'sea'];
 
+/** How often a wing can be called in one battle: less often when it is worn out, but at least once. */
+export function callsOf({ rules }: Pick<World, 'rules'>, wing: Pick<CampaignUnit, 'org'>): number {
+  return Math.max(Math.ceil((rules.battle.combat.control.calls * wing.org) / FULL_ORG), 1);
+}
+
 /**
  * Turns a clash into a battle: the real ground if it is known, or else a map made up from the kind of ground that the province
  * has, with the real units on it. Air wings have no place on it, but come along. The same seed gives the same map. On real ground
- * the attackers stand where they come from, otherwise the side that comes first in the scenario stands on the left.
+ * the attackers stand where most of them come from, otherwise the side that comes first in the scenario stands on the left. Those
+ * who come from other provinces are already farther ahead, along the upper and the lower edge, so that they can get at the flanks.
  */
 export function buildBattlefield(
   { scenario, rules, battleground }: World,
@@ -27,13 +35,18 @@ export function buildBattlefield(
   defenders: readonly CampaignUnit[],
   province: string,
   seed: number,
+  /** Units of both sides that wait behind the lines. */
+  reserve: readonly CampaignUnit[] = [],
 ): BattleScenario {
   const { battlefield, combat, battle } = rules;
   const world = { scenario, rules };
   const armies = [onGround(world, attackers), onGround(world, defenders)] as const;
   const { terrain } = provinceDef(world, province);
   const { like } = rules.ground[terrain]!;
-  const real = battleground?.(province, attackers[0]!.province) ?? null;
+  const sources = new Map<string, number>();
+  for (const unit of armies[0]) sources.set(unit.province, (sources.get(unit.province) ?? 0) + 1);
+  const [main, ...others] = [...sources].toSorted((a, b) => b[1] - a[1]).map(([id]) => id);
+  const real = battleground?.(province, main ?? attackers[0]!.province) ?? null;
   const random = (below: number): number => {
     const roll = nextRandom(seed);
     seed = roll.seed;
@@ -100,14 +113,18 @@ export function buildBattlefield(
   /* ---------- Units ---------- */
 
   const taken = new Set<string>();
+  const rollCall = ({ id, side, nation, type, number, hp }: CampaignUnit) => ({ id, side, nation, type, number, hp });
   const place = (units: readonly CampaignUnit[], defending: boolean): UnitPlacement[] => {
     const isGun = (unit: CampaignUnit) => battle.unitTypes[unit.type]!.range[0] > 1;
-    const lines = [units.filter((unit) => !isGun(unit)), units.filter(isGun)] as const;
-    return lines.flatMap((line, back) =>
+    /** 0 for those in the main line, or on which edge they come, from 1 up. */
+    const wingOf = (unit: CampaignUnit) => (defending || isGun(unit) ? 0 : others.indexOf(unit.province) + 1);
+    const lines = [units.filter((unit) => !isGun(unit) && wingOf(unit) === 0), units.filter(isGun), units.filter((unit) => wingOf(unit) > 0)] as const;
+    return lines.flatMap((line, place) =>
       line.map((unit, i): UnitPlacement => {
-        const depth = back ? GUNS : FRONT;
-        const row = Math.round(((i + 1) * rows) / (line.length + 1) - 0.5);
-        const guard = defending && !back && i === line.length >> 1;
+        const [back, around] = [place === 1, place === 2];
+        const depth = back ? GUNS : around ? FRONT + AHEAD - 1 : FRONT;
+        const row = around ? (wingOf(unit) % 2 === 1 ? 0 : rows - 1) : Math.round(((i + 1) * rows) / (line.length + 1) - 0.5);
+        const guard = defending && place === 0 && i === line.length >> 1;
         const wanted: Hex = guard
           ? fromOffset(...frontFlag)
           : fromOffset(defending ? cols - 1 - depth : depth, row);
@@ -116,7 +133,7 @@ export function buildBattlefield(
         let best: { hex: Hex; score: number } | null = null;
         for (const hex of allHexes(grid)) {
           const { col } = toOffset(hex);
-          if (taken.has(hexKey(hex)) || (defending ? col < defenderZone : col > FRONT)) continue;
+          if (taken.has(hexKey(hex)) || (defending ? col < defenderZone : col > Math.min(around ? FRONT + AHEAD : FRONT, defenderZone - 2))) continue;
           const def = battle.terrain[ground.get(hexKey(hex))!]!;
           if (def.moveCost[moveClass] === undefined) continue;
           const cover = def.cover[moveClass] ?? 0;
@@ -126,8 +143,9 @@ export function buildBattlefield(
         if (!best) throw new Error(`No place for ${unit.id} on the battlefield of ${province}`);
         taken.add(hexKey(best.hex));
         const { col, row: at } = toOffset(best.hex);
-        const { id, side, nation, type, number, hp } = unit;
-        return { id, side, nation, type, number, hp, at: [col, at] };
+        // Only a province that is held has trenches. The army that comes has left its own behind.
+        const dug = defending ? Math.round((battle.combat.control.dugMost * unit.dug) / combat.digDays) : 0;
+        return { ...rollCall(unit), dug, at: [col, at] };
       }),
     );
   };
@@ -153,7 +171,9 @@ export function buildBattlefield(
       { at: turn(rearFlag), owner: defender },
     ],
     units: units.map((unit) => ({ ...unit, at: turn(unit.at) })),
-    wings: wings.map(({ id, side, nation, type, number, hp }) => ({ id, side, nation, type, number, hp })),
+    wings: wings.map((wing) => ({ ...rollCall(wing), calls: callsOf(world, wing) })),
+    reserve: reserve.map(rollCall),
+    home: { [attacker]: mirrored ? 'right' : 'left', [defender]: mirrored ? 'left' : 'right' },
     limits: { lastTurn: battlefield.turns, holder: defender, giveWay: battlefield.giveWay },
   };
 }

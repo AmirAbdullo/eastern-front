@@ -85,8 +85,12 @@ describe('the lessons', () => {
     expect(lessonNow(desk, at('battle.act'))).toBe(at('battle.end'));
     // While the enemy moves, there is no turn to end.
     desk = { ...desk, campaign: { ...desk.campaign, hexBattle: { ...hexBattle!, state: { ...hexBattle!.state, activeSide: 'germany' } } } };
-    expect(lessonNow(desk, at('battle.end'))).toBe(at('battle.win'));
-    expect(lessonNow(desk, at('battle.pick'))).toBe(at('battle.win'));
+    expect(lessonNow(desk, at('battle.end'))).toBe(at('battle.flank'));
+    expect(lessonNow(desk, at('battle.pick'))).toBe(at('battle.flank'));
+    // Bringing in the reserve shows that the player has understood.
+    const called = { ...hexBattle!, state: { ...hexBattle!.state, committed: true } };
+    expect(lessonNow({ ...desk, campaign: { ...desk.campaign, hexBattle: called } }, at('battle.flank'))).toBe(at('battle.wayOut'));
+    expect(lessonNow(desk, at('battle.win'))).toBe(at('battle.win'));
     desk = { ...desk, screen: 'campaign', campaign: { ...desk.campaign, hexBattle: null } };
     expect(lessonNow(desk, at('battle.win'))).toBe(at('production'));
     desk = { ...desk, board: 'production' };

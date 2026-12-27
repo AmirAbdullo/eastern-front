@@ -21,5 +21,8 @@ export const tacticalWeights: TacticalWeights = {
   exposedGuns: 2,
   screen: 1.2,
   company: 0.25,
+  call: 2.5,
+  commitAt: 0.6,
+  commitTurn: 4,
   whim: 0.5,
 };

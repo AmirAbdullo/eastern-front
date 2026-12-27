@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { advance } from './advance';
 import { applyOrder, canFight } from './orders';
-import { give, idsIn, pass, stateWorld, testWorld } from './testWorld';
+import { hexDistance, toOffset } from '../hex';
+import { createBattle } from '../battle';
+import { buildBattlefield, callsOf } from './battlefield';
+import { give, idsIn, pass, stateWorld, testRules, testWorld } from './testWorld';
 import type { CampaignState, HexBattle, World } from './types';
 import { armyIn, createCampaign } from './world';
+import { FULL_ORG } from './types';
 
 const w = testWorld({ redField: { foot: 3, fast: 3, wing: 2 }, middle: { foot: 2, gun: 1 }, blueCity: { foot: 1 } });
 const start = createCampaign(w);
@@ -96,5 +100,66 @@ describe('taking a battle to the hex map', () => {
     const { state } = pass(states, settled, 8);
     expect(idsIn(state, 'town-1')).toEqual(idsIn(s, 'redCity-1'));
     expect([state.holders['town-1'], state.holders['town-2'], state.owners.town]).toEqual(['red', 'blue', 'blue']);
+  });
+});
+
+describe('what an army brings along to the hex map', () => {
+  const { control } = testRules.battle.combat;
+  const rules = {
+    battle: { ...testRules.battle, combat: { ...testRules.battle.combat, control: { ...control, dugMost: 3, digIn: 0.1, calls: 3 } } },
+    combat: { ...testRules.combat, airRange: 2 },
+    battlefield: { ...testRules.battlefield, units: 3, reserve: 2, callOrg: 10 },
+  };
+  const states = stateWorld({ 'redCity-1': { foot: 3, fast: 2, wing: 1 }, 'redCity-2': { foot: 1 }, 'town-1': { foot: 5 } }, rules);
+  const calm = createCampaign(states);
+  /** The defenders have been there for days. */
+  const s = { ...calm, units: calm.units.map((unit) => (unit.province === 'town-1' ? { ...unit, dug: testRules.combat.digDays } : unit)) };
+  const marching = give(states, s, 'red', { type: 'move', unitIds: idsIn(s, 'redCity-1').filter((id) => !id.includes('wing')), to: 'town-1' });
+  const battle = give(states, pass(states, marching, 0.25).state, 'red', { type: 'fight', province: 'town-1' });
+  const { state, attackerIds, defenderIds } = battle.hexBattle!;
+
+  it('keeps the next best units as a reserve behind both armies', () => {
+    const of = (side: string, units: readonly { side: string }[]) => units.filter((unit) => unit.side === side).length;
+    expect([of('red', state.units), of('red', state.reserve)]).toEqual([3, 2]);
+    expect([of('blue', state.units), of('blue', state.reserve)]).toEqual([3, 2]);
+    for (const { id } of state.reserve) expect([...attackerIds, ...defenderIds]).toContain(id);
+  });
+
+  it('gives trenches to those who have held the province, and none to those who come', () => {
+    for (const unit of state.units) expect(unit.dug, unit.id).toBe(unit.side === 'blue' ? 3 : 0);
+  });
+
+  it('knows which edge of the map belongs to whom', () => {
+    const middle = (side: string) => state.units.filter((unit) => unit.side === side).reduce((sum, { hex }, _, all) => sum + toOffset(hex).col / all.length, 0);
+    expect(state.home![middle('red') < middle('blue') ? 'red' : 'blue']).toBe('left');
+    expect(new Set(Object.values(state.home!)).size).toBe(2);
+  });
+
+  it('lets a wing be called less often when it is worn out, but at least once', () => {
+    expect([100, 60, 30, 0].map((org) => callsOf(states, { org: (org / 100) * FULL_ORG }))).toEqual([3, 2, 1, 1]);
+    expect(state.wings.map(({ calls }) => calls)).toEqual([3]);
+  });
+
+  it('costs a wing organization for every call, and leaves the reserve as it was', () => {
+    const [wing] = state.wings;
+    const called = { ...battle, hexBattle: { ...battle.hexBattle!, state: { ...state, wings: [{ ...wing!, calls: 1 }] } } };
+    const settled = finish(called, 'red', {}, states);
+    const org = (from: CampaignState) => from.units.find(({ id }) => id === wing!.id)!.org;
+    expect(org(battle) - org(settled)).toBe(20);
+    for (const { id } of state.reserve) {
+      expect(settled.units.find((unit) => unit.id === id)!.hp, id).toBe(battle.units.find((unit) => unit.id === id)!.hp);
+    }
+  });
+
+  it('puts those who attack from another province nearer to the flank', () => {
+    const attackers = ['redCity-1', 'redCity-1', 'redCity-2'].map((from, i) => ({ ...s.units.find(({ id }) => id === `red-foot-${i + 1}`)!, province: from }));
+    const both = createBattle(buildBattlefield(states, attackers, armyIn(s, 'town-1'), 'town-1', 3), states.rules.battle, 3);
+    const nearest = (id: string) => {
+      const { hex } = both.units.find((unit) => unit.id === id)!;
+      return Math.min(...both.units.filter(({ side }) => side === 'blue').map((unit) => hexDistance(hex, unit.hex)));
+    };
+    const { hex } = both.units.find(({ id }) => id === 'red-foot-3')!;
+    expect([0, 1, both.map.rows - 2, both.map.rows - 1]).toContain(toOffset(hex).row);
+    expect(nearest('red-foot-3')).toBeLessThanOrEqual(Math.max(nearest('red-foot-1'), nearest('red-foot-2')));
   });
 });
