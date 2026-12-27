@@ -235,6 +235,7 @@ export function listenForClicks(): void {
     if (!pressed) return;
     const action = pressed.dataset.action ?? '';
     if (pressed.getAttribute('aria-disabled') === 'true') play('error');
+    else if (action === 'map-mode') play('lens');
     else play(action.startsWith('open-') ? 'open' : action.startsWith('close-') ? 'close' : 'click');
   });
   document.addEventListener('pointerover', ({ target, relatedTarget, pointerType }) => {

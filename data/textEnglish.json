@@ -1838,7 +1838,7 @@
   "ledger.supply.text": "Supply follows land that you and your friends hold, from your cities with factories.",
   "ledger.supply.units": "Units supplied",
   "ledger.supply.more": "More places cut off",
-  "ledger.supply.cut": "{units} cut off. Click to go there.",
+  "ledger.supply.cut": "{units} cut off. Click to see them on the supply map.",
   "ledger.politics": "Politics",
   "ledger.politics.label": "Politics: {done} of {all} focuses done.",
   "ledger.politics.text": "Politics costs time here, not points: one focus after the other.",

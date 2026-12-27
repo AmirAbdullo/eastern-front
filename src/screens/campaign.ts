@@ -280,6 +280,8 @@ const ledger = createLedger(ledgerRow, (action: LedgerAction) => {
       selectNextGroup();
       break;
     case 'supply':
+      // The map of supply shows it all. Units that are cut off come into view as well.
+      setMode('supply');
       followAlarm(alarmsNow().find(({ id }) => id === 'supply')!);
   }
 });
@@ -1447,7 +1449,7 @@ document.addEventListener('keydown', (event) => {
   // Also with the focus on the map, which has no other use for this key.
   else if (event.key.toLowerCase() === 'v' && !isSteeringKey(event) && !(target instanceof Element && target.closest('input, select, textarea'))) {
     setMode(nextMode(mode, event.shiftKey ? -1 : 1));
-    play('click');
+    play('lens');
   }
   else if (/^[1-9]$/.test(event.key) && Number(event.key) <= clock.speeds) clock.setSpeed(Number(event.key));
   else return;

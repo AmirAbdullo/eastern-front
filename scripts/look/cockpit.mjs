@@ -1,5 +1,5 @@
-// Tries out everything around the map that is about the whole country: the ledger, the lamps, the in-tray, the news and
-// the cards of the armies.
+// Tries out everything around the map that is about the whole country: the ledger, the lamps, the in-tray, the news,
+// the cards of the armies, the map modes and the small map.
 //   node scripts/look/cockpit.mjs <url> <outdir> [--size 1920x1080]
 // Saves a picture of each, and says what did not do what it should.
 import { readOptions, sleep, withChrome } from './chrome.mjs';
@@ -98,8 +98,36 @@ async function deck(page) {
   check('the hand fits', wide);
 }
 
+/** The map modes by button, by key and from the ledger, and the small map that moves the large one. */
+async function maps(page) {
+  await page.goOn();
+  const seen = () => page.js("(() => { const legend = document.querySelector('.legend'); return { mode: document.querySelector('.map-modes [aria-pressed=true]').dataset.mode, legend: !legend.hidden }; })()");
+  for (const mode of ['terrain', 'supply', 'air', 'naval', 'political']) {
+    await page.press(`.map-modes [data-mode=${mode}]`);
+    await sleep(500);
+    const now = await seen();
+    check(`the button "${mode}" changes the map`, now.mode === mode && now.legend === (mode !== 'political'));
+    await page.shot(folder, `mode-${mode}`);
+  }
+  const key = (shiftKey) => page.js(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${shiftKey ? "'V'" : "'v'"}, shiftKey: ${shiftKey}, bubbles: true }))`);
+  await key(false);
+  const next = (await seen()).mode;
+  await key(true);
+  check('V goes on and Shift with V goes back', next === 'terrain' && (await seen()).mode === 'political', next);
+  await page.press('.plate.for-supply');
+  check('the supply plate shows the supply map', (await seen()).mode === 'supply');
+  const picture = () => page.js("document.querySelector('.minimap-map').toDataURL()");
+  await sleep(800);
+  const before = await picture();
+  const { x, y } = await page.js("(() => { const box = document.querySelector('.minimap-map').getBoundingClientRect(); return { x: box.left + box.width * 0.25, y: box.top + box.height * 0.4 }; })()");
+  for (const type of ['mousePressed', 'mouseReleased']) await page.cmd('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+  await sleep(1500);
+  check('a click on the small map moves the view', (await picture()) !== before);
+  await page.shot(folder, 'minimap');
+}
+
 await withChrome(async (open) => {
-  await Promise.all([war, news, deck].map(async (work) => {
+  await Promise.all([war, news, deck, maps].map(async (work) => {
     const page = await open(url, { size, storage: { 'eastern-front.campaign': save } });
     await work(page);
     check(`no errors in "${work.name}"`, page.errors.length === 0, page.errors.join('\n'));
