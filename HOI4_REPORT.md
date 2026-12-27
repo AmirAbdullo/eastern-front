@@ -470,3 +470,60 @@ Measured on one PC with a Radeon RX 9070 GRE, in the war of 1942 with the preset
 - **Lighthouse reaches its goal of 95 for the first time:** 97 to 98 for speed on a computer in five runs, and 100 for accessibility, best practices and SEO. It was 83 to 90 before.
 - **Slow processors have more to do than before.** With the processor slowed 4 times, the map of the start screen appears after 14 seconds instead of 7, and moving the map runs at about 40 frames a second instead of 95. A war at the highest speed runs at 12 to 13 instead of 16.
 - **Zooming all the way out can stutter** for one or two frames, 40 to 97 ms at 2560 × 1440.
+
+## The cockpit (tag `cockpit-1`)
+
+Everything around the map is new: more to see at a glance, and everything on it can be clicked or explains itself. Layout and style are the game's own, described in [STYLE.md](STYLE.md#part-2-the-cockpit). Rules and balance are untouched: seven automatic campaigns end exactly as before.
+
+### Before and after
+
+![The front before and after](docs/graphics/cockpit/front-before-after.jpg)
+
+![Europe before and after, now with the banners of the armies](docs/graphics/cockpit/europe-before-after.jpg)
+
+### What is in
+
+- **The ledger:** factories by what they make, equipment in store, manpower, steel, oil and rubber, supply, politics, trade and aid. Each number says on hover what it is made of.
+- **Eight alarm lamps** for supply, losing battles, worn armies, open towns, idle units, idle factories, short resources and empty stores. A click goes to the first place, the next click to the second.
+- **The in-tray:** slips for a focus to pick, a faction to join, a plan that waits, a big battle, idle factories and idle units.
+- **News** waits its turn: three at a time, war and losses first.
+- **Army cards** with an officer, what the army is made of, strength and organization, and buttons to reorganize, split and merge. Shift or Ctrl and a click picks several.
+- **A small map and five map modes**, also with `V`. Every mode but the political one has a legend.
+- **Marks on the map:** stars in three sizes for victory points, anchors, fortresses, air bases with their wings, convoys, and whose ports lie around each sea.
+- **Counters** with the kind of unit, how many there are, veteran pips, strength and organization. From far away the armies of the player gather under banners.
+- **Sounds** for lamps, slips, cards and map modes, and a shadow from the frame onto the map.
+
+![Several armies picked](docs/graphics/cockpit/hand.jpg)
+
+![Close up](docs/graphics/cockpit/close.jpg)
+
+![Terrain, supply, air and naval](docs/graphics/cockpit/modes.jpg)
+
+### What the game does not have
+
+The cockpit shows nothing that the rules do not know. There are no political points, so politics counts focuses. Oil flows and is not stored. There are no fleets: a ship on the map stands for ports, and only troops at sea have a card. Other countries make no offers, so the only diplomacy in the in-tray is a faction that would take you in. The officers are invented, and change nothing.
+
+### The judging
+
+One round, as agreed. One judge looked at 18 pictures and compared them with what is known of Hearts of Iron IV, not with pictures of it. **These scores are from before the repairs, and nobody has scored it again.**
+
+| | of 10 | | of 10 |
+|---|---|---|---|
+| Density | 7 | Army cards | 6 |
+| Hierarchy | 6 | Small map and modes | 7 |
+| Own style | 8 | Marks on the map | 6 |
+| Top bar | 7 | Counters and banners | 7 |
+| Choices and news | 7 | Map inside the cockpit | 8 |
+
+Of 15 findings, 12 were repaired. One came from two older pictures, and one was only repaired in part: battles are still in the in-tray and in the list. The last, a dot instead of the smallest star, is a matter of taste and was left. A code review found seven more faults, and all of them are repaired. What is left is in [KNOWN_ISSUES.md](KNOWN_ISSUES.md#the-cockpit).
+
+### Speed
+
+| Frames a second | Before | Now |
+|---|---|---|
+| Radeon RX 9070 GRE, High, 1920 × 1080, moving | 146 to 150 | 149 to 150 |
+| The same, clock running | 126 to 129 | 129 |
+| The same at 2560 × 1440, moving and clock running | 149 to 150, 118 to 125 | 147 to 150, 118 |
+| Radeon in the processor, Low, 1920 × 1080 | 39 to 51 | 44 to 56 |
+
+The small chip is faster now because the map is smaller: it has 58% of the window at 1920 × 1080.

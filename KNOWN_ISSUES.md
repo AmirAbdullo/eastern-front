@@ -67,11 +67,23 @@ The causes come from reading the code. Where one is only a guess, it says so. Li
 
 37. **Zooming all the way out can stutter:** in one or two moments of each way out a frame takes 40 to 97 ms at 2560 × 1440. On the way in it is 20 to 56 ms.
 38. **With the processor slowed 4 times** the map of the start screen appears after about 14 seconds, moving the map runs at about 40 frames a second and a late war at the highest speed at about 12.
-39. **The preset Low is too slow for very small graphics chips:** 39 to 51 frames a second at 1920 × 1080 on the Radeon in the processor of this PC, and 18 to 25 ms for each frame. The goal was 12 ms. `LOOK_CARD` in `scripts/look/chrome.mjs` measures it again.
+39. **The preset Low is too slow for very small graphics chips:** 44 to 56 frames a second at 1920 × 1080 on the Radeon in the processor of this PC, and 16 to 22 ms for each frame. The goal was 12 ms. `LOOK_CARD` in `scripts/look/chrome.mjs` measures it again.
 
 ## Found by the code review, not by the judges
 
 40. **A page that is opened in the two minutes after two crashes of the graphics driver keeps the plain map** until it is loaded again, because the browser refuses WebGL for that long.
+
+## The cockpit
+
+From the judging and the code review of the tag `cockpit-1`. Everything else that they found has been repaired.
+
+41. **Slips in the in-tray lie on the map** and hide the counters below them. They can be put away one by one, or all with the button at the top right.
+42. **Nearly every town has a star,** because nearly every town counts for something. Only the size tells them apart. One judge would give the smallest ones a dot.
+43. **The faces of the officers look alike on the small cards,** because all officers of a country wear the same cap.
+44. **The odds in the rings of battles are small** since they have a percent sign, which keeps them apart from the numbers of armies. From far away they are hard to read.
+45. **The battles in the in-tray are also in the list at the right.** The slips are there to lead them by hand, the list to look at them.
+46. **Marks that find no room are left out** until the map is closer, so not every port or fort shows where it is crowded. While the map moves, a mark can touch a name for a moment.
+47. **The plain map without WebGL is simpler:** its convoys stand still, and marks and map modes change without a fade.
 
 ## Not checked
 
@@ -79,3 +91,4 @@ The causes come from reading the code. Where one is only a guess, it says so. Li
 - Shots and marches on the ice of the battle map.
 - Flicker of fires that is faster than about 5 times a second.
 - The preset Low was not looked at for the numbers of air wings.
+- The new sounds of the cockpit were made and measured by code, but nobody has listened to them.
