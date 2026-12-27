@@ -209,7 +209,7 @@ A number, a lamp or a mark is only there if the rules know it. **Nothing is made
 - **Whose sea it is:** a ship on a small plate near the name of the sea, with the flag of whoever has the most ports around it. When an enemy has ports there too, his flag is beside it and the rim is red. The rules have no fleets, so the plate never counts any.
 - **Room:** marks come last. They keep clear of counters, names and each other, and one that finds no room waits until the map is closer. A map mode brings its own marks out from farther away and leaves out what has nothing to do with it.
 - **Convoys** are dashes that move along the lane, in the color of their side. They stand still with reduced motion.
-- **Counter:** enamel plate with flag, sign of the kind there is most of, number of brigades, veteran pips, strength and organization. Close up all of it, farther away less of it: first the pips go, then the organization, then the sign.
+- **Counter:** enamel plate with flag, sign of the kind there is most of, number of brigades, veteran pips, strength and organization. Close up all of it, farther away less of it: first the pips go, then the sign of the kind, which cannot be read when it is small, then the organization.
 - **Banner of an army:** when the map is far enough away, the counters of an army gather under one standard with its number, its size and its color. It stands where most of them are. A picked army has a rim in pencil yellow, and units that are picked one by one stay on the map as counters.
 
 ## The edge
