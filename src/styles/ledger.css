@@ -162,6 +162,11 @@
 
 /* What is left out first is also on the board of production. */
 @media (max-width: 1360px) {
+  .topbar .focus-button {
+    flex: 0 1 13rem;
+    min-width: 7rem;
+  }
+
   .plate.for-stores {
     display: none;
   }
