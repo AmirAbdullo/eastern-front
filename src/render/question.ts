@@ -10,6 +10,8 @@ export interface Answer<T extends string> {
 export interface Question<T extends string> {
   readonly title: string;
   readonly lines: readonly string[];
+  /** What else there is to see before deciding, below the lines. */
+  readonly more?: HTMLElement;
   /** The first one is the main one. */
   readonly answers: readonly Answer<T>[];
   /** What Escape and a click next to the box mean. Without it the question has to be answered. */
@@ -55,7 +57,8 @@ export function ask<T extends string>(
     dialog.setAttribute('aria-labelledby', title.id);
     const head = element('p', 'kicker', t('question.head'));
     head.prepend(icon('report'));
-    dialog.replaceChildren(head, title, ...question.lines.map((line) => flaggedLine('p', '', line, 16)), buttons);
+    dialog.replaceChildren(head, title, ...question.lines.map((line) => flaggedLine('p', '', line, 16)),
+      ...(question.more ? [question.more] : []), buttons);
 
     const { dismiss } = question;
     const { signal } = done;

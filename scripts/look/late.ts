@@ -31,6 +31,25 @@ export function lateWar(where: keyof typeof campaigns): string {
   return writeSave({ player: 'ussr', campaign });
 }
 
+/** The invasion in 1941 for the USSR, on a day on which several of its units are cut off, and each side holds men of the other. Only good for looking at it. */
+export function withPocket(): string {
+  const world = worldOf('world1941');
+  let state = createCampaign(world, 4);
+  while (!state.winner && state.tick < 900) {
+    // The player's pockets wait for a word.
+    state = playTick(state, world, strategicWeights, (side) => side !== 'ussr' || !state.pockets.some((pocket) => pocket.side === 'ussr')).state;
+    const pocket = state.pockets.find(({ side, unitIds }) => side === 'ussr' && unitIds.length >= 2);
+    if (!pocket || state.tick - pocket.since < 4) continue;
+    // Some prisoners on both sides, for something to talk about.
+    state = { ...state, prisoners: { ...state.prisoners, 'ussr|germany': 14, 'germany|ussr': Math.max(state.prisoners['germany|ussr'] ?? 0, 38) } };
+    console.log(`${dayOf(world, state.tick)}: ${pocket.unitIds.length} units cut off at ${pocket.provinces[0]}, ${JSON.stringify(state.prisoners)}`);
+    // Germany proposes to swap some of them.
+    const give = 14;
+    return writeSave({ player: 'ussr', campaign: applyOrder(state, world, 'germany', { type: 'offer', to: 'ussr', deal: { type: 'exchange', give, get: give } }).state });
+  }
+  throw new Error('No such pocket');
+}
+
 /**
  * A big battle on the hex map in its third turn, in the hands of the attacker: with trenches, a reserve that waits, wings, and
  * somebody who is cut off. The computer has played both sides so far.

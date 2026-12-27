@@ -6,7 +6,7 @@ import { element, flaggedLine } from './parts';
 /** The picture of each kind of news, here and in the list of dispatches. */
 export const newsIcons: Readonly<Record<NewsKind, IconName>> = {
   war: 'war', peace: 'peace', battle: 'battle', battleWon: 'battleWon', battleLost: 'battleLost', regionTaken: 'regionTaken',
-  regionLost: 'regionLost', region: 'flag', advance: 'moves', retreat: 'retreat', focus: 'focus', unit: 'training', faction: 'faction', capitulation: 'whiteFlag',
+  regionLost: 'regionLost', region: 'flag', advance: 'moves', retreat: 'retreat', focus: 'focus', unit: 'training', faction: 'faction', capitulation: 'whiteFlag', prisoners: 'whiteFlag', talks: 'peace',
   supply: 'supply', factory: 'factory', aid: 'aid', plan: 'check', info: 'info',
 };
 

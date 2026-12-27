@@ -1,0 +1,34 @@
+import { AGAIN, dealsFor, offerId, wouldTake } from '../core/campaign/deals';
+import { hopeOf, sumOf } from '../core/campaign/prisoners';
+import type { CampaignState, Order, World } from '../core/campaign/types';
+import { isThere, ticksPerDay } from '../core/campaign/world';
+
+/*
+ * How the computer talks: when its pockets give up, what it answers, and what it proposes. It goes by the same reasons that a
+ * player can read, and by nothing else.
+ */
+
+/** Pockets without any hope left lay down their arms. */
+export function givingUp(state: CampaignState, world: World, side: string): Order[] {
+  return state.pockets.flatMap((pocket): Order[] =>
+    pocket.side === side && sumOf(hopeOf(state, world, pocket)) < 0 ? [{ type: 'surrender', province: pocket.provinces[0]! }] : []);
+}
+
+/** Answers to all offers, or else one of its own: whatever both sides have reason to want. */
+export function planTalks(state: CampaignState, world: World, side: string): Order[] {
+  if (!isThere(state, world, side)) return [];
+  const answers = state.offers.filter(({ to }) => to === side)
+    .map((offer): Order => ({ type: 'answer', offer: offer.id, yes: wouldTake(state, world, side, offer) }));
+  // The world is another one after that.
+  if (answers.length > 0) return answers.slice(0, 1);
+  const pause = AGAIN * ticksPerDay(world);
+  for (const other of world.scenario.sides) {
+    if (other === side || !isThere(state, world, other)) continue;
+    for (const { deal, own } of dealsFor(state, world, side, other)) {
+      const asked = Math.max(state.asked[offerId(side, other, deal)] ?? -Infinity, state.asked[offerId(other, side, deal)] ?? -Infinity);
+      if (state.tick - asked < pause || sumOf(own) < 0 || !wouldTake(state, world, other, { from: side, deal })) continue;
+      return [{ type: 'offer', to: other, deal }];
+    }
+  }
+  return [];
+}

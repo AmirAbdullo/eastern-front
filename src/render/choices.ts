@@ -2,6 +2,7 @@ import { attackersOf, forecast } from '../core/campaign/combat';
 import { focusStatus, treeOf } from '../core/campaign/focus';
 import { canFight } from '../core/campaign/orders';
 import { joinProblem } from '../core/campaign/politics';
+import { hopeOf, sumOf } from '../core/campaign/prisoners';
 import type { CampaignState, World } from '../core/campaign/types';
 import { areFriends, armyIn, isThere, onGround } from '../core/campaign/world';
 import { leanPercent } from './campaignText';
@@ -14,6 +15,10 @@ import { looseUnits } from './alarms';
  */
 
 export type Choice = { readonly key: string } & (
+  /** Troops are cut off, and can fight on or give up. It asks again when there is no hope left. */
+  | { readonly kind: 'pocket'; readonly province: string; readonly units: number; readonly hope: boolean }
+  /** Another country has made an offer. */
+  | { readonly kind: 'offer'; readonly offer: string }
   /** No focus is under way. `done` is the last one that was finished. */
   | { readonly kind: 'focus'; readonly open: number; readonly done: string | null }
   /** A faction would take the country in. */
@@ -47,6 +52,14 @@ function battles(state: CampaignState, world: World, side: string): Choice[] {
   }).toSorted((a, b) => b.units - a.units);
 }
 
+function pockets(state: CampaignState, world: World, side: string): Choice[] {
+  return state.pockets.filter((pocket) => pocket.side === side).map((pocket) => {
+    const hope = sumOf(hopeOf(state, world, pocket)) >= 0;
+    const { since, provinces, unitIds } = pocket;
+    return { kind: 'pocket' as const, key: `pocket ${since} ${unitIds[0]} ${hope}`, province: provinces[0]!, units: unitIds.length, hope };
+  }).toSorted((a, b) => Number(a.hope) - Number(b.hope) || b.units - a.units);
+}
+
 /** The most pressing one first. A key says what a choice is about: put away, it stays away until its key is another one. */
 export function choicesOf(state: CampaignState, world: World, side: string): Choice[] {
   if (state.winner !== null || state.hexBattle !== null || !isThere(state, world, side)) return [];
@@ -58,6 +71,8 @@ export function choicesOf(state: CampaignState, world: World, side: string): Cho
   const led = state.groups.some((group) => group.side === side);
   const loose = [...looseUnits(state, world, side).values()].reduce((sum, { length }) => sum + length, 0);
   return [
+    ...state.offers.filter(({ to }) => to === side).map(({ id, until }) => ({ kind: 'offer' as const, key: `offer ${id} ${until}`, offer: id })),
+    ...pockets(state, world, side),
     ...(open > 0 ? [{ kind: 'focus' as const, key: `focus ${done.length}`, open, done: done.at(-1) ?? null }] : []),
     ...factions.filter((faction) => joinProblem(state, world, side, faction) === null).map((faction) => ({ kind: 'join' as const, key: `join ${faction}`, faction })),
     ...state.groups.filter((group) => group.side === side && group.plan !== null && !group.running)

@@ -96,6 +96,11 @@ export function createCampaign(world: World, seed = 1): CampaignState {
     training: [],
     raised,
     battles: {},
+    pockets: [],
+    prisoners: {},
+    offers: [],
+    asked: {},
+    truces: {},
     hexBattle: null,
     winner: null,
   };
@@ -409,12 +414,20 @@ export function sizeOf({ units, training }: Pick<CampaignState, 'units' | 'train
   return training.reduce((sum, order) => sum + (order.side === side ? 1 : 0), counts.get(side) ?? 0);
 }
 
+/** Units that a side cannot raise because its men are in captivity. */
+export function missingMen({ prisoners }: Pick<CampaignState, 'prisoners'>, { rules }: World, side: string): number {
+  let men = 0;
+  for (const key in prisoners) if (key.endsWith(`|${side}`)) men += prisoners[key]!;
+  return Math.floor((men * rules.prisoners.missing) / rules.prisoners.perUnit);
+}
+
 /** The most units a side can have now. In peace, most men stay at home. */
-export function menFor(state: Pick<CampaignState, 'holders' | 'wars' | 'factions'>, world: World, side: string): number {
+export function menFor(state: Pick<CampaignState, 'holders' | 'wars' | 'factions' | 'prisoners'>, world: World, side: string): number {
   const { men, ideologies = {} } = world.scenario;
   const most = men?.[side];
   if (most === undefined) return Infinity;
-  return isAtWar(state, world, side) ? most : Math.ceil(most * world.rules.mobilized[ideologies[side] ?? 'neutral']);
+  const called = isAtWar(state, world, side) ? most : Math.ceil(most * world.rules.mobilized[ideologies[side] ?? 'neutral']);
+  return Math.max(called - missingMen(state, world, side), 1);
 }
 
 /** Why a side cannot train this unit here now, or null when it can. */

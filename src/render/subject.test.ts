@@ -21,9 +21,10 @@ describe('the buttons for another country', () => {
   });
 
   it('stay away while the mouse only passes by, and while an army or units are picked', () => {
-    expect(talksOf(look({ focus: 'berlin' }))).toEqual({ declare: null, join: null });
-    expect(talksOf(look({ selected: 'berlin', group }))).toEqual({ declare: null, join: null });
-    expect(talksOf(look({ selected: 'berlin', chosen: [state.units[0]!] }))).toEqual({ declare: null, join: null });
+    const none = { declare: null, join: null, talk: null };
+    expect(talksOf(look({ focus: 'berlin' }))).toEqual(none);
+    expect(talksOf(look({ selected: 'berlin', group }))).toEqual(none);
+    expect(talksOf(look({ selected: 'berlin', chosen: [state.units[0]!] }))).toEqual(none);
   });
 });
 

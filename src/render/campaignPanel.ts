@@ -3,9 +3,10 @@ import { attackersOf, forecast, skillOf } from '../core/campaign/combat';
 import { daysLeft, treeOf } from '../core/campaign/focus';
 import { factoriesFor, needsOf } from '../core/campaign/industry';
 import { warProblem } from '../core/campaign/politics';
+import { heldBy, hopeOf, pocketAt } from '../core/campaign/prisoners';
 import type { ArmyGroup, CampaignRules, CampaignState, CampaignUnit, Stance, World } from '../core/campaign/types';
 import {
-  areEnemies, areFriends, armyIn, dayOf, hasWon, homeOf, hourOf, isAtWar, isThere, isWing, onGround, provinceDef, regionDef, regionOf, sharesOf, sharesVictory,
+  areEnemies, areFriends, armyIn, dayOf, hasWon, homeOf, hourOf, isAtWar, isThere, isWing, onGround, provinceDef, regionDef, regionOf, sharesOf, sharesVictory, ticksPerDay,
   trainingProblem,
 } from '../core/campaign/world';
 import type { SoundName } from '../sound';
@@ -14,6 +15,7 @@ import {
   regionName, comingUnits, countFront, countryAt, countUnits, groupName, countDays, groundEffect, totalHp, meanOrg, leanPercent, regionList, dateOf,
   sharePercents, shortDate, taskText, worldTask,
 } from './campaignText';
+import { countMen, reasonList } from './dealText';
 import { fill, flagged, flagIcons } from './flags';
 import { icon, setIcon, type IconName } from './icons';
 import { named } from './named';
@@ -24,14 +26,14 @@ import {
 } from './parts';
 import { equipmentRow } from './pictures';
 import { placeList, placeName, shortList } from './placeNames';
-import { battleToFight, describedProvince, talksOf } from './subject';
+import { battleToFight, describedProvince, pocketToDecide, talksOf } from './subject';
 import { newsIcons } from './toasts';
 import { setTip, tipText } from './tooltip';
 
 /** What a piece of news is about, which decides its picture and color. */
 export type NewsKind =
   | 'war' | 'peace' | 'battle' | 'battleWon' | 'battleLost' | 'regionTaken' | 'regionLost' | 'region' | 'advance' | 'retreat' | 'focus' | 'unit'
-  | 'faction' | 'capitulation' | 'supply' | 'factory' | 'aid' | 'plan' | 'info';
+  | 'faction' | 'capitulation' | 'prisoners' | 'talks' | 'supply' | 'factory' | 'aid' | 'plan' | 'info';
 
 /** One line of the report, and the province it is about. */
 export interface News {
@@ -94,6 +96,8 @@ export interface CampaignPanelActions {
   fight(): void;
   declareWar(on: string): void;
   joinFaction(faction: string): void;
+  talk(to: string): void;
+  decidePocket(province: string): void;
   togglePause(): void;
   setSpeed(speed: number): void;
   newCampaign(player: string): void;
@@ -205,10 +209,22 @@ export function createCampaignPanel(
   const join = part<HTMLButtonElement>(screen, 'join');
   declare.addEventListener('click', () => actions.declareWar(declare.dataset.on!));
   join.addEventListener('click', () => actions.joinFaction(join.dataset.faction!));
+  const talk = part<HTMLButtonElement>(screen, 'talk');
+  const pocket = part<HTMLButtonElement>(screen, 'pocket');
+  talk.addEventListener('click', () => actions.talk(talk.dataset.to!));
+  pocket.addEventListener('click', () => actions.decidePocket(pocket.dataset.province!));
 
   /** What the player can have with the country that the panel describes. */
   function updateTalks(view: CampaignView): void {
-    const { declare: other, join: faction } = talksOf(view);
+    const { declare: other, join: faction, talk: to } = talksOf(view);
+    const cutOff = pocketToDecide(view);
+    pocket.hidden = cutOff === null;
+    if (cutOff !== null) pocket.dataset.province = cutOff;
+    talk.hidden = to === null;
+    if (to !== null) {
+      talk.dataset.to = to;
+      fill(part(talk, 'label'), flagged(t('country.talk', { side: named(to) }), 16));
+    }
     declare.hidden = other === null;
     join.hidden = faction === null;
     if (other !== null) {
@@ -329,6 +345,7 @@ export function createCampaignPanel(
       ...[...new Set(army.map((unit) => unit.side))].map((one) => force(one, army.filter((unit) => unit.side === one))),
       ...(army.length > 0 ? [equipmentRow(army, 52, true)] : []),
       ...(army.some((unit) => hungry.has(unit.id) && (player === null || unit.side === player)) ? [warning(t('province.hungry'), 'supply')] : []),
+      ...[...new Set(army.map((unit) => unit.side))].flatMap((one) => describePocket(world, state, one, id)),
     ];
     if (far) {
       return [
@@ -340,6 +357,20 @@ export function createCampaignPanel(
       dossierHead(id === region ? land : t('province.of', { state: regionName(region), country: land }), placeName(id), side, capital),
       ...describeGround(world, state, id), ...forces, describeState(world, state, region, true), ...country,
     ];
+  }
+
+  /** How long troops have been cut off, and what speaks for holding out. */
+  function describePocket(world: World, state: CampaignState, side: string, province: string): HTMLElement[] {
+    const cutOff = pocketAt(state, side, province);
+    if (!cutOff) return [];
+    const box = element('section', 'pocket-box');
+    const days = Math.floor((state.tick - cutOff.since) / ticksPerDay(world));
+    box.append(
+      flaggedLine('h3', 'kicker', t('pocket.title', { side: named(side), units: countUnits(cutOff.unitIds.length) }), 14),
+      element('p', 'stats', days < 1 ? t('pocket.today') : t('pocket.since', { days: countDays(days) })),
+      reasonList('pocket', hopeOf(state, world, cutOff)),
+    );
+    return [box];
   }
 
   function warning(text: string, tip: string): HTMLElement {
@@ -356,8 +387,11 @@ export function createCampaignPanel(
       : warProblem(state, world, player, side) === 'democracy' ? 'democracy' : 'neutral';
     const stand = element('p', `relation ${relation}`, t(`country.${relation}`));
     stand.prepend(icon(relation === 'war' ? 'war' : relation === 'friend' ? 'faction' : 'peace'));
+    const [ours, theirs] = [heldBy(state, player, side), heldBy(state, side, player)];
     return [
       stand,
+      ...(theirs > 0 ? [element('p', 'stats', t('talks.lost', { men: countMen(theirs) }))] : []),
+      ...(ours > 0 ? [element('p', 'stats', t('talks.held', { men: countMen(ours) }))] : []),
       element('p', 'stats', [
         t(faction ? 'country.inFaction' : 'country.alone', {
           side: t(`side.${side}`), ideology: t(`ideology.${world.scenario.ideologies![side] ?? 'neutral'}`), faction: faction ? t(`faction.${faction}`) : '',

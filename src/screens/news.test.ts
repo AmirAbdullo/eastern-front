@@ -77,12 +77,13 @@ describe('the news', () => {
 
   it('count the units lost in a pocket together at the end of the day', () => {
     const { follow } = newsroom();
-    const event: CampaignEvent = { type: 'trapped', side: 'germany', province: 'smolensk', units: 2 };
+    const event: CampaignEvent = { type: 'trapped', side: 'germany', by: 'ussr', province: 'smolensk', units: 2, men: 7 };
     expect(follow([event], later(1))).toEqual([]);
     expect(follow([event], later(2))).toEqual([]);
     const news = follow([], later(ticksPerDay(world)));
-    expect(news).toMatchObject([{ kind: 'supply', province: 'smolensk' }]);
+    expect(news).toMatchObject([{ kind: 'prisoners', province: 'smolensk' }]);
     expect(news[0]!.text).toContain('4 units');
+    expect(news[0]!.text).toContain('14,000 men');
   });
 
   it('put all new units of a week into one line', () => {

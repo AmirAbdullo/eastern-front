@@ -70,6 +70,7 @@ export const campaignRules: CampaignRules = {
     openGround: 'plains',
   },
   focuses,
+  prisoners: { perUnit: 10, upkeep: 0.25, mostUpkeep: 0.15, missing: 0.5, fit: 0.6, unitType: 'infantry', starved: 1 },
   battlefield: {
     units: 8,
     wings: 3,

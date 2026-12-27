@@ -2,6 +2,7 @@ import { daysLeft } from '../core/campaign/focus';
 import type { Amounts, CampaignState, World } from '../core/campaign/types';
 import { t } from '../text';
 import { countDays, countUnits } from './campaignText';
+import { countMen } from './dealText';
 import { icon, kindIcon, type IconName } from './icons';
 import { aidNow, factorySums, flowSums, menSum, politicsSum, storeSums, supplySum } from './ledgerSums';
 import { element } from './parts';
@@ -103,7 +104,7 @@ function storesPlate(world: World, state: CampaignState, player: string): Plate 
 }
 
 function menPlate(world: World, state: CampaignState, player: string): Plate {
-  const { field, training, most, inWar, atWar } = menSum(state, world, player);
+  const { field, training, most, inWar, atWar, captive, held, missing, burden } = menSum(state, world, player);
   const all = field + training;
   const full = all >= most;
   return {
@@ -115,6 +116,10 @@ function menPlate(world: World, state: CampaignState, player: string): Plate {
         [t('ledger.men.field'), String(field)], [t('ledger.men.training'), String(training)],
         ...(most === Infinity ? [] : [[t(atWar ? 'ledger.men.most' : 'ledger.men.mostPeace'), String(most)] as const]),
         ...(most === Infinity || atWar ? [] : [[t('ledger.men.inWar'), String(inWar)] as const]),
+        ...(captive > 0 ? [[t('ledger.men.captive'), countMen(captive)] as const] : []),
+        ...(captive > 0 && most !== Infinity ? [[t('ledger.men.missing'), String(missing)] as const] : []),
+        ...(held > 0 ? [[t('ledger.men.held'), countMen(held)] as const] : []),
+        ...(burden > 0 ? [[t('ledger.men.burden'), `−${Math.round(100 * burden)}%`] as const] : []),
       ],
       ...(full ? { warning: t('ledger.men.full') } : {}),
     }),

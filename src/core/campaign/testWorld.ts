@@ -45,6 +45,7 @@ export const testRules: CampaignRules = {
     startMonths: 1,
   },
   focuses: {},
+  prisoners: { perUnit: 10, upkeep: 0, mostUpkeep: 0, missing: 0.5, fit: 0.5, unitType: 'foot', starved: 1 },
   farFromHome: 0.5,
   restHp: 0.5,
   restOrg: 10,

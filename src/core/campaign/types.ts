@@ -174,6 +174,22 @@ export interface CampaignRules {
   readonly battlefield: BattlefieldRules;
   /** The focus trees, by name. */
   readonly focuses: Readonly<Record<string, FocusTree>>;
+  readonly prisoners: PrisonerRules;
+}
+
+export interface PrisonerRules {
+  /** Men of a full unit, in HP. */
+  readonly perUnit: number;
+  /** What a holder's troops rest less for as many prisoners as it has men itself, and the most that this can become. */
+  readonly upkeep: number;
+  readonly mostUpkeep: number;
+  /** Share of the men in captivity that a country cannot replace with others. */
+  readonly missing: number;
+  /** Share of those who come home that takes up arms again at once, and the units they form. */
+  readonly fit: number;
+  readonly unitType: string;
+  /** A unit without supply that is down to so much strength cannot go on. */
+  readonly starved: number;
 }
 
 /** Focuses by id, in the order in which the computer takes them. */
@@ -435,6 +451,37 @@ export interface FocusState {
   readonly days: number;
 }
 
+/** Troops without supply, with the enemy around them. */
+export interface Pocket {
+  readonly side: string;
+  /** All the land that is cut off, the province of one of its units first. */
+  readonly provinces: readonly string[];
+  readonly unitIds: readonly string[];
+  /** The tick on which it was cut off. */
+  readonly since: number;
+}
+
+/** Why somebody decides one way or the other. Above zero speaks for it. */
+export interface Reason {
+  readonly id: string;
+  readonly weight: number;
+}
+
+/** What one country proposes to another. `give` and `get` are meant from the one who makes the offer. */
+export type Deal =
+  /** So many prisoners go home on both sides, in HP. */
+  | { readonly type: 'exchange'; readonly give: number; readonly get: number };
+
+export interface Offer {
+  /** "from|to|type": there is only one of a kind at a time. */
+  readonly id: string;
+  readonly from: string;
+  readonly to: string;
+  readonly deal: Deal;
+  /** The tick on which it is off the table. */
+  readonly until: number;
+}
+
 export interface CampaignState {
   readonly schema: 9;
   readonly scenarioId: string;
@@ -470,6 +517,15 @@ export interface CampaignState {
   readonly battles: Readonly<Record<string, ProvinceBattle>>;
   /** The battle being played on the hex map right now. Until it is settled, time stands still. */
   readonly hexBattle: HexBattle | null;
+  readonly pockets: readonly Pocket[];
+  /** Prisoners in HP, as "holder|side they are from". */
+  readonly prisoners: Amounts;
+  /** Offers that nobody has answered yet. */
+  readonly offers: readonly Offer[];
+  /** When an offer of a kind was last made, by its id: nobody asks for the same thing every day. */
+  readonly asked: Readonly<Record<string, number>>;
+  /** Sides that have only stopped shooting, as "a|b" like wars, and the tick on which that ends. */
+  readonly truces: Readonly<Record<string, number>>;
   /** The side that took the last goal, or that held out. Nothing happens after that. */
   readonly winner: string | null;
 }
@@ -514,6 +570,10 @@ export type Order =
       readonly stance?: Stance;
       readonly recruits?: boolean;
     }
+  /** The pocket around a province lays down its arms. */
+  | { readonly type: 'surrender'; readonly province: string }
+  | { readonly type: 'offer'; readonly to: string; readonly deal: Deal }
+  | { readonly type: 'answer'; readonly offer: string; readonly yes: boolean }
   /** Take a battle to the hex map, play it there, and carry over the result. */
   | { readonly type: 'fight'; readonly province: string }
   | { readonly type: 'battle'; readonly action: BattleAction }
@@ -535,8 +595,17 @@ export type CampaignEvent =
       readonly attackerLoss: number;
       readonly defenderLoss: number;
     }
-  /** Beaten and with nowhere to fall back to. */
-  | { readonly type: 'trapped'; readonly side: string; readonly province: string; readonly units: number }
+  /** Beaten and with nowhere to fall back to: they are taken prisoner. */
+  | { readonly type: 'trapped'; readonly side: string; readonly by: string; readonly province: string; readonly units: number; readonly men: number }
+  /** Cut off from supply, and out of it again. */
+  | { readonly type: 'encircled'; readonly side: string; readonly by: string; readonly province: string; readonly units: number }
+  | { readonly type: 'relieved'; readonly side: string; readonly province: string; readonly units: number }
+  /** A pocket has laid down its arms. */
+  | { readonly type: 'surrendered'; readonly side: string; readonly by: string; readonly province: string; readonly units: number; readonly men: number }
+  /** Prisoners have come home. Some of them have formed new units. */
+  | { readonly type: 'freed'; readonly side: string; readonly from: string; readonly men: number; readonly units: number }
+  | { readonly type: 'offered'; readonly offer: Offer }
+  | { readonly type: 'answered'; readonly offer: Offer; readonly yes: boolean }
   | { readonly type: 'arrived'; readonly side: string; readonly region: string; readonly unitType: string }
   /** An army has taken all that its plan was about. */
   | { readonly type: 'planDone'; readonly side: string; readonly group: string; readonly province: string }

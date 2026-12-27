@@ -8,7 +8,9 @@ import { attackersOf, forecast } from '../core/campaign/combat';
 import { applyOrder, canFight } from '../core/campaign/orders';
 import { BadSaveError, type SavedCampaign } from '../core/campaign/save';
 import { canGuard, frontProvinces } from '../core/campaign/groups';
+import { weigh } from '../core/campaign/deals';
 import { joinProblem } from '../core/campaign/politics';
+import { captorAt, hopeOf, pocketAt } from '../core/campaign/prisoners';
 import type { ArmyGroup, CampaignEvent, CampaignState, CampaignUnit, Order, World } from '../core/campaign/types';
 import {
   areEnemies, areFriends, armyIn, createCampaign, dayOf, isThere, neighborsOf, onGround, provinceDef, regionOf, sharesVictory, suppliedProvinces,
@@ -20,6 +22,7 @@ import { alarmsOf, isGrave, type Alarm, type AlarmId } from '../render/alarms';
 import { createCampaignPanel, type News, type Tool } from '../render/campaignPanel';
 import { choicesOf, type Choice } from '../render/choices';
 import { countDays, countFront, countUnits, dateOf, groupName, leanPercent, meanOrg, shortDate, splitText, totalHp } from '../render/campaignText';
+import { countMen, reasonList, termsOf } from '../render/dealText';
 import { isSteeringKey, listenForSteering, listenToMap } from '../render/input';
 import { useFlagsOf, whenFlagLoads } from '../render/flags';
 import { whenBaked } from '../render/models/sprites';
@@ -30,6 +33,7 @@ import { createDeck } from '../render/deck';
 import { createLamps } from '../render/lamps';
 import { createLedger, type LedgerAction } from '../render/ledger';
 import { createTip } from '../render/tip';
+import { createTalksBoard } from '../render/talksBoard';
 import { createToasts } from '../render/toasts';
 import { createTray, type Slip } from '../render/tray';
 import { reducedMotion } from '../render/motion';
@@ -216,6 +220,8 @@ const panel = createCampaignPanel(screen, campaignRules, {
   halt: haltChosen,
   declareWar: (on) => void declareWar(on),
   joinFaction: (faction) => void joinFaction(faction),
+  talk: openTalks,
+  decidePocket: (province) => void decidePocket(province),
   fight() {
     const { province } = screen.querySelector<HTMLElement>('.fight')!.dataset;
     if (province) fight(province);
@@ -247,6 +253,11 @@ const focuses = createFocusBoard(document.querySelector<HTMLDialogElement>('#foc
   setStaff: (on) => order({ type: 'staff', focuses: on }),
 });
 
+const talks = createTalksBoard(document.querySelector<HTMLDialogElement>('#talks')!, (to, deal) => {
+  order({ type: 'offer', to, deal });
+  play('stamp');
+});
+
 /** The staff shares out everybody along the front. */
 function setUpArmies(): void {
   order({ type: 'organize' });
@@ -264,6 +275,12 @@ function openFocuses(): void {
   if (player === null) return;
   focuses.update(world, campaign, player);
   focuses.open();
+}
+
+function openTalks(to: string): void {
+  if (player === null) return;
+  talks.update(world, campaign, player);
+  talks.open(to);
 }
 
 /* ---------- The cockpit: what the country has, what is wrong, and what waits for a word ---------- */
@@ -327,6 +344,12 @@ const tray = createTray(
 function slipFor(choice: Choice): Slip {
   const slip = (title: string, text: string): Slip => ({ title, text, answer: t(`tray.${choice.kind}.answer`) });
   switch (choice.kind) {
+    case 'offer': {
+      const { from, deal } = campaign.offers.find(({ id }) => id === choice.offer)!;
+      return slip(t('tray.offer', { side: named(from) }), t('tray.offer.text', { deal: t(`deal.${deal.type}`) }));
+    }
+    case 'pocket':
+      return slip(t('tray.pocket', { place: placeName(choice.province) }), t(choice.hope ? 'tray.pocket.text' : 'tray.pocket.lost', { units: countUnits(choice.units) }));
     case 'focus':
       return slip(t('tray.focus'), choice.done === null ? t('tray.focus.first', { count: choice.open })
         : t('tray.focus.done', { focus: t(`focus.${choice.done}`), count: choice.open }));
@@ -347,6 +370,14 @@ function slipFor(choice: Choice): Slip {
 /** The player takes up a slip from the tray. */
 function decide(choice: Choice): void {
   switch (choice.kind) {
+    case 'offer':
+      void answerOffer(choice.offer);
+      break;
+    case 'pocket':
+      look(choice.province);
+      viewport.show(centerOf(choice.province), RIM);
+      void decidePocket(choice.province);
+      break;
     case 'focus':
       openFocuses();
       break;
@@ -735,6 +766,7 @@ function refresh(): void {
   if (player !== null) {
     production.update(world, campaign, player);
     focuses.update(world, campaign, player);
+    talks.update(world, campaign, player);
   }
   toBattle.hidden = campaign.hexBattle === null;
   if (!screen.hidden) hearCampaign();
@@ -1095,6 +1127,44 @@ async function joinFaction(faction: string): Promise<void> {
   }
   tell(order({ type: 'join', faction }));
   // The news should not wait until time runs again.
+  refresh();
+}
+
+/** Troops that are cut off fight on, or lay down their arms. */
+async function decidePocket(province: string): Promise<void> {
+  const pocket = player === null || campaign.winner !== null || campaign.hexBattle !== null ? null : pocketAt(campaign, player, province);
+  if (!pocket) return;
+  const from = opened;
+  const inside = campaign.units.filter(({ id }) => pocket.unitIds.includes(id));
+  const men = countMen(inside.reduce((sum, { hp }) => sum + hp, 0));
+  const answer = await ask(document.querySelector<HTMLDialogElement>('#campaign-question')!, {
+    title: t('pocket.question', { place: placeName(province) }),
+    lines: [t('pocket.text', { units: countUnits(inside.length), men, side: named(captorAt(campaign, world, pocket.side, pocket.provinces) ?? '') })],
+    more: reasonList('pocket', hopeOf(campaign, world, pocket)),
+    answers: [{ id: 'fight', text: t('pocket.fight') }, { id: 'yield', text: t('pocket.yield') }],
+    dismiss: 'fight',
+    grave: 'yield',
+  });
+  if (answer !== 'yield' || opened !== from) return;
+  tell(order({ type: 'surrender', province }));
+  refresh();
+}
+
+/** Another country has made an offer. The reasons are those that the computer would go by in the player's place. */
+async function answerOffer(id: string): Promise<void> {
+  const offer = campaign.offers.find((one) => one.id === id);
+  if (!offer || player === null || campaign.winner !== null || campaign.hexBattle !== null) return;
+  const from = opened;
+  const { gains, costs } = termsOf(offer.deal, false, offer.from);
+  const answer = await ask(document.querySelector<HTMLDialogElement>('#campaign-question')!, {
+    title: t('offer.title', { side: named(offer.from), deal: t(`deal.${offer.deal.type}`) }),
+    lines: [...gains, ...costs],
+    more: reasonList('deal', weigh(campaign, world, player, offer)),
+    answers: [{ id: 'yes', text: t('offer.yes') }, { id: 'no', text: t('offer.no') }, { id: 'later', text: t('offer.later') }],
+    dismiss: 'later',
+  });
+  if (answer === 'later' || opened !== from) return;
+  tell(order({ type: 'answer', offer: id, yes: answer === 'yes' }));
   refresh();
 }
 

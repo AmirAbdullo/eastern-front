@@ -68,6 +68,52 @@
   color: #cfe79f;
 }
 
+/* ---------- Why somebody decides one way or the other ---------- */
+
+.pocket-box {
+  margin: 0.6rem 0;
+  padding: 0.5rem 0.65rem 0.6rem;
+  border-left: 3px solid var(--amber);
+  background: rgb(0 0 0 / 0.25);
+}
+
+.reasons {
+  margin-top: 0.4rem;
+}
+
+.reasons ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reasons li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.18rem 0;
+  border-bottom: 1px solid rgb(128 128 128 / 0.28);
+  font-size: var(--size-small);
+  line-height: 1.25;
+}
+
+.reasons li strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.reasons-sum {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+  font-weight: 700;
+}
+
+.reasons-sum .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
 /* ---------- An army in a region, or one side of a battle ---------- */
 
 .force {

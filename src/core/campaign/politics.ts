@@ -295,7 +295,14 @@ export function annex(state: CampaignState, world: World, side: string, other: s
   for (const kind in stock) pool[kind] = (pool[kind] ?? 0) + stock[kind]!;
   const units = state.units.map((unit) =>
     (unit.side === other ? { ...unit, side, group: null, path: [], covered: 0 } : unit));
-  const swapped = { ...state, units, industry: { ...state.industry, [side]: { ...own, pool } } };
+  // Whom it held changes hands with it. What it had lost itself is nobody's to give back any more: sendHome looks after that.
+  let { prisoners } = state;
+  for (const key in state.prisoners) {
+    if (!key.startsWith(`${other}|`)) continue;
+    const { [key]: men, ...rest } = prisoners;
+    prisoners = addTo(rest, { [key.replace(`${other}|`, `${side}|`)]: men! });
+  }
+  const swapped = { ...state, units, prisoners, industry: { ...state.industry, [side]: { ...own, pool } } };
   events.push({ type: 'annexed', side, other });
   const next = takeRegions(swapped, world, side, Object.keys(state.owners).filter((id) => state.owners[id] === other), []);
   // And what it had taken of other countries

@@ -390,6 +390,17 @@ The plan for the whole Germany pilot is in [germany-plan.md](germany-plan.md). I
 - **On the big map** an attack from several provinces already has a wider front than one from a single province (`flank` in `data/campaigns/campaignRules.ts`), so battles that nobody leads know flanks as well.
 - **Old saves** with an open battle get the new fields when they are read: no trenches, no reserve, one call per wing.
 
+## Pockets and prisoners, since December 2026
+
+The rules are in `src/core/campaign/prisoners.ts`, the numbers under `prisoners` in `data/campaigns/campaignRules.ts`. `node scripts/look/talks.mjs <url> <folder>` clicks through the slips.
+
+- **A pocket is land without supply** with somebody on it and an enemy next to it. It is looked for after every tick. Fighting on is what happens when nobody decides: the player is asked once when a pocket forms, and once more when there is no hope left, but time does not stop for it.
+- **Hope is a sum of reasons,** with no dice: strength, friends nearby, the enemy around them, time, and their own city. The computer gives up below zero, and the player reads the same list.
+- **Nobody vanishes any more.** Beaten units without a way out, starved ones and those taken on the hex map all count as prisoners of whoever took them. Planes do not.
+- **Prisoners are only numbers.** They slow down the rest of the holder's troops by up to 15%, and half of them count as units that their own country cannot raise. There is nothing else that can be done with them than to exchange them or to let them go.
+- **They go home** with an exchange, with peace, or when the holder gives up. Six in ten take up arms again at once: first in units that lost men, then in new ones.
+- **Exchanges are more common than they were.** In the real war the great powers hardly ever swapped healthy prisoners. Here it is a rule of the game, about every three months between two countries at most.
+
 ## Limits for now, on purpose
 
 - There is one campaign at a time in the browser. More than one means saving to files.

@@ -163,7 +163,7 @@ describe('battles', () => {
     const { w, s } = begin({ redCity: { foot: 1 }, redField: { foot: 3, fast: 2 }, middle: { foot: 1 } });
     const cut = placed(holding(w, s, 'red', 'blueField', 'blueWood'), 'redCity', 'blueField');
     const { state, events } = pass(w, go(w, cut, 'redField', 'middle'), 15);
-    expect(events).toContainEqual({ type: 'trapped', side: 'blue', province: 'middle', units: 1 });
+    expect(events).toContainEqual(expect.objectContaining({ type: 'trapped', side: 'blue', by: 'red', province: 'middle', units: 1 }));
     expect(state.units.some(({ side }) => side === 'blue')).toBe(false);
   });
 
@@ -320,7 +320,7 @@ describe('a beaten pocket', () => {
     const { w, s } = begin({ redCity: { foot: 1 }, redField: { foot: 5 }, middle: { foot: 1 } });
     const cut = placed(holding(w, s, 'red', 'blueField', 'blueWood'), 'redCity', 'blueField');
     const { events } = pass(w, go(w, cut, 'redField', 'middle'), 20);
-    expect(events).toContainEqual({ type: 'trapped', side: 'blue', province: 'middle', units: 1 });
+    expect(events).toContainEqual(expect.objectContaining({ type: 'trapped', side: 'blue', by: 'red', province: 'middle', units: 1 }));
   });
 
   it('does so even with a province of its own next door, when that is cut off as well', () => {
@@ -329,7 +329,7 @@ describe('a beaten pocket', () => {
     const { w, s } = begin({ redCity: { foot: 1 }, redField: { foot: 5 }, middle: { foot: 1 } }, {}, { regions: poor });
     const beaten = (state: CampaignState) => pass(w, go(w, state, 'redField', 'middle'), 20);
     const cut = beaten(placed(holding(w, s, 'red', 'blueField'), 'redCity', 'blueField'));
-    expect(cut.events).toContainEqual({ type: 'trapped', side: 'blue', province: 'middle', units: 1 });
+    expect(cut.events).toContainEqual(expect.objectContaining({ type: 'trapped', side: 'blue', by: 'red', province: 'middle', units: 1 }));
     // With a way to a city, it gets away.
     const { state, events } = beaten(s);
     expect(events.some(({ type }) => type === 'trapped')).toBe(false);

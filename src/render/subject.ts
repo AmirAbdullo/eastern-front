@@ -1,5 +1,7 @@
 import { canFight } from '../core/campaign/orders';
 import { joinProblem, warProblem } from '../core/campaign/politics';
+import { pocketAt } from '../core/campaign/prisoners';
+import { areFriends, isThere } from '../core/campaign/world';
 import type { CampaignView } from './campaignPanel';
 import { countryAt } from './campaignText';
 
@@ -15,20 +17,30 @@ export type Look = Pick<CampaignView, 'world' | 'state' | 'player' | 'selected' 
 export const describedProvince = ({ selected, focus, chosen, group }: Look): string | null =>
   (group !== null || chosen.length > 0 ? null : focus ?? selected);
 
-/** On whom the player could declare war right now, and which faction they could join. */
-export function talksOf(look: Look): { declare: string | null; join: string | null } {
+/** On whom the player could declare war right now, which faction they could join, and with whom they could talk. */
+export function talksOf(look: Look): { declare: string | null; join: string | null; talk: string | null } {
   const { world, state, player, selected, far } = look;
   const province = describedProvince(look);
-  const none = { declare: null, join: null };
+  const none = { declare: null, join: null, talk: null };
   // As long as nothing is picked, the mouse only passes over the map, and buttons would come and go under it.
-  if (province === null || selected === null || player === null || !world.scenario.ideologies || state.winner) return none;
+  if (province === null || selected === null || player === null || state.winner) return none;
   const country = countryAt(state, world, province, far);
   if (country === player) return none;
+  const talk = isThere(state, world, country) && !areFriends(state, player, country) ? country : null;
+  if (!world.scenario.ideologies) return { ...none, talk };
   const faction = state.factions[country];
   return {
+    talk,
     declare: warProblem(state, world, player, country) === null ? country : null,
     join: faction && joinProblem(state, world, player, faction) === null ? faction : null,
   };
+}
+
+/** The province of a pocket of the player that the panel is about. */
+export function pocketToDecide(look: Look): string | null {
+  const { state, player, selected, chosen } = look;
+  const province = chosen[0]?.province ?? (selected === null ? null : describedProvince(look));
+  return player !== null && province !== null && !state.winner && pocketAt(state, player, province) ? province : null;
 }
 
 /** The battle that the player could fight by hand: the one that picked units attack in, or else the one that the panel describes. */

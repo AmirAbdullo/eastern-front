@@ -9,8 +9,10 @@ import {
   withFront, withoutLoan,
 } from './groups';
 import { boost, pickFocus } from './focus';
+import { answer, makeOffer } from './deals';
 import { needsOf, setLines, take } from './industry';
 import { declareWar, joinFaction, joinProblem, warProblem } from './politics';
+import { pocketAt, surrender, withMore } from './prisoners';
 import { findRoute, stepsTo } from './route';
 import type { ArmyGroup, CampaignEvent, CampaignResult, CampaignState, CampaignUnit, Industry, Order, World } from './types';
 import {
@@ -46,6 +48,20 @@ export function applyOrder(state: CampaignState, world: World, side: string, ord
       if (warProblem(state, world, side, order.on)) throw new IllegalActionError('It cannot attack them now');
       const events: CampaignEvent[] = [];
       return { state: lookAfterFronts(state, declareWar(state, world, side, order.on, events), world, events), events };
+    }
+    case 'surrender': {
+      const pocket = pocketAt(state, side, order.province);
+      if (!pocket) throw new IllegalActionError('Nobody is cut off there');
+      const events: CampaignEvent[] = [];
+      return { state: surrender(state, world, pocket, events), events };
+    }
+    case 'offer': {
+      const events: CampaignEvent[] = [];
+      return { state: makeOffer(state, world, side, order.to, order.deal, events), events };
+    }
+    case 'answer': {
+      const events: CampaignEvent[] = [];
+      return { state: lookAfterFronts(state, answer(state, world, side, order.offer, order.yes, events), world, events), events };
     }
     case 'organize':
       return { state: freeSent(state, organize(state, world, side)), events: [] };
@@ -353,6 +369,7 @@ function settle(state: CampaignState, world: World): CampaignResult {
   const calls = new Map(hex.wings.map((wing) => [wing.id, wing.calls]));
   const fought = new Map<string, boolean>([...attackerIds.map((id) => [id, true] as const), ...defenderIds.map((id) => [id, false] as const)]);
   const losses = { true: 0, false: 0 };
+  let { prisoners } = state;
   /** Friends of the defender who are on their way there did not take part in anything yet. */
   const attacks = (unit: CampaignUnit) => unit.path[0] === province && areEnemies(state, unit.side, state.holders[province]!);
   const units = state.units.flatMap((unit): CampaignUnit[] => {
@@ -363,7 +380,12 @@ function settle(state: CampaignState, world: World): CampaignResult {
     const before = battleHp(world, unit);
     const share = waiting ? 1 : (left.get(unit.id) ?? 0) / before;
     const hp = unit.hp * share;
-    if (attacked !== undefined) losses[`${attacked}`] += unit.hp - hp;
+    if (attacked !== undefined) {
+      losses[`${attacked}`] += unit.hp - hp;
+      // Strength on the hex map is rounded, and so are those who were taken there.
+      const taken = Math.min(((hex.captured[unit.id] ?? 0) * unit.hp) / before, unit.hp - hp);
+      if (!isWing(world, unit)) prisoners = withMore(prisoners, attacked ? defender : attacker, unit.side, taken);
+    }
     if (hp <= 0) return [];
     const winner = (attacked ?? attacks(unit)) === won;
     if (isWing(world, unit)) {
@@ -378,13 +400,13 @@ function settle(state: CampaignState, world: World): CampaignResult {
     }];
   });
   const { [province]: _, ...battles } = state.battles;
-  let next: CampaignState = { ...state, units, battles, hexBattle: null };
+  let next: CampaignState = { ...state, units, battles, prisoners, hexBattle: null };
   const events: CampaignEvent[] = [{
     type: 'battleEnded', province, attacker, defender, won, attackerLoss: losses.true, defenderLoss: losses.false,
   }];
   if (won) {
     const beaten = onGround(world, armyIn(next, province)).filter((unit) => areEnemies(state, unit.side, attacker));
-    const retreat = fallBackFrom(next, world, province, beaten.map(({ id }) => id));
+    const retreat = fallBackFrom(next, world, province, attacker, beaten.map(({ id }) => id));
     next = retreat.state;
     events.push(...retreat.events);
   }

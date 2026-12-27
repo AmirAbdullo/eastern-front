@@ -3,6 +3,7 @@ import { areEnemies, areFriends, armyIn, atlasOf, onGround, regionDef, regionOf,
 import { attackersOf } from '../core/campaign/combat';
 import type { News, NewsKind } from '../render/campaignPanel';
 import { countUnits, groupName } from '../render/campaignText';
+import { countMen } from '../render/dealText';
 import { named } from '../render/named';
 import { placeName, shortList } from '../render/placeNames';
 import { t } from '../text';
@@ -41,7 +42,7 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
   let ready = new Map<string, number>();
   let readyAt = '';
   /** Units that had nowhere to go today. A pocket falls piece by piece, and one line tells of all of it. */
-  let trapped = new Map<string, { side: string; province: string; units: number }>();
+  let trapped = new Map<string, { side: string; by: string; province: string; units: number; men: number }>();
 
   const isOurs = (...sides: readonly (string | undefined)[]): boolean => sides.includes(player);
   /** On the map of the world, only capitals matter to those who have nothing to do with it. */
@@ -106,13 +107,31 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
         const group = state.groups.find(({ id }) => id === event.group);
         return group && isOurs(event.side) ? [line('plan', 'planDone', event.province, { army: groupName(group) })] : [];
       }
-      case 'trapped': {
-        const { side, province, units } = event;
-        if (majors && !isOurs(side)) return [];
+      case 'trapped':
+      case 'surrendered': {
+        const { side, by, province, units, men } = event;
+        if (majors && !isOurs(side, by)) return [];
         const key = `${side} ${province}`;
-        trapped.set(key, { side, province, units: units + (trapped.get(key)?.units ?? 0) });
+        const before = trapped.get(key);
+        trapped.set(key, { side, by, province, units: units + (before?.units ?? 0), men: men + (before?.men ?? 0) });
         return [];
       }
+      case 'encircled': {
+        const { side, by, province, units } = event;
+        // A single unit that has lost its way is not worth a word, unless it is one of ours.
+        if (!isOurs(side, by) || (units < FEW && !isOurs(side))) return [];
+        return [line('supply', 'encircled', province, { side: named(side), enemy: named(by), units: countUnits(units) })];
+      }
+      case 'relieved':
+        return isOurs(event.side) ? [line('supply', 'relieved', event.province, { units: countUnits(event.units) })] : [];
+      case 'freed':
+        return isOurs(event.side) ? [line('prisoners', 'freed', null, { side: named(event.from), men: countMen(event.men) })]
+          : isOurs(event.from) ? [{ ...line('prisoners', 'sentHome', null, { side: named(event.side), men: countMen(event.men) }), quiet: true }] : [];
+      case 'offered':
+        return isOurs(event.offer.to) ? [line('talks', 'offered', null, { side: named(event.offer.from), deal: t(`deal.${event.offer.deal.type}`) })] : [];
+      case 'answered':
+        return isOurs(event.offer.from)
+          ? [line('talks', event.yes ? 'taken' : 'turnedDown', null, { side: named(event.offer.to), deal: t(`deal.${event.offer.deal.type}`) })] : [];
       case 'aid':
         return majors && !isOurs(event.side) ? [] : [line('aid', 'aid', null, { side: named(event.side) })];
       case 'built':
@@ -144,10 +163,11 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
     }
   }
 
-  /** Who was destroyed today. A single unit of the others is no news. */
+  /** Who was taken prisoner today. A single unit of the others is no news. */
   function countTrapped(): News[] {
     const news = [...trapped.values()].filter(({ side, units }) => isOurs(side) || units > 1)
-      .map(({ side, province, units }) => line('supply', 'trapped', province, { side: named(side), units: countUnits(units) }));
+      .map(({ side, by, province, units, men }) =>
+        line('prisoners', 'trapped', province, { side: named(side), enemy: named(by), units: countUnits(units), men: countMen(men) }));
     trapped = new Map();
     return news;
   }

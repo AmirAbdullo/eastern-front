@@ -3,8 +3,9 @@ import {
   aidFor, BUILDING, factoriesOf, lineIds, missingOf, outputOf, resourcesOf, supplyOf, wearOf,
 } from '../core/campaign/industry';
 import { enemiesOf } from '../core/campaign/politics';
+import { burdenOf, listOf } from '../core/campaign/prisoners';
 import type { Amounts, CampaignState, World } from '../core/campaign/types';
-import { dayOf, isAtWar, isThere, menFor, sizeOf, suppliedProvinces } from '../core/campaign/world';
+import { dayOf, isAtWar, isThere, menFor, missingMen, sizeOf, suppliedProvinces } from '../core/campaign/world';
 
 /*
  * What a country has, as the ledger at the top of the campaign shows it. Every number comes from the rules of the game. What the
@@ -100,6 +101,11 @@ export interface MenSum {
   readonly most: number;
   readonly inWar: number;
   readonly atWar: boolean;
+  /** Its men in captivity and its prisoners, in HP, and the units it cannot raise for the ones, and the rest it loses to the others. */
+  readonly captive: number;
+  readonly held: number;
+  readonly missing: number;
+  readonly burden: number;
 }
 
 export function menSum(state: CampaignState, world: World, side: string): MenSum {
@@ -107,6 +113,9 @@ export function menSum(state: CampaignState, world: World, side: string): MenSum
   return {
     field: sizeOf(state, side) - training, training, most: menFor(state, world, side), inWar: world.scenario.men?.[side] ?? Infinity,
     atWar: isAtWar(state, world, side),
+    captive: listOf(state, side, 'lost').reduce((sum, [, men]) => sum + men, 0),
+    held: listOf(state, side, 'held').reduce((sum, [, men]) => sum + men, 0),
+    missing: missingMen(state, world, side), burden: burdenOf(state, world, side),
   };
 }
 

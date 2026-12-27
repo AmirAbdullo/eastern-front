@@ -200,7 +200,7 @@ describe('officers', () => {
 it('every lamp, slip and plate has its words', () => {
   const wanted = [
     ...alarmIds.flatMap((id) => [`alarm.${id}`, `alarm.${id}.text`, `alarm.${id}.dark`]),
-    ...['focus', 'join', 'battle', 'plan', 'factories', 'units'].map((kind) => `tray.${kind}.answer`),
+    ...['offer', 'pocket', 'focus', 'join', 'battle', 'plan', 'factories', 'units'].map((kind) => `tray.${kind}.answer`),
   ];
   expect(wanted.filter((key) => !(key in texts))).toEqual([]);
 });

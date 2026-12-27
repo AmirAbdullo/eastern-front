@@ -1,5 +1,6 @@
 import { hexKey, inGrid, toOffset, type Hex } from '../hex';
 import type { BattleState, Waiting, Wing } from '../types';
+import { isDeal, offerId } from './deals';
 import { treeOf } from './focus';
 import { factoriesOf, lineIds } from './industry';
 import { FULL_ORG, type ArmyGroup, type CampaignState, type HexBattle, type World } from './types';
@@ -57,8 +58,12 @@ export function readSave(text: string, worlds: readonly World[]): SavedCampaign 
   }
 }
 
+/** What came later than the first saves of this version. */
+const EMPTY = { pockets: [], prisoners: {}, offers: [], asked: {}, truces: {} };
+
 /** Fills in what a save from before a new rule does not have yet. Everything else is checked as it is. */
-function upToDate(state: CampaignState): CampaignState {
+function upToDate(saved: CampaignState): CampaignState {
+  const state: CampaignState = { ...EMPTY, ...saved };
   const { hexBattle } = state;
   if (!hexBattle || (hexBattle.state.schema as number) !== 2) return state;
   const { state: old } = hexBattle;
@@ -180,6 +185,17 @@ function checkCampaign(state: CampaignState, world: World): void {
     need(isProvince(province) && isSide(battle.attacker) && isSide(battle.defender) && whole(battle.since, 0), 'battles');
     need(between(battle.attackerLoss, 0, 1e6) && between(battle.defenderLoss, 0, 1e6), 'battles');
   }
+  const isPair = (key: string): boolean => {
+    const [a, b, ...rest] = key.split('|');
+    return isSide(a) && isSide(b) && a !== b && rest.length === 0;
+  };
+  need(isTable(state.prisoners) && Object.entries(state.prisoners).every(([key, men]) => isPair(key) && between(men, 0, 1e6)), 'prisoners');
+  need(list(state.pockets) && state.pockets.every(({ side, provinces: cut, unitIds, since }) =>
+    isSide(side) && cut.length > 0 && cut.every(isProvince) && unitIds.length > 0 && unitIds.every((id) => typeof id === 'string') && whole(since, 0)), 'pockets');
+  need(isTable(state.truces) && Object.entries(state.truces).every(([key, until]) => isPair(key) && whole(until, 0)), 'truces');
+  need(isTable(state.asked) && Object.values(state.asked).every((tick) => whole(tick, 0)), 'offers');
+  need(list(state.offers) && state.offers.every(({ id, from, to, deal, until }) =>
+    isSide(from) && isSide(to) && from !== to && id === offerId(from, to, deal) && whole(until, 0) && isDeal(deal)), 'offers');
   if (state.hexBattle !== null) checkBattle(state.hexBattle, state, world);
 }
 

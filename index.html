@@ -146,6 +146,8 @@
         <div class="actions">
           <button type="button" class="fight main-button" data-action="fight-battle" data-icon="war" data-tip="fight" hidden><span data-text="battle.fight"></span></button>
           <button type="button" class="halt" data-action="halt" data-icon="halt" data-tip="halt" hidden><span data-text="army.halt"></span></button>
+          <button type="button" class="pocket main-button" data-action="decide-pocket" data-icon="supply" data-tip="pocket" hidden><span data-text="pocket.decide"></span></button>
+          <button type="button" class="talk" data-action="open-talks" data-icon="peace" data-tip="talk" hidden><span class="label"></span></button>
           <button type="button" class="join" data-action="join-faction" data-icon="faction" data-tip="join" hidden><span class="label"></span></button>
           <button type="button" class="declare" data-action="declare-war" data-icon="war" data-tip="declare" hidden><span class="label"></span></button>
         </div>
@@ -245,6 +247,14 @@
         <button type="button" class="start-focus main-button" data-action="start-focus"><span class="label"></span></button>
       </footer>
     </dialog>
+    <dialog class="board" id="talks" aria-labelledby="talks-title">
+      <header class="board-head">
+        <h2 id="talks-title" tabindex="-1" autofocus data-icon="peace"><span class="label"></span></h2>
+        <p class="summary"></p>
+        <button type="button" class="close" data-action="close-talks" data-icon="close" data-label="help.close" data-tip="close"></button>
+      </header>
+      <div class="board-body deals"></div>
+    </dialog>
     <dialog class="board" id="settings" aria-labelledby="settings-title">
       <header class="board-head">
         <h2 id="settings-title" tabindex="-1" autofocus data-icon="settings"><span data-text="settings.title"></span></h2>
@@ -340,6 +350,8 @@
             <li data-icon="supply"><h3 data-text="helpTitle.supply"></h3><p data-text="help.supply"></p></li>
             <li data-icon="sea"><h3 data-text="helpTitle.sea"></h3><p data-text="help.sea"></p></li>
             <li data-icon="regionLost"><h3 data-text="helpTitle.retreat"></h3><p data-text="help.retreat"></p></li>
+            <li data-icon="whiteFlag"><h3 data-text="helpTitle.pockets"></h3><p data-text="help.pockets"></p></li>
+            <li data-icon="peace"><h3 data-text="helpTitle.talks"></h3><p data-text="help.talks"></p></li>
           </ul>
         </div>
         <div class="page" role="tabpanel" id="help-battle" aria-labelledby="help-tab-battle" tabindex="0" hidden>

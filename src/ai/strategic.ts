@@ -1,3 +1,4 @@
+import { givingUp, planTalks } from './diplomacy';
 import { forecast } from '../core/campaign/combat';
 import { advance } from '../core/campaign/advance';
 import { applyOrder } from '../core/campaign/orders';
@@ -88,6 +89,14 @@ export function playTick(
   const news: CampaignEvent[] = [];
   if (!state.winner && !state.hexBattle) {
     world.scenario.sides.forEach((side, i) => {
+      // Whoever is cut off can give up at any time, and does not wait for the staff.
+      if (state.pockets.length > 0 && isComputer(side)) {
+        for (const order of givingUp(state, world, side)) {
+          const result = applyOrder(state, world, side, order);
+          state = result.state;
+          news.push(...result.events);
+        }
+      }
       if ((state.tick + i * 3) % weights.every !== 0) return;
       const orders = isComputer(side)
         ? planOrders(state, world, side, weights)
@@ -153,7 +162,7 @@ export function planOrders(state: CampaignState, world: World, side: string, wei
   if (!isThere(state, world, side)) return [];
   const survey = lookAround(state, world, side, weights);
   // The world looks different after that, so everything else waits.
-  const talks = negotiate(survey);
+  const talks = [...negotiate(survey), ...planTalks(state, world, side)].slice(0, 1);
   if (talks.length > 0) return talks;
   const orders = [...takeFocus(survey), ...manageLines(survey), ...recruit(survey)];
   if (survey.front.length === 0 && survey.borders.length === 0) return orders;
