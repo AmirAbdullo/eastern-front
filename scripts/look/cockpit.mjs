@@ -1,4 +1,5 @@
-// Tries out everything around the map that is about the whole country: the ledger, the lamps, the in-tray and the news.
+// Tries out everything around the map that is about the whole country: the ledger, the lamps, the in-tray, the news and
+// the cards of the armies.
 //   node scripts/look/cockpit.mjs <url> <outdir> [--size 1920x1080]
 // Saves a picture of each, and says what did not do what it should.
 import { readOptions, sleep, withChrome } from './chrome.mjs';
@@ -67,8 +68,38 @@ async function news(page) {
   check('at most three news at a time', most > 0 && most <= 3, `${most}${waited ? ', and others waited' : ''}`);
 }
 
+/** The deck: picks armies, splits one, puts two together, and gives units that were left out back. */
+async function deck(page) {
+  await page.goOn();
+  await page.press('#campaign [data-action=organize]');
+  await sleep(500);
+  const count = (what) => page.js(`document.querySelectorAll('${what}').length`);
+  const armies = await count('.rack .for-army');
+  check('every army has its card', armies > 1, String(armies));
+  await page.press('.rack .for-army');
+  await sleep(800);
+  check('a click picks the army', (await count('.hand-cards .card')) === 1);
+  await page.shot(folder, 'army');
+  await page.press('[data-action=split-army]');
+  await sleep(300);
+  check('a split makes one more', (await count('.rack .for-army')) === armies + 1);
+  await page.press('[data-action=reorganize-army]');
+  await sleep(300);
+  const shift = (n) => page.js(`document.querySelectorAll('.rack .for-army')[${n}].dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))`);
+  for (const n of [1, 2, 3]) await shift(n);
+  await sleep(500);
+  const held = await count('.hand-cards .card');
+  check('Shift adds cards to the hand', held === 4 || held === 3, String(held));
+  await page.shot(folder, 'hand');
+  await page.press('[data-action=merge-army]');
+  await sleep(500);
+  check('merging leaves one of them', (await count('.hand-cards .card')) === 1 && (await count('.rack .for-army')) === armies + 2 - held);
+  const wide = await page.js("(() => { const { right } = document.querySelector('.hand').getBoundingClientRect(); return right <= document.querySelector('.deck').getBoundingClientRect().right; })()");
+  check('the hand fits', wide);
+}
+
 await withChrome(async (open) => {
-  await Promise.all([war, news].map(async (work) => {
+  await Promise.all([war, news, deck].map(async (work) => {
     const page = await open(url, { size, storage: { 'eastern-front.campaign': save } });
     await work(page);
     check(`no errors in "${work.name}"`, page.errors.length === 0, page.errors.join('\n'));

@@ -8,6 +8,7 @@ import { createCampaign, suppliedProvinces } from '../core/campaign/world';
 import { worldOf, worlds } from '../screens/worlds';
 import { alarmIds, alarmsOf, looseUnits, openTowns } from './alarms';
 import type { News, NewsKind } from './campaignPanel';
+import { doingOf, handOf, isAtSea, rackOf } from './cards';
 import { choicesOf } from './choices';
 import { factorySums, flowSums, idleFactories, menSum, politicsSum, storeSums, supplySum } from './ledgerSums';
 import { lineUpNews, stayFor } from './toasts';
@@ -150,6 +151,37 @@ describe('news that wait their turn', () => {
     const times = [0, 1, 3, 7, 12].map(stayFor);
     expect(times).toEqual(times.toSorted((a, b) => b - a));
     expect(times.at(-1)).toBeGreaterThanOrEqual(2000);
+  });
+});
+
+describe('the cards of the armies', () => {
+  it('have everybody on one of them', () => {
+    const cards = rackOf(atWar, war, 'ussr');
+    const own = atWar.units.filter(({ side }) => side === 'ussr');
+    expect(new Set(cards.flatMap(({ units }) => units.map(({ id }) => id))).size).toBe(own.length);
+    expect(cards.filter(({ kind }) => kind === 'army').map(({ group }) => group!.number)).toEqual(
+      atWar.groups.filter(({ side }) => side === 'ussr').map(({ number }) => number).toSorted((a, b) => a - b),
+    );
+  });
+
+  it('have one for troops at sea', () => {
+    const coast = Object.entries(war.scenario.provinces).find(([, { sea = [] }]) => sea.length > 0)!;
+    const units = atWar.units.map((unit, i) => (i === atWar.units.findIndex(({ side, type }) => side === 'ussr' && type === 'infantry')
+      ? { ...unit, province: coast[0], path: [coast[1].sea![0]!] } : unit));
+    const card = rackOf({ ...atWar, units }, war, 'ussr').find(({ kind }) => kind === 'sea')!;
+    expect(card.units).toHaveLength(1);
+    expect(isAtSea(war, card.units[0]!)).toBe(true);
+    expect(doingOf({ ...atWar, battles: {} }, card.units)).toEqual({ battles: 0, marching: 1 });
+  });
+
+  it('are in the hand for each army that has somebody among the picked', () => {
+    const [a, b] = atWar.groups.filter(({ side }) => side === 'ussr') as [typeof atWar.groups[number], typeof atWar.groups[number]];
+    const inA = atWar.units.filter(({ group }) => group === a.id);
+    const inB = atWar.units.filter(({ group }) => group === b.id);
+    expect(handOf(atWar, war, a, []).map(({ key, units }) => [key, units.length])).toEqual([[a.id, inA.length]]);
+    const hand = handOf(atWar, war, null, [...inA, inB[0]!]);
+    expect(hand.map(({ key, units, all }) => [key, units.length, all])).toEqual([[a.id, inA.length, inA.length], [b.id, 1, inB.length]]);
+    expect(handOf(atWar, war, null, [])).toEqual([]);
   });
 });
 

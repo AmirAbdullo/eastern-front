@@ -185,10 +185,10 @@ A number, a lamp or a mark is only there if the rules know it. **Nothing is made
 
 ## Deck and army cards
 
-- A card is an iron plate with a strip in the color of its army on the left, a portrait in a brass frame, name and officer, what the army is made of, and the two bars for strength and organization.
+- A card is an iron plate with a strip in the color of its army on top, a portrait in a brass frame, name and officer, what the army is made of, and the two bars for strength and organization.
 - **Portraits are painted by code** from cap, uniform and face, in the light of a desk lamp, one half in shadow. They are nobody: no real officer, no medals that mean something, no emblem on the cap. The names are common family names of the country.
 - With nothing picked, all armies lie side by side. With several picked, their cards lie on each other like cards in a hand, and the one under the mouse comes forward. Shift and a click adds an army or a counter.
-- Buttons on the card: **Reorganize** (takes in free units nearby, and hands over those that stand at another army's front), **Split** (half of every kind becomes a new army), and **Merge** when several are picked.
+- Buttons on the card: **Reorganize** (takes in free units nearby, and hands over those that stand at another army's front), **Split** (cuts the army and its front in two, and both keep the plan), and **Merge** when several are picked.
 
 ## Map modes
 

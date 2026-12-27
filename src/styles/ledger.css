@@ -208,7 +208,7 @@
   pointer-events: auto;
 }
 
-.slip.battle {
+.slip.for-battle {
   border-left-color: var(--red);
 }
 

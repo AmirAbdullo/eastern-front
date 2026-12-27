@@ -7,6 +7,7 @@ import type { Order } from '../core/campaign/types';
 import { armyIn, createCampaign, provincesOf } from '../core/campaign/world';
 import page from '../../index.html?raw';
 import panel from '../render/campaignPanel.ts?raw';
+import ledger from '../render/ledger.ts?raw';
 import { hasText } from '../text';
 import { cardOf, hintNow, hints, INFANTRY, lessonNow, lessons, markOf, opening, TANKS, type Desk } from './lessons';
 
@@ -48,7 +49,7 @@ describe('the lessons', () => {
     for (const { show } of [...lessons, ...hints]) {
       if (!show) continue;
       const action = /^\[data-action=([a-z-]+)\]$/.exec(show)![1]!;
-      expect(page.includes(`data-action="${action}"`) || panel.includes(`dataset.action = '${action}'`), action).toBe(true);
+      expect(page.includes(`data-action="${action}"`) || panel.includes(`dataset.action = '${action}'`) || ledger.includes(`'${action}'`), action).toBe(true);
     }
   });
 

@@ -26,6 +26,7 @@ import { whenBaked } from '../render/models/sprites';
 import { named, plain } from '../render/named';
 import { element, flaggedLine, nationChips } from '../render/parts';
 import { equipmentRow } from '../render/pictures';
+import { createDeck } from '../render/deck';
 import { createLamps } from '../render/lamps';
 import { createLedger, type LedgerAction } from '../render/ledger';
 import { createTip } from '../render/tip';
@@ -57,6 +58,7 @@ import { createNewsroom, type Newsroom } from './news';
 import { store } from './saves';
 import { loadBattlegrounds } from './battlegrounds';
 import { opening } from './lessons';
+import { mergeArmies, reorganizeArmy, splitArmy } from './regroup';
 import { beginLessons, inLessons, regionToMark, stopLessons, teach } from './teacher';
 import { inSight } from './inSight';
 import { shapesOf } from './shapes';
@@ -357,6 +359,83 @@ function decide(choice: Choice): void {
   }
 }
 
+const deck = createDeck(screen.querySelector<HTMLElement>('.cards')!, {
+  pick(card, more) {
+    if (more) addUnits(card.units);
+    else if (card.group) {
+      // The card of what is picked already puts it down again, or shows where it is while there are others beside it.
+      if (groupId === card.group.id) select(null);
+      else pickGroup(card.group.id);
+    } else if (card.units.every(({ id }) => chosenIds.has(id)) && chosenIds.size === card.units.length) select(null);
+    else {
+      choose(card.units);
+      viewport.show(centerOf(card.units[0]!.province), RIM);
+    }
+  },
+  reorganize(id) {
+    const group = campaign.groups.find((one) => one.id === id);
+    if (!group) return;
+    const done = reorganizeArmy(campaign, world, group);
+    if (done) putDown(done.state, id);
+    say(done ? t('card.reorganized', { army: groupName(group), joined: countUnits(done.joined), left: done.left }) : t('card.tidy', { army: groupName(group) }));
+  },
+  split(id) {
+    const group = campaign.groups.find((one) => one.id === id);
+    const next = group && splitArmy(campaign, world, group);
+    if (!next) return;
+    const known = new Set(campaign.groups.map((one) => one.id));
+    putDown(next, id);
+    say(t('card.divided', { army: groupName(group), other: groupName(next.groups.find((one) => !known.has(one.id))!) }));
+  },
+  merge(ids) {
+    const done = player === null ? null : mergeArmies(campaign, world, player, ids);
+    if (!done) return;
+    putDown(done.state, done.into);
+    say(t('card.merged', { army: groupName(pickedGroup()!) }));
+  },
+});
+
+/** The armies have been changed by several orders at once, and one of them is picked now. */
+function putDown(next: CampaignState, id: string): void {
+  campaign = next;
+  dropPicked();
+  selected = null;
+  groupId = id;
+  play('order');
+  refresh();
+  panel.scrollUp();
+}
+
+/** What a button has done, for the eyes as well when it is not to be seen elsewhere. */
+function say(text: string): void {
+  toasts.show([{ kind: 'info', text, province: null }]);
+  panel.announce(text);
+}
+
+/** Adds units to those that are picked, or leaves them out when all of them are. */
+function addUnits(units: readonly CampaignUnit[]): void {
+  const next = new Set(groupId === null ? chosenIds : groupUnits());
+  const leaving = units.every(({ id }) => next.has(id));
+  for (const { id } of units) {
+    if (leaving) next.delete(id);
+    else next.add(id);
+  }
+  dropPicked();
+  // One whole army and nobody else is that army.
+  const [first] = next;
+  const army = campaign.units.find(({ id }) => id === first)?.group ?? null;
+  if (army !== null && campaign.units.every(({ id, group }) => next.has(id) === (group === army))) {
+    groupId = army;
+    selected = null;
+  } else {
+    chosenIds = offeredIds = next;
+    if (next.size === 0) selected = null;
+  }
+  refresh();
+  panel.scrollUp();
+  panel.announce(t('card.added', { units: countUnits(next.size) }));
+}
+
 /** The campaign that the cockpit shows. The mouse on the map asks for a new picture all the time, and changes nothing here. */
 let cockpitOf: CampaignState | null = null;
 
@@ -602,6 +681,7 @@ function refresh(): void {
     speeds: clock.speeds,
   });
   refreshCockpit();
+  deck.update({ world, state: campaign, player, group, chosen: chosen() });
   if (player !== null) {
     production.update(world, campaign, player);
     focuses.update(world, campaign, player);
@@ -1197,8 +1277,17 @@ function overview(): void {
 const pointer = listenToMap(canvas, {
   drawing: () => tool !== null,
   stroke,
-  tap(at) {
+  tap(at, _, more) {
     const group = groupUnder(at);
+    if (more) {
+      const piece = pieceUnder(at);
+      const added = group !== null ? campaign.units.filter((unit) => unit.group === group)
+        : piece && 'stand' in piece && piece.stand.side === player ? piece.stand.units : [];
+      if (added.length > 0) {
+        addUnits(added);
+        return;
+      }
+    }
     if (group !== null) {
       if (group === groupId) select(null);
       else pickGroup(group);

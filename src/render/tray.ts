@@ -61,7 +61,7 @@ export function createTray(
 
   function slipOf(choice: Choice): HTMLElement {
     const { title, text, answer } = say(choice);
-    const node = element('article', `slip ${choice.kind}`);
+    const node = element('article', `slip for-${choice.kind}`);
     node.dataset.key = choice.key;
     const words = element('div', 'slip-words');
     words.append(flaggedLine('h3', '', title, 15), flaggedLine('p', '', text, 13));
