@@ -60,12 +60,12 @@ const common = {
   // The German army was ahead of the others until they had learned from it. The Red Army had lost its officers.
   skill: {
     // After Poland the army had to be refitted, and waited for spring.
-    germany: [['1936-01-01', 1.6], ['1939-10-25', 0.95], ['1940-04-09', 1.35], ['1941-05-01', 1.55], ['1941-12-01', 1.45], ['1943-07-01', 1.4], ['1944-06-01', 1.2], ['1945-01-01', 0.9]],
+    germany: [['1936-01-01', 1.6], ['1939-10-25', 0.95], ['1940-04-09', 1.35], ['1941-05-01', 1.55], ['1941-12-01', 1.53], ['1943-07-01', 1.5], ['1944-06-01', 1.4], ['1945-01-01', 1.2]],
     // Nobody had an answer to the tanks of May 1940. Until then the armies sat behind their fortresses.
     france: [['1936-01-01', 1], ['1940-05-01', 0.7], ['1942-06-01', 0.95]],
     uk: [['1936-01-01', 0.85], ['1942-01-01', 0.58], ['1944-01-01', 1]],
     usa: [['1936-01-01', 0.55], ['1944-01-01', 0.95], ['1944-06-01', 1.2], ['1945-01-01', 1.4]],
-    ussr: [['1936-01-01', 0.52], ['1941-12-01', 0.86], ['1943-07-01', 0.95], ['1944-01-01', 1.1]],
+    ussr: [['1936-01-01', 0.52], ['1941-12-01', 0.775], ['1943-07-01', 0.92], ['1944-01-01', 1.05]],
     italy: [['1936-01-01', 0.9], ['1943-06-01', 0.6]],
     japan: [['1936-01-01', 0.95], ['1941-12-01', 1.35], ['1943-07-01', 1.2], ['1944-07-01', 0.9], ['1945-01-01', 0.55]],
     china: [['1936-01-01', 0.85], ['1938-04-01', 1.05]],
@@ -143,6 +143,15 @@ export const world1936: CampaignScenario = {
   ...common,
   id: 'world1936',
   startDate: '1936-01-01',
+  // With five years to build, the Soviet Union gets a third more factories than when the game begins in 1939. The Red Army
+  // learns to use them more slowly here, so that the war in the east stays open until 1943.
+  skill: {
+    ...common.skill,
+    germany: [
+      ['1936-01-01', 1.6], ['1939-10-25', 0.95], ['1940-04-09', 1.35], ['1941-05-01', 1.65], ['1943-07-01', 1.55], ['1944-06-01', 1.5], ['1945-01-01', 1.35],
+    ],
+    ussr: [['1936-01-01', 0.52], ['1941-12-01', 0.61], ['1943-07-01', 0.77], ['1944-01-01', 0.92]],
+  },
   deadline: { date: '1948-01-01' },
   factions: { germany: 'axis', uk: 'allies', ussr: 'comintern' },
   wars: [['italy', 'ethiopia']],
@@ -239,8 +248,8 @@ export const world1941: CampaignScenario = {
   // Here Germany starts with all its armies at the border, not after two years of a war that went its own way.
   skill: {
     ...common.skill,
-    germany: [['1936-01-01', 1.35], ['1941-12-01', 1.28], ['1943-07-01', 1.35], ['1944-06-01', 1.15], ['1945-01-01', 0.9]],
-    ussr: [['1936-01-01', 0.72], ['1941-12-01', 1.02], ['1944-01-01', 1.12]],
+    germany: [['1936-01-01', 1.35], ['1941-12-01', 1.47], ['1942-10-01', 1.5], ['1944-06-01', 1.35], ['1945-01-01', 1.1]],
+    ussr: [['1936-01-01', 0.72], ['1941-12-01', 0.86], ['1943-07-01', 0.92], ['1944-01-01', 1.05]],
   },
   aid: [...aid!, ...chinaAid],
   ...past('1941-06-22', {

@@ -4,7 +4,7 @@ import { isAtWar } from '../../src/core/campaign/world';
 
 it('against the west first: the Soviet Union is kept quiet, and Britain gets a landing instead of an air war', () => {
   const world = worldOf('world1936');
-  const { state } = playCampaign(world, 1, { days: 1960, paths: { germany: 'west' } });
+  const { state } = playCampaign(world, 1, { days: 2090, paths: { germany: 'west' } });
   expect(state.story.germany!.taken).toMatchObject({ strategy: 'west', pact: 'sign', britain: 'sea', barbarossa: 'align' });
   expect(state.fallen).toContain('france');
   expect(isAtWar(state, world, 'germany', 'uk')).toBe(true);

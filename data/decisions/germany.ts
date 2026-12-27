@@ -59,15 +59,16 @@ export const germany: Readonly<Record<string, DecisionDef>> = {
       west: {
         effects: [aim('paris', 'london', 'suez')],
         later: [
-          { after: 400, effects: [boost('attack', 5, 'air'), equipment({ planes: 40, tanks: -20 }), trust('uk', -10)] },
-          { after: 900, effects: [ships, boost('landing', 15)] },
+          { after: 400, effects: [boost('attack', 5, 'air'), equipment({ planes: 40, tanks: -20 }), trust('uk', -10), as('uk', factories(4)), as('uk', units('air', 3, 'southampton'))] },
+          { after: 900, effects: [boost('landing', 5), as('uk', boost('defense', 50)), as('uk', units('infantry', 12, 'london'))] },
+          { after: 1250, when: [atWar('uk'), atPeace('usa')], effects: [as('usa', send(['uk'], { guns: 20, tanks: 8, planes: 8, artillery: 4 })), as('uk', units('infantry', 6, 'alexandria'))] },
         ],
       },
       east: {
-        effects: [aim('moscow', 'leningrad', 'kiev'), trust('ussr', -20)],
+        effects: [aim('moscow', 'leningrad', 'kiev', 'baku'), trust('ussr', -20)],
         later: [
           { after: 400, effects: [boost('speed', 5), equipment({ tanks: 30, planes: -20 })] },
-          { after: 700, effects: [as('ussr', units('infantry', 8, 'minsk')), as('ussr', factories(3))] },
+          { after: 700, effects: [as('ussr', units('infantry', 14, 'minsk')), as('ussr', units('tank', 4, 'kiev')), as('ussr', factories(6)), as('ussr', boost('defense', 30)), as('ussr', boost('attack', 15))] },
         ],
       },
     },
@@ -150,9 +151,9 @@ export const germany: Readonly<Record<string, DecisionDef>> = {
         when: [any(chose('prague', 'keep'), chose('munich', 'settle'))],
         effects: [invite('poland', 'axis', true), trust('poland', 30), trust('ussr', -40), trust('uk', 5)],
         later: [
-          { after: 600, when: [atPeace('ussr')], effects: [as('ussr', units('infantry', 10, 'kiev')), as('ussr', equipment({ tanks: 40 }))] },
+          { after: 600, when: [atPeace('ussr')], effects: [as('ussr', units('infantry', 14, 'kiev')), as('ussr', equipment({ tanks: 40 })), as('ussr', boost('organization', 15))] },
           { after: 760, when: [atWar('ussr')], effects: [as('poland', { type: 'enterWars', with: 'germany' })] },
-          { after: 1150, when: [atWar('ussr'), holds('kiev'), not(trusts('uk', 10))], effects: [as('uk', war('germany')), as('france', war('germany'))] },
+          { after: 990, when: [atWar('ussr'), holds('kiev'), not(trusts('uk', 45))], effects: [as('uk', war('germany')), as('france', war('germany'))] },
         ],
       },
     },
@@ -220,7 +221,7 @@ export const germany: Readonly<Record<string, DecisionDef>> = {
       air: { effects: [trust('uk', -10)] },
       sea: {
         effects: [equipment({ planes: -30, tanks: -20 }), boost('building', -10)],
-        later: [{ after: 200, effects: [ships, boost('landing', 25), as('uk', units('infantry', 6, 'southampton'))] }],
+        later: [{ after: 200, effects: [ships, boost('landing', 5), as('uk', units('infantry', 14, 'southampton')), as('uk', units('artillery', 3, 'london'))] }],
       },
       south: {
         effects: [as('italy', units('tank', 3, 'tripoli')), as('italy', units('infantry', 4, 'tripoli')), equipment({ tanks: -20 })],
@@ -247,7 +248,10 @@ export const germany: Readonly<Record<string, DecisionDef>> = {
         effects: [resources({ oil: 5, steel: 4, rubber: 2 }), trust('ussr', 30), trust('japan', 5), trust('finland', -10), trust('romania', -10)],
         later: [
           { after: 300, effects: [as('ussr', factories(5))] },
-          { after: 1250, when: [atPeace('ussr'), atWar('uk'), not(holds('london'))], effects: [as('ussr', war('germany'))] },
+          // The clock of the way west: whoever has not finished there by the summer of 1942 gets a second front.
+          { after: 510, when: [atPeace('ussr'), atWar('uk'), not(trusts('ussr', 75))], effects: [
+            as('ussr', units('infantry', 10, 'minsk')), as('ussr', units('tank', 6, 'kiev')), as('ussr', boost('attack', 25)), as('ussr', war('germany', 30)),
+          ] },
         ],
       },
     },
@@ -278,7 +282,7 @@ export const germany: Readonly<Record<string, DecisionDef>> = {
       declare: { effects: [war('usa')] },
       silent: {
         effects: [trust('usa', 10), trust('japan', -20)],
-        later: [{ after: 300, when: [atWar('uk'), atPeace('usa')], effects: [as('usa', join('allies')), as('usa', war('germany'))] }],
+        later: [{ after: 120, when: [atWar('uk'), atPeace('usa')], effects: [as('usa', join('allies')), as('usa', war('germany'))] }],
       },
     },
   },

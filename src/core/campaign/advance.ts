@@ -14,7 +14,7 @@ import {
   type World,
 } from './types';
 import {
-  areEnemies, areFriends, atlasOf, dayOf, hasWon, heirOf, homeOf, isOnHold, isThere, isWing, neighborsOf, newUnit, provinceDef,
+  aimsOf, areEnemies, areFriends, atlasOf, dayOf, hasWon, heirOf, homeOf, isOnHold, isThere, isWing, neighborsOf, newUnit, provinceDef,
   provincesWithin, regionDef, regionOf, suppliedProvinces, ticksPerDay,
 } from './world';
 
@@ -444,12 +444,16 @@ function startDay(draft: Draft, world: World, events: CampaignEvent[]): void {
   draft.training = draft.training.filter((order) => order.ready > draft.tick);
 }
 
-/** The first side of the faction that has the most factories, wherever they are. */
+/** The first side of the faction that has come closest to its goal. If two are as close, their factories decide. */
 function strongest(state: CampaignState, world: World): string {
   const { victory = {}, sides } = world.scenario;
   const of = (faction: string) => sides.filter((side) => state.factions[side] === faction);
   const worth = (faction: string) => of(faction).reduce((sum, side) => sum + factoriesOf(state, world, side), 0);
-  const [best] = Object.keys(victory).filter((faction) => of(faction).length > 0).toSorted((a, b) => worth(b) - worth(a));
+  const share = (faction: string) => {
+    const cities = aimsOf(state, world, faction);
+    return cities.filter((id) => areFriends(state, of(faction)[0]!, state.holders[id]!)).length / Math.max(cities.length, 1);
+  };
+  const [best] = Object.keys(victory).filter((faction) => of(faction).length > 0).toSorted((a, b) => share(b) - share(a) || worth(b) - worth(a));
   return best === undefined ? sides[0]! : of(best)[0]!;
 }
 

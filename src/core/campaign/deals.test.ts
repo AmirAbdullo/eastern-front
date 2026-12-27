@@ -229,6 +229,16 @@ describe('a trade', () => {
     expect(pass(world, { ...traded, wars: [...traded.wars, 'grey|red'].toSorted() }, 1).state.trades).toEqual([]);
   });
 
+  it('is turned down when it has become impossible since it was offered', () => {
+    const offered = give(world, start, 'red', { type: 'offer', to: 'grey', deal: { type: 'trade', give: { iron: 4 }, get: {} } });
+    expect(planTalks(offered, world, 'grey')).toMatchObject([{ type: 'answer', yes: true }]);
+    // Earlier in the same tick, somebody has declared war.
+    const war = { ...offered, wars: [...offered.wars, 'grey|red'].toSorted() };
+    const [no] = planTalks(war, world, 'grey');
+    expect(no).toMatchObject({ type: 'answer', yes: false });
+    expect(give(world, war, 'grey', no!).trades).toEqual([]);
+  });
+
   it('does not get past an enemy fleet, but over a border', () => {
     const blocked = begin({ blockades: ['blue'] });
     expect(dealProblem(start, blocked, 'red', 'grey', deal)).toBeNull();

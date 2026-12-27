@@ -82,7 +82,7 @@ export interface CampaignScenario {
    * somebody else who is not its enemy. Then `goals` only say what each side is after.
    */
   readonly victory?: Readonly<Record<string, readonly string[]>>;
-  /** If nobody has won by this day, this side has. Without a name, it is the faction with the most factories. */
+  /** If nobody has won by this day, this side has. Without a name, it is the faction that has come closest to its goal. */
   readonly deadline?: { readonly date: string; readonly winner?: string };
   /** Countries that act all over the map. The others look after their own borders. */
   readonly majors?: readonly string[];

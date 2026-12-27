@@ -339,7 +339,7 @@ function endOfWar(state: CampaignState, world: World, side: string, from: string
 const clean = (reasons: readonly Reason[]): Reason[] => reasons.filter(({ weight }) => Math.abs(weight) > 0.005);
 
 export const wouldTake = (state: CampaignState, world: World, side: string, offer: Pick<Offer, 'from' | 'deal'>): boolean =>
-  sumOf(weigh(state, world, side, offer)) >= 0;
+  dealProblem(state, world, offer.from, side, offer.deal) === null && sumOf(weigh(state, world, side, offer)) >= 0;
 
 /** Whether two countries have anything to talk about at all, before anybody starts to count. */
 export const mayTalk = (state: CampaignState, world: World, side: string, other: string): boolean =>

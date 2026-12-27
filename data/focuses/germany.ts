@@ -42,7 +42,7 @@ const history = inLane('ger.history', {
   'ger.transit': political([3, 5], 35, [trust('finland', 20), resources({ steel: 1 })], { needs: ['ger.danzig'], when: [atPeace('finland')], ai: '1940-08-20' }),
   'ger.balkans': political([2, 6], 28, [war('yugoslavia', 30), war('greece')], { needs: ['ger.partners'], when: [chose('balkans', 'attack')], ai: '1941-03-09' }),
   'ger.africa': political([3, 6], 28, [as('italy', units('tank', 2, 'tripoli')), trust('italy', 5)], { needs: ['ger.partners'], when: [atWar('uk'), friends('italy')], ai: '1941-01-10' }),
-  'ger.east': political([0, 6], 35, [war('ussr', 100)], { needs: ['ger.danzig'], when: [chose('barbarossa', 'prepare')], ai: '1941-05-18' }),
+  'ger.east': political([0, 6], 35, [war('ussr', 100)], { needs: ['ger.danzig'], when: [chose('barbarossa', 'prepare'), not(chose('strategy', 'east'))], ai: '1941-05-18' }),
   'ger.rails': political([0, 7], 42, [boost('repair', 5), boost('speed', 3)], { needs: ['ger.east'], when: [atWar('ussr')], ai: '1941-09-20' }),
   'ger.summer': political([0, 8], 42, [equipment({ tanks: 30, artillery: 10 })], { needs: ['ger.rails'], when: [atWar('ussr'), chose('retreat', 'hold')], ai: '1943-04-10' }),
   'ger.shortFront': political([1, 8], 42, [boost('defense', 3, 'infantry', 'artillery'), boost('wear', -5)], {
@@ -60,14 +60,14 @@ const west = inLane('ger.western', {
   'ger.shipyards': industry([4, 1], 70, [factories(3, 'hamburg')], { needs: ['ger.navalStaff'], when: withWest() }),
   'ger.longRange': military([6, 1], 70, [boost('attack', 8, 'air'), equipment({ planes: 25 })], { needs: ['ger.navalStaff'], when: withWest() }),
   'ger.boats': military([5, 2], 70, [as('uk', resources({ steel: -3, oil: -3 }))], { needs: ['ger.navalStaff'], when: withWest([atWar('uk')]) }),
-  'ger.airborne': military([6, 3], 70, [boost('landing', 10), units('infantry', 3, 'munich')], { needs: ['ger.longRange'], when: withWest() }),
+  'ger.airborne': military([6, 3], 70, [boost('landing', 5), units('infantry', 3, 'munich')], { needs: ['ger.longRange'], when: withWest() }),
   'ger.longTreaty': political([4, 3], 42, [resources({ oil: 3, steel: 3 }), trust('ussr', 15)], {
     when: withWest([atPeace('ussr'), chose('pact', 'sign'), not(chose('barbarossa', 'prepare'))]),
   }),
   'ger.channel': political([5, 4], 35, [units('infantry', 4, 'calais'), boost('landing', 5)], { needs: ['ger.boats'], when: withWest([atWar('uk'), holds('calais')]) }),
   'ger.convoys': military([4, 5], 70, [as('uk', boost('production', -8))], { needs: ['ger.channel'], when: withWest([atWar('uk')]) }),
   // Open to everybody, as a road not taken: with it, an invasion of Britain is possible.
-  'ger.ships': political([5, 6], 70, [ships], { needs: ['ger.west'], when: [fallen('france')], ai: '1940-07-15', aiWhen: [chose('strategy', 'west')] }),
+  'ger.ships': political([5, 6], 70, [ships], { needs: ['ger.west'], when: [fallen('france')], ai: '1941-02-01', aiWhen: [chose('strategy', 'west')] }),
   'ger.gibraltar': political([6, 5], 42, [as('spain', join('axis'))], { needs: ['ger.channel'], when: withWest([atWar('uk'), fallen('france'), trusts('spain', 20)]) }),
   'ger.desert': military([6, 6], 49, [as('italy', units('tank', 3, 'tripoli')), as('italy', boost('attack', 8, 'tank'))], {
     needs: ['ger.channel'], when: withWest([atWar('uk'), friends('italy')]),
@@ -91,10 +91,12 @@ const east = inLane('ger.eastern', {
   'ger.fuel': military([8, 3], 70, [boost('speed', 5), equipment({ tanks: 25 })], inEast([], { needs: ['ger.borderRails'] })),
   'ger.baltic': political([7, 4], 42, [invite('lithuania', 'axis', true), invite('latvia', 'axis', true), invite('estonia', 'axis', true)],
     inEast([chose('pact', 'poland'), atPeace('ussr')], { needs: ['ger.polishArmy'] })),
+  // Whoever arms against somebody for years does not take him by surprise.
+  'ger.campaign': political([8, 4], 35, [war('ussr', 20)], inEast([chose('barbarossa', 'prepare')], { needs: ['ger.fuel'], ai: '1941-05-18' })),
   'ger.finns': political([7, 5], 42, [trust('finland', 25), as('finland', equipment({ guns: 50, artillery: 10 })), invite('finland', 'axis', true)],
-    inEast([chose('pact', 'poland')], { needs: ['ger.fuel'] })),
+    inEast([chose('pact', 'poland')], { needs: ['ger.baltic'] })),
   'ger.winterGear': military([9, 5], 49, [boost('defense', 4, 'infantry'), boost('wear', -8)], inEast([], { needs: ['ger.overseas'] })),
-  'ger.dnieper': industry([8, 6], 70, [resources({ steel: 4 }), factories(2)], inEast([atWar('ussr'), holds('kiev')], { needs: ['ger.fuel'] })),
+  'ger.dnieper': industry([8, 6], 70, [resources({ steel: 4 }), factories(2)], inEast([atWar('ussr'), holds('kiev')], { needs: ['ger.campaign'] })),
   'ger.wells': industry([9, 7], 70, [resources({ oil: 6 })], inEast([atWar('ussr'), holds('krasnodar')], { needs: ['ger.dnieper'] })),
   'ger.eastPeace': political([7, 7], 28, [propose('ussr', peace('lines')), trust('uk', 5)], inEast([atWar('ussr'), holds('kiev'), holds('smolensk')], { needs: ['ger.dnieper'] })),
 });

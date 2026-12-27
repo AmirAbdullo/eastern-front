@@ -24,17 +24,19 @@ export function lineUp(world: World, units: readonly CampaignUnit[], directions:
   return { front: infantry.slice(0, room), guns: artillery.slice(0, guns) };
 }
 
+/** By campaign: several can share the table, and count their ticks from different days. */
 const learned = new WeakMap<object, ReadonlyMap<string, readonly (readonly [tick: number, skill: number])[]>>();
 
 /** How well a side's troops fight on a day, where 1 is normal. */
 export function skillOf({ tick }: Pick<CampaignState, 'tick'>, world: World, side: string): number {
-  const { skill, startDate } = world.scenario;
+  const { scenario } = world;
+  const { skill, startDate } = scenario;
   if (!skill) return 1;
-  let known = learned.get(skill);
+  let known = learned.get(scenario);
   if (!known) {
     const ticks = (date: string) => ((Date.parse(date) - Date.parse(startDate)) / 3_600_000) / world.rules.hoursPerTick;
     known = new Map(Object.entries(skill).map(([id, steps]) => [id, steps.map(([from, value]) => [ticks(from), value] as const)]));
-    learned.set(skill, known);
+    learned.set(scenario, known);
   }
   const steps = known.get(side);
   return steps?.findLast(([from]) => from <= tick)?.[1] ?? steps?.[0]?.[1] ?? 1;

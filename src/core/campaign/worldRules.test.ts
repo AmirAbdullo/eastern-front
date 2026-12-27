@@ -193,6 +193,20 @@ describe('a world of alliances', () => {
   });
 });
 
+describe('the last day', () => {
+  const winner = (fists: string[], votes: string[]) => {
+    const { w, s } = begin({ deadline: { date: '1941-01-03' }, factions: { red: 'fists', blue: 'votes' }, victory: { fists, votes } });
+    return pass(w, s, 3).state.winner;
+  };
+
+  it('goes to whoever has come closest to the goal, and only then to whoever has more factories', () => {
+    expect(winner(['redCity', 'redWood', 'blueCity'], ['middle', 'redCity', 'redWood'])).toBe('red');
+    expect(winner(['redCity', 'blueField', 'blueCity'], ['middle', 'blueField', 'redWood'])).toBe('blue');
+    // Blue has more of them.
+    expect(winner(['redCity', 'blueCity'], ['middle', 'redCity'])).toBe('blue');
+  });
+});
+
 describe('how well troops fight', () => {
   const skill = { red: [['1941-01-01', 1.2], ['1941-02-01', 0.8]] } as const;
 
@@ -200,6 +214,12 @@ describe('how well troops fight', () => {
     const { w, s } = begin({ skill });
     expect([skillOf(s, w, 'red'), skillOf({ tick: 30 * 4 }, w, 'red'), skillOf({ tick: 31 * 4 }, w, 'red')]).toEqual([1.2, 1.2, 0.8]);
     expect(skillOf(s, w, 'blue')).toBe(1);
+  });
+
+  it('counts from the first day of each campaign, also when several share the table', () => {
+    const early = begin({ skill });
+    const late = begin({ skill, startDate: '1941-02-01' });
+    expect([skillOf(early.s, early.w, 'red'), skillOf(late.s, late.w, 'red')]).toEqual([1.2, 0.8]);
   });
 
   it('counts in attack and in defense', () => {
