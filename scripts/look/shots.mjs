@@ -17,13 +17,14 @@
 //   --run 12             lets the campaign run for so many seconds before the picture: with --motion, that is how it gets night
 //   --save east          the late war on the map of the whole world (`world`, which it is without this) or of the Eastern Front
 //                        (`east`), or a save from a file. The tour takes `east`.
+//   --mode supply,air    map modes: political, terrain, supply, air or naval, one picture for each
 //   --armies             sets up armies first, so that sectors and their numbers show
 //   --name coast         what the files are called
 import { readOptions, sleep, withChrome } from './chrome.mjs';
 import { goTo } from './camera.mjs';
 import { onDay, readSave } from './save.mjs';
 
-const { plain: [url, folder], options } = readOptions({ size: '', density: '', at: '', scale: '', date: '', preset: '', set: '', motion: true, run: '', save: '', armies: true, name: '' });
+const { plain: [url, folder], options } = readOptions({ size: '', density: '', at: '', scale: '', date: '', preset: '', set: '', motion: true, run: '', save: '', armies: true, name: '', mode: '' });
 if (!url || !folder) throw new Error('node scripts/look/shots.mjs <url> <outdir> [options], see the top of the file');
 
 const list = (text) => text?.split(',') ?? [undefined];
@@ -97,7 +98,13 @@ async function places(open) {
           await page.press('#campaign .pause');
           await sleep(wait);
         }
-        await page.shot(folder, name);
+        for (const mode of list(options.mode)) {
+          if (mode) {
+            await page.press(`#campaign [data-mode=${mode}]`);
+            await page.rest(options.motion ? 1000 : undefined);
+          }
+          await page.shot(folder, mode ? `${name}-${mode}` : name);
+        }
         const isThere = off < 2 && (!scale || Math.abs(real / Number(scale) - 1) < 0.01);
         console.log(name, `scale ${real.toFixed(3)}`, isThere ? '' : `as close as the game goes, ${off} pixels off`);
       }

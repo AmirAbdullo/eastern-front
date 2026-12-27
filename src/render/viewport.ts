@@ -28,6 +28,8 @@ export interface Viewport {
   release(): void;
   /** Glides until a point is in the middle of the view, or at another spot of it. */
   center(on: Point, at?: Point): void;
+  /** Has a point in the middle at once, for whoever drags the view over another map. */
+  jump(to: Point): void;
   /** Shows the whole map, or a close view around a point when that is what shows already. */
   overview(on: Point): void;
   /** Starts over with the opening view, because there is another map on the canvas. */
@@ -316,6 +318,13 @@ export function createViewport(
     center(on, at = { x: size.width / 2, y: size.height / 2 }) {
       if (size.width === 0) return;
       fly(holdAt(on, at, way?.goal ?? camera.scale, boundsNow(), size));
+    },
+    jump(to) {
+      if (size.width === 0) return;
+      const { scale } = way?.end ?? camera;
+      stop();
+      camera = centerOn(to, scale, boundsNow(), size);
+      redraw();
     },
     overview(on) {
       if (size.width === 0) return;

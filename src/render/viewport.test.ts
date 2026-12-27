@@ -165,6 +165,21 @@ describe('the camera over a map', () => {
     expect(viewport.toScreen(place).x).toBeCloseTo(1280);
   });
 
+  it('jumps to a point at once, as close as it was, and stays there', () => {
+    const viewport = open();
+    viewport.center({ x: 3000, y: 2000 });
+    play(viewport, 60);
+    const { scale } = viewport.camera;
+    viewport.center({ x: 9000, y: 3500 });
+    viewport.jump({ x: 5000, y: 3000 });
+    for (const _ of [0, 1]) {
+      const middle = viewport.toMap({ x: 1280, y: 720 });
+      expect([middle.x, middle.y].map(Math.round)).toEqual([5000, 3000]);
+      expect(viewport.camera.scale).toBeCloseTo(scale);
+      play(viewport, 60);
+    }
+  });
+
   it('becomes flat at once when the settings say so, and shows the same place', () => {
     area = { ...bounds, globe };
     const viewport = open();
