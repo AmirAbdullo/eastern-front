@@ -89,6 +89,10 @@ uniform float uRelief;
 uniform vec4 uReady;
 uniform float uLayers;
 uniform vec4 uStripes;
+/** What a map mode says: a color in OKLab and how much of it counts, for each province, and in the second row what it was before. */
+uniform sampler2D uLenses;
+/** 1 while there is one, and how far it has come up. */
+uniform vec2 uLens;
 /** How much of the wood stands there as trees. The crowns in the ground below make way for them. */
 uniform float uTrees;
 /** 1 for the land below all provinces and countries, which only shows where none of them reaches: at some coasts. */
@@ -131,6 +135,10 @@ vec3 noPink(vec3 lab) {
   float excess = max(strong - 0.028 + 0.016 * smoothstep(0.6, 0.78, lab.x) - 1.35 * max(0.575 - lab.x, 0.0), 0.0) * red;
   float cut = 0.85 * excess / strong;
   return vec3(lab.x - excess, lab.y * (1.0 - cut), lab.z * (1.0 - cut * (lab.z > 0.0 ? 0.4 : 1.0)));
+}
+/** The color of a map mode over the land. The land below only makes it a little lighter or darker, so that woods and fields still show. */
+vec3 lensed(vec3 lab, vec3 soil, vec4 lens) {
+  return mix(lab, vec3(lens.x + 0.3 * clamp(soil.x - 0.6, -0.25, 0.12), lens.yz + 0.12 * soil.yz), lens.a);
 }
 void main() {
   if (uUnder > 0.5 && isCovered()) { color = ground(vec3(0.05, 0.06, 0.04), 1.0); return; }
@@ -372,7 +380,7 @@ void main() {
 
   /* ---------- Whose it is ---------- */
 
-  vec3 lab = toOklab(base);
+  vec3 lab = toOklab(base), soil = lab;
   vec4 region = texelFetch(uRegions, ivec2(vValue, 0), 0);
   vec4 country = texelFetch(uCountries, ivec2(int(region.r * 255.0 + 0.5), 0), 0);
   vec2 there = (vAt - uFieldArea.xy) / uFieldArea.zw;
@@ -458,6 +466,10 @@ void main() {
     float lies = max(stripe.x, stripe.y * (1.0 - smoothstep(0.35, 0.95, fract(zoom)))) * region.a * (1.0 - ${f(occupied.clear)} * border);
     lab.x = mix(lab.x - uStripes.w * lies, theirs.x, 0.45 * lies * white);
     lab.yz = mix(lab.yz, own * 0.5 + theirs.yz * max(uTint.x, 0.6), lies * uStripes.z);
+  }
+  if (uLens.x > 0.0) {
+    ivec2 at = ivec2(vValue, 0);
+    lab = mix(lensed(lab, soil, texelFetch(uLenses, at + ivec2(0, 1), 0)), lensed(lab, soil, texelFetch(uLenses, at, 0)), uLens.y);
   }
   // The grain of the land goes on top of the colors of countries, so it is as crisp along a border as inside.
   base = max(fromOklab(noPink(lab)), vec3(0.0)) * mix(1.0, tone, close);

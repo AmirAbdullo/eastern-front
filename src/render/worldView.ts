@@ -1,5 +1,7 @@
 import { provinceFacts } from '../../data/map/provinces';
 import { groundLook, sideLook, terrainLook } from '../../data/look';
+import { laneLook, laneRim } from '../../data/lensLook';
+import { laneKind, lensFor, type Lens } from './lens';
 import type { MapMode } from './mapMode';
 import type { CampaignState, CampaignUnit, World } from '../core/campaign/types';
 import { areEnemies } from '../core/campaign/world';
@@ -90,13 +92,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
   ctx.rect(0, 0, shapes.width, shapes.height);
   ctx.clip();
   const bounds = { x: 0, y: 0, width: shapes.width, height: shapes.height };
+  const lens = lensFor(scene);
   land.draw(ctx, scene, pixelRatio, bounds, [shapes, scene.world, far], (layer, pixels, area) => {
     drawGround(layer, shapes, area, pixels, far);
     drawOutside(layer, shapes, area, camera.scale);
   });
-  politics.draw(ctx, scene, pixelRatio, bounds, [shapes, state.holders, state.homes, state.wars, state.groups, scene.player, far], (layer, _, area) => {
+  politics.draw(ctx, scene, pixelRatio, bounds, [shapes, state.holders, state.homes, state.wars, state.groups, scene.player, far, lens], (layer, _, area) => {
     const provinces = provincesIn(shapes, area);
-    drawOwners(layer, state, provinces, camera.scale);
+    drawOwners(layer, state, provinces, camera.scale, lens);
     drawSectors(layer, state, shapes, scene.player);
     drawFrontLine(layer, state, provinces, camera.scale);
   });
@@ -112,7 +115,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, scene: WorldScene, pixe
       ctx.stroke();
     }
   }
-  water.draw(ctx, scene, pixelRatio, bounds, [shapes, far], (layer, pixels, area) => drawWater(layer, scene, pixels, area));
+  const lanes = lens?.mode === 'naval' ? lens : null;
+  water.draw(ctx, scene, pixelRatio, bounds, [shapes, far, lanes], (layer, pixels, area) => drawWater(layer, scene, pixels, area, lanes));
   ctx.restore();
 
   // Seen from far away, lines and arrows would be too thin.
@@ -249,18 +253,20 @@ function stripeOf(color: string): HTMLCanvasElement {
   return tile;
 }
 
-/** Every side's land in its color, over the ground, with stripes where it belongs to another country. */
+/** Every side's land in its color, over the ground, with stripes where it belongs to another country. Or what another map mode says. */
 function drawOwners(
-  ctx: CanvasRenderingContext2D, { holders, homes }: CampaignState, provinces: readonly (readonly [string, ProvinceShape])[], scale: number,
+  ctx: CanvasRenderingContext2D, { holders, homes }: CampaignState, provinces: readonly (readonly [string, ProvinceShape])[], scale: number, lens: Lens | null,
 ): void {
   const far = isFar({ scale });
   const strength = far ? 0.85 : 0.45;
   for (const [id, { outline, region }] of provinces) {
     ctx.beginPath();
     traceRings(ctx, outline);
-    ctx.globalAlpha = strength;
-    ctx.fillStyle = sideLook[holders[id]!]!.land;
+    const paint = lens?.paints.get(id);
+    ctx.globalAlpha = paint ? paint.share * (far ? 0.95 : 0.8) : strength;
+    ctx.fillStyle = paint?.color ?? sideLook[holders[id]!]!.land;
     ctx.fill();
+    if (paint) continue;
     const home = homes[region]!;
     if (home === holders[id]) continue;
     const pattern = ctx.createPattern(stripeOf(sideLook[home]!.color), 'repeat')!;
@@ -357,7 +363,7 @@ function drawRivers(ctx: CanvasRenderingContext2D, { rivers }: WorldShapes, area
 }
 
 /** The seas go over the land. */
-function drawWater(ctx: CanvasRenderingContext2D, { shapes, world, camera }: WorldScene, pixels: number, area: Rect): void {
+function drawWater(ctx: CanvasRenderingContext2D, { shapes, world, camera }: WorldScene, pixels: number, area: Rect, lens: Lens | null): void {
   const { width, height, layers, provinces } = shapes;
   drawRivers(ctx, shapes, area, camera.scale, isFar(camera));
   // The coast line next: the water covers its wet half.
@@ -375,21 +381,36 @@ function drawWater(ctx: CanvasRenderingContext2D, { shapes, world, camera }: Wor
   sea.globalCompositeOperation = 'source-atop';
   drawShallows(sea, shapes, pixels, area);
   // Sea lanes are only drawn on the water, from one province's middle to the other's.
-  sea.beginPath();
-  for (const [id, { sea: lanes = [] }] of Object.entries(world.scenario.provinces)) {
-    for (const to of lanes) {
-      const [a, b] = [provinces.get(id)!.center, provinces.get(to)!.center];
-      // One that leaves the map is drawn from both ends.
-      const seen = seenFrom(shapes, a, b);
-      if (id < to || seen !== b) trace(sea, [a, seen]);
+  for (const kind of lens ? (['others', 'enemy', 'own'] as const) : [null]) {
+    sea.beginPath();
+    for (const [id, { sea: lanes = [] }] of Object.entries(world.scenario.provinces)) {
+      for (const to of lanes) {
+        if (lens && laneKind(lens, id, to) !== kind) continue;
+        const [a, b] = [provinces.get(id)!.center, provinces.get(to)!.center];
+        // One that leaves the map is drawn from both ends.
+        const seen = seenFrom(shapes, a, b);
+        if (id < to || seen !== b) trace(sea, [a, seen]);
+      }
     }
+    if (kind) {
+      const wide = Math.max(3, 1.6 / camera.scale);
+      sea.strokeStyle = laneRim;
+      sea.lineWidth = wide * 2.2;
+      sea.stroke();
+      sea.setLineDash([wide * 4, wide * 2.5]);
+      sea.strokeStyle = laneLook[kind];
+      sea.lineWidth = wide;
+      sea.stroke();
+      sea.setLineDash([]);
+      continue;
+    }
+    sea.setLineDash([3, 11]);
+    sea.strokeStyle = SEA_LANE;
+    sea.lineWidth = camera.scale < 0.3 ? 2.5 : 4;
+    // From far away the lanes would only be a haze.
+    if (isFar(camera)) sea.globalAlpha = 0.35;
+    sea.stroke();
   }
-  sea.setLineDash([3, 11]);
-  sea.strokeStyle = SEA_LANE;
-  sea.lineWidth = camera.scale < 0.3 ? 2.5 : 4;
-  // From far away the lanes would only be a haze.
-  if (isFar(camera)) sea.globalAlpha = 0.35;
-  sea.stroke();
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(sea.canvas, 0, 0);
