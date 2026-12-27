@@ -1,6 +1,6 @@
 import type { FocusTree } from '../../src/core/campaign/types';
 import {
-  atPeace, atWar, boost, enterWars, equipment, factories, from, industry, join, military, political, resources, send, units,
+  any, atPeace, atWar, boost, chose, enterWars, equipment, factories, from, industry, join, military, not, political, resources, send, units,
 } from './effects';
 
 export const usa: FocusTree = {
@@ -19,7 +19,10 @@ export const usa: FocusTree = {
   'usa.rubber': industry([4, 2], 70, [resources({ rubber: 8 })], { needs: ['usa.dams'] }),
   'usa.airfields': military([6, 1], 70, [boost('attack', 10, 'air'), equipment({ planes: 40 })], { needs: ['usa.army'] }),
   'usa.tanks': military([5, 1], 70, [boost('production', 5), equipment({ tanks: 40 })], { needs: ['usa.army'] }),
-  'usa.allies': political([0, 3], 21, [join('allies')], { needs: ['usa.neutrality'], when: [atWar()], ai: '1941-12-01' }),
+  'usa.allies': political([0, 3], 21, [join('allies')], {
+    needs: ['usa.neutrality'], when: [atWar()], ai: '1941-12-01',
+    aiWhen: [not(chose('america', 'silent', 'germany')), any(atWar('germany'), from('1941-12-20'))],
+  }),
   'usa.intervene': political([2, 3], 70, [enterWars('uk'), join('allies')], {
     needs: ['usa.lendLease'], when: [atPeace(), from('1941-06-01')], ai: '1942-06-01',
   }),

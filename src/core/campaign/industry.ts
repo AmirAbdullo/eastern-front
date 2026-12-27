@@ -144,7 +144,7 @@ export function needsOf({ rules }: World, unitType: string): Amounts {
 }
 
 /** Equipment that wears out in a month. */
-export function wearOf(state: Pick<CampaignState, 'units' | 'focus'>, world: World, side: string): Amounts {
+export function wearOf(state: Pick<CampaignState, 'units' | 'focus' | 'lasting'>, world: World, side: string): Amounts {
   const sum: Record<string, number> = {};
   const share = world.rules.industry.wear * boost(state, world, side, 'wear');
   for (const unit of state.units) {
@@ -267,7 +267,7 @@ export function workADay(
     if (Object.keys(planned).some((kind) => planned[kind]! > (earlier[kind] ?? 0))) events.push({ type: 'aid', side });
 
     // What is worn out is replaced. Where nothing is left to replace it with, units melt away.
-    const wear = wearOf({ units, focus: draft.focus }, world, side);
+    const wear = wearOf({ units, focus: draft.focus, lasting: draft.lasting }, world, side);
     const lack: Record<string, number> = {};
     for (const kind in wear) {
       const used = wear[kind]! / DAYS;

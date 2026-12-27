@@ -41,7 +41,7 @@ export function frontProvinces(state: CampaignState, world: World, side: string)
 }
 
 export function isFront(
-  state: Pick<CampaignState, 'holders' | 'factions' | 'wars' | 'focus'>, world: World, side: string, id: string,
+  state: Pick<CampaignState, 'holders' | 'factions' | 'wars' | 'focus' | 'lasting'>, world: World, side: string, id: string,
 ): boolean {
   return areFriends(state, side, state.holders[id]!) && neighborsOf(world, id).some((other) => {
     const owner = state.holders[other]!;
@@ -51,7 +51,7 @@ export function isFront(
 
 /** Whether an army can look after a province: it is at the front, or on the border of a country that stands aside. */
 export function canGuard(
-  state: Pick<CampaignState, 'holders' | 'factions' | 'wars' | 'focus'>, world: World, side: string, id: string,
+  state: Pick<CampaignState, 'holders' | 'factions' | 'wars' | 'focus' | 'lasting'>, world: World, side: string, id: string,
 ): boolean {
   if (isFront(state, world, side, id)) return true;
   const { neighbors, sea = [] } = world.scenario.provinces[id]!;

@@ -1,10 +1,11 @@
 import { hexKey, inGrid, toOffset, type Hex } from '../hex';
 import type { BattleState, Waiting, Wing } from '../types';
 import { isDeal, offerId } from './deals';
+import { consequenceOf, decisionsOf, LASTING, lastingEffect, pastStory } from './story';
 import { treeOf } from './focus';
 import { factoriesOf, lineIds } from './industry';
 import { FULL_ORG, type ArmyGroup, type CampaignState, type HexBattle, type World } from './types';
-import { armyIn, areEnemies, isWing, ticksPerDay } from './world';
+import { armyIn, areEnemies, dayOf, isWing, ticksPerDay } from './world';
 
 /** Everything needed to go on with a campaign. */
 export interface SavedCampaign {
@@ -45,9 +46,10 @@ export function readSave(text: string, worlds: readonly World[]): SavedCampaign 
     need(save.game === GAME, 'game');
     if (whole(save.schema, 1, SCHEMA - 1)) throw new BadSaveError('old map', true);
     need(save.schema === SCHEMA, 'version');
-    const campaign = upToDate(save.campaign as CampaignState);
-    const world = worlds.find(({ scenario }) => scenario.id === campaign.scenarioId);
+    const saved = save.campaign as CampaignState;
+    const world = worlds.find(({ scenario }) => scenario.id === saved.scenarioId);
     need(world !== undefined, 'scenario');
+    const campaign = upToDate(saved, world);
     checkCampaign(campaign, world);
     need(world.scenario.sides.includes(save.player as string), 'player');
     return { player: save.player as string, campaign };
@@ -59,11 +61,14 @@ export function readSave(text: string, worlds: readonly World[]): SavedCampaign 
 }
 
 /** What came later than the first saves of this version. */
-const EMPTY = { pockets: [], prisoners: {}, offers: [], asked: {}, truces: {} };
+const EMPTY = { paths: {}, lasting: {}, trust: {}, aims: {}, pockets: [], prisoners: {}, offers: [], asked: {}, truces: {} };
 
 /** Fills in what a save from before a new rule does not have yet. Everything else is checked as it is. */
-function upToDate(saved: CampaignState): CampaignState {
-  const state: CampaignState = { ...EMPTY, ...saved };
+function upToDate(saved: CampaignState, world: World): CampaignState {
+  // What had been decided by then went as in history.
+  const today = dayOf(world, saved.tick);
+  const story = () => pastStory({ ...world, scenario: { ...world.scenario, startDate: today } });
+  const state: CampaignState = { ...EMPTY, ...saved, story: saved.story ?? story() };
   const { hexBattle } = state;
   if (!hexBattle || (hexBattle.state.schema as number) !== 2) return state;
   const { state: old } = hexBattle;
@@ -105,6 +110,8 @@ const has = (table: object, key: unknown): boolean =>
 const isTable = (value: unknown): value is object =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const isDay = (value: unknown): boolean => /^\d{4}-\d\d-\d\d$/.test(String(value));
+
 const unique = (values: readonly unknown[]): boolean => new Set(values).size === values.length;
 
 function checkCampaign(state: CampaignState, world: World): void {
@@ -128,13 +135,25 @@ function checkCampaign(state: CampaignState, world: World): void {
   need(isTable(state.factions) && Object.entries(state.factions).every(([side, name]) => isSide(side) && typeof name === 'string'), 'factions');
   need(regions.every((id) => isSide(state.homes[id])), 'homes');
   need(list(state.fallen) && state.fallen.every(isSide), 'fallen countries');
-  need(isTable(state.caught) && Object.entries(state.caught).every(([side, day]) => isSide(side) && /^\d{4}-\d\d-\d\d$/.test(String(day))), 'surprised sides');
+  need(isTable(state.caught) && Object.entries(state.caught).every(([side, day]) => isSide(side) && isDay(day)), 'surprised sides');
   need(list(state.guarantees) && state.guarantees.every((pair) => pair.split('|').length === 2 && pair.split('|').every(isSide)), 'guarantees');
   need(scenario.sides.every((side) => {
     const { done, current, days } = state.focus[side]!;
     const tree = treeOf(world, side);
     return list(done) && done.every((id) => has(tree, id)) && (current === null || has(tree, current)) && whole(days, 0, 9999);
   }), 'focuses');
+  need(isTable(state.story) && Object.entries(state.story).every(([side, { taken, open, pending, came }]) => {
+    const defs = decisionsOf(world, side);
+    const isOption = (id: string, option: unknown) => has(defs, id) && has(defs[id]!.options, option);
+    return isSide(side) && Object.entries(taken).every(([id, option]) => isOption(id, option)) &&
+      open.every(({ id, until }) => has(defs, id) && !has(taken, id) && whole(until, 0)) &&
+      [...pending, ...came].every(({ decision, option, index, on }) => isOption(decision, option) && consequenceOf(world, side, { decision, option, index }) !== null && isDay(on));
+  }), 'decisions');
+  need(isTable(state.paths) && Object.entries(state.paths).every(([side, path]) =>
+    isSide(side) && has(rules.paths[scenario.focuses?.[side]?.tree ?? ''] ?? {}, path)), 'paths');
+  need(isTable(state.lasting) && Object.entries(state.lasting).every(([side, keys]) =>
+    isSide(side) && list(keys) && keys.every((key) => typeof key === 'string' && LASTING.has(lastingEffect(world, key)?.type ?? 'war'))), 'effects');
+  need(isTable(state.aims) && Object.values(state.aims).every((cities) => list(cities) && cities.length > 0 && cities.every(isRegion)), 'aims');
   need(list(state.wars) && state.wars.every((pair) => {
     const [a, b, ...rest] = pair.split('|');
     return isSide(a) && isSide(b) && a! < b! && rest.length === 0;
@@ -189,6 +208,7 @@ function checkCampaign(state: CampaignState, world: World): void {
     const [a, b, ...rest] = key.split('|');
     return isSide(a) && isSide(b) && a !== b && rest.length === 0;
   };
+  need(isTable(state.trust) && Object.entries(state.trust).every(([key, value]) => isPair(key) && between(value, -100, 100)), 'trust');
   need(isTable(state.prisoners) && Object.entries(state.prisoners).every(([key, men]) => isPair(key) && between(men, 0, 1e6)), 'prisoners');
   need(list(state.pockets) && state.pockets.every(({ side, provinces: cut, unitIds, since }) =>
     isSide(side) && cut.length > 0 && cut.every(isProvince) && unitIds.length > 0 && unitIds.every((id) => typeof id === 'string') && whole(since, 0)), 'pockets');

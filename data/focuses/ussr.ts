@@ -1,6 +1,6 @@
 import type { FocusTree } from '../../src/core/campaign/types';
 import {
-  annex, atWar, boost, equipment, factories, industry, invite, military, political, resources, take, units,
+  annex, atWar, boost, chose, equipment, factories, from, industry, invite, military, not, political, resources, take, units,
 } from './effects';
 
 export const ussr: FocusTree = {
@@ -8,9 +8,12 @@ export const ussr: FocusTree = {
   'sov.farEast': political([0, 0], 35, [units('infantry', 6, 'vladivostok')]),
   'sov.officers': military([6, 0], 70, [boost('organization', 10)]),
   'sov.mongolia': political([1, 0], 35, [invite('mongolia', 'comintern')]),
-  'sov.berlin': political([0, 1], 35, [resources({ rubber: 3 })], { needs: ['sov.farEast'], ai: '1939-07-20' }),
+  'sov.berlin': political([0, 1], 35, [resources({ rubber: 3 })], {
+    needs: ['sov.farEast'], when: [not(chose('pact', 'none', 'germany')), not(chose('pact', 'poland', 'germany'))], ai: '1939-07-20',
+  }),
   'sov.poland': political([0, 2], 14, [take(['poland', 'germany'], 'vilnius', 'bialystok', 'pinsk', 'lvov')], {
-    needs: ['sov.berlin'], when: [{ type: 'date', from: '1939-09-01' }], ai: '1939-09-03',
+    
+    needs: ['sov.berlin'], when: [from('1939-09-01'), not(chose('pact', 'none', 'germany')), not(chose('pact', 'poland', 'germany'))], ai: '1939-09-03', aiWhen: [atWar('poland', 'germany')],
   }),
   'sov.karelia': political([1, 2], 70, [take(['finland'], 'viipuri')], { needs: ['sov.berlin'], ai: '1940-01-02' }),
   'sov.baltics': political([0, 3], 35, [annex('estonia'), annex('latvia'), annex('lithuania')], { needs: ['sov.poland'], ai: '1940-05-12' }),

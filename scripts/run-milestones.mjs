@@ -29,7 +29,8 @@ if (process.send) {
   module.milestones.forEach(([name, real], i) => {
     if (courses.some(({ dates }) => dates[i])) row(name, real, courses.map(({ dates }) => dates[i]));
   });
-  row('Won by', '', courses.map(({ winner }) => winner));
+  for (const side of new Set(courses.flatMap(({ paths }) => Object.keys(paths)))) row(`${side} takes`, '', courses.map(({ paths }) => paths[side]?.slice(0, 7)));
+  row('Won by', '', courses.map(({ winner }) => winner?.slice(0, 7)));
   row('Ends', '1945-08', courses.map(({ end }) => end));
   for (const city of Object.keys(courses[0].holders)) row(`${city} held by`, '', courses.map(({ holders }) => holders[city].slice(0, 7)));
   for (const side of Object.keys(courses[0].factories)) row(`${side} factories`, '', courses.map(({ factories }) => String(factories[side])));

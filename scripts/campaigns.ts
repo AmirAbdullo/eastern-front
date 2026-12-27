@@ -24,13 +24,15 @@ export function worldOf(id: string): World {
 export function playCampaign(
   world: World,
   seed: number,
-  { idle = [], days = 1500, watch }: {
+  { idle = [], days = 1500, watch, paths = {} }: {
     idle?: readonly string[];
     days?: number;
     watch?: (state: CampaignState, events: readonly CampaignEvent[]) => void;
+    /** Ways that countries take through their decisions, other than that of history. */
+    paths?: Readonly<Record<string, string>>;
   } = {},
 ): { state: CampaignState; slowest: number } {
-  let state = createCampaign(world, seed);
+  let state: CampaignState = { ...createCampaign(world, seed), paths };
   let slowest = 0;
   const last = days * ticksPerDay(world);
   while (!state.winner && state.tick < last) {

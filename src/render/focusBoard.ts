@@ -1,4 +1,5 @@
 import { daysLeft, focusStatus, isMet, treeOf, type FocusStatus } from '../core/campaign/focus';
+import { decisionsOf } from '../core/campaign/story';
 import type { CampaignState, World } from '../core/campaign/types';
 import { t } from '../text';
 import { conditionText, effectsText } from './focusText';
@@ -7,6 +8,7 @@ import { icon, setIcon, type IconName } from './icons';
 import { element, flaggedLine, part, setLabel } from './parts';
 
 export interface FocusActions {
+  showDecisions(): void;
   pick(focus: string | null): void;
   setStaff(on: boolean): void;
 }
@@ -38,6 +40,11 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
   const roads: { readonly path: SVGPathElement; readonly from: string }[] = [];
   part(dialog, 'close').addEventListener('click', () => dialog.close());
   closeFromOutside(dialog);
+  const decisions = part(dialog, 'show-decisions');
+  decisions.addEventListener('click', () => {
+    dialog.close();
+    actions.showDecisions();
+  });
   staff.addEventListener('click', () => actions.setStaff(staff.getAttribute('aria-checked') !== 'true'));
   start.addEventListener('click', () => {
     if (start.getAttribute('aria-disabled') === 'true' || !latest || looking === null) return;
@@ -113,6 +120,7 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
       : t('focus.now', { focus: t(`focus.${current}`), days: Math.max(Math.ceil(left), 1) });
     if (summary.textContent !== said) summary.textContent = said;
     summary.classList.toggle('short', current === null);
+    decisions.hidden = Object.keys(decisionsOf(world, player)).length === 0;
     const does = state.industry[player]!.staff.focuses;
     staff.setAttribute('aria-checked', String(does));
     part(staff, 'state').textContent = t(does ? 'menu.on' : 'menu.off');
@@ -131,13 +139,13 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
     const def = tree[looking]!;
     const status = focusStatus(state, world, player, looking);
     const lines = [element('h3', '', t(`focus.${looking}`)), flaggedLine('p', 'effects', effectsText(def), 15)];
-    const open = (def.needs ?? []).filter((id) => !['done', 'pointless'].includes(focusStatus(state, world, player, id)));
+    const open = (def.needs ?? []).filter((id) => !['done', 'pointless', 'ruledOut'].includes(focusStatus(state, world, player, id)));
     const unmet = (def.when ?? []).filter((condition) => !isMet(state, world, player, condition));
     const names = (ids: readonly string[]) => new Intl.ListFormat('en-GB').format(ids.map((id) => t(`focus.${id}`)));
-    if (status !== 'done' && status !== 'pointless') {
+    if (status !== 'done' && status !== 'pointless' && status !== 'ruledOut') {
       const conditions = [
         ...(open.length > 0 ? [t('focus.needs', { focuses: names(open) })] : []),
-        ...unmet.map((condition) => t('focus.when', { condition: conditionText(condition) })),
+        ...unmet.map((condition) => t('focus.when', { condition: conditionText(condition, player) })),
         ...(def.excludes ? [t('focus.excludes', { focuses: names(def.excludes) })] : []),
       ];
       if (conditions.length > 0) lines.push(flaggedLine('p', 'conditions', conditions.join(' ')));

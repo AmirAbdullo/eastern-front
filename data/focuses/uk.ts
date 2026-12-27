@@ -1,6 +1,6 @@
 import type { FocusTree } from '../../src/core/campaign/types';
 import {
-  atWar, boost, equipment, factories, fallen, guarantee, industry, invite, military, political, resources, units,
+  atWar, boost, chose, equipment, factories, fallen, guarantee, industry, invite, military, not, political, resources, units,
 } from './effects';
 
 export const uk: FocusTree = {
@@ -9,7 +9,9 @@ export const uk: FocusTree = {
   'eng.army': military([5, 0], 70, [units('infantry', 6), boost('training', 15)]),
   'eng.empire': political([2, 1], 70, [resources({ rubber: 3, oil: 3 })], { needs: ['eng.rearm'] }),
   'eng.france': political([0, 1], 35, [invite('france', 'allies')], { needs: ['eng.rearm'], ai: '1938-10-15' }),
-  'eng.poland': political([0, 2], 21, [guarantee('poland')], { needs: ['eng.france'], ai: '1939-03-16' }),
+  'eng.poland': political([0, 2], 21, [guarantee('poland')], { 
+    needs: ['eng.france'], when: [not(chose('munich', 'settle', 'germany')), not(chose('prague', 'keep', 'germany'))], ai: '1939-03-16',
+  }),
   'eng.lowCountries': political([1, 2], 21, [guarantee('belgium'), guarantee('netherlands'), guarantee('norway'), guarantee('denmark')], {
     needs: ['eng.france'], ai: '1939-04-20',
   }),

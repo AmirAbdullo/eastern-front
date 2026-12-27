@@ -7,6 +7,7 @@ import { factoriesOf, needsOf, trimLines, workADay } from './industry';
 import { backHome, capitulate, handTo, mustGiveUp, settleEstates } from './politics';
 import { burdenOf, captorAt, sendHome, watchPockets, withMore } from './prisoners';
 import { canEnter, daysTo } from './route';
+import { storyADay } from './story';
 import {
   FULL_ORG, type CampaignEvent, type CampaignResult, type CampaignState, type CampaignUnit, type ProvinceBattle,
   type World,
@@ -46,7 +47,7 @@ export function advance(state: CampaignState, world: World): CampaignResult {
 
 /** What countries do to each other once a day: focuses take effect, and those who have lost too much give up. */
 function dealWithEachOther(draft: CampaignState, world: World, events: CampaignEvent[]): CampaignState {
-  let next = focusADay(draft, world, events);
+  let next = focusADay(storyADay(draft, world, events), world, events);
   if (next.holders !== draft.holders) next = refit(next, world);
   if (world.scenario.surrender) {
     next = backHome(next, world);

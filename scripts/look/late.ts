@@ -50,6 +50,21 @@ export function withPocket(): string {
   throw new Error('No such pocket');
 }
 
+/** Germany in 1938, right after a decision has come up, with some made before it that left the path of history. */
+export function withDecision(): string {
+  const world = worldOf('world1936');
+  let state = { ...createCampaign(world, 4), paths: { germany: 'west' } };
+  const isDue = () => state.story.germany!.open.some(({ id }) => id === 'munich');
+  while (state.tick < 4400 && !isDue()) {
+    state = playTick(state, world, strategicWeights).state as typeof state;
+    if (state.story.germany!.open.some(({ id }) => id === 'plan')) {
+      state = applyOrder(state, world, 'germany', { type: 'decide', decision: 'plan', option: 'warEconomy' }).state as typeof state;
+    }
+  }
+  if (!isDue()) throw new Error('No such decision');
+  return writeSave({ player: 'germany', campaign: state });
+}
+
 /**
  * A big battle on the hex map in its third turn, in the hands of the attacker: with trenches, a reserve that waits, wings, and
  * somebody who is cut off. The computer has played both sides so far.

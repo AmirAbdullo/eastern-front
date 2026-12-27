@@ -6,7 +6,12 @@ import { named } from './named';
 const list = (items: readonly string[]): string => new Intl.ListFormat('en-GB').format(items);
 
 const amounts = (prefix: string, table: Readonly<Record<string, number>>): string =>
-  list(Object.keys(table).map((id) => `${table[id]} ${t(`${prefix}.${id}`).toLowerCase()}`));
+  list(Object.keys(table).map((id) => `${minus(table[id]!)} ${t(`${prefix}.${id}`).toLowerCase()}`));
+
+const minus = (count: number): string => String(count).replace('-', '−');
+
+/** The countries whose decisions other countries ask for have a tree of their own name. */
+const decisionOf = (side: string, ...parts: string[]): string => t(['decision', side, ...parts].join('.'));
 
 /** What an effect does, in a few words. The countries in it can show with their flags. */
 export function effectText(effect: FocusEffect): string {
@@ -22,7 +27,11 @@ export function effectText(effect: FocusEffect): string {
     case 'resources':
       return t('effect.resources', { amounts: amounts('resource', effect.amounts) });
     case 'equipment':
-      return t('effect.equipment', { amounts: amounts('line', effect.amounts) });
+{
+      const signs = [1, -1].map((sign) => Object.fromEntries(Object.entries(effect.amounts).flatMap(([id, count]) => (count * sign > 0 ? [[id, count * sign]] : []))));
+      const [more, less] = [amounts('line', signs[0]!), amounts('line', signs[1]!)];
+      return [...(more ? [t('effect.equipment', { amounts: more })] : []), ...(less ? [t('effect.equipmentLost', { amounts: less })] : [])].join('. ');
+    }
     case 'units':
       return t('effect.units', { count: effect.count, type: t(`unit.${effect.unitType}`).toLowerCase() });
     case 'send':
@@ -44,16 +53,42 @@ export function effectText(effect: FocusEffect): string {
       return t('effect.enterWars', { side: named(effect.with) });
     case 'ships':
       return t('effect.ships');
+    case 'trust':
+      return t('effect.trust', { side: named(effect.side), by: `${effect.by > 0 ? '+' : '−'}${Math.abs(effect.by)}` });
+    case 'aim':
+      return t('effect.aim', { regions: list(effect.cities.map((id) => t(`region.${id}`))) });
+    case 'finish':
+      return t('effect.finish', { focus: t(`focus.${effect.focus}`) });
+    case 'as':
+      return t('effect.as', { side: named(effect.side), effect: effectText(effect.effect) });
     case 'guarantee':
       return t('effect.guarantee', { side: named(effect.side) });
   }
 }
 
-export function conditionText(condition: FocusCondition): string {
+/** What has to be so for `own`, a side. */
+export function conditionText(condition: FocusCondition, own: string): string {
   switch (condition.type) {
+    case 'chose': {
+      const { side = own, decision, option } = condition;
+      return t('when.chose', { decision: decisionOf(side, decision), option: decisionOf(side, decision, option) });
+    }
+    case 'trust':
+      return t('when.trust', { side: named(condition.side), least: minus(condition.atLeast) });
+    case 'friends':
+      return t('when.friends', { side: named(condition.side) });
+    case 'not': {
+      const { of } = condition;
+      if (of.type !== 'chose') return t('when.not', { condition: conditionText(of, own) });
+      const { side = own, decision, option } = of;
+      return t('when.notChose', { decision: decisionOf(side, decision), option: decisionOf(side, decision, option) });
+    }
+    case 'any':
+      return new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(condition.of.map((one) => conditionText(one, own)));
     case 'date':
       return t('when.date', { date: longDate(condition.from) });
     case 'atWar':
+      if (condition.who) return t('when.atWarOther', { who: named(condition.who), side: condition.on ? named(condition.on) : '' });
       return condition.on ? t('when.atWarWith', { side: named(condition.on) }) : t('when.atWar');
     case 'atPeace':
       return condition.on ? t('when.atPeaceWith', { side: named(condition.on) }) : t('when.atPeace');

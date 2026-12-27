@@ -1,6 +1,6 @@
 import type { FocusTree } from '../../src/core/campaign/types';
 import {
-  atWar, boost, equipment, factories, fallen, guarantee, industry, join, military, political, resources, units,
+  atWar, boost, chose, equipment, factories, fallen, guarantee, industry, join, military, not, political, resources, units,
 } from './effects';
 
 export const france: FocusTree = {
@@ -9,7 +9,9 @@ export const france: FocusTree = {
   'fra.fortifications': military([5, 0], 70, [boost('defense', 8, 'infantry')]),
   'fra.littleEntente': political([0, 1], 35, [guarantee('czechoslovakia'), guarantee('romania'), guarantee('yugoslavia')], { needs: ['fra.reforms'], ai: 'never' }),
   'fra.britain': political([1, 1], 35, [join('allies')], { needs: ['fra.reforms'], ai: '1939-02-01' }),
-  'fra.poland': political([1, 2], 21, [guarantee('poland')], { needs: ['fra.britain'], ai: '1939-04-01' }),
+  'fra.poland': political([1, 2], 21, [guarantee('poland')], {
+    needs: ['fra.britain'], when: [not(chose('munich', 'settle', 'germany')), not(chose('prague', 'keep', 'germany'))], ai: '1939-04-01',
+  }),
   'fra.colonies': political([2, 1], 35, [units('infantry', 6, 'algiers')], { needs: ['fra.reforms'] }),
   'fra.lorraine': industry([4, 1], 70, [resources({ steel: 4 })], { needs: ['fra.factories'] }),
   'fra.nationalize': industry([3, 1], 70, [boost('production', 10)], { needs: ['fra.factories'] }),

@@ -29,6 +29,9 @@ export const milestones: readonly (readonly [name: string, real: string, test: (
   ['Yugoslavia falls', '1941-04', falls('yugoslavia'), 'yugoslavia'],
   ['Greece falls', '1941-04', falls('greece'), 'greece'],
   ['Germany attacks USSR', '1941-06', war('germany', 'ussr')],
+  ['USSR attacks Germany', 'never', war('ussr', 'germany')],
+  ['UK at war with Germany', '1939-09', (event) => event.type === 'war' && [event.side, event.on].includes('uk') && [event.side, event.on].includes('germany')],
+  ['USA at war with Germany', '1941-12', (event) => event.type === 'war' && [event.side, event.on].includes('usa') && [event.side, event.on].includes('germany')],
   ['Kiev taken', '1941-09', taken('kiev')],
   ['Japan attacks USA', '1941-12', war('japan', 'usa')],
   ['Singapore taken', '1942-02', taken('singapore')],
@@ -43,6 +46,8 @@ export const milestones: readonly (readonly [name: string, real: string, test: (
 ];
 
 export interface Course {
+  /** The way each country took through its decisions, if it was not that of history. */
+  readonly paths: Readonly<Record<string, string>>;
   readonly dates: readonly (string | null)[];
   /** Nobody, when it was stopped before that. */
   readonly winner: string | null;
@@ -53,14 +58,15 @@ export interface Course {
 }
 
 /** Plays one campaign, for so many days at most, and notes the first date of every milestone. */
-export function course(id: string, seed: number, { rules, combat, weights, scenario }: Trial = {}, days = Infinity): Course {
+export function course(id: string, seed: number, { rules, combat, weights, scenario, paths, free }: Trial = {}, days = Infinity): Course {
   const base = worldOf(id);
   const world = {
     scenario: { ...base.scenario, ...scenario },
     rules: { ...campaignRules, ...rules, combat: { ...campaignRules.combat, ...combat } },
   };
   const dates: (string | null)[] = milestones.map(() => null);
-  let state = createCampaign(world, seed * 7919 + 1);
+  let state = createCampaign(world, seed * 7919 + 1, free);
+  if (paths) state = { ...state, paths };
   // Countries that are gone before the start did not fall in this game.
   const missing = new Set(milestones.flatMap(([, , , side], i) => (side && !Object.values(state.holders).includes(side) ? [i] : [])));
   while (!state.winner && state.tick < days * ticksPerDay(world)) {
@@ -73,7 +79,7 @@ export function course(id: string, seed: number, { rules, combat, weights, scena
     }
   }
   return {
-    dates, winner: state.winner, end: dayOf(world, state.tick).slice(0, 7),
+    paths: state.paths, dates, winner: state.winner && (state.factions[state.winner] ?? state.winner), end: dayOf(world, state.tick).slice(0, 7),
     holders: Object.fromEntries(['berlin', 'rome', 'tokyo', 'london', 'moscow'].map((city) => [city, state.holders[city]!])),
     factories: Object.fromEntries((world.scenario.majors ?? []).map((side) => [side, factoriesOf(state, world, side)])),
   };

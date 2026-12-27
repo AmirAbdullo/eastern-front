@@ -1,5 +1,6 @@
 import { AGAIN, dealsFor, offerId, wouldTake } from '../core/campaign/deals';
 import { hopeOf, sumOf } from '../core/campaign/prisoners';
+import { choiceOf } from '../core/campaign/story';
 import type { CampaignState, Order, World } from '../core/campaign/types';
 import { isThere, ticksPerDay } from '../core/campaign/world';
 
@@ -7,6 +8,11 @@ import { isThere, ticksPerDay } from '../core/campaign/world';
  * How the computer talks: when its pockets give up, what it answers, and what it proposes. It goes by the same reasons that a
  * player can read, and by nothing else.
  */
+
+/** What a government has to decide goes along its path, or as in history. */
+export function planDecisions(state: CampaignState, world: World, side: string): Order[] {
+  return (state.story[side]?.open ?? []).slice(0, 1).map(({ id }) => ({ type: 'decide', decision: id, option: choiceOf(state, world, side, id) }));
+}
 
 /** Pockets without any hope left lay down their arms. */
 export function givingUp(state: CampaignState, world: World, side: string): Order[] {

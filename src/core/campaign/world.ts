@@ -1,8 +1,10 @@
 import { hasFor, needsOf, startIndustry } from './industry';
+import { drawPaths, lastingEffect, pastStory, pastTrust } from './story';
 import { FULL_ORG, type CampaignState, type CampaignUnit, type ProvinceDef, type RegionDef, type World } from './types';
 
 /** Checks the scenario and sets up the first tick. Throws when the data makes no sense. */
-export function createCampaign(world: World, seed = 1): CampaignState {
+/** With `free`, the computer may lead its countries down other paths than that of history. */
+export function createCampaign(world: World, seed = 1, free = false): CampaignState {
   const { scenario, rules } = world;
   const { regions, provinces, sides, goals, armies, surprised, deadline, troops = {}, aid = [], factions = {}, wars } = scenario;
   const problem = (text: string) => new Error(`Campaign "${scenario.id}": ${text}`);
@@ -96,6 +98,11 @@ export function createCampaign(world: World, seed = 1): CampaignState {
     training: [],
     raised,
     battles: {},
+    story: pastStory(world),
+    paths: free ? drawPaths(world, seed) : {},
+    lasting: {},
+    trust: pastTrust(world),
+    aims: {},
     pockets: [],
     prisoners: {},
     offers: [],
@@ -178,9 +185,10 @@ export function sharesVictory(state: CampaignState, world: World, side: string):
 const fleets = new WeakMap<World, WeakMap<readonly string[], boolean>>();
 
 /** Whether a side has ships to land on an enemy coast: from the start, or because of a focus. */
-function hasShips({ focus }: Pick<CampaignState, 'focus'>, world: World, side: string): boolean {
+function hasShips({ focus, lasting }: Pick<CampaignState, 'focus' | 'lasting'>, world: World, side: string): boolean {
   const { scenario, rules } = world;
   if (!scenario.landings || scenario.landings.includes(side)) return true;
+  if (lasting[side]?.some((key) => lastingEffect(world, key)?.type === 'ships')) return true;
   const done = focus[side]?.done ?? [];
   if (done.length === 0) return false;
   let known = fleets.get(world);
@@ -198,7 +206,7 @@ function hasShips({ focus }: Pick<CampaignState, 'focus'>, world: World, side: s
  * nobody starts an attack from there.
  */
 export function canInvade(
-  state: Pick<CampaignState, 'focus' | 'holders' | 'factions' | 'wars'>, world: World, side: string, from: string, to: string,
+  state: Pick<CampaignState, 'focus' | 'lasting' | 'holders' | 'factions' | 'wars'>, world: World, side: string, from: string, to: string,
 ): boolean {
   const enemy = state.holders[to]!;
   const host = state.holders[from]!;
@@ -208,14 +216,18 @@ export function canInvade(
   return !sea?.includes(to) || Boolean(strait?.includes(to)) || hasShips(state, world, side);
 }
 
+/** What a faction has to hold to win. A decision can change it. */
+export const aimsOf = ({ aims }: Pick<CampaignState, 'aims'>, { scenario }: World, faction: string): readonly string[] =>
+  aims[faction] ?? scenario.victory?.[faction] ?? [];
+
 /** Whether a side holds the cities of all its goals, with the help of its friends. */
-export function hasWon(state: Pick<CampaignState, 'holders' | 'factions' | 'wars'>, world: World, side: string): boolean {
+export function hasWon(state: Pick<CampaignState, 'holders' | 'factions' | 'wars' | 'aims'>, world: World, side: string): boolean {
   const { victory } = world.scenario;
   if (!victory) {
     const goals = world.scenario.goals[side] ?? [];
     return goals.length > 0 && goals.every((id) => areFriends(state, side, state.holders[id]!));
   }
-  const cities = victory[state.factions[side] ?? ''] ?? [];
+  const cities = aimsOf(state, world, state.factions[side] ?? '');
   return cities.length > 0 && cities.every((id) => {
     const owner = state.holders[id]!;
     return areFriends(state, side, owner) || (owner !== world.scenario.regions[id]!.home && !areEnemies(state, side, owner));

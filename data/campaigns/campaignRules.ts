@@ -1,4 +1,5 @@
 import type { CampaignRules } from '../../src/core/campaign/types';
+import { decisions, paths } from '../decisions';
 import { focuses } from '../focuses';
 import { ruleset } from '../ruleset';
 
@@ -70,6 +71,8 @@ export const campaignRules: CampaignRules = {
     openGround: 'plains',
   },
   focuses,
+  decisions,
+  paths,
   prisoners: { perUnit: 10, upkeep: 0.25, mostUpkeep: 0.15, missing: 0.5, fit: 0.6, unitType: 'infantry', starved: 1 },
   battlefield: {
     units: 8,

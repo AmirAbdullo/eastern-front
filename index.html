@@ -60,6 +60,7 @@
           <div class="nations" role="group" aria-labelledby="nations-title">
             <h2 class="nations-title" id="nations-title" data-text="title.nations"></h2>
             <div class="sides"></div>
+            <button type="button" role="switch" class="course toggle" data-action="toggle-course" data-icon="moves" data-tip="course" hidden><span data-text="title.course"></span> <span class="state"></span></button>
           </div>
         </section>
         <section class="consent" aria-labelledby="consent-text" hidden>
@@ -237,6 +238,7 @@
         <h2 id="focuses-title" tabindex="-1" autofocus data-icon="focus"><span data-text="focus.title"></span></h2>
         <p class="summary" role="status"></p>
         <div class="staff">
+          <button type="button" class="show-decisions" data-action="show-decisions" data-icon="flag" data-tip="decisions" hidden><span data-text="decisions.show"></span></button>
           <button type="button" role="switch" class="staff-focuses toggle" data-action="staff-focuses" data-tip="staffFocuses"><span data-text="focus.staff"></span> <span class="state"></span></button>
         </div>
         <button type="button" class="close" data-action="close-focuses" data-icon="close" data-label="help.close" data-tip="close"></button>
@@ -246,6 +248,16 @@
         <div class="about-focus" aria-live="polite"></div>
         <button type="button" class="start-focus main-button" data-action="start-focus"><span class="label"></span></button>
       </footer>
+    </dialog>
+    <dialog class="board" id="decisions" aria-labelledby="decisions-title">
+      <header class="board-head">
+        <h2 id="decisions-title" tabindex="-1" autofocus data-icon="flag"><span data-text="decisions.title"></span></h2>
+        <button type="button" class="close" data-action="close-decisions" data-icon="close" data-label="help.close" data-tip="close"></button>
+      </header>
+      <div class="decision-frame">
+        <ul class="decision-list"></ul>
+        <div class="about-decision" tabindex="0" role="region" aria-labelledby="decisions-title"></div>
+      </div>
     </dialog>
     <dialog class="board" id="talks" aria-labelledby="talks-title">
       <header class="board-head">
@@ -351,6 +363,7 @@
             <li data-icon="sea"><h3 data-text="helpTitle.sea"></h3><p data-text="help.sea"></p></li>
             <li data-icon="regionLost"><h3 data-text="helpTitle.retreat"></h3><p data-text="help.retreat"></p></li>
             <li data-icon="whiteFlag"><h3 data-text="helpTitle.pockets"></h3><p data-text="help.pockets"></p></li>
+            <li data-icon="flag"><h3 data-text="helpTitle.decisions"></h3><p data-text="help.decisions"></p></li>
             <li data-icon="peace"><h3 data-text="helpTitle.talks"></h3><p data-text="help.talks"></p></li>
           </ul>
         </div>

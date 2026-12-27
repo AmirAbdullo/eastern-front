@@ -1,6 +1,6 @@
 import type { FocusTree } from '../../src/core/campaign/types';
 import {
-  atWar, boost, equipment, factories, fallen, industry, join, military, political, resources, take, units, war,
+  atWar, boost, chose, equipment, factories, fallen, industry, join, military, not, political, resources, take, units, war,
 } from './effects';
 
 export const japan: FocusTree = {
@@ -8,7 +8,7 @@ export const japan: FocusTree = {
   'jap.army': military([5, 0], 70, [boost('organization', 10)]),
   'jap.china': political([1, 0], 35, [war('china')], { ai: '1937-06-02' }),
   'jap.zaibatsu': industry([3, 1], 70, [factories(4)], { needs: ['jap.manchuria'] }),
-  'jap.pact': political([0, 1], 35, [join('axis', true)], { needs: ['jap.china'], ai: '1940-08-20' }),
+  'jap.pact': political([0, 1], 35, [join('axis', true)], { needs: ['jap.china'], ai: '1940-08-20', aiWhen: [not(chose('asia', 'china', 'germany'))] }),
   'jap.indochina': political([1, 1], 35, [take(['france'], 'hanoi', 'hue', 'saigon')], {
     needs: ['jap.china'], when: [fallen('france')], ai: '1940-08-18',
   }),

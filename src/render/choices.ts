@@ -15,6 +15,8 @@ import { looseUnits } from './alarms';
  */
 
 export type Choice = { readonly key: string } & (
+  /** The government has to decide something, until a day. */
+  | { readonly kind: 'decision'; readonly decision: string; readonly until: number }
   /** Troops are cut off, and can fight on or give up. It asks again when there is no hope left. */
   | { readonly kind: 'pocket'; readonly province: string; readonly units: number; readonly hope: boolean }
   /** Another country has made an offer. */
@@ -71,6 +73,7 @@ export function choicesOf(state: CampaignState, world: World, side: string): Cho
   const led = state.groups.some((group) => group.side === side);
   const loose = [...looseUnits(state, world, side).values()].reduce((sum, { length }) => sum + length, 0);
   return [
+    ...(state.story[side]?.open ?? []).map(({ id, until }) => ({ kind: 'decision' as const, key: `decision ${id}`, decision: id, until })),
     ...state.offers.filter(({ to }) => to === side).map(({ id, until }) => ({ kind: 'offer' as const, key: `offer ${id} ${until}`, offer: id })),
     ...pockets(state, world, side),
     ...(open > 0 ? [{ kind: 'focus' as const, key: `focus ${done.length}`, open, done: done.at(-1) ?? null }] : []),

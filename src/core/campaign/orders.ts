@@ -14,6 +14,7 @@ import { needsOf, setLines, take } from './industry';
 import { declareWar, joinFaction, joinProblem, warProblem } from './politics';
 import { pocketAt, surrender, withMore } from './prisoners';
 import { findRoute, stepsTo } from './route';
+import { decide } from './story';
 import type { ArmyGroup, CampaignEvent, CampaignResult, CampaignState, CampaignUnit, Industry, Order, World } from './types';
 import {
   areEnemies, areFriends, armyIn, isWing, onGround, ticksPerDay, trainingProblem,
@@ -48,6 +49,11 @@ export function applyOrder(state: CampaignState, world: World, side: string, ord
       if (warProblem(state, world, side, order.on)) throw new IllegalActionError('It cannot attack them now');
       const events: CampaignEvent[] = [];
       return { state: lookAfterFronts(state, declareWar(state, world, side, order.on, events), world, events), events };
+    }
+    case 'decide': {
+      const events: CampaignEvent[] = [];
+      const next = decide(state, world, side, order.decision, order.option, events);
+      return { state: next.holders === state.holders ? next : lookAfterFronts(state, next, world, events), events };
     }
     case 'surrender': {
       const pocket = pocketAt(state, side, order.province);

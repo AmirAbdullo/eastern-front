@@ -174,6 +174,10 @@ export interface CampaignRules {
   readonly battlefield: BattlefieldRules;
   /** The focus trees, by name. */
   readonly focuses: Readonly<Record<string, FocusTree>>;
+  /** What the governments have to decide, by the name of their focus tree. */
+  readonly decisions: Readonly<Record<string, Readonly<Record<string, DecisionDef>>>>;
+  /** Ways other than that of history that the computer can take through those decisions. */
+  readonly paths: Readonly<Record<string, Readonly<Record<string, PathDef>>>>;
   readonly prisoners: PrisonerRules;
 }
 
@@ -207,18 +211,71 @@ export interface FocusDef {
   readonly when?: readonly FocusCondition[];
   /** The computer waits for this day, or never takes it. */
   readonly ai?: string;
+  /** What else has to be so before the computer takes it. A person can take it anyway. */
+  readonly aiWhen?: readonly FocusCondition[];
   readonly effects: readonly FocusEffect[];
+}
+
+/** A choice that comes up by itself. */
+export interface DecisionDef {
+  /** The first day on which it can come up, and the day from which on it no longer does. */
+  readonly from: string;
+  readonly until?: string;
+  readonly when?: readonly FocusCondition[];
+  /** Days to make up one's mind. After that it goes as in history. */
+  readonly days: number;
+  /** What happened in the real war comes first. */
+  readonly options: Readonly<Record<string, OptionDef>>;
+}
+
+export interface OptionDef {
+  readonly when?: readonly FocusCondition[];
+  /** What happens at once. */
+  readonly effects?: readonly FocusEffect[];
+  readonly later?: readonly Consequence[];
+}
+
+/** What comes of a decision after so many days, if the world is still like that. */
+export interface Consequence {
+  readonly after: number;
+  readonly when?: readonly FocusCondition[];
+  readonly effects: readonly FocusEffect[];
+}
+
+/** A set of decisions that make sense together. Whatever is not in it goes as in history. */
+export interface PathDef {
+  /** How often the computer takes it, next to the others. */
+  readonly weight: number;
+  readonly choices: Readonly<Record<string, string>>;
+}
+
+export interface SideStory {
+  /** The option taken, by decision. */
+  readonly taken: Readonly<Record<string, string>>;
+  /** Decisions that wait for an answer, and the tick until which they do. */
+  readonly open: readonly { readonly id: string; readonly until: number }[];
+  /** What is still to come of those that were made: the consequence with that place in the list, on that day. */
+  readonly pending: readonly { readonly decision: string; readonly option: string; readonly index: number; readonly on: string }[];
+  /** And what has come of them, on which day. */
+  readonly came: readonly { readonly decision: string; readonly option: string; readonly index: number; readonly on: string }[];
 }
 
 export type FocusCondition =
   | { readonly type: 'date'; readonly from: string }
-  /** At war with a side, or with anybody. */
-  | { readonly type: 'atWar'; readonly on?: string }
+  /** At war with a side, or with anybody. It can also be about somebody else. */
+  | { readonly type: 'atWar'; readonly on?: string; readonly who?: string }
   | { readonly type: 'atPeace'; readonly on?: string }
   /** The side has lost its capital, or is not there. */
   | { readonly type: 'fallen'; readonly side: string }
   /** We or our friends hold a region. */
-  | { readonly type: 'holds'; readonly region: string };
+  | { readonly type: 'holds'; readonly region: string }
+  /** A side, or this one, has decided so. */
+  | { readonly type: 'chose'; readonly side?: string; readonly decision: string; readonly option: string }
+  /** What another side thinks of this one, from -100 to 100. */
+  | { readonly type: 'trust'; readonly side: string; readonly atLeast: number }
+  | { readonly type: 'friends'; readonly side: string }
+  | { readonly type: 'not'; readonly of: FocusCondition }
+  | { readonly type: 'any'; readonly of: readonly FocusCondition[] };
 
 /** Numbers of a side that focuses can change. */
 export type Stat =
@@ -246,7 +303,15 @@ export type FocusEffect =
   | { readonly type: 'enterWars'; readonly with: string }
   | { readonly type: 'guarantee'; readonly side: string }
   /** The ships it takes to land on an enemy coast. */
-  | { readonly type: 'ships' };
+  | { readonly type: 'ships' }
+  /** What another side thinks of this one. */
+  | { readonly type: 'trust'; readonly side: string; readonly by: number }
+  /** What the side's faction has to hold to win, in place of what the campaign says. */
+  | { readonly type: 'aim'; readonly cities: readonly string[] }
+  /** A focus is done without the work. */
+  | { readonly type: 'finish'; readonly focus: string }
+  /** Something that another side does. */
+  | { readonly type: 'as'; readonly side: string; readonly effect: FocusEffect };
 
 export interface IndustryRules {
   readonly resources: readonly string[];
@@ -517,6 +582,16 @@ export interface CampaignState {
   readonly battles: Readonly<Record<string, ProvinceBattle>>;
   /** The battle being played on the hex map right now. Until it is settled, time stands still. */
   readonly hexBattle: HexBattle | null;
+  /** What the governments have decided, and what is still to come of it. */
+  readonly story: Readonly<Record<string, SideStory>>;
+  /** The path the computer takes with a country, when it does not follow history. */
+  readonly paths: Readonly<Record<string, string>>;
+  /** Effects of decisions that count from now on, by side. See `lastingEffect`. */
+  readonly lasting: Readonly<Record<string, readonly string[]>>;
+  /** What two sides think of each other, by "a|b" like wars: from -100 to 100, and 0 where nothing is written. */
+  readonly trust: Amounts;
+  /** Cities that a faction has to hold to win, where a decision has changed them. */
+  readonly aims: Readonly<Record<string, readonly string[]>>;
   readonly pockets: readonly Pocket[];
   /** Prisoners in HP, as "holder|side they are from". */
   readonly prisoners: Amounts;
@@ -570,6 +645,7 @@ export type Order =
       readonly stance?: Stance;
       readonly recruits?: boolean;
     }
+  | { readonly type: 'decide'; readonly decision: string; readonly option: string }
   /** The pocket around a province lays down its arms. */
   | { readonly type: 'surrender'; readonly province: string }
   | { readonly type: 'offer'; readonly to: string; readonly deal: Deal }
@@ -604,6 +680,10 @@ export type CampaignEvent =
   | { readonly type: 'surrendered'; readonly side: string; readonly by: string; readonly province: string; readonly units: number; readonly men: number }
   /** Prisoners have come home. Some of them have formed new units. */
   | { readonly type: 'freed'; readonly side: string; readonly from: string; readonly men: number; readonly units: number }
+  /** A decision has come up, has been made, and has led to something later. */
+  | { readonly type: 'decision'; readonly side: string; readonly decision: string }
+  | { readonly type: 'decided'; readonly side: string; readonly decision: string; readonly option: string }
+  | { readonly type: 'consequence'; readonly side: string; readonly decision: string; readonly option: string; readonly index: number }
   | { readonly type: 'offered'; readonly offer: Offer }
   | { readonly type: 'answered'; readonly offer: Offer; readonly yes: boolean }
   | { readonly type: 'arrived'; readonly side: string; readonly region: string; readonly unitType: string }

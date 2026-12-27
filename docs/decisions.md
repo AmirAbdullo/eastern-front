@@ -401,6 +401,19 @@ The rules are in `src/core/campaign/prisoners.ts`, the numbers under `prisoners`
 - **They go home** with an exchange, with peace, or when the holder gives up. Six in ten take up arms again at once: first in units that lost men, then in new ones.
 - **Exchanges are more common than they were.** In the real war the great powers hardly ever swapped healthy prisoners. Here it is a rule of the game, about every three months between two countries at most.
 
+## What governments decide, since December 2026
+
+The rules are in `src/core/campaign/story.ts`, the decisions in `data/decisions/<country>.ts`, one file per country, and the texts under `decision.<country>` in `data/textEnglish.json`. `node scripts/look/decisions.mjs <url> <folder>` clicks through them.
+
+- **A decision comes up by itself,** when its day has come and the world is ready for it. The board opens and time stands still. Whoever closes it has some weeks before it goes the way it did in history.
+- **The first option is what happened.** It has next to no effects, because the numbers of the game are made for that course. So a campaign that follows history plays like before.
+- **The others have results at once and later,** some of them years later and only if the world is still like that. The board does not say what will come, only that something will. When it comes, the news names it, and the board keeps it.
+- **Decisions gate focuses.** A focus asks for a decision with `when` (nobody can take it) or `aiWhen` (the computer does not). A focus that has been decided against counts as out of the way, so what comes after it stays open.
+- **Other countries react** through the same conditions: Britain and France only promise to help Poland when Germany has broken its word to the Czechs, and the Soviet Union only gets its share of Poland with the pact.
+- **Paths** (`paths` in the same files) are sets of decisions that make sense together. "Leave the path of history" on the title screen lets the seed draw one for each country of the computer.
+- **What was decided before the first day** of a campaign counts as decided like in history, together with what it still leads to.
+- **What really happened** stands below each decision once it is made. Where a decision was tied to crimes, the text says so. None of that is a mechanic of the game.
+
 ## Limits for now, on purpose
 
 - There is one campaign at a time in the browser. More than one means saving to files.

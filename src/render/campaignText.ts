@@ -1,5 +1,5 @@
 import type { ArmyGroup, CampaignRules, CampaignState, CampaignUnit, TrainingOrder, World } from '../core/campaign/types';
-import { dayOf, regionOf, sharesOf, ticksPerDay } from '../core/campaign/world';
+import { aimsOf, dayOf, regionOf, sharesOf, ticksPerDay } from '../core/campaign/world';
 import { t } from '../text';
 
 /* Words and numbers of the campaign. They are apart from the panel, because the start screen needs them right away. */
@@ -138,10 +138,11 @@ export function taskText(key: string, world: World, side: string): string {
 }
 
 /** What wins on the map of the world, for somebody in a faction or on their own. */
-export function worldTask(world: World, state: Pick<CampaignState, 'factions'>, side: string): string {
-  const { victory = {}, deadline } = world.scenario;
+export function worldTask(world: World, state: Pick<CampaignState, 'factions' | 'aims'>, side: string): string {
+  const { deadline } = world.scenario;
   const date = deadline ? longDate(deadline.date) : '';
   const faction = state.factions[side];
-  if (!faction || !victory[faction]) return t('campaign.task.alone', { date });
-  return t('campaign.task.faction', { faction: t(`faction.${faction}`), goal: regionList(victory[faction]), date });
+  const cities = aimsOf(state, world, faction ?? '');
+  if (!faction || cities.length === 0) return t('campaign.task.alone', { date });
+  return t('campaign.task.faction', { faction: t(`faction.${faction}`), goal: regionList(cities), date });
 }

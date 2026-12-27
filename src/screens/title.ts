@@ -4,10 +4,11 @@ import type { World } from '../core/campaign/types';
 import { dayOf } from '../core/campaign/world';
 import { countriesOf, countryList, dateOf, longDate, regionList, taskText } from '../render/campaignText';
 import { useFlagsOf } from '../render/flags';
-import { element, part, sideButton } from '../render/parts';
+import { element, part, showSwitch, sideButton } from '../render/parts';
 import { productPicture } from '../render/pictures';
 import { ask } from '../render/question';
 import { t } from '../text';
+import { goesFree, hasPaths, switchCourse } from './course';
 import { currentCampaign, loadCampaign, loadGame, matchOpen, newCampaign, onTheTable, startTutorial } from './game';
 import { inLessons } from './teacher';
 import { download, saveUnreadable, savesWork, stored } from './saves';
@@ -19,6 +20,12 @@ const saveFile = part<HTMLButtonElement>(screen, 'save-file');
 const picker = part<HTMLInputElement>(screen, 'file-picker');
 const note = part(screen, 'note');
 const question = part<HTMLDialogElement>(screen, 'question');
+const course = part<HTMLButtonElement>(screen, 'course');
+showSwitch(course, goesFree());
+course.addEventListener('click', () => {
+  switchCourse(!goesFree());
+  showSwitch(course, goesFree());
+});
 
 /** Says it under the name of the game. What was pressed can be far below that. */
 export function tell(text: string): void {
@@ -129,6 +136,7 @@ function pick(id: string): void {
     return button;
   }));
   part(screen, 'sides').classList.toggle('few', playable.length <= 4);
+  course.hidden = !hasPaths(picked);
 }
 
 /** Whom a country stands with at the start, or how it is governed. */

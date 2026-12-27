@@ -14,12 +14,12 @@ async function make(war) {
   console.log(`Playing half a year of war (${war}), once...`);
   mkdirSync(KEPT, { recursive: true });
   const module = await source();
-  writeFileSync(`${KEPT}${war}.json`, war === 'battle' ? module.midBattle() : war === 'pocket' ? module.withPocket() : module.lateWar(war));
+  writeFileSync(`${KEPT}${war}.json`, war === 'battle' ? module.midBattle() : war === 'pocket' ? module.withPocket() : war === 'decision' ? module.withDecision() : module.lateWar(war));
 }
 
-/** A save as text: the late war in the `east` or in the `world`, a `battle` on the hex map, a `pocket`, or one from a file. */
+/** A save as text: the late war in the `east` or in the `world`, a `battle` on the hex map, a `pocket`, a `decision`, or one from a file. */
 export async function readSave(war) {
-  if (!['east', 'world', 'battle', 'pocket'].includes(war)) return readFileSync(war, 'utf8');
+  if (!['east', 'world', 'battle', 'pocket', 'decision'].includes(war)) return readFileSync(war, 'utf8');
   if (!existsSync(`${KEPT}${war}.json`)) await make(war);
   return readFileSync(`${KEPT}${war}.json`, 'utf8');
 }

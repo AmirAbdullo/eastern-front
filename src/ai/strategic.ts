@@ -1,4 +1,4 @@
-import { givingUp, planTalks } from './diplomacy';
+import { givingUp, planDecisions, planTalks } from './diplomacy';
 import { forecast } from '../core/campaign/combat';
 import { advance } from '../core/campaign/advance';
 import { applyOrder } from '../core/campaign/orders';
@@ -162,7 +162,7 @@ export function planOrders(state: CampaignState, world: World, side: string, wei
   if (!isThere(state, world, side)) return [];
   const survey = lookAround(state, world, side, weights);
   // The world looks different after that, so everything else waits.
-  const talks = [...negotiate(survey), ...planTalks(state, world, side)].slice(0, 1);
+  const talks = [...planDecisions(state, world, side), ...negotiate(survey), ...planTalks(state, world, side)].slice(0, 1);
   if (talks.length > 0) return talks;
   const orders = [...takeFocus(survey), ...manageLines(survey), ...recruit(survey)];
   if (survey.front.length === 0 && survey.borders.length === 0) return orders;

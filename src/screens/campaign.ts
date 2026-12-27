@@ -33,6 +33,7 @@ import { createDeck } from '../render/deck';
 import { createLamps } from '../render/lamps';
 import { createLedger, type LedgerAction } from '../render/ledger';
 import { createTip } from '../render/tip';
+import { createDecisionBoard, decisionText } from '../render/decisionBoard';
 import { createTalksBoard } from '../render/talksBoard';
 import { createToasts } from '../render/toasts';
 import { createTray, type Slip } from '../render/tray';
@@ -58,6 +59,7 @@ import { whenOf } from '../render/when';
 import { battleAt, counterAt } from '../render/worldView';
 import { play, setScene } from '../sound';
 import { t } from '../text';
+import { goesFree } from './course';
 import { pausesForBattles } from './pausing';
 import { battleOpens, dropMatch, openMatch, pickedInBattle } from './battle';
 import { createClock } from './clock';
@@ -128,7 +130,7 @@ let saved: CampaignState | null = null;
 
 function newState(): CampaignState {
   const [seed] = crypto.getRandomValues(new Uint32Array(1));
-  return createCampaign(world, seed);
+  return createCampaign(world, seed, goesFree());
 }
 
 const clock = createClock(settings.ticksPerSecond, {
@@ -251,6 +253,13 @@ const focuses = createFocusBoard(document.querySelector<HTMLDialogElement>('#foc
     play('stamp');
   },
   setStaff: (on) => order({ type: 'staff', focuses: on }),
+  showDecisions: () => openDecisions(),
+});
+
+const decisions = createDecisionBoard(document.querySelector<HTMLDialogElement>('#decisions')!, (decision, option) => {
+  tell(order({ type: 'decide', decision, option }));
+  play('stamp');
+  refresh();
 });
 
 const talks = createTalksBoard(document.querySelector<HTMLDialogElement>('#talks')!, (to, deal) => {
@@ -275,6 +284,12 @@ function openFocuses(): void {
   if (player === null) return;
   focuses.update(world, campaign, player);
   focuses.open();
+}
+
+function openDecisions(id?: string): void {
+  if (player === null) return;
+  decisions.update(world, campaign, player);
+  decisions.open(id);
 }
 
 function openTalks(to: string): void {
@@ -344,6 +359,11 @@ const tray = createTray(
 function slipFor(choice: Choice): Slip {
   const slip = (title: string, text: string): Slip => ({ title, text, answer: t(`tray.${choice.kind}.answer`) });
   switch (choice.kind) {
+    case 'decision':
+      return slip(
+        t('tray.decision', { decision: decisionText(world, player!, choice.decision) }),
+        t('tray.decision.text', { date: shortDate(dayOf(world, choice.until)) }),
+      );
     case 'offer': {
       const { from, deal } = campaign.offers.find(({ id }) => id === choice.offer)!;
       return slip(t('tray.offer', { side: named(from) }), t('tray.offer.text', { deal: t(`deal.${deal.type}`) }));
@@ -370,6 +390,9 @@ function slipFor(choice: Choice): Slip {
 /** The player takes up a slip from the tray. */
 function decide(choice: Choice): void {
   switch (choice.kind) {
+    case 'decision':
+      openDecisions(choice.decision);
+      break;
     case 'offer':
       void answerOffer(choice.offer);
       break;
@@ -766,6 +789,7 @@ function refresh(): void {
   if (player !== null) {
     production.update(world, campaign, player);
     focuses.update(world, campaign, player);
+    decisions.update(world, campaign, player);
     talks.update(world, campaign, player);
   }
   toBattle.hidden = campaign.hexBattle === null;
@@ -1213,6 +1237,9 @@ function prepareMatch(): void {
 /* ---------- News ---------- */
 
 function tell(events: readonly CampaignEvent[]): void {
+  // A decision is no slip among others: it opens by itself, and time stands still for it.
+  const due = events.find((event) => event.type === 'decision' && event.side === player);
+  if (due?.type === 'decision' && !screen.hidden && !document.querySelector('dialog[open]')) openDecisions(due.decision);
   const news = newsroom?.follow(events, campaign) ?? [];
   if (news.length === 0) return;
   // Without the year, which the calendar shows.

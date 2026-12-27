@@ -22,12 +22,23 @@ export const guarantee = (side: string): FocusEffect => ({ type: 'guarantee', si
 
 export const ships: FocusEffect = { type: 'ships' };
 
-export const atWar = (on?: string): FocusCondition => ({ type: 'atWar', ...(on && { on }) });
+export const trust = (side: string, by: number): FocusEffect => ({ type: 'trust', side, by });
+export const aim = (...cities: string[]): FocusEffect => ({ type: 'aim', cities });
+/** Something that another country does. */
+export const as = (side: string, effect: FocusEffect): FocusEffect => ({ type: 'as', side, effect });
+
+export const atWar = (on?: string, who?: string): FocusCondition => ({ type: 'atWar', ...(on && { on }), ...(who && { who }) });
+export const chose = (decision: string, option: string, side?: string): FocusCondition => ({ type: 'chose', decision, option, ...(side && { side }) });
+export const trusts = (side: string, atLeast: number): FocusCondition => ({ type: 'trust', side, atLeast });
+export const friends = (side: string): FocusCondition => ({ type: 'friends', side });
+export const holds = (region: string): FocusCondition => ({ type: 'holds', region });
+export const not = (of: FocusCondition): FocusCondition => ({ type: 'not', of });
+export const any = (...of: FocusCondition[]): FocusCondition => ({ type: 'any', of });
 export const atPeace = (on?: string): FocusCondition => ({ type: 'atPeace', ...(on && { on }) });
 export const fallen = (side: string): FocusCondition => ({ type: 'fallen', side });
 export const from = (date: string): FocusCondition => ({ type: 'date', from: date });
 
-type Rest = Partial<Pick<FocusDef, 'needs' | 'excludes' | 'when' | 'ai'>>;
+type Rest = Partial<Pick<FocusDef, 'needs' | 'excludes' | 'when' | 'ai' | 'aiWhen'>>;
 type Maker = (at: readonly [number, number], days: number, effects: readonly FocusEffect[], rest?: Rest) => FocusDef;
 
 const maker = (branch: FocusDef['branch']): Maker => (at, days, effects, rest = {}) => ({ branch, at, days, effects, ...rest });

@@ -10,6 +10,9 @@ export interface Trial {
   readonly combat?: Partial<CampaignRules['combat']>;
   readonly weights?: Partial<StrategicWeights>;
   readonly scenario?: Partial<CampaignScenario>;
+  /** Ways through the decisions, by country, or whether the seed draws them. */
+  readonly paths?: Readonly<Record<string, string>>;
+  readonly free?: boolean;
 }
 
 /** Lets the computer play campaigns with other numbers than the data files have, and counts who wins. */

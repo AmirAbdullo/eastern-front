@@ -4,6 +4,7 @@ import { attackersOf } from '../core/campaign/combat';
 import type { News, NewsKind } from '../render/campaignPanel';
 import { countUnits, groupName } from '../render/campaignText';
 import { countMen } from '../render/dealText';
+import { decisionText } from '../render/decisionBoard';
 import { named } from '../render/named';
 import { placeName, shortList } from '../render/placeNames';
 import { t } from '../text';
@@ -132,6 +133,19 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
       case 'answered':
         return isOurs(event.offer.from)
           ? [line('talks', event.yes ? 'taken' : 'turnedDown', null, { side: named(event.offer.to), deal: t(`deal.${event.offer.deal.type}`) })] : [];
+      case 'decision':
+        return isOurs(event.side) ? [{ ...line('decision', 'decision', null, { decision: decisionText(world, event.side, event.decision) }), quiet: true }] : [];
+      case 'decided': {
+        const { side, decision, option } = event;
+        return isOurs(side) ? [line('decision', 'decided', null, {
+          decision: decisionText(world, side, decision), option: decisionText(world, side, decision, option),
+        })] : [];
+      }
+      case 'consequence': {
+        // What a country far away has set in motion shows in what its neighbors do.
+        const { side, decision, option, index } = event;
+        return isOurs(side) ? [line('decision', 'consequence', null, { text: decisionText(world, side, decision, option, index) })] : [];
+      }
       case 'aid':
         return majors && !isOurs(event.side) ? [] : [line('aid', 'aid', null, { side: named(event.side) })];
       case 'built':
