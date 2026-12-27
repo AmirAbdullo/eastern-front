@@ -39,7 +39,7 @@ describe('what an order would do', () => {
     const lines = read(withUnits(['germany', FROM, 2], ['ussr', between, 3]), GOAL);
     expect(lines[0]).toMatch(/without the fighting$/);
     expect(lines[1]).toContain(`First they meet the enemy in ${placeName(between)}: 3 units`);
-    expect(lines.at(-1)).toMatch(/^Leans \d+% your way/);
+    expect(lines.at(-1)).toMatch(/^\d+% in your favor/);
   });
 
   it('is about the army on the way before the one in the goal', () => {

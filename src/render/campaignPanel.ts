@@ -110,7 +110,7 @@ const NUMBER = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
 /** Changes in percent, with a sign. */
 const CHANGE = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 0, signDisplay: 'exceptZero' });
 /** Most battles in the list, and most units in it one by one. */
-const MOST_BATTLES = 5;
+const MOST_BATTLES = 8;
 const MOST_SINGLE = 8;
 
 export function createCampaignPanel(
@@ -635,33 +635,15 @@ export function createCampaignPanel(
     ];
   }
 
-  function groupButtons({ state, player }: CampaignView): HTMLButtonElement[] {
-    const own = state.groups.filter(({ side }) => side === player);
-    if (own.length === 0 && state.units.some(({ side }) => side === player)) {
-      const button = listButton(t('group.organize'), '', icon('front', 'symbol'));
-      button.dataset.tip = 'organize';
-      button.dataset.action = 'organize';
-      button.dataset.key = 'organize';
-      button.addEventListener('click', actions.organize);
-      return [button];
-    }
-    return own.map((group) => {
-      const units = state.units.filter((unit) => unit.group === group.id);
-      const status = [
-        t('list.armyRow', { units: countUnits(units.length), org: units.length > 0 ? meanOrg(units) : 0 }),
-        ...(group.plan ? [t(group.running ? 'list.advancing' : 'list.planned')] : []),
-      ].join(', ');
-      const button = listButton(groupName(group), status, null, units.length > 0 ? meanOrg(units) / 100 : 0);
-      button.classList.add('army-row');
-      button.style.setProperty('--army', colorOf(group));
-      const badge = element('span', 'badge', String(group.number));
-      badge.setAttribute('aria-hidden', 'true');
-      button.prepend(badge);
-      button.dataset.action = 'select-group';
-      button.dataset.key = `group ${group.id}`;
-      button.addEventListener('click', () => actions.selectGroup(group.id));
-      return button;
-    });
+  /** As long as there are no armies, the staff offers to set them up. */
+  function organizeButton({ state, player }: CampaignView): HTMLButtonElement[] {
+    if (state.groups.some(({ side }) => side === player) || !state.units.some(({ side }) => side === player)) return [];
+    const button = listButton(t('group.organize'), '', icon('front', 'symbol'));
+    button.dataset.tip = 'organize';
+    button.dataset.action = 'organize';
+    button.dataset.key = 'organize';
+    button.addEventListener('click', actions.organize);
+    return [button];
   }
 
   /** A line for every state where some of these units are: those that fight first, then the biggest armies. */
@@ -738,9 +720,12 @@ export function createCampaignPanel(
       title.textContent = armies.length > 1 ? t('list.several') : t('list.army', { region: placeName(armies[0]![0]) });
       buttons.push(...unitRows(view, armies));
     } else if (player !== null) {
-      title.textContent = t('list.armies');
-      buttons.push(...battleRows(view), ...groupButtons(view));
-      buttons.push(...standButtons(view, state.units.filter((unit) => unit.side === player && unit.group === null)));
+      // The armies lie as cards in the deck, so here is only what those do not say.
+      const battles = battleRows(view);
+      const free = standButtons(view, state.units.filter((unit) => unit.side === player && unit.group === null));
+      title.textContent = t(battles.length > 0 ? 'list.battles' : free.length > 0 ? 'list.free' : 'list.armies');
+      buttons.push(...battles, ...organizeButton(view), ...(battles.length > 0 && free.length > 0 ? [element('h3', 'kicker', t('list.free'))] : []), ...free);
+      if (buttons.length === 0) buttons.push(element('p', 'stats', t('list.quiet')));
     }
     const active = document.activeElement;
     const key = list.contains(active) ? (active as HTMLElement).dataset.key : undefined;

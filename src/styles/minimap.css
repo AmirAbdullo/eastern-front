@@ -90,6 +90,18 @@
   background: linear-gradient(90deg, var(--color) 40%, transparent 40% 60%, var(--color) 60%) center / 100% 3px no-repeat, var(--sea);
 }
 
+/* In the color of its side on the map, here in brass */
+.legend-signs .convoy {
+  background: linear-gradient(#f4f1de, #f4f1de) center / 100% 5px no-repeat, var(--sea);
+}
+
+.legend-signs .convoy::before {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--brass-500) 60%, transparent 0) center / 7px 3px repeat-x;
+  content: '';
+}
+
 .legend-note {
   color: var(--text-soft);
 }

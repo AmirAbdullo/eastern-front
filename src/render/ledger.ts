@@ -30,6 +30,8 @@ interface Plate {
   readonly action: LedgerAction;
   /** In words, for those who cannot see the pictures. */
   readonly label: string;
+  /** What the numbers have in common, where their own pictures do not say it */
+  readonly mark?: IconName;
   readonly cells: readonly Cell[];
   tip(): TipContent;
 }
@@ -76,7 +78,7 @@ function storesPlate(world: World, state: CampaignState, player: string): Plate 
   const { pool } = state.industry[player]!;
   const kinds = Object.keys(world.rules.industry.equipment);
   return {
-    id: 'stores', action: 'production',
+    id: 'stores', action: 'production', mark: 'aid',
     label: t('ledger.stores.label', { stock: new Intl.ListFormat('en-GB').format(kinds.map((id) => `${t(`line.${id}`)} ${Math.floor(pool[id]!)}`)) }),
     cells: kinds.map((id) => ({
       id: `store-${id}`, icon: kindIcon(id), text: String(Math.floor(pool[id]!)), short: pool[id]! < 1,
@@ -227,7 +229,7 @@ export function createLedger(host: HTMLElement, open: (action: LedgerAction) => 
     if (known.key === key) return known.node;
     known.key = key;
     known.node.setAttribute('aria-label', plate.label);
-    known.node.replaceChildren(...plate.cells.map((cell) => {
+    known.node.replaceChildren(...(plate.mark ? [icon(plate.mark, 'plate-mark')] : []), ...plate.cells.map((cell) => {
       const node = element('span', cell.short ? 'short' : '');
       node.append(icon(cell.icon, 'symbol'), cell.text);
       const at = plate.cells.indexOf(cell);

@@ -14,6 +14,9 @@ const MOST_IN_HAND = 6;
 
 const pictures: Readonly<Record<Exclude<CardKind, 'army'>, IconName>> = { sea: 'ship', air: 'air', loose: 'units' };
 
+/** How wide a small card is at least and at most, in rem, and from where on it also says what the army is made of. */
+const [NARROW, WIDE, ROOMY] = [9.4, 16, 14.5];
+
 export interface DeckActions {
   /** Picks what is on a card. With `more`, it joins what is picked already, or leaves it. */
   pick(card: Card, more: boolean): void;
@@ -61,6 +64,21 @@ export function createDeck(host: HTMLElement, actions: DeckActions): Deck {
   hand.hidden = true;
   let now: DeckView | null = null;
 
+  /** Only whole cards show, as wide as the room allows. */
+  function fit(): void {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const { gridTemplateRows, columnGap } = getComputedStyle(rack);
+    const gap = parseFloat(columnGap) || 0;
+    const columns = Math.ceil(rack.childElementCount / Math.max(gridTemplateRows.split(' ').length, 1));
+    const room = rack.clientWidth;
+    if (columns === 0 || room === 0) return;
+    const seen = Math.min(columns, Math.max(Math.floor((room + gap) / (NARROW * rem + gap)), 1));
+    const wide = Math.min((room - gap * (seen - 1)) / seen, WIDE * rem);
+    rack.style.setProperty('--wide', `${Math.floor(wide)}px`);
+    rack.classList.toggle('roomy', wide >= ROOMY * rem);
+  }
+  new ResizeObserver(fit).observe(rack);
+
   const levelOf = (share: number): string => (share > 0.6 ? 'good' : share > 0.3 ? 'fair' : 'poor');
 
   function createCard(first: Card, isLarge: boolean): CardNode {
@@ -84,7 +102,7 @@ export function createDeck(host: HTMLElement, actions: DeckActions): Deck {
     if (isLarge) bars.append(icon('strength'), strength!, strengthText!, icon('organization'), org!, orgText!);
     else bars.append(strength!, org!);
     const words = element('span', 'card-words');
-    words.append(title!, ...(isLarge && group ? [officer!] : []), count!, ...(isLarge ? [status!, kinds!] : []), bars);
+    words.append(title!, ...(isLarge && group ? [officer!] : []), count!, ...(isLarge ? [status!] : []), kinds!, bars);
     node.append(frame, words);
     node.addEventListener('click', ({ shiftKey, ctrlKey, metaKey }) => actions.pick(card, shiftKey || ctrlKey || metaKey));
     setTip(node, () => (now ? tipOf(card, now, isLarge) : null), `card-${first.key}`);
@@ -186,7 +204,9 @@ export function createDeck(host: HTMLElement, actions: DeckActions): Deck {
       const { world, state, player, group, chosen } = view;
       if (rackState !== state) {
         rackState = state;
+        const before = rack.childElementCount;
         deal(rack, racked, player === null ? [] : rackOf(state, world, player), false, view);
+        if (rack.childElementCount !== before) fit();
       }
       const picked = handOf(state, world, group, chosen);
       // The biggest one lies on top, at the right end, where all of it shows.

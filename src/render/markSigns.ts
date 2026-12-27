@@ -86,7 +86,11 @@ export function drawFort(ctx: CanvasRenderingContext2D, pips: number, isManned: 
   ctx.lineTo(left + wide, top + high);
   ctx.closePath();
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = isManned ? '#c9a25a' : '#a39c86';
+  // A dark line around a pale one, so that it stands out from dark land and from snow
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.strokeStyle = isManned ? '#f2dca6' : '#c4bda6';
   ctx.lineWidth = 2.2;
   ctx.stroke();
   ctx.fillStyle = IRON;

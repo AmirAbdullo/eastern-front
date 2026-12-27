@@ -987,7 +987,7 @@ export function createNames(bakery: Bakery): Names {
       const isVital = vital.has(id) || (!far && scene.selected === id);
       const [text, style] = [t(`region.${id}`), goal ? 'goal' : factories > 0 || capitals.has(id) ? 'city' : 'place'] as const;
       // Whoever stands on the city hides its star, so that goes in front of the name.
-      const lead = (goal || size > 0) && (busy || over || guest) ? starRoom(size, goal) + 1 : 0;
+      const lead = (goal || size > 0) && (busy || over || guest) ? starRoom(size, goal) + 4 : 0;
       const half = (widthOf(text, style) + lead) / 2;
       if (goal && !busy && (far || over)) {
         putGoal(id, text, spot);
@@ -1014,7 +1014,7 @@ export function createNames(bakery: Bakery): Names {
       if (found) {
         take(found.box);
         show(`region ${id}`, () => write(text, style, resolution), { x: found.x + lead / 2, y: found.y });
-        if (lead > 0) show(`mark ${id}`, () => markOf(size, goal, resolution), { x: found.box.x + 2 + lead / 2, y: found.y - 0.5 });
+        if (lead > 0) show(`mark ${id}`, () => markOf(size, goal, resolution), { x: found.box.x + lead / 2, y: found.y - 0.5 });
       }
       // A city without a name still has its dot, or nobody would know where its factories are.
       const dotted = goal || (found && !guest) || (factories > 0 && isFree(mark, star));

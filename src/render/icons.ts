@@ -102,6 +102,8 @@ const drawings = {
   artillery: [`${circle(12.5, 15.5, 4.5)}M8.5 11.5L20.5 5.5L21.8 8.2L15.8 11.2M8.6 13.5L2 18.5M12.5 7L15 11`, circle(12.5, 15.5, 4.5), circle(12.5, 15.5, 1.3)],
   air: ['M12 2.5C13.2 3.4 13.6 5 13.6 7.5L22 11.5V14L13.4 12.6L13 17.5L16 19.5V21L12 20L8 21V19.5L11 17.5L10.6 12.6L2 14V11.5L10.4 7.5C10.4 5 10.8 3.4 12 2.5Z', 'M12 2.5C13.2 3.4 13.6 5 13.6 7.5L22 11.5V14L13.4 12.6L13 17.5L16 19.5V21L12 20L8 21V19.5L11 17.5L10.6 12.6L2 14V11.5L10.4 7.5C10.4 5 10.8 3.4 12 2.5Z'],
 
+  /** A crane */
+  building: ['M6 20.5V4.5H20.5M6 9L10.5 4.5M17.5 4.5V10M3 20.5H12M15 10.5H20V15H15Z', 'M15 10.5H20V15H15Z'],
   /* What feeds it */
   factory: [`${FACTORY}M7 17.5V14.5M11.7 17.5V14.5M16.5 17.5V14.5`, FACTORY],
   steel: ['M8 6H17L15.5 11H6.5ZM3.5 13H11.5L13 18.5H2ZM13.5 13H20.5L22 18.5H15', 'M8 6H17L15.5 11H6.5ZM3.5 13H11.5L13 18.5H2Z'],
@@ -172,6 +174,6 @@ export function placeIcons(root: ParentNode): void {
 /** The icon of a type of unit, or of what a production line makes. */
 const KINDS: Readonly<Record<string, IconName>> = {
   infantry: 'infantry', guns: 'infantry', tank: 'tank', tanks: 'tank', artillery: 'artillery', air: 'air', planes: 'air',
-  building: 'factory', factory: 'factory',
+  building: 'building', factory: 'factory',
 };
 export const kindIcon = (id: string): IconName => KINDS[id] ?? 'factory';

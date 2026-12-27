@@ -14,14 +14,18 @@ const icons: Readonly<Record<MapMode, IconName>> = { political: 'flag', terrain:
 interface Line {
   readonly colors: readonly string[];
   readonly lane?: string;
+  /** The broad ribbon of ships that are on their way */
+  readonly convoy?: boolean;
   readonly text: string;
 }
+
+const convoys: readonly Line[] = [{ colors: [], convoy: true, text: t('legend.convoy') }];
 
 function linesOf(mode: MapMode): readonly Line[] {
   switch (mode) {
     case 'political': return [];
     case 'terrain': return Object.entries(lensLook.terrain).map(([kind, { color }]) => ({ colors: [color], text: t(`terrain.${kind}`) }));
-    case 'supply': return Object.entries(lensLook.supply).map(([kind, { color }]) => ({ colors: [color], text: t(`legend.supply.${kind}`) }));
+    case 'supply': return [...Object.entries(lensLook.supply).map(([kind, { color }]) => ({ colors: [color], text: t(`legend.supply.${kind}`) })), ...convoys];
     case 'air': return [
       ...(['own', 'enemy', 'both'] as const).map((kind) => ({ colors: airColors(kind), text: t(`legend.air.${kind}`) })),
       { colors: [lensLook.air.rest!.color], text: t('legend.air.rest') },
@@ -32,11 +36,12 @@ function linesOf(mode: MapMode): readonly Line[] {
       { colors: [lensLook.naval.neutral!.color], text: t('legend.naval.neutral') },
       { colors: [], lane: laneLook.others, text: t('legend.naval.others') },
       { colors: [lensLook.naval.inland!.color], text: t('legend.naval.inland') },
+      ...convoys,
     ];
   }
 }
 
-function rowOf({ colors, lane, text }: Line): HTMLElement {
+function rowOf({ colors, lane, convoy, text }: Line): HTMLElement {
   const row = element('li', '');
   const signs = element('span', 'legend-signs');
   signs.append(...colors.map((color) => {
@@ -49,6 +54,7 @@ function rowOf({ colors, lane, text }: Line): HTMLElement {
     dash.style.setProperty('--color', lane);
     signs.append(dash);
   }
+  if (convoy) signs.append(element('i', 'convoy'));
   row.append(signs, element('span', '', text));
   return row;
 }

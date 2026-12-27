@@ -150,10 +150,18 @@ export function createArmies(bakery: Bakery): Armies {
       ctx.stroke();
     }
     ctx.fillStyle = '#fff6df';
-    ctx.font = `800 14.5px ${FONT}`;
-    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(percent), 0, 0.8);
+    ctx.textAlign = 'left';
+    // With its sign, or it could be the number of an army.
+    const [big, little] = [`800 13px ${FONT}`, `800 8.5px ${FONT}`];
+    ctx.font = little;
+    const sign = ctx.measureText('%').width;
+    ctx.font = big;
+    const digits = ctx.measureText(String(percent)).width;
+    const left = -(digits + sign + 0.4) / 2;
+    ctx.fillText(String(percent), left, 0.8);
+    ctx.font = little;
+    ctx.fillText('%', left + digits + 0.4, 1.6);
   });
 
   return {

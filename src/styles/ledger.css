@@ -142,6 +142,14 @@
   color: var(--brass-400);
 }
 
+.plate-mark {
+  align-self: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-right: 0.1rem;
+  color: var(--text-soft);
+}
+
 /* The sum of a plate stands before its parts. */
 .plate.for-factories > span:first-child {
   margin-right: 0.15rem;

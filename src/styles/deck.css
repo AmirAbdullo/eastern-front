@@ -45,11 +45,12 @@
   display: grid;
   flex: 1 1 0;
   grid-template-rows: repeat(2, minmax(0, 1fr));
-  grid-auto-columns: 9.4rem;
+  grid-auto-columns: var(--wide, 9.4rem);
   grid-auto-flow: column;
   gap: 0.35rem;
   min-width: 0;
   overflow: auto hidden;
+  scroll-snap-type: x mandatory;
   scrollbar-width: thin;
 }
 
@@ -71,6 +72,32 @@
 
 .card.small {
   grid-template-columns: 2.7rem minmax(0, 1fr);
+  scroll-snap-align: start;
+}
+
+/* What the army is made of, where there is room for it */
+.rack:not(.roomy) .card-kinds {
+  display: none;
+}
+
+.card.small .card-kinds {
+  gap: 0.5rem;
+  font-size: var(--size-label);
+  line-height: 1.1;
+}
+
+.card.small .card-kinds .symbol {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.roomy .card.small {
+  grid-template-columns: 3.3rem minmax(0, 1fr);
+}
+
+.roomy .card.small .card-words {
+  gap: 0.05rem 0.4rem;
+  padding-block: 0.1rem 0.25rem;
 }
 
 .card[aria-pressed='true'] {
@@ -166,13 +193,13 @@
   box-shadow: 0 0 0 1px #050606;
 }
 
-/* Strength is brass, organization goes from green to red, on all cards and counters. */
-.card-bar.strength {
-  --level: var(--brass-300);
+/* As on the counters of the map: strength goes from green to red, and organization is pale until there is too little of it. */
+.card-bar.strength[data-level='fair'] {
+  --level: var(--amber);
 }
 
-.card-bar.org[data-level='fair'] {
-  --level: var(--amber);
+.card-bar.org {
+  --level: #cfe3ee;
 }
 
 .card-bar[data-level='poor'] {
@@ -185,6 +212,15 @@
   inset: auto 0 0;
   height: 2px;
   background: var(--red-bright);
+  content: '';
+}
+
+/* Those on the way have a green one. */
+.card[data-mood='move']::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--green-bright);
   content: '';
 }
 

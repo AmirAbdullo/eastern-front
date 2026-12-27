@@ -6,8 +6,11 @@ import { element } from './parts';
 import { setTip, type TipContent } from './tooltip';
 
 const pictures: Readonly<Record<AlarmId, IconName>> = {
-  supply: 'supply', battles: 'retreating', worn: 'organization', gaps: 'front', units: 'units', factories: 'idle', resources: 'oil', stores: 'aid',
+  supply: 'supply', battles: 'retreating', worn: 'organization', gaps: 'front', units: 'units', factories: 'idle', resources: 'steel', stores: 'aid',
 };
+
+/** The lamp for resources shows the one that is short. */
+const pictureOf = (id: AlarmId, alarm?: Alarm): IconName => (id === 'resources' && alarm?.goods?.[0] ? (alarm.goods[0] as IconName) : pictures[id]);
 
 export interface Lamps {
   /** Returns the lamps that have just come on. */
@@ -26,7 +29,7 @@ export function createLamps(host: HTMLElement, go: (alarm: Alarm) => void): Lamp
     const alarm = now.get(id);
     const title = t(`alarm.${id}`);
     if (!alarm || alarm.count === 0) return { title, icon: pictures[id], text: t(`alarm.${id}.dark`) };
-    return { title: `${title}: ${alarm.count}`, icon: pictures[id], text: t(`alarm.${id}.text`), facts: nameOf(alarm).map((name) => [name, ''] as const), warning: t('alarm.click') };
+    return { title: `${title}: ${alarm.count}`, icon: pictureOf(id, alarm), text: t(`alarm.${id}.text`), facts: nameOf(alarm).map((name) => [name, ''] as const), warning: t('alarm.click') };
   }
 
   const buttons = new Map(alarmIds.map((id) => {
@@ -50,10 +53,16 @@ export function createLamps(host: HTMLElement, go: (alarm: Alarm) => void): Lamp
       now = new Map(alarms.map((alarm) => [alarm.id, alarm]));
       nameOf = names;
       const next = new Set<AlarmId>();
-      for (const { id, count } of alarms) {
+      for (const alarm of alarms) {
+        const { id, count } = alarm;
         const { node, count: number } = buttons.get(id)!;
         if (count > 0) next.add(id);
         const text = count > 99 ? '99+' : String(count);
+        const picture = pictureOf(id, alarm);
+        if (node.dataset.picture !== picture) {
+          node.dataset.picture = picture;
+          node.querySelector('.icon')!.replaceWith(icon(picture));
+        }
         if (node.dataset.count === text) continue;
         node.dataset.count = text;
         number.textContent = count > 0 ? text : '';

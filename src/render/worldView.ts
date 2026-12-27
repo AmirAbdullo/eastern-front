@@ -1021,10 +1021,10 @@ export function drawBattle(ctx: CanvasRenderingContext2D, scene: WorldScene, pro
   ctx.lineWidth = 2 * zoom;
   ctx.stroke();
   ctx.fillStyle = COLOR.focus;
-  ctx.font = `800 ${16 * zoom}px ${FONT}`;
+  ctx.font = `800 ${12.5 * zoom}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(String(Math.min(Math.max(Math.round(lean * 100), 1), 99)), at.x, at.y + zoom);
+  ctx.fillText(`${Math.min(Math.max(Math.round(lean * 100), 1), 99)}%`, at.x, at.y + zoom);
 }
 
 function drawBadge(ctx: CanvasRenderingContext2D, at: Point, text: string, color: string): void {
