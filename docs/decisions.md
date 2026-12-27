@@ -428,6 +428,16 @@ The rules are in `src/core/campaign/story.ts`, the decisions in `data/decisions/
 - **Trade** goes by what one side has left over and the other lacks. The fleets in `blockades` close the sea to their enemies, who can then only trade with their neighbors.
 - **Maps of a single front have no peace.** They show armies, not governments.
 
+## Trees with several ways, since December 2026
+
+Germany has 66 focuses and the USSR 31. `node scripts/look/focuses.mjs <url> <folder>` shows the board.
+
+- **A lane is a part of the tree** with a heading (`inLane` in `data/focuses/effects.ts`, names under `focusLane`). Germany has three for its ways through the war, and one each for the economy and the army, which every way needs.
+- **Decisions open a way, focuses go down it.** `when: [chose('strategy', 'west')]` is all it takes. Once a decision speaks against a focus for good, it counts as "decided against", and nothing waits for it any more. No tree needs pairs of focuses that shut each other out.
+- **The USSR answers.** If Germany turns the treaty down, the focuses about Poland are gone, and an agreement with Britain and France and a stronger border take their place.
+- **History's steps come on their days.** A focus with a date (`ai`) goes first, and the computer starts nothing that would still be under way by then (`LATE` is how much of a delay it takes). The same rule works out what a side has behind it when a campaign starts later (`history` in `data/focuses/index.ts`).
+- **What was decided against before the first day is not shown.** On the map of the Eastern Front in 1941 there is no way to Britain left to look at.
+
 ## Limits for now, on purpose
 
 - There is one campaign at a time in the browser. More than one means saving to files.

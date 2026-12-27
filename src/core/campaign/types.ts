@@ -205,6 +205,8 @@ export interface FocusDef {
   readonly branch: 'political' | 'industry' | 'military';
   /** Column and row in the picture of the tree. */
   readonly at: readonly [column: number, row: number];
+  /** The part of the picture it stands in, if the tree has several with a heading each. */
+  readonly lane?: string;
   readonly days: number;
   /** All of these have to be done first. */
   readonly needs?: readonly string[];

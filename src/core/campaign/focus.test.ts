@@ -83,9 +83,9 @@ describe('focuses', () => {
 
   it('are taken by the computer in order, but dates come first', () => {
     const more: FocusEffect[] = [{ type: 'factories', count: 1 }];
-    const { w, s } = begin({ a: focus(more), never: focus(more, { ai: 'never' }), b: focus(more, { ai: '1941-02-15' }) });
+    const { w, s } = begin({ a: focus(more, { days: 35 }), never: focus(more, { ai: 'never' }), b: focus(more, { ai: '1941-02-15' }) });
     expect(nextFocus(s, w, 'red')).toBe('a');
-    // Shortly before a date it keeps its hands free.
+    // What would still be under way on such a date has to wait.
     expect(nextFocus({ ...s, tick: 4 * 40 }, w, 'red')).toBeNull();
     expect(nextFocus({ ...s, tick: 4 * 46 }, w, 'red')).toBe('b');
   });

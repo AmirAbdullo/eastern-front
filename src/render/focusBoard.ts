@@ -1,4 +1,4 @@
-import { daysLeft, focusStatus, isMet, treeOf, type FocusStatus } from '../core/campaign/focus';
+import { daysLeft, focusStatus, isMet, stillPossible, treeOf, type FocusStatus } from '../core/campaign/focus';
 import { decisionsOf } from '../core/campaign/story';
 import type { CampaignState, World } from '../core/campaign/types';
 import { t } from '../text';
@@ -21,6 +21,8 @@ export interface FocusBoard {
 /** The size of a field in the picture of the tree, and of the card in it. In sixteenths of the page's text size, so it grows with it. */
 const FIELD = { width: 150, height: 104 };
 const CARD = { width: 138, height: 74 };
+/** Room above the first row, for the headings of the parts. */
+const HEAD = 26;
 const rem = (value: number) => `${value / 16}rem`;
 
 const branchIcons: Readonly<Record<string, IconName>> = { political: 'flag', industry: 'factory', military: 'infantry' };
@@ -59,20 +61,29 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
 
   function build(world: World, player: string): void {
     const tree = treeOf(world, player);
-    const defs = Object.entries(tree);
-    const columns = Math.max(0, ...defs.map(([, { at }]) => at[0])) + 1;
-    const rows = Math.max(0, ...defs.map(([, { at }]) => at[1])) + 1;
+    const possible = stillPossible(world, player);
+    const defs = Object.entries(tree).filter(([id]) => possible.has(id));
+    const head = defs.some(([, { lane }]) => lane) ? HEAD : 0;
+    // Columns and rows that nothing stands in are left out. A single empty row between two parts stays, for the heading.
+    const used = (axis: 0 | 1) => [...new Set(defs.map(([, { at }]) => at[axis]))].sort((a, b) => a - b);
+    const [acrossAll, downAll] = [used(0), used(1)];
+    const down = new Map<number, number>();
+    downAll.forEach((row, i) => down.set(row, i === 0 ? 0 : down.get(downAll[i - 1]!)! + (row - downAll[i - 1]! > 1 ? 1 + head / FIELD.height : 1)));
+    const columns = acrossAll.length;
+    const rows = Math.max(0, ...down.values()) + 1;
+    const height = rows * FIELD.height + head;
     picture.style.width = rem(columns * FIELD.width);
-    picture.style.height = rem(rows * FIELD.height);
+    picture.style.height = rem(height);
     const ns = 'http://www.w3.org/2000/svg';
     const lines = document.createElementNS(ns, 'svg');
     lines.setAttribute('aria-hidden', 'true');
-    lines.setAttribute('viewBox', `0 0 ${columns * FIELD.width} ${rows * FIELD.height}`);
+    lines.setAttribute('viewBox', `0 0 ${columns * FIELD.width} ${height}`);
     roads.length = 0;
-    const middle = (column: number) => (column + 0.5) * FIELD.width;
-    const top = (row: number) => row * FIELD.height + (FIELD.height - CARD.height) / 2;
+    const middle = (column: number) => (acrossAll.indexOf(column) + 0.5) * FIELD.width;
+    const top = (row: number) => head + down.get(row)! * FIELD.height + (FIELD.height - CARD.height) / 2;
     for (const [, { at, needs = [] }] of defs) {
       for (const need of needs) {
+        if (!possible.has(need)) continue;
         const from = tree[need]!.at;
         const path = document.createElementNS(ns, 'path');
         const [x1, y1, x2, y2] = [middle(from[0]), top(from[1]) + CARD.height, middle(at[0]), top(at[1])];
@@ -94,7 +105,16 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
       card.addEventListener('click', () => look(id));
       cards.set(id, card);
     }
-    picture.replaceChildren(lines, ...cards.values());
+    const lanes = Map.groupBy(defs.filter(([, { lane }]) => lane), ([, { lane }]) => lane!);
+    const headings = [...lanes].map(([lane, own]) => {
+      const heading = element('h3', 'lane', t(`focusLane.${lane}`));
+      const across = own.map(([, { at }]) => acrossAll.indexOf(at[0]));
+      heading.style.left = rem(Math.min(...across) * FIELD.width + (FIELD.width - CARD.width) / 2);
+      heading.style.width = rem((Math.max(...across) - Math.min(...across) + 1) * FIELD.width - (FIELD.width - CARD.width));
+      heading.style.top = rem(top(Math.min(...own.map(([, { at }]) => at[1]))) - HEAD - 4);
+      return heading;
+    });
+    picture.replaceChildren(lines, ...headings, ...cards.values());
   }
 
   function shortState(status: FocusStatus, days: number, left: number): string {
@@ -162,7 +182,9 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
       if (latest) update(...latest);
       dialog.showModal();
       const card = looking === null ? undefined : cards.get(looking);
-      if (card) frame.scrollLeft = card.offsetLeft - (frame.clientWidth - card.offsetWidth) / 2;
+      if (!card) return;
+      frame.scrollLeft = card.offsetLeft - (frame.clientWidth - card.offsetWidth) / 2;
+      frame.scrollTop = card.offsetTop - (frame.clientHeight - card.offsetHeight) / 2;
     },
     update(...now) {
       if (dialog.open) update(...now);

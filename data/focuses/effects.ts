@@ -1,4 +1,4 @@
-import type { Amounts, Deal, FocusCondition, FocusDef, FocusEffect, PeaceTerms, Stat } from '../../src/core/campaign/types';
+import type { Amounts, Deal, FocusCondition, FocusDef, FocusEffect, FocusTree, PeaceTerms, Stat } from '../../src/core/campaign/types';
 
 /* Short words for what focuses do, so that a tree reads like a table. */
 
@@ -43,6 +43,9 @@ export const from = (date: string): FocusCondition => ({ type: 'date', from: dat
 
 type Rest = Partial<Pick<FocusDef, 'needs' | 'excludes' | 'when' | 'ai' | 'aiWhen'>>;
 type Maker = (at: readonly [number, number], days: number, effects: readonly FocusEffect[], rest?: Rest) => FocusDef;
+
+/** A part of the picture of a tree, with a heading of its own. */
+export const inLane = (lane: string, defs: FocusTree): FocusTree => Object.fromEntries(Object.entries(defs).map(([id, def]) => [id, { ...def, lane }]));
 
 const maker = (branch: FocusDef['branch']): Maker => (at, days, effects, rest = {}) => ({ branch, at, days, effects, ...rest });
 export const political = maker('political');

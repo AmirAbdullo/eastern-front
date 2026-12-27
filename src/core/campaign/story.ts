@@ -175,9 +175,20 @@ export function storyADay(state: CampaignState, world: World, events: CampaignEv
 
 /** Whether a decision has made a focus impossible: then it no longer stands in the way of what comes after it. */
 export function isRuledOut(state: Pick<CampaignState, 'story'>, side: string, conditions: readonly FocusCondition[]): boolean {
-  return conditions.some((condition) => {
-    const taken = (of: Extract<FocusCondition, { type: 'chose' }>) => state.story[of.side ?? side]?.taken[of.decision];
-    if (condition.type === 'chose') return taken(condition) !== undefined && taken(condition) !== condition.option;
-    return condition.type === 'not' && condition.of.type === 'chose' && taken(condition.of) === condition.of.option;
-  });
+  return conditions.some((condition) => settledBy(state, side, condition) === false);
+}
+
+/** What the decisions alone say about a condition, for good. Undefined as long as it can still go either way. */
+function settledBy(state: Pick<CampaignState, 'story'>, side: string, condition: FocusCondition): boolean | undefined {
+  if (condition.type === 'chose') {
+    const taken = state.story[condition.side ?? side]?.taken[condition.decision];
+    return taken === undefined ? undefined : taken === condition.option;
+  }
+  if (condition.type === 'not') {
+    const is = settledBy(state, side, condition.of);
+    return is === undefined ? undefined : !is;
+  }
+  if (condition.type !== 'any') return undefined;
+  const all = condition.of.map((one) => settledBy(state, side, one));
+  return all.includes(true) ? true : all.includes(undefined) ? undefined : false;
 }

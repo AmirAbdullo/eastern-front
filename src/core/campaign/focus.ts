@@ -3,7 +3,7 @@ import {
   addTo, annex, catchOffGuard, declareWar, enterWars, joinFaction, mainRegion, takeRegions, trusted,
 } from './politics';
 import { dealProblem, makeOffer } from './deals';
-import { isRuledOut, lastingEffect } from './story';
+import { isRuledOut, lastingEffect, pastStory } from './story';
 import type {
   Amounts, CampaignEvent, CampaignState, FocusCondition, FocusDef, FocusEffect, FocusTree, Stat, World,
 } from './types';
@@ -168,6 +168,13 @@ export function focusStatus(state: CampaignState, world: World, side: string, id
   return (def.when ?? []).every((condition) => isMet(state, world, side, condition)) ? 'open' : 'waiting';
 }
 
+/** The focuses that a campaign can still bring, or has behind it. What was decided against before its first day is left out. */
+export function stillPossible(world: World, side: string): ReadonlySet<string> {
+  const story = pastStory(world);
+  const done = world.scenario.focuses?.[side]?.done ?? [];
+  return new Set(Object.entries(treeOf(world, side)).flatMap(([id, { when = [] }]) => (done.includes(id) || !isRuledOut({ story }, side, when) ? [id] : [])));
+}
+
 export function pickFocus(state: CampaignState, world: World, side: string, id: string | null): CampaignState {
   const own = state.focus[side]!;
   if (id === own.current) return state;
@@ -175,10 +182,16 @@ export function pickFocus(state: CampaignState, world: World, side: string, id: 
   return { ...state, focus: { ...state.focus, [side]: { ...own, current: id, days: 0 } } };
 }
 
+/** Days that a step of history may be late because of something else. */
+const LATE = 14;
+
 /** The computer takes them in the order of the tree, and leaves history's big steps for their day. */
 export function nextFocus(state: CampaignState, world: World, side: string): string | null {
   const tree = treeOf(world, side);
   const today = dayOf(world, state.tick);
+  // Nothing starts that would still be under way when one of history's steps is due.
+  const room = Math.min(...Object.entries(tree).flatMap(([id, { ai, when = [], aiWhen = [] }]) =>
+    (ai !== undefined && ai !== 'never' && ai > today && !state.focus[side]!.done.includes(id) && !isRuledOut(state, side, [...when, ...aiWhen]) ? [daysBetween(today, ai)] : []))) + LATE;
   let spare: string | null = null;
   for (const id in tree) {
     const { ai } = tree[id]!;
@@ -187,13 +200,9 @@ export function nextFocus(state: CampaignState, world: World, side: string): str
     if (!(tree[id]!.aiWhen ?? []).every((condition) => isMet(state, world, side, condition))) continue;
     // What has a date is not to be missed.
     if (ai !== undefined) return id;
-    spare ??= id;
+    if (tree[id]!.days <= room) spare ??= id;
   }
-  // Nothing long when one of those dates is near.
-  const soon = Object.entries(tree).some(([id, { ai, when = [], aiWhen = [] }]) =>
-    ai !== undefined && ai !== 'never' && ai > today && daysBetween(today, ai) < 20 && !state.focus[side]!.done.includes(id) &&
-    !isRuledOut(state, side, [...when, ...aiWhen]));
-  return soon ? null : spare;
+  return spare;
 }
 
 function daysBetween(a: string, b: string): number {

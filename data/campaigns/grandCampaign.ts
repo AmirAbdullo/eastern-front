@@ -20,7 +20,7 @@ export const grandCampaign: CampaignScenario = {
   aid: barbarossa.aid!,
   focuses: {
     ...barbarossa.focuses,
-    allies: { tree: 'uk', done: doneBy('uk', 'eng.standards', 'eng.desert', 'eng.combined', 'eng.guns', 'eng.steel') },
+    allies: { tree: 'uk', done: doneBy('uk', '1941-06-22', 'eng.standards', 'eng.desert', 'eng.combined', 'eng.guns', 'eng.steel') },
   },
   // Swedish ore and Romanian oil; the Urals and Baku; America and the Empire
   imports: {

@@ -14,8 +14,8 @@ export const overlord: CampaignScenario = {
   surprised: { side: 'germany', hp: 9, org: 60, until: '1944-06-22' },
   deadline: { date: '1945-05-08', winner: 'germany' },
   focuses: {
-    allies: { tree: 'usa', done: doneBy('usa', 'usa.standards', 'usa.guns', 'usa.motors', 'usa.armies') },
-    germany: { tree: 'germany', done: doneBy('germany', 'ger.standards', 'ger.forts', 'ger.heavy', 'ger.fullEconomy', 'ger.ships') },
+    allies: { tree: 'usa', done: doneBy('usa', '1944-06-06', 'usa.standards', 'usa.guns', 'usa.motors', 'usa.armies') },
+    germany: { tree: 'germany', done: doneBy('germany', '1944-06-06', 'ger.standards', 'ger.forts', 'ger.heavy', 'ger.fullEconomy', 'ger.ships') },
   },
   // America, and what is left of Germany's east
   imports: {

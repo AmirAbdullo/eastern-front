@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { campaignRules } from '../campaigns/campaignRules';
 import text from '../textEnglish.json';
-import { focuses, history } from './index';
+import type { FocusCondition } from '../../src/core/campaign/types';
+import { decisions } from '../decisions';
+import { doneBy, focuses, history } from './index';
 
 const { industry, battle } = campaignRules;
 
@@ -9,7 +11,10 @@ describe.each(Object.entries(focuses))('the focus tree "%s"', (name, tree) => {
   const defs = Object.entries(tree);
 
   it('has names, and a place of its own for each', () => {
-    for (const [id] of defs) expect(text).toHaveProperty([`focus.${id}`]);
+    for (const [id, { lane }] of defs) {
+      expect(text).toHaveProperty([`focus.${id}`]);
+      if (lane) expect(text).toHaveProperty([`focusLane.${lane}`]);
+    }
     expect(new Set(defs.map(([, { at }]) => at.join())).size).toBe(defs.length);
     if (name !== 'minor') expect(defs.length).toBeGreaterThanOrEqual(15);
   });
@@ -43,7 +48,47 @@ describe.each(Object.entries(focuses))('the focus tree "%s"', (name, tree) => {
   });
 });
 
+describe('a country with several ways', () => {
+  const { germany, ussr } = focuses;
+  const ways = Object.groupBy(Object.entries(germany!), ([, { lane }]) => lane!);
+
+  it('has about sixty focuses in Germany and an opponent of its own size', () => {
+    expect(Object.keys(germany!).length).toBeGreaterThanOrEqual(60);
+    expect(Object.keys(ussr!).length).toBeGreaterThanOrEqual(25);
+    for (const way of ['ger.history', 'ger.western', 'ger.eastern']) expect(ways[way]!.length).toBeGreaterThanOrEqual(12);
+  });
+
+  it('opens each way with the decision about it', () => {
+    for (const [way, option] of [['ger.western', 'west'], ['ger.eastern', 'east']] as const) {
+      const bound = ways[way]!.filter(([, { when = [], aiWhen = [] }]) => [...when, ...aiWhen].some((one) => one.type === 'chose' && one.decision === 'strategy' && one.option === option));
+      expect(bound.length).toBe(ways[way]!.length);
+    }
+  });
+
+  it('asks only for decisions and options that there are', () => {
+    const asked = (condition: FocusCondition): Extract<FocusCondition, { type: 'chose' }>[] =>
+      condition.type === 'chose' ? [condition] : condition.type === 'not' ? asked(condition.of) : condition.type === 'any' ? condition.of.flatMap(asked) : [];
+    for (const [name, tree] of Object.entries(focuses)) {
+      for (const [id, { when = [], aiWhen = [] }] of Object.entries(tree)) {
+        for (const { side = name, decision, option } of [...when, ...aiWhen].flatMap(asked)) {
+          expect(decisions[side]?.[decision]?.options, `${id}: ${decision}`).toHaveProperty(option);
+        }
+      }
+    }
+  });
+});
+
 describe('what is done by a date', () => {
+  it('leaves out what belongs to another way', () => {
+    const all = history('germany', '1947-01-01', '1939-09-01');
+    expect(all.filter((id) => ['ger.western', 'ger.eastern'].includes(focuses.germany![id]!.lane!))).toEqual([]);
+    expect(history('ussr', '1947-01-01', '1941-06-22')).not.toContain('sov.london');
+    expect(doneBy('germany', '1941-06-22', 'ger.guns')).not.toContain('ger.navalStaff');
+    expect(doneBy('germany', '1941-06-22', 'ger.guns')).not.toContain('ger.guns');
+    expect(doneBy('germany', '1941-06-22', 'ger.guns')).not.toContain('ger.jets');
+    expect(doneBy('germany', '1941-06-22', 'ger.guns')).toContain('ger.east');
+  });
+
   it('follows the dates in the tree', () => {
     expect(history('germany', '1936-01-01')).toEqual([]);
     const peace = history('germany', '1939-09-01');

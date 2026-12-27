@@ -12,8 +12,8 @@ export const barbarossa: CampaignScenario = {
   // Germany surges first, and the Soviet cities, which make more, turn the tide if they hold.
   surprised: { side: 'ussr', hp: 9, org: 60, until: '1941-08-24' },
   focuses: {
-    germany: { tree: 'germany', done: doneBy('germany', 'ger.standards', 'ger.guns', 'ger.heavy', 'ger.forts', 'ger.fullEconomy', 'ger.ships') },
-    ussr: { tree: 'ussr', done: doneBy('ussr', 'sov.oil', 'sov.homeFront', 'sov.eastward', 'sov.tankCity', 'sov.standards', 'sov.airfields', 'sov.winter', 'sov.deep', 'sov.guards') },
+    germany: { tree: 'germany', done: doneBy('germany', '1941-06-22', 'ger.standards', 'ger.guns', 'ger.heavy', 'ger.forts', 'ger.fullEconomy', 'ger.ships') },
+    ussr: { tree: 'ussr', done: doneBy('ussr', '1941-06-22', 'sov.oil', 'sov.homeFront', 'sov.eastward', 'sov.tankCity', 'sov.standards', 'sov.airfields', 'sov.winter', 'sov.deep', 'sov.guards') },
   },
   // Lend-lease: a trickle at first, more once the routes are open
   aid: [
