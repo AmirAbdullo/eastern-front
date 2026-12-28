@@ -377,11 +377,8 @@
   scale: 0.86;
 }
 
-.note {
-  grid-area: note;
-}
-
 #title .note {
+  grid-area: note;
   margin-top: 0.75rem;
   /* Brought into view, it stops below the menu button. */
   scroll-margin-top: 4.5rem;

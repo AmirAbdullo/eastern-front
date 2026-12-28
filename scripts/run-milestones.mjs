@@ -1,6 +1,8 @@
 // When the big events of the war happen in games the computer plays alone, next to the real dates:
 //   node scripts/run-milestones.mjs world1939 8 '{"combat":{"bite":0.03}}' 700
-// The last number is how many days to play, since a whole world war takes some minutes. Without it, they go on to the end.
+// The number after that is how many days to play, since a whole world war takes some minutes. Without it, or with 0, they go on to the end.
+// One more number is the first seed. Numbers that were tuned on some games have to hold in others too:
+//   node scripts/run-milestones.mjs world1941 32 '{}' 0 100
 import { fork } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -9,14 +11,15 @@ import { runnerImport } from 'vite';
 const { module } = await runnerImport('./scripts/milestones.ts');
 if (process.send) {
   const [, , id, seed, trial, days] = process.argv;
-  process.send(module.course(id, Number(seed), JSON.parse(trial), Number(days || Infinity)), () => process.exit());
+  process.send(module.course(id, Number(seed), JSON.parse(trial), Number(days) || Infinity), () => process.exit());
 } else {
-  const [, , id = 'world1936', games = '8', trial = '{}', days = ''] = process.argv;
-  const waiting = Array.from({ length: Number(games) }, (_, seed) => seed);
+  const [, , id = 'world1936', games = '8', trial = '{}', days = '', first = '0'] = process.argv;
+  const waiting = Array.from({ length: Number(games) }, (_, game) => game);
   const courses = [];
   const work = async () => {
-    for (let seed = waiting.shift(); seed !== undefined; seed = waiting.shift()) {
-      courses[seed] = await new Promise((resolve, reject) => {
+    for (let game = waiting.shift(); game !== undefined; game = waiting.shift()) {
+      const seed = Number(first) + game;
+      courses[game] = await new Promise((resolve, reject) => {
         const child = fork(fileURLToPath(import.meta.url), [id, String(seed), trial, days]);
         child.on('message', resolve);
         child.on('exit', (code) => reject(new Error(`Game ${seed} stopped early (code ${code})`)));

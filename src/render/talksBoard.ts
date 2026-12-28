@@ -1,5 +1,5 @@
 import { dealsFor, mayAskFrom, offerId, tradeBetween } from '../core/campaign/deals';
-import { doctrineOf } from '../core/campaign/doctrine';
+import { doctrineOf, pledgeOf } from '../core/campaign/doctrine';
 import { heldBy, sumOf } from '../core/campaign/prisoners';
 import type { CampaignState, Deal, World } from '../core/campaign/types';
 import { areEnemies, areFriends, dayOf, isThere, pairOf } from '../core/campaign/world';
@@ -76,11 +76,12 @@ export function createTalksBoard(dialog: HTMLDialogElement, offer: (to: string, 
         date: shortDate(dayOf(world, trade.until)), get: listOf(get) || t('talks.trade.gift'), give: listOf(give) || t('talks.trade.gift'),
       }))] : []),
       ...state.pledges.filter(({ by, to: whom }) => (by === player && whom === to) || (by === to && whom === player)).map(({ by, what, until: end }) =>
-        element('p', 'note', t(`talks.promise.${what}.${by === player ? 'ours' : 'theirs'}`, { side: named(to), date: shortDate(dayOf(world, end)) }))),
+        flaggedLine('p', 'note', t(`talks.promise.${what}.${by === player ? 'ours' : 'theirs'}`, { side: named(to), date: shortDate(dayOf(world, end)) }), 14)),
       ...(areEnemies(state, player, to) ? [] : doctrineOf(world, player)?.asks ?? []).flatMap((what) => {
         const again = mayAskFrom(state, world, player, to, what);
-        return again > state.tick
-          ? [element('p', 'note', t('talks.askAgain', { side: named(to), deal: t(`talks.asked.${what}`), date: shortDate(dayOf(world, again)) }))] : [];
+        // While it is being kept, the promise says enough.
+        return again > state.tick && !pledgeOf(state, to, player, what)
+          ? [flaggedLine('p', 'note', t('talks.askAgain', { side: named(to), deal: t(`talks.asked.${what}`), date: shortDate(dayOf(world, again)) }), 14)] : [];
       }),
       ...options.map((option, i) => card(state, world, player, to, option, i)),
       ...(options.length === 0 ? [element('p', 'note', t('talks.nothing'))] : []),

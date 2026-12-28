@@ -84,6 +84,12 @@ From the judging and the code review of the tag `cockpit-1`. Everything else tha
 45. **Marks that find no room are left out** until the map is closer, so not every port or fort shows where it is crowded. While the map moves, a mark can touch a name for a moment.
 46. **The plain map without WebGL is simpler:** its convoys stand still, and marks and map modes change without a fade.
 
+## The Soviet Union in depth
+
+47. **The balance of the four world starts rests on 16 games each,** always the same 16. Three of them are close to an edge of the band, and other games could show them outside it. How to check: `docs/decisions.md`, "Balance of the world".
+48. **Two focuses look joined and are not.** "Move industry east" needs "A second base in the Urals", but its line runs behind "Evacuation council". Making it need the council too shifted the balance from 1941, so it stayed.
+49. **Moscow falls in 34 of 48 world wars,** never in 1941 but mostly in 1942. An Axis that wins a third of the games has to win somewhere.
+
 ## Not checked
 
 - Graphics cards of the middle class. Everything was looked at on one PC, with a Radeon RX 9070 GRE.

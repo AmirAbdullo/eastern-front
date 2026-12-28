@@ -65,6 +65,7 @@ await withChrome(async (open) => {
   await page.press('#campaign .talk');
   await sleep(500);
   await page.shot(folder, 'london');
+  check('no line lies on another', await page.js("(() => { const boxes = [...document.querySelectorAll('#talks .deals > *')].map((node) => node.getBoundingClientRect()); return boxes.every((a, i) => boxes.every((b, j) => i >= j || a.bottom <= b.top + 1 || b.bottom <= a.top + 1 || a.right <= b.left + 1 || b.right <= a.left + 1)); })()"));
   const talks = await text('#talks .deal h3, #talks .note');
   check('London can be asked for supplies', /supplies/.test(talks), talks);
   check('no errors', page.errors.length === 0, page.errors.join('\n'));

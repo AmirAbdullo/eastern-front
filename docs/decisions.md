@@ -199,15 +199,15 @@ Written for whoever picks this up next, including AI sessions. The sprint list i
 
 ### Balance of the three campaigns in Europe
 
-The winners of history should win 60 to 75% of the games that the computer plays alone. Measured in December 2026, after battle control, pockets and the new focuses:
+The winners of history should win 60 to 75% of the games that the computer plays alone. Measured in December 2026, with the Soviet Union in depth:
 
 | Campaign | Games | Won by | Ends (middle) |
 |---|---|---|---|
-| Eastern Front, 1941 | 60 | USSR 65%, Germany 35% | July 1942 |
+| Eastern Front, 1941 | 120 | USSR 69%, Germany 31% | July 1942 |
 | Western Front, 1944 | 40 | Allies 67.5%, Germany 32.5% | March 1945 |
 | Grand Campaign, 1941 | 40 | USSR and Allies 67.5%, Germany 32.5% | Sept 1942 |
 
-The day until which one side is `surprised` was enough to get there on the last two.
+The day until which one side is `surprised` was enough to get there on the Western Front. The other two also have a `skill` for the Red Army, because its doctrine, decisions and focuses made it stronger.
 
 ### Balance of the world
 
@@ -215,12 +215,14 @@ The same aim. 16 games each, with the computer on all sides:
 
 | Start | Allies or USSR | Axis |
 |---|---|---|
-| 1936, as in history | 69% | 31% |
+| 1936, as in history | 75% | 25% |
 | 1936, off the path of history | 69% | 31% |
-| 1939 | 75% | 25% |
+| 1939 | 62.5% | 37.5% |
 | 1941 | 62.5% | 37.5% |
 
-16 games are not many: each of these numbers can be off by about 12 points. All 64 together give 69% and 31%.
+16 games are not many: each of these numbers can be off by about 12 points. All 64 together give 67% and 33%.
+
+**Numbers tuned on some games have to hold in others.** `run-milestones.mjs` plays the seeds from 0 on, and a setting picked from several tries on the same seeds looks better than it is. While trying another order of two Soviet focuses, one setting for 1941 won 75% of the 32 games it was tuned near, and a slightly weaker one only 59% of 64 new ones. So confirm with other seeds: the last number of the command is the first seed. The table above has not been confirmed that way yet.
 
 - **`skill` in the scenario is the main lever:** how well a country's troops fight, with dates. The German army starts ahead and loses its lead, the Red Army learns from 1941 on, Japan peaks in 1942. The side panel shows the number for each country. Each start has numbers of its own for Germany and the USSR, because the armies that meet in June 1941 are not the same.
 - **What is changed after December 1941 leaves the history tests alone.** They end before that.
@@ -236,19 +238,20 @@ When things happen, in 16 games from each start (the middle one of those where i
 | Japan attacks China | 1937-07 | 1937-07, always | | |
 | Austria joins Germany | 1938-03 | 1938-03, always | | |
 | Germany attacks Poland | 1939-09 | 1939-09, always | | |
-| Poland falls | 1939-10 | 1939-09 (1939-09 to 1939-10), always | 1939-10 (1939-10 to 1940-02), always | |
-| France falls | 1940-06 | 1940-12 (1940-03 to 1941-01), always | 1940-06 (1940-03 to 1940-11), always | |
+| Poland falls | 1939-10 | 1939-10 (1939-09 to 1939-10), always | 1939-10 (1939-10 to 1940-02), always | |
+| France falls | 1940-06 | 1940-06 (1940-03 to 1941-02), always | 1940-07 (1940-03 to 1940-11), always | |
 | Germany attacks USSR | 1941-06 | 1941-06, always | 1941-06, always | |
-| Kiev taken | 1941-09 | 1941-11 (1941-08 to 1943-07), 13 of 16 | 1941-10 (1941-09 to 1942-01), 14 of 16 | 1941-11 (1941-09 to 1942-07), 12 of 16 |
+| Kiev taken | 1941-09 | 1941-10 (1941-08 to 1942-04), 13 of 16 | 1942-01 (1941-09 to 1942-12), always | 1941-10 (1941-09 to 1942-06), 13 of 16 |
+| Moscow taken | never | 1942-10 (1942-03 to 1943-04), 7 of 16 | 1942-07 (1942-02 to 1943-05), 14 of 16 | 1942-07 (1942-05 to 1942-08), 13 of 16 |
 | Japan attacks USA | 1941-12 | 1941-12, always | 1941-12, always | 1941-12, always |
-| Italy falls | 1943-09 | 1945-09 (1943-02 to 1947-04), 10 of 16 | 1945-03 (1944-06 to 1946-06), 12 of 16 | 1943-11 (1942-12 to 1947-01), 10 of 16 |
-| Paris freed | 1944-08 | 1945-11 (1944-05 to 1946-08), 6 of 16 | 1945-04 (1944-02 to 1946-10), 9 of 16 | 1943-12 (1942-08 to 1947-08), 8 of 16 |
-| Germany falls | 1945-05 | 1946-02 (1945-03 to 1946-07), 8 of 16 | 1944-09 (1944-05 to 1945-08), 6 of 16 | 1944-03 (1943-08 to 1944-06), 7 of 16 |
-| USSR falls | never | 1943-01 (1942-12 to 1943-06), 4 of 16 | 1942-06 (1942-02 to 1943-06), 6 of 16 | 1942-06 (1942-03 to 1942-08), 9 of 16 |
-| The war ends | 1945-08 | 1948-01 (1945-08 to 1948-01), always | 1947-08 (1945-05 to 1948-01), always | 1948-01 (1945-01 to 1948-01), always |
+| Italy falls | 1943-09 | 1945-04 (1941-03 to 1947-06), 12 of 16 | 1945-07 (1945-01 to 1947-10), 10 of 16 | 1944-04 (1942-12 to 1947-09), 11 of 16 |
+| Paris freed | 1944-08 | 1944-09 (1943-09 to 1947-03), 11 of 16 | 1944-12 (1944-04 to 1947-05), 7 of 16 | 1944-02 (1942-08 to 1947-09), 9 of 16 |
+| Germany falls | 1945-05 | 1945-03 (1944-04 to 1946-06), 11 of 16 | 1945-02 (1944-07 to 1946-08), 7 of 16 | 1944-08 (1943-11 to 1945-06), 7 of 16 |
+| USSR falls | never | 1943-01 (1942-10 to 1943-11), 4 of 16 | 1942-10 (1942-05 to 1943-02), 7 of 16 | 1942-07 (1942-06 to 1942-09), 9 of 16 |
+| The war ends | 1945-08 | 1948-01 (1946-06 to 1948-01), always | 1948-01 (1944-09 to 1948-01), always | 1948-01 (1945-01 to 1948-01), always |
 
-- **Up to December 1941 it rhymes well.** After that it is open, and that is the price of an Axis that can win: the Soviet Union falls in 19 of 48 games, and half of the wars go on until the last day of 1947.
-- **From 1936, France holds out half a year longer than it did** in about half of the games.
+- **Up to December 1941 it rhymes well.** After that it is open, and that is the price of an Axis that can win: the Soviet Union falls in 20 of 48 games, Moscow in 34, and more than half of the wars (28) go on until the last day of 1947.
+- **The other ways of the Soviet Union are stronger than history,** in 8 games each from 1936: *ready in time* won 7, *with the West* 7. They ask for sacrifices early and pay off late, which the computer does well.
 
 ## Saves
 

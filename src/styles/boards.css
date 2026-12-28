@@ -136,6 +136,11 @@
   content: '−';
 }
 
+.deals > .note,
+.deals > .prisoners-line {
+  margin: 0;
+}
+
 /* ---------- Decisions ---------- */
 
 #decisions {

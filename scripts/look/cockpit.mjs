@@ -42,16 +42,20 @@ async function war(page) {
   await page.press('.slip [data-action=answer-choice]');
   await sleep(800);
   await page.shot(folder, 'slip');
-  await page.press('.slip [data-action=put-away]');
+  // With the keyboard: all slips away, one after the other, and the focus never gets lost.
+  const byKeyboard = async () => {
+    await page.js("document.querySelector('.slip [data-action=put-away]')?.focus()");
+    for (let i = 0; i < 12 && (await slips()) > 0; i++) await page.js('document.activeElement.click()');
+    check('the last slip hands the focus to the button', (await slips()) === 0 && (await page.js("document.activeElement.dataset.action")) === 'toggle-tray');
+  };
+  if (before > 1) await page.press('.slip [data-action=put-away]');
+  else await byKeyboard();
   const badge = await page.js("Number(document.querySelector('.tray-button .badge').textContent)");
   check('a slip can be put away', (await slips()) < before || badge >= before, `${badge} left`);
   await page.press('[data-action=toggle-tray]');
   check('the tray folds', (await slips()) === 0);
   await page.press('[data-action=toggle-tray]');
-  // With the keyboard: all slips away, one after the other, and the focus never gets lost.
-  await page.js("document.querySelector('.slip [data-action=put-away]')?.focus()");
-  for (let i = 0; i < 12 && (await slips()) > 0; i++) await page.js('document.activeElement.click()');
-  check('the last slip hands the focus to the button', (await slips()) === 0 && (await page.js("document.activeElement.dataset.action")) === 'toggle-tray');
+  if (before > 1) await byKeyboard();
 }
 
 /** A month of the war at full speed: the news must wait for each other. */
