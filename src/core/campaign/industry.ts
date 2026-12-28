@@ -1,5 +1,6 @@
 import { IllegalActionError } from '../actions';
 import { boost, helpFor, openedUp } from './focus';
+import { workShare } from './ideology';
 import { addTo } from './politics';
 import type {
   Amounts, CampaignEvent, CampaignState, CampaignUnit, Industry, ProductionLine, World,
@@ -142,7 +143,7 @@ export function outputOf(state: CampaignState, world: World, side: string, line:
   let work = factories * efficiency * supplyOf(state, world, side, line).share;
   if (line === BUILDING) return work * boost(state, world, side, 'building');
   if (!isAtWar(state, world, side)) work *= world.rules.peaceOutput;
-  return (work * boost(state, world, side, 'production')) / world.rules.industry.equipment[line]!.cost;
+  return (work * boost(state, world, side, 'production') * workShare(state, world, side)) / world.rules.industry.equipment[line]!.cost;
 }
 
 /* ---------- What units need ---------- */
@@ -349,4 +350,9 @@ export function buildSite(state: CampaignState, world: World, side: string): str
     if (score > most) [best, most] = [id, score];
   }
   return best;
+}
+
+/** After land has changed hands without a fight: nobody keeps factories on their lines that are gone. */
+export function refit(state: CampaignState, world: World): CampaignState {
+  return { ...state, industry: Object.fromEntries(world.scenario.sides.map((side) => [side, trimLines(state, world, side)])) };
 }

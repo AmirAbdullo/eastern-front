@@ -5,7 +5,7 @@ import { occupied, isMajor, makePeace, partiesOf, settlement, stopShooting } fro
 import { enemiesOf, shareLost, trusted } from './politics';
 import { heldBy, powerOf, release, sumOf } from './prisoners';
 import type { Amounts, CampaignEvent, CampaignState, Deal, Offer, Reason, Request, World } from './types';
-import { areEnemies, areFriends, contactsOf, hasShips, homeOf, isOnHold, isThere, menFor, neighborsOf, pairOf, provinceDef, sizeOf, ticksPerDay } from './world';
+import { areEnemies, areFriends, contactsOf, hasShips, homeOf, isOnHold, isThere, menFor, neighborsOf, pairOf, provinceDef, ruleOf, sizeOf, ticksPerDay } from './world';
 
 /*
  * What countries offer each other. Whoever gets an offer weighs it by reasons that are the same for everybody: the computer goes by
@@ -363,7 +363,6 @@ function plea(state: CampaignState, world: World, side: string, from: string, wh
   ];
 }
 
-const ideologyOf = ({ scenario }: World, side: string): string => scenario.ideologies?.[side] ?? 'neutral';
 
 /** Days for which both sides still believe that a war will be over soon. */
 const HOPEFUL = 300;
@@ -398,7 +397,7 @@ function endOfWar(state: CampaignState, world: World, side: string, from: string
     { id: 'allies', weight: allies.length > 0 ? -1.4 : 0 },
     { id: trust > 0 ? 'trust' : 'mistrust', weight: trust * (isPeace ? 2 : 1) },
     { id: men > 0 ? 'menHome' : 'menGone', weight: chip(men) },
-    { id: 'cause', weight: major && isMajor(state, world, from) && ideologyOf(world, side) !== ideologyOf(world, from) ? -1.6 : 0 },
+    { id: 'cause', weight: major && isMajor(state, world, from) && ruleOf(state, side) !== ruleOf(state, from) ? -1.6 : 0 },
     // An army whose land nobody can reach has no need to hurry.
     { id: 'safe', weight: shareLost(state, world, side) === 0 && going < 0 ? -1.2 : 0 },
   ];

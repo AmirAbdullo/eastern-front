@@ -8,7 +8,7 @@ import { warProblem } from '../core/campaign/politics';
 import { heldBy, hopeOf, pocketAt } from '../core/campaign/prisoners';
 import type { ArmyGroup, CampaignRules, CampaignState, CampaignUnit, Stance, World } from '../core/campaign/types';
 import {
-  aimsOf, areEnemies, areFriends, armyIn, dayOf, hasWon, homeOf, hourOf, isAtWar, isOnHold, isThere, isWing, onGround, provinceDef, regionDef, regionOf, sharesOf, sharesVictory, ticksPerDay,
+  aimsOf, areEnemies, areFriends, armyIn, dayOf, hasWon, homeOf, hourOf, isAtWar, isOnHold, isThere, isWing, onGround, provinceDef, regionDef, regionOf, ruleOf, sharesOf, sharesVictory, ticksPerDay,
   trainingProblem,
 } from '../core/campaign/world';
 import type { SoundName } from '../sound';
@@ -35,7 +35,7 @@ import { setTip, tipText } from './tooltip';
 /** What a piece of news is about, which decides its picture and color. */
 export type NewsKind =
   | 'war' | 'peace' | 'battle' | 'battleWon' | 'battleLost' | 'regionTaken' | 'regionLost' | 'region' | 'advance' | 'retreat' | 'focus' | 'unit'
-  | 'faction' | 'capitulation' | 'prisoners' | 'talks' | 'decision' | 'supply' | 'factory' | 'aid' | 'plan' | 'info';
+  | 'faction' | 'capitulation' | 'prisoners' | 'talks' | 'decision' | 'supply' | 'factory' | 'aid' | 'plan' | 'regime' | 'info';
 
 /** One line of the report, and the province it is about. */
 export interface News {
@@ -418,7 +418,7 @@ export function createCampaignPanel(
       ...(ours > 0 ? [element('p', 'stats', t('talks.held', { men: countMen(ours) }))] : []),
       element('p', 'stats', [
         t(faction ? 'country.inFaction' : 'country.alone', {
-          side: t(`side.${side}`), ideology: t(`ideology.${world.scenario.ideologies![side] ?? 'neutral'}`), faction: faction ? t(`faction.${faction}`) : '',
+          side: t(`side.${side}`), ideology: t(`ideology.${ruleOf(state, side)}`), faction: faction ? t(`faction.${faction}`) : '',
         }),
         t('country.skill', { percent: Math.round(100 * skillOf(state, world, side)) }),
       ].join(' ')),

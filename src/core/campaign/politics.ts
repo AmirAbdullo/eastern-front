@@ -1,6 +1,6 @@
 import type { Amounts, CampaignEvent, CampaignState, CampaignUnit, World } from './types';
 import {
-  areEnemies, areFriends, heirOf, homeOf, isAtWar, isOnHold, isThere, neighborsOf, onGround, pairOf, provinceDef, provincesOf, regionOf, sharesOf,
+  areEnemies, areFriends, contactsOf, heirOf, homeOf, isAtWar, isOnHold, isThere, neighborsOf, onGround, pairOf, provinceDef, provincesOf, regionOf, ruleOf, sharesOf,
 } from './world';
 
 /*
@@ -21,7 +21,8 @@ function fightEachOther(state: CampaignState, a: string, b: string, events: Camp
   events.push({ type: 'war', side: a, on: b });
   // Whatever they had agreed on is worth nothing now.
   const { [pairOf(a, b)]: _, ...truces } = state.truces;
-  return { ...state, truces, begun: { ...state.begun, [pairOf(a, b)]: state.tick }, wars: [...state.wars, pairOf(a, b)].toSorted() };
+  return { ...state, truces, begun: { ...state.begun, [pairOf(a, b)]: state.tick },
+    attackers: { ...state.attackers, [pairOf(a, b)]: a }, wars: [...state.wars, pairOf(a, b)].toSorted() };
 }
 
 /** Changes what two sides think of each other. */
@@ -40,7 +41,8 @@ export function declareWar(state: CampaignState, world: World, side: string, on:
   const { sides, followers = {} } = world.scenario;
   const there = sides.filter((id) => isThere(state, world, id));
   const attackers = [side, ...there.filter((id) => id !== side && followers[id] === side && areFriends(state, id, side))];
-  const promised = there.filter((id) => state.guarantees.includes(`${id}|${on}`) && !areFriends(state, id, side));
+  const promised = there.filter((id) =>
+    state.guarantees.includes(`${id}|${on}`) && !areFriends(state, id, side) && !isOnHold(state, id, side) && !isInDisorder(state, id));
   const defenders = new Set([on, ...promised]);
   for (const id of there) if ([...defenders].some((one) => areFriends(state, id, one))) defenders.add(id);
   for (const a of attackers) for (const b of defenders) state = fightEachOther(state, a, b, events);
@@ -205,6 +207,7 @@ export function mustGiveUp(state: CampaignState, world: World, side: string): bo
  * of some fights on. A country in a faction is only gone until its friends take its land back.
  */
 export function capitulate(state: CampaignState, world: World, side: string, events: CampaignEvent[]): CampaignState {
+  state = calmed(state, side);
   const exile = world.scenario.surrender?.exiles.includes(side);
   const own = new Set(mainland(state, world, side));
   const lost = Object.keys(state.holders).filter((id) =>
@@ -283,29 +286,52 @@ export function backHome(state: CampaignState, world: World): CampaignState {
 
 /* ---------- Choosing sides ---------- */
 
+/** Whether a country is busy with itself: with a civil war, or with a government that has only just come in. */
+export const isInDisorder = ({ politics, tick }: Pick<CampaignState, 'politics' | 'tick'>, side: string): boolean =>
+  !!politics[side]?.war || (politics[side]?.unrest ?? 0) > tick;
+
 /** Why a side cannot join a faction now, or null when it can. */
-export function joinProblem(state: CampaignState, world: World, side: string, faction: string): 'faction' | 'ideology' | 'enemy' | 'reason' | null {
-  const { ideologies = {}, blocs = {}, sides } = world.scenario;
+export function joinProblem(state: CampaignState, world: World, side: string, faction: string): 'faction' | 'ideology' | 'enemy' | 'reason' | 'disorder' | null {
+  const { blocs = {}, sides } = world.scenario;
   if (state.factions[side]) return 'faction';
+  if (isInDisorder(state, side)) return 'disorder';
   const members = sides.filter((id) => state.factions[id] === faction && isThere(state, world, id));
-  const ideology = ideologies[side] ?? 'neutral';
-  if (members.length === 0 || (ideology !== 'neutral' && ideology !== blocs[faction])) return 'ideology';
-  if (members.some((id) => areEnemies(state, id, side))) return 'enemy';
+  const ideology = ruleOf(state, side);
+  const isKin = ideology === blocs[faction];
+  const isGreat = (id: string) => world.scenario.majors?.includes(id) ?? false;
+  // A great power can bring the faction of its kind back to life when everybody else has left it.
+  if (members.length === 0 && isKin && isGreat(side)) return null;
+  if (members.length === 0 || (ideology !== 'neutral' && !isKin)) return 'ideology';
+  // Whoever has just made peace with somebody does not stand next to them the day after.
+  if (members.some((id) => areEnemies(state, id, side) || isOnHold(state, id, side))) return 'enemy';
   // A war in common, or the same ideas while the others are at war
   const foes = enemiesOf(state, side).filter((id) => isThere(state, world, id));
   if (members.some((id) => foes.some((foe) => areEnemies(state, id, foe)))) return null;
-  return ideology === blocs[faction] && members.some((id) => isAtWar(state, world, id)) ? null : 'reason';
+  if (!isKin) return 'reason';
+  const isTrusted = (id: string) => isGreat(id) && (state.trust[pairOf(id, side)] ?? 0) >= world.rules.politics.joinAt;
+  return members.some((id) => isAtWar(state, world, id) || isTrusted(id)) ? null : 'reason';
+}
+
+/** Whether the wars of a faction are somebody else's for a country: none in common, and no enemy next door. Then it joins on paper. */
+export function isFarFrom(state: CampaignState, world: World, side: string, faction: string): boolean {
+  const members = Object.keys(state.factions).filter((id) => state.factions[id] === faction);
+  const foes = new Set(members.flatMap((id) => enemiesOf(state, id)).filter((id) => isThere(state, world, id)));
+  if (enemiesOf(state, side).some((id) => foes.has(id))) return false;
+  return !contactsOf(state, world).some(([a, b]) => {
+    const [one, other] = [state.holders[a]!, state.holders[b]!];
+    return ((one === side && foes.has(other)) || (other === side && foes.has(one))) && !provinceDef(world, a).sea?.includes(b);
+  });
 }
 
 /** Why a side cannot attack another one now, or null when it can. */
-export function warProblem(state: CampaignState, world: World, side: string, on: string): 'friend' | 'war' | 'truce' | 'democracy' | null {
+export function warProblem(state: CampaignState, world: World, side: string, on: string): 'friend' | 'war' | 'truce' | 'democracy' | 'disorder' | null {
   if (areFriends(state, side, on)) return 'friend';
   if (areEnemies(state, side, on) || !isThere(state, world, on)) return 'war';
   if (isOnHold(state, side, on)) return 'truce';
+  if (isInDisorder(state, side)) return 'disorder';
   // Democracies only take on those who are fighting others already.
-  const { ideologies = {} } = world.scenario;
-  if (ideologies[side] !== 'democratic') return null;
-  return ideologies[on] !== 'democratic' && isAtWar(state, world, on) ? null : 'democracy';
+  if (ruleOf(state, side) !== 'democratic') return null;
+  return ruleOf(state, on) !== 'democratic' && isAtWar(state, world, on) ? null : 'democracy';
 }
 
 /** Takes over a whole country, with its army and what it has in store. */
@@ -332,11 +358,17 @@ export function annex(state: CampaignState, world: World, side: string, other: s
   return dissolve({ ...next, holders }, other);
 }
 
+/** Nobody is left to fight over the government. */
+export function calmed(state: CampaignState, side: string): CampaignState {
+  const own = state.politics[side];
+  return own?.crisis || own?.war ? { ...state, politics: { ...state.politics, [side]: { ...own, crisis: null, war: null } } } : state;
+}
+
 /** Takes a side without land off the map: its wars end, and what is left of its army is gone. */
 export function dissolve(state: CampaignState, side: string): CampaignState {
   const { [side]: _, ...factions } = state.factions;
   return {
-    ...state,
+    ...calmed(state, side),
     factions,
     wars: state.wars.filter((pair) => !pair.split('|').includes(side)),
     units: state.units.filter((unit) => unit.side !== side),

@@ -3,8 +3,9 @@ import type { BattleState, Waiting, Wing } from '../types';
 import { isDeal, offerId } from './deals';
 import { consequenceOf, decisionsOf, LASTING, lastingEffect, pastStory } from './story';
 import { treeOf } from './focus';
+import { ideologies, startPolitics } from './ideology';
 import { factoriesOf, lineIds } from './industry';
-import { FULL_ORG, type ArmyGroup, type CampaignState, type HexBattle, type World } from './types';
+import { FULL_ORG, type ArmyGroup, type CampaignState, type HexBattle, type Ideology, type Politics, type PoliticsRules, type Support, type World } from './types';
 import { armyIn, areEnemies, dayOf, isWing, ticksPerDay } from './world';
 
 /** Everything needed to go on with a campaign. */
@@ -61,14 +62,14 @@ export function readSave(text: string, worlds: readonly World[]): SavedCampaign 
 }
 
 /** What came later than the first saves of this version. */
-const EMPTY = { paths: {}, lasting: {}, trust: {}, aims: {}, pockets: [], prisoners: {}, offers: [], asked: {}, truces: {}, trades: [], pledges: [], scorched: {}, begun: {} };
+const EMPTY = { paths: {}, lasting: {}, trust: {}, aims: {}, pockets: [], prisoners: {}, offers: [], asked: {}, truces: {}, trades: [], pledges: [], scorched: {}, begun: {}, attackers: {}, influence: [] };
 
 /** Fills in what a save from before a new rule does not have yet. Everything else is checked as it is. */
 function upToDate(saved: CampaignState, world: World): CampaignState {
   // What had been decided by then went as in history.
   const today = dayOf(world, saved.tick);
   const story = () => pastStory({ ...world, scenario: { ...world.scenario, startDate: today } });
-  const state: CampaignState = { ...EMPTY, ...saved, story: saved.story ?? story() };
+  const state: CampaignState = { ...EMPTY, ...saved, story: saved.story ?? story(), politics: saved.politics ?? startPolitics(world) };
   const { hexBattle } = state;
   if (!hexBattle || (hexBattle.state.schema as number) !== 2) return state;
   const { state: old } = hexBattle;
@@ -213,7 +214,8 @@ function checkCampaign(state: CampaignState, world: World): void {
   need(list(state.pockets) && state.pockets.every(({ side, provinces: cut, unitIds, since }) =>
     isSide(side) && cut.length > 0 && cut.every(isProvince) && unitIds.length > 0 && unitIds.every((id) => typeof id === 'string') && whole(since, 0)), 'pockets');
   need(isTable(state.truces) && Object.entries(state.truces).every(([key, until]) => isPair(key) && whole(until, 0)), 'truces');
-  need(isTable(state.begun) && Object.entries(state.begun).every(([key, tick]) => isPair(key) && whole(tick, 0)), 'wars');
+  need(isTable(state.begun) && Object.entries(state.begun).every(([key, tick]) => isPair(key) && whole(tick, 0)) &&
+    isTable(state.attackers) && Object.entries(state.attackers).every(([key, side]) => isPair(key) && key.split('|').includes(side)), 'wars');
   need(list(state.trades) && state.trades.every(({ a, b, give, get, until }) => {
     const known = [give, get].every((goods) => isTable(goods) && Object.keys(goods).every((kind) => rules.industry.resources.includes(kind)));
     return isSide(a) && isSide(b) && a !== b && known && isDeal({ type: 'trade', give, get }) && whole(until, 0);
@@ -221,9 +223,27 @@ function checkCampaign(state: CampaignState, world: World): void {
   need(list(state.pledges) && state.pledges.every(({ by, to, what, until }) => isSide(by) && isSide(to) && by !== to && has(rules.requests.days, what) && whole(until, 0)), 'promises');
   need(isTable(state.scorched) && Object.entries(state.scorched).every(([id, until]) => isProvince(id) && whole(until, 0)), 'burned land');
   need(isTable(state.asked) && Object.values(state.asked).every((tick) => whole(tick, 0)), 'offers');
+  need(isTable(state.politics) && Object.keys(state.politics).length === (scenario.ideologies ? scenario.sides.length : 0) &&
+    Object.entries(state.politics).every(([side, own]) => isSide(side) && isPolitics(own, rules.politics)), 'politics');
+  need(list(state.influence) && state.influence.every(({ by, on, since }) => isSide(by) && isSide(on) && by !== on && whole(since, 0)) &&
+    unique(state.influence.map(({ by, on }) => `${by}|${on}`)), 'campaigns abroad');
   need(list(state.offers) && state.offers.every(({ id, from, to, deal, until }) =>
     isSide(from) && isSide(to) && from !== to && id === offerId(from, to, deal) && whole(until, 0) && isDeal(deal)), 'offers');
   if (state.hexBattle !== null) checkBattle(state.hexBattle, state, world);
+}
+
+const isIdeology = (value: unknown): boolean => ideologies.includes(value as Ideology);
+
+const isSupport = (support: Support): boolean =>
+  ideologies.every((id) => between(support[id], 0, 100)) && Math.abs(ideologies.reduce((sum, id) => sum + support[id], 0) - 100) < 0.01;
+
+function isPolitics({ rule, support, roots, advisers, crisis, war, unrest, since, lostThen }: Politics, rules: PoliticsRules): boolean {
+  return isIdeology(rule) && isSupport(support) && isSupport(roots) && whole(unrest, 0) && (since === null || whole(since, 0)) && between(lostThen, 0, 1) &&
+    Array.isArray(advisers) && advisers.length <= rules.seats[0] && unique(advisers.map(({ id }) => id)) &&
+    advisers.every(({ id, since }) => has(rules.advisers, id) && whole(since, 0)) &&
+    (crisis === null || (isIdeology(crisis.to) && ['referendum', 'coup', 'civilWar'].includes(crisis.way) && whole(crisis.until, 0))) &&
+    (war === null || (isIdeology(war.to) && whole(war.since, 0) && whole(war.until, 0) && isTable(war.help) &&
+      Object.values(war.help).every((count) => whole(Math.abs(count), 0) && Math.abs(count) <= rules.civilWar.help.length)));
 }
 
 function checkGroup(

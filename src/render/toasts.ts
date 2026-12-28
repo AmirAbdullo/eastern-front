@@ -7,7 +7,7 @@ import { element, flaggedLine } from './parts';
 export const newsIcons: Readonly<Record<NewsKind, IconName>> = {
   war: 'war', peace: 'peace', battle: 'battle', battleWon: 'battleWon', battleLost: 'battleLost', regionTaken: 'regionTaken',
   regionLost: 'regionLost', region: 'flag', advance: 'moves', retreat: 'retreat', focus: 'focus', unit: 'training', faction: 'faction', capitulation: 'whiteFlag', prisoners: 'whiteFlag', talks: 'peace',
-  decision: 'flag', supply: 'supply', factory: 'factory', aid: 'aid', plan: 'check', info: 'info',
+  decision: 'flag', supply: 'supply', factory: 'factory', aid: 'aid', plan: 'check', regime: 'flag', info: 'info',
 };
 
 /** How long one stays, in milliseconds: the more others wait, the shorter. */
@@ -18,7 +18,7 @@ const MOST = 3;
 const MOST_WAITING = 12;
 const LEAVE_MS = 180;
 /** What goes to the front of the queue. */
-const URGENT: ReadonlySet<NewsKind> = new Set(['war', 'capitulation', 'regionLost', 'battleLost']);
+const URGENT: ReadonlySet<NewsKind> = new Set(['war', 'regime', 'capitulation', 'regionLost', 'battleLost']);
 
 /** How long a slip may stay while so many others wait. */
 export const stayFor = (waiting: number): number => HURRY.find(([many]) => waiting >= many)?.[1] ?? STAY_MS;

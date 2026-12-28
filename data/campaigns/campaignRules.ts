@@ -2,6 +2,7 @@ import type { CampaignRules } from '../../src/core/campaign/types';
 import { decisions, paths } from '../decisions';
 import { doctrines } from '../doctrines';
 import { focuses } from '../focuses';
+import { politics } from '../ideology';
 import { ruleset } from '../ruleset';
 
 export const campaignRules: CampaignRules = {
@@ -76,6 +77,7 @@ export const campaignRules: CampaignRules = {
   paths,
   prisoners: { perUnit: 10, upkeep: 0.25, mostUpkeep: 0.15, missing: 0.5, fit: 0.6, unitType: 'infantry', starved: 1 },
   doctrines,
+  politics,
   requests: { days: { aid: 180, front: 300 }, again: 420, aid: { guns: 6, artillery: 2, tanks: 4, planes: 3 }, landing: 0.25, kept: 15, broken: 15, refused: 4 },
   battlefield: {
     units: 8,

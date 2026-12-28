@@ -4,7 +4,8 @@ import { dealProblem, endTrades } from './deals';
 import { doctrineOf, keepPledges, regrow, scorch, scorchedAt, watchLandings } from './doctrine';
 import { boost, focusADay } from './focus';
 import { groupForNew, lookAfterFronts, shiftFronts } from './groups';
-import { factoriesOf, needsOf, trimLines, workADay } from './industry';
+import { politicsADay, restShare } from './ideology';
+import { factoriesOf, needsOf, refit, trimLines, workADay } from './industry';
 import { endTruces } from './peace';
 import { backHome, capitulate, handTo, mustGiveUp, settleEstates } from './politics';
 import { burdenOf, captorAt, sendHome, watchPockets, withMore } from './prisoners';
@@ -50,8 +51,8 @@ export function advance(state: CampaignState, world: World): CampaignResult {
 
 /** What countries do to each other once a day: focuses take effect, and those who have lost too much give up. */
 function dealWithEachOther(draft: CampaignState, world: World, events: CampaignEvent[]): CampaignState {
-  let next = focusADay(storyADay(draft, world, events), world, events);
-  if (next.holders !== draft.holders) next = refit(next, world);
+  let next = politicsADay(focusADay(storyADay(draft, world, events), world, events), world, events);
+  if (next.holders !== draft.holders || next.factions !== draft.factions || next.owners !== draft.owners) next = refit(next, world);
   if (world.scenario.surrender) {
     next = backHome(next, world);
     // Those who lost their last land today still have to give up. Whoever is off the map for good has no wars.
@@ -68,12 +69,6 @@ function dealWithEachOther(draft: CampaignState, world: World, events: CampaignE
 function clearTable(state: CampaignState, world: World): CampaignState {
   const offers = state.offers.filter((offer) => offer.until > state.tick && dealProblem(state, world, offer.from, offer.to, offer.deal) === null);
   return offers.length === state.offers.length ? state : { ...state, offers };
-}
-
-/** After land has changed hands without a fight: nobody keeps factories on their lines that are gone. */
-function refit(state: CampaignState, world: World): CampaignState {
-  const industry = Object.fromEntries(world.scenario.sides.map((side) => [side, trimLines(state, world, side)]));
-  return { ...state, industry };
 }
 
 type Armies = Map<string, MovingUnit[]>;
@@ -421,7 +416,7 @@ function recover(draft: Draft, world: World, busy: ReadonlySet<MovingUnit>, wait
     }
     const still = unit.path.length === 0;
     let burden = burdens.get(unit.side);
-    if (burden === undefined) burdens.set(unit.side, (burden = burdenOf(draft, world, unit.side)));
+    if (burden === undefined) burdens.set(unit.side, (burden = 1 - (1 - burdenOf(draft, world, unit.side)) * restShare(draft, world, unit.side)));
     const rest = part * (areFriends(draft, homeOf(draft, world, unit.province), unit.side) ? 1 : rules.farFromHome) * (1 - burden) * turn *
       (scorchedAt(draft, world, unit.province)?.rest ?? 1);
     if (unit.org < FULL_ORG) unit.org = Math.min(unit.org + (still ? rules.restOrg : rules.marchOrg) * rest * boost(draft, world, unit.side, 'organization', unit.type), FULL_ORG);

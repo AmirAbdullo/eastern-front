@@ -60,6 +60,51 @@ export interface CampaignGround {
 /** How a country is governed. It decides whom it may stand with, and whom it may attack. */
 export type Ideology = 'democratic' | 'fascist' | 'communist' | 'neutral';
 
+/** How the people and the powers of a country lean: shares that add up to 100. */
+export type Support = Readonly<Record<Ideology, number>>;
+
+/** How one government gives way to another of a different kind: by votes, by the army or the palace, or by force of arms. */
+export type WayOfChange = 'referendum' | 'coup' | 'civilWar';
+
+/** What the government of a country rests on. Only campaigns that name `ideologies` have this. */
+export interface Politics {
+  readonly rule: Ideology;
+  readonly support: Support;
+  /** Who has a seat next to the head of the government, and since which tick. */
+  readonly advisers: readonly { readonly id: string; readonly since: number }[];
+  /** The majority wants another government. It gets one on that tick, if nothing changes. */
+  readonly crisis: { readonly to: Ideology; readonly way: WayOfChange; readonly until: number } | null;
+  /**
+   * The country fights itself, for or against a new government, until that tick. `help` counts the deliveries of arms from each
+   * country abroad: above zero for the rebels, below for the government.
+   */
+  readonly war: {
+    readonly to: Ideology; readonly since: number; readonly until: number; readonly help: Readonly<Record<string, number>>;
+  } | null;
+  /** The tick until which the country is in disorder after a change. */
+  readonly unrest: number;
+  /** What its people are used to. It pulls them back, and follows them after a change. */
+  readonly roots: Support;
+  /** The tick of the last change of government, or null for the government of the start, and the share of its land that was lost by then. */
+  readonly since: number | null;
+  readonly lostThen: number;
+}
+
+/** A campaign for the ideas of one country in another one. */
+export interface Influence {
+  readonly by: string;
+  readonly on: string;
+  readonly since: number;
+}
+
+/** An uprising of history: on that day a country falls out with itself, if it is still governed otherwise. */
+export interface Upheaval {
+  readonly side: string;
+  readonly on: string;
+  readonly to: Ideology;
+  readonly until: string;
+}
+
 export interface CampaignScenario {
   readonly id: string;
   readonly sides: readonly string[];
@@ -86,7 +131,13 @@ export interface CampaignScenario {
   readonly deadline?: { readonly date: string; readonly winner?: string };
   /** Countries that act all over the map. The others look after their own borders. */
   readonly majors?: readonly string[];
+  /** How each country is governed at the start, how its people lean, and what they are used to, if that is something else. */
   readonly ideologies?: Readonly<Record<string, Ideology>>;
+  readonly support?: Readonly<Record<string, Support>>;
+  readonly roots?: Readonly<Record<string, Support>>;
+  readonly upheavals?: readonly Upheaval[];
+  /** Countries that a government wants to win over, the most wanted first. The computer goes by it. */
+  readonly interests?: Readonly<Record<string, readonly string[]>>;
   /** What the members of each faction have in common. */
   readonly blocs?: Readonly<Record<string, Ideology>>;
   /** With this, countries give up when they have lost too much. */
@@ -184,6 +235,126 @@ export interface CampaignRules {
   /** What is special about how a country fights and talks, by the name of its focus tree. */
   readonly doctrines: Readonly<Record<string, Doctrine>>;
   readonly requests: RequestRules;
+  readonly politics: PoliticsRules;
+}
+
+/** What somebody next to the head of the government does there. */
+export interface AdviserDef {
+  /** Points of support a month. */
+  readonly drift?: Readonly<Partial<Record<Ideology, number>>>;
+  /** What it does to the output of the factories: -0.04 is 4% less. */
+  readonly production?: number;
+  /** Share by which pressure and campaigns from abroad are weaker, by which the war wears people out less, and by which own campaigns abroad are stronger. */
+  readonly shield?: number;
+  readonly calm?: number;
+  readonly reach?: number;
+  /** What it costs in trust with every great power that is governed otherwise. */
+  readonly trust?: number;
+}
+
+/** All numbers of the ideology system. IDEOLOGY.md explains them. Everything that is "a month" is in points of support. */
+export interface PoliticsRules {
+  readonly advisers: Readonly<Record<string, AdviserDef>>;
+  /** Seats in the government of a great power, and of any other country. */
+  readonly seats: readonly [major: number, minor: number];
+  /** Days until an adviser makes a difference, and until one can be sent away. */
+  readonly settleDays: number;
+  readonly stayDays: number;
+  /** Share of the way back to where it began that support goes in a month. */
+  readonly roots: number;
+  /** What a government that need not stand for election does for its own ideas, a month. */
+  readonly incumbent: number;
+  /** The most that focuses and decisions can do for the same ideas, a month. */
+  readonly mostDrift: number;
+  /** How a country was governed in history, by its name. It counts in campaigns that are only about the war. */
+  readonly history: Readonly<Record<string, Ideology>>;
+  readonly exhaustion: {
+    /** Months of war against great powers that count as one whole point, and the most that time alone comes to. */
+    readonly months: number;
+    readonly time: number;
+    /** Share of that for a country that others have attacked. What it has lost is held against the enemy, not against its government. */
+    readonly attacked: number;
+    /** What losing all of its land counts for one that has begun a war, and what the capital does. */
+    readonly land: number;
+    readonly capital: number;
+    /** The most it can come to, and what the government loses a month for each whole point of it. */
+    readonly most: number;
+    readonly cost: number;
+    /** From here on, a new government asks for peace at any price. */
+    readonly broken: number;
+  };
+  readonly neighbor: {
+    /** A month, from a great power that is infinitely stronger, and the most from all of them. */
+    readonly push: number;
+    readonly most: number;
+  };
+  /** Share of what comes from abroad that a great power feels. */
+  readonly resist: number;
+  readonly campaign: {
+    /** A month, with all the leverage there can be. */
+    readonly push: number;
+    /** Leverage across the sea or a third country, next to that over a neighbor or a friend. */
+    readonly far: number;
+    /** Campaigns that a great power, and any other country, can pay for at a time, and the share of its output that each costs. */
+    readonly most: readonly [major: number, minor: number];
+    readonly cost: number;
+  };
+  /** Support with which another government comes without a push. */
+  readonly majority: number;
+  /** Support with which it can be pushed through from inside before that. */
+  readonly push: number;
+  /** Days from there to the change. */
+  readonly crisisDays: number;
+  /** Support a government needs to fight for its place, and when only its own will decides. */
+  readonly stand: number;
+  readonly lastStand: number;
+  readonly civilWar: {
+    readonly days: number;
+    /** Share of its output, and of the rest of its troops. */
+    readonly output: number;
+    readonly rest: number;
+    /** Share of its strength that every unit has lost at the end. */
+    readonly loss: number;
+    /** What the army is worth for the camp it leans to, by the ideas of that camp. */
+    readonly army: Readonly<Record<Ideology, number>>;
+    /** What one delivery from abroad is made of, what the first and each later one is worth, and the days until the next one. */
+    readonly arms: Amounts;
+    readonly help: readonly number[];
+    readonly again: number;
+    /** The most that all of them together can do for one camp, and the trust each costs with great powers that help the other. */
+    readonly most: number;
+    readonly trust: number;
+  };
+  readonly overthrow: {
+    /** Support that a coup needs, and the days that a campaign abroad has to run first. */
+    readonly from: number;
+    readonly days: number;
+    /** What it takes at least, and how much of that for each man-unit the country can raise. */
+    readonly arms: Amounts;
+    readonly perMan: number;
+    /** Days that have to pass after a change in that country, and after the last coup that the same country has backed. */
+    readonly pause: number;
+    /** What trust from -100 to 100 and leverage from 0 to 1 are worth next to a point of support. */
+    readonly trust: number;
+    readonly leverage: number;
+    /** What each great power counts that stands with the country, and how much a worn out government helps. */
+    readonly guard: number;
+    readonly worn: number;
+  };
+  /** Days of disorder after a change, by the way it came, and the shares of output and rest in that time. */
+  readonly unrest: Readonly<Record<WayOfChange, number>> & { readonly output: number; readonly rest: number };
+  /** What the new government gains at once. */
+  readonly honeymoon: number;
+  /** How much of the new mood the people take for granted from then on: the rest is what they were used to before. */
+  readonly settled: number;
+  /** Trust that whoever has backed a change wins, and that the leader of the faction of that kind does without. */
+  readonly thanks: readonly [backed: number, kin: number];
+  /** How near the ideas are to each other, from 0 to 1, as "a|b" in alphabetical order. The same ones are 1, and what is not here is 0. */
+  readonly kin: Readonly<Record<string, number>>;
+  /** What governments of the same kind, and great powers of opposite kinds, think better or worse of each other in a month, and how far that goes. */
+  readonly bond: { readonly same: number; readonly opposed: number; readonly most: number };
+  /** Trust in its leader with which a small country joins the faction of its own kind. */
+  readonly joinAt: number;
 }
 
 export interface Doctrine {
@@ -324,6 +495,9 @@ export type FocusCondition =
   /** What another side thinks of this one, from -100 to 100. */
   | { readonly type: 'trust'; readonly side: string; readonly atLeast: number }
   | { readonly type: 'friends'; readonly side: string }
+  /** How a side, or this one, is governed, and what share of its people leans one way. */
+  | { readonly type: 'rule'; readonly ideology: Ideology; readonly side?: string }
+  | { readonly type: 'support'; readonly ideology: Ideology; readonly atLeast: number; readonly side?: string }
   | { readonly type: 'not'; readonly of: FocusCondition }
   | { readonly type: 'any'; readonly of: readonly FocusCondition[] };
 
@@ -358,6 +532,11 @@ export type FocusEffect =
   | { readonly type: 'alert' }
   /** What another side thinks of this one. */
   | { readonly type: 'trust'; readonly side: string; readonly by: number }
+  /** More support for some ideas at once, or a little more every month for good. */
+  | { readonly type: 'sway'; readonly ideology: Ideology; readonly by: number }
+  | { readonly type: 'drift'; readonly ideology: Ideology; readonly by: number }
+  /** Another government takes over: by votes, or by a coup. */
+  | { readonly type: 'regime'; readonly ideology: Ideology; readonly way: WayOfChange }
   /** What the side's faction has to hold to win, in place of what the campaign says. */
   | { readonly type: 'aim'; readonly cities: readonly string[] }
   /** A focus is done without the work. */
@@ -655,6 +834,8 @@ export interface CampaignState {
   readonly wars: readonly string[];
   /** The tick on which a war began, by its pair. Those of the start are not in it. */
   readonly begun: Readonly<Record<string, number>>;
+  /** Who has begun each of these wars. In those of the start it is the first of the two. */
+  readonly attackers: Readonly<Record<string, string>>;
   readonly units: readonly CampaignUnit[];
   readonly groups: readonly ArmyGroup[];
   /** Factories in each region that has any. */
@@ -690,6 +871,10 @@ export interface CampaignState {
   readonly pledges: readonly Pledge[];
   /** Provinces that were burned on a retreat, and the tick until which that is felt. */
   readonly scorched: Amounts;
+  /** What each government rests on. Empty in campaigns that are only about the war. */
+  readonly politics: Readonly<Record<string, Politics>>;
+  /** Campaigns that countries run for their ideas in others. */
+  readonly influence: readonly Influence[];
   /** The side that took the last goal, or that held out. Nothing happens after that. */
   readonly winner: string | null;
 }
@@ -739,6 +924,18 @@ export type Order =
   | { readonly type: 'surrender'; readonly province: string }
   | { readonly type: 'offer'; readonly to: string; readonly deal: Deal }
   | { readonly type: 'answer'; readonly offer: string; readonly yes: boolean }
+  /** Give somebody a seat in the government, or take it away again. */
+  | { readonly type: 'appoint'; readonly adviser: string; readonly out?: boolean }
+  /** Start or stop a campaign for our ideas in another country. */
+  | { readonly type: 'influence'; readonly on: string; readonly stop?: boolean }
+  /** Help those who want our kind of government in another country to seize power. */
+  | { readonly type: 'overthrow'; readonly on: string }
+  /** Change our own kind of government, before a majority asks for it. */
+  | { readonly type: 'reform'; readonly to: Ideology }
+  /** Do not give way to the majority. */
+  | { readonly type: 'resist' }
+  /** Arms for one of the two camps of a civil war. */
+  | { readonly type: 'arm'; readonly on: string; readonly rebels: boolean }
   /** Take a battle to the hex map, play it there, and carry over the result. */
   | { readonly type: 'fight'; readonly province: string }
   | { readonly type: 'battle'; readonly action: BattleAction }
@@ -795,6 +992,17 @@ export type CampaignEvent =
   | { readonly type: 'capitulated'; readonly side: string }
   | { readonly type: 'handedOver'; readonly side: string; readonly region: string }
   | { readonly type: 'built'; readonly side: string; readonly region: string }
+  /** A majority wants another government, or has thought better of it. */
+  | { readonly type: 'crisis'; readonly side: string; readonly to: Ideology; readonly way: WayOfChange }
+  | { readonly type: 'crisisOver'; readonly side: string }
+  /** A country fights itself. Without `won` it has just begun, otherwise it says whether the rebels have. */
+  | { readonly type: 'civilWar'; readonly side: string; readonly to: Ideology; readonly won?: boolean }
+  /** A new kind of government, and who abroad has helped it into office. */
+  | { readonly type: 'regime'; readonly side: string; readonly from: Ideology; readonly to: Ideology; readonly way: WayOfChange; readonly by?: string }
+  | { readonly type: 'influence'; readonly by: string; readonly on: string; readonly stop: boolean }
+  | { readonly type: 'armed'; readonly by: string; readonly on: string; readonly rebels: boolean }
+  /** A country has left the faction it was in. */
+  | { readonly type: 'left'; readonly side: string; readonly faction: string }
   | { readonly type: 'won'; readonly side: string };
 
 export interface CampaignResult {

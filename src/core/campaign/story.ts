@@ -127,7 +127,7 @@ function take(state: CampaignState, world: World, side: string, effects: readonl
   return state;
 }
 
-export const LASTING: ReadonlySet<FocusEffect['type']> = new Set(['boost', 'resources', 'send', 'ships', 'alert']);
+export const LASTING: ReadonlySet<FocusEffect['type']> = new Set(['boost', 'resources', 'send', 'ships', 'alert', 'drift']);
 
 /** The effect that a key of `lasting` stands for: "side.decision.option.now-or-number.place in the list". */
 export function lastingEffect(world: World, key: string): FocusEffect | null {

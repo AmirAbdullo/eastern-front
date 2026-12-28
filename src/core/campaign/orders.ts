@@ -11,8 +11,9 @@ import {
 import { boost, pickFocus } from './focus';
 import { answer, makeOffer } from './deals';
 import { doctrineOf } from './doctrine';
+import { appoint, arm, influence, overthrow, reform, resist } from './ideology';
 import { needsOf, setLines, take } from './industry';
-import { declareWar, joinFaction, joinProblem, warProblem } from './politics';
+import { declareWar, joinFaction, joinProblem, warProblem, isFarFrom } from './politics';
 import { pocketAt, surrender, withMore } from './prisoners';
 import { findRoute, stepsTo } from './route';
 import { decide } from './story';
@@ -44,7 +45,7 @@ export function applyOrder(state: CampaignState, world: World, side: string, ord
     case 'join': {
       if (joinProblem(state, world, side, order.faction)) throw new IllegalActionError('It cannot join them now');
       const events: CampaignEvent[] = [];
-      return { state: lookAfterFronts(state, joinFaction(state, world, side, order.faction, events), world, events), events };
+      return { state: lookAfterFronts(state, joinFaction(state, world, side, order.faction, events, isFarFrom(state, world, side, order.faction)), world, events), events };
     }
     case 'declare': {
       if (warProblem(state, world, side, order.on)) throw new IllegalActionError('It cannot attack them now');
@@ -55,6 +56,20 @@ export function applyOrder(state: CampaignState, world: World, side: string, ord
       const events: CampaignEvent[] = [];
       const next = decide(state, world, side, order.decision, order.option, events);
       return { state: next.holders === state.holders ? next : lookAfterFronts(state, next, world, events), events };
+    }
+    case 'appoint':
+      return { state: appoint(state, world, side, order.adviser, order.out === true), events: [] };
+    case 'influence':
+    case 'overthrow':
+    case 'reform':
+    case 'resist':
+    case 'arm': {
+      const events: CampaignEvent[] = [];
+      const next = order.type === 'influence' ? influence(state, world, side, order.on, order.stop === true, events)
+        : order.type === 'overthrow' ? overthrow(state, world, side, order.on, events)
+          : order.type === 'reform' ? reform(state, world, side, order.to, events)
+            : order.type === 'resist' ? resist(state, world, side, events) : arm(state, world, side, order.on, order.rebels, events);
+      return { state: lookAfterFronts(state, next, world, events), events };
     }
     case 'surrender': {
       const pocket = pocketAt(state, side, order.province);

@@ -1,0 +1,86 @@
+import {
+  appointProblem, armProblem, campaignsBy, canResist, coupReasons, freeToGo, influenceProblem, kinOf, leverageOf, overthrowProblem, priceOf,
+} from '../core/campaign/ideology';
+import { joinProblem } from '../core/campaign/politics';
+import { sumOf } from '../core/campaign/prisoners';
+import type { CampaignState, Order, World } from '../core/campaign/types';
+import { areEnemies, areFriends, isAtWar, isOnHold, isThere, pairOf, ruleOf } from '../core/campaign/world';
+
+/*
+ * What the computer does with ideas: it looks after its own people, wins over the countries its government is interested in, and
+ * goes with those of its own kind. It reads the same numbers as a player, and does one thing at a time.
+ */
+
+/** Support below which a government looks for somebody who can speak for it. */
+const SHAKY = 60;
+/** Leverage below which a campaign abroad is not worth its price. */
+const WORTH = 0.12;
+/** Deliveries of arms that have to be in store before one goes abroad. */
+const SPARE = 2;
+
+export function planPolitics(state: CampaignState, world: World, side: string): Order[] {
+  const own = state.politics[side];
+  if (!own || !isThere(state, world, side) || state.fallen.includes(side)) return [];
+  const { politics } = world.rules;
+  if (canResist(state, world, side) && own.support[own.rule] >= politics.stand) return [{ type: 'resist' }];
+  if (own.war || own.unrest > state.tick) return [];
+  return [...advise(state, world, side), ...takeSides(state, world, side), ...reachOut(state, world, side), ...lineUp(state, world, side)].slice(0, 1);
+}
+
+function advise(state: CampaignState, world: World, side: string): Order[] {
+  const { rule, support, advisers } = state.politics[side]!;
+  const organizer = `organizer.${rule}`;
+  if (support[rule] < SHAKY) return appointProblem(state, world, side, organizer) === null ? [{ type: 'appoint', adviser: organizer }] : [];
+  // Whoever is not needed any more makes room.
+  const spare = advisers.find(({ id, since }) => id === organizer && support[rule] > SHAKY + 15 && freeToGo(world, since) <= state.tick);
+  return spare ? [{ type: 'appoint', adviser: spare.id, out: true }] : [];
+}
+
+const canSpare = (state: CampaignState, side: string, price: Readonly<Record<string, number>>): boolean =>
+  Object.entries(price).every(([kind, count]) => (state.industry[side]!.pool[kind] ?? 0) >= count * SPARE);
+
+/** Arms for the camp in a civil war that is closer to one's own ideas. Only great powers have any to give away. */
+function takeSides(state: CampaignState, world: World, side: string): Order[] {
+  if (!world.scenario.majors?.includes(side) || isAtWar(state, world, side)) return [];
+  const { arms } = world.rules.politics.civilWar;
+  const rule = ruleOf(state, side);
+  // Democracies stayed out of the wars of others.
+  if (rule === 'democratic' || !canSpare(state, side, arms)) return [];
+  return Object.entries(state.politics).flatMap(([on, { rule: old, war }]): Order[] => {
+    if (!war) return [];
+    const [forThem, against] = [kinOf(world, rule, war.to), kinOf(world, rule, old)];
+    const rebels = forThem > against;
+    return forThem === against || armProblem(state, world, side, on, rebels) ? [] : [{ type: 'arm', on, rebels }];
+  });
+}
+
+/** Campaigns and coups in the countries that this government is interested in. */
+function reachOut(state: CampaignState, world: World, side: string): Order[] {
+  const { interests = {}, ideologies } = world.scenario;
+  // A government of another kind than the one of the start has other interests.
+  const wanted = ruleOf(state, side) === ideologies![side] ? interests[side] ?? [] : [];
+  for (const on of wanted) {
+    if (canSpare(state, side, priceOf(world, on)) && overthrowProblem(state, world, side, on) === null) return [{ type: 'overthrow', on }];
+  }
+  const idle = campaignsBy(state, side).find(({ on }) => !wanted.includes(on) || leverageOf(state, world, side, on) < WORTH / 2);
+  if (idle) return [{ type: 'influence', on: idle.on, stop: true }];
+  const next = wanted.find((on) =>
+    !areFriends(state, side, on) && influenceProblem(state, world, side, on) === null && leverageOf(state, world, side, on) >= WORTH &&
+    // There is no point in it while the country is closely guarded.
+    sumOf(coupReasons(state, world, side, on).filter(({ id }) => id === 'guards')) > -20);
+  return next === undefined ? [] : [{ type: 'influence', on: next }];
+}
+
+/** A small country that has changed its government goes with the faction of its new kind, once it trusts whoever leads it. */
+function lineUp(state: CampaignState, world: World, side: string): Order[] {
+  const { blocs = {}, ideologies = {}, majors = [], sides } = world.scenario;
+  const rule = ruleOf(state, side);
+  if (majors.includes(side) || state.factions[side] || rule === ideologies[side]) return [];
+  // Whoever has only just made peace waits, or it would be back in the same war.
+  if (sides.some((id) => isOnHold(state, side, id))) return [];
+  const faction = Object.keys(blocs).find((id) => blocs[id] === rule);
+  if (faction === undefined || joinProblem(state, world, side, faction) !== null) return [];
+  const leader = sides.find((id) => majors.includes(id) && state.factions[id] === faction && isThere(state, world, id));
+  if (leader === undefined || areEnemies(state, side, leader)) return [];
+  return (state.trust[pairOf(side, leader)] ?? 0) >= world.rules.politics.joinAt ? [{ type: 'join', faction }] : [];
+}

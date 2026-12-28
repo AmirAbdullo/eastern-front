@@ -72,6 +72,9 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
     }];
   }
 
+  /** Whether the government of a country matters to the player: it is a great one, a friend or theirs. */
+  const cares = (state: CampaignState, side: string): boolean => (majors?.includes(side) ?? true) || areFriends(state, player, side);
+
   function describe(event: CampaignEvent, events: readonly CampaignEvent[], state: CampaignState): News[] {
     switch (event.type) {
       case 'battleStarted': {
@@ -182,6 +185,26 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
       case 'handedOver':
         if (isMinor(event.region, event.side, regionDef(world, event.region).home)) return [];
         return [line(areFriends(state, player, event.side) ? 'regionTaken' : 'region', 'handedOver', event.region, { side: named(event.side) })];
+      case 'crisis':
+        return cares(state, event.side) ? [line('regime', `crisis.${event.way}`, null, { side: named(event.side), ideology: t(`ideology.${event.to}`) })] : [];
+      case 'crisisOver':
+        return cares(state, event.side) ? [{ ...line('regime', 'crisisOver', null, { side: named(event.side) }), quiet: true }] : [];
+      case 'civilWar': {
+        const how = event.won === undefined ? 'begins' : event.won ? 'won' : 'lost';
+        return [line('regime', `civilWar.${how}`, null, { side: named(event.side), ideology: t(`ideology.${event.to}`) })];
+      }
+      case 'regime':
+        return [line('regime', event.by === undefined ? `regime.${event.way}` : 'regime.abroad', null, {
+          side: named(event.side), from: t(`ideology.${event.from}`), to: t(`ideology.${event.to}`), other: event.by === undefined ? '' : named(event.by),
+        })];
+      case 'influence':
+        return isOurs(event.on) || (isOurs(event.by) && event.stop)
+          ? [{ ...line('regime', event.stop ? 'campaignOver' : 'campaign', null, { side: named(event.by), other: named(event.on) }), quiet: event.stop }] : [];
+      case 'armed':
+        return isOurs(event.by, event.on)
+          ? [line('aid', event.rebels ? 'armed.rebels' : 'armed.government', null, { side: named(event.by), other: named(event.on) })] : [];
+      case 'left':
+        return [line('faction', 'left', null, { side: named(event.side), faction: t(`faction.${event.faction}`) })];
       case 'war':
       case 'hexBattle':
       case 'won':

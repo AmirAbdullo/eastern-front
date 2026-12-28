@@ -1,14 +1,14 @@
 import { IllegalActionError } from '../actions';
 import {
-  addTo, annex, catchOffGuard, declareWar, enterWars, joinFaction, mainRegion, takeRegions, trusted,
-} from './politics';
+  addTo, annex, catchOffGuard, declareWar, enterWars, joinFaction, mainRegion, takeRegions, trusted, isInDisorder } from './politics';
 import { dealProblem, makeOffer } from './deals';
 import { hasPromisedFront } from './doctrine';
+import { bringIn, swayed } from './ideology';
 import { isRuledOut, lastingEffect, pastStory } from './story';
 import type {
-  Amounts, CampaignEvent, CampaignState, FocusCondition, FocusDef, FocusEffect, FocusTree, Stat, World,
+  Amounts, CampaignEvent, CampaignState, FocusCondition, FocusDef, FocusEffect, FocusTree, Ideology, Stat, World,
 } from './types';
-import { areEnemies, areFriends, dayOf, isAtWar, isThere, newUnit, pairOf, ticksPerDay } from './world';
+import { areEnemies, areFriends, dayOf, isAtWar, isThere, newUnit, pairOf, ruleOf, ticksPerDay } from './world';
 
 /*
  * National focuses. A side works on one at a time. When it is done, its effects happen: some once, like new
@@ -70,6 +70,14 @@ export function openedUp(state: Doing, world: World, side: string): Amounts {
 export const landingOf = (state: Doing & Pick<CampaignState, 'pledges' | 'factions' | 'wars'>, world: World, side: string, holder: string): number =>
   boost(state, world, side, 'landing') * (hasPromisedFront(state, side, holder) ? 1 + world.rules.requests.landing : 1);
 
+/** What a side's focuses and decisions do to the support for each kind of ideas, in points a month. */
+export function driftOf(state: Doing, world: World, side: string): Partial<Record<Ideology, number>> {
+  const sum: Partial<Record<Ideology, number>> = {};
+  for (const effect of lastingOf(state, world, side)) if (effect.type === 'drift') sum[effect.ideology] = (sum[effect.ideology] ?? 0) + effect.by;
+  const { mostDrift } = world.rules.politics;
+  return Object.fromEntries(Object.entries(sum).map(([id, by]) => [id, Math.min(Math.max(by, -mostDrift), mostDrift)]));
+}
+
 /** Whether a side has been warned, and cannot be caught off guard any more. */
 export const isAlert = (state: Doing, world: World, side: string): boolean => lastingOf(state, world, side).some(({ type }) => type === 'alert');
 
@@ -88,6 +96,26 @@ export function helpFor(state: CampaignState, world: World, side: string): Amoun
 
 /* ---------- What can be picked ---------- */
 
+/** How a country is governed. In a campaign that is only about the war, that is as in history. */
+const governs = (state: Pick<CampaignState, 'politics'>, { rules }: World, side: string): Ideology =>
+  state.politics[side]?.rule ?? rules.politics.history[side] ?? 'neutral';
+
+/** What the government a country has now says about a condition. Undefined when that has nothing to do with it. */
+function byRule(state: CampaignState, world: World, side: string, condition: FocusCondition): boolean | undefined {
+  if (condition.type === 'rule') return (condition.side ?? side) === side ? isMet(state, world, side, condition) : undefined;
+  if (condition.type === 'not') {
+    const is = byRule(state, world, side, condition.of);
+    return is === undefined ? undefined : !is;
+  }
+  if (condition.type !== 'any') return undefined;
+  const all = condition.of.map((one) => byRule(state, world, side, one));
+  return all.includes(true) ? true : all.includes(undefined) ? undefined : false;
+}
+
+/** Whether something is not for the government that a country has now. Another one can still take it up. */
+export const isBarred = (state: CampaignState, world: World, side: string, conditions: readonly FocusCondition[]): boolean =>
+  conditions.some((condition) => byRule(state, world, side, condition) === false);
+
 export function isMet(state: CampaignState, world: World, side: string, condition: FocusCondition): boolean {
   switch (condition.type) {
     case 'date':
@@ -100,6 +128,10 @@ export function isMet(state: CampaignState, world: World, side: string, conditio
       return trustOf(state, side, condition.side) >= condition.atLeast;
     case 'friends':
       return isThere(state, world, condition.side) && areFriends(state, side, condition.side);
+    case 'rule':
+      return governs(state, world, condition.side ?? side) === condition.ideology;
+    case 'support':
+      return (state.politics[condition.side ?? side]?.support[condition.ideology] ?? 0) >= condition.atLeast;
     case 'not':
       return !isMet(state, world, side, condition.of);
     case 'any':
@@ -117,27 +149,44 @@ export function isMet(state: CampaignState, world: World, side: string, conditio
 
 export const trustOf = ({ trust }: Pick<CampaignState, 'trust'>, a: string, b: string): number => trust[pairOf(a, b)] ?? 0;
 
+/** Whether a country stands in another faction with a great power. Nobody gets land there without a war. */
+function isShielded(state: CampaignState, world: World, side: string, other: string): boolean {
+  const faction = state.factions[other];
+  if (faction === undefined || faction === state.factions[side] || areEnemies(state, side, other)) return false;
+  return (world.scenario.majors ?? []).some((id) => id !== side && state.factions[id] === faction && isThere(state, world, id));
+}
+
+/** Those out of a list who own a region and can be made to give it away. */
+const canGive = (state: CampaignState, world: World, side: string, from: readonly string[], region: string): boolean =>
+  from.includes(state.owners[region] ?? '') && !isShielded(state, world, side, state.owners[region]!);
+
 /** Whether an effect would change anything. In a campaign without Austria, nobody can annex it. */
 export function matters(state: CampaignState, world: World, side: string, effect: FocusEffect): boolean {
   switch (effect.type) {
     case 'war':
       return isThere(state, world, effect.on) && !areEnemies(state, side, effect.on) && !areFriends(state, side, effect.on);
     case 'annex':
-      return isThere(state, world, effect.side) && !areEnemies(state, side, effect.side);
+      return isThere(state, world, effect.side) && !areEnemies(state, side, effect.side) && !isShielded(state, world, side, effect.side);
     case 'take':
-      return effect.regions.some((id) => effect.from.includes(state.owners[id] ?? ''));
+      return effect.regions.some((id) => canGive(state, world, side, effect.from, id));
     case 'invite':
       return isThere(state, world, effect.side) && !state.factions[effect.side] && !areEnemies(state, side, effect.side);
     case 'guarantee':
       return isThere(state, world, effect.side) && !areEnemies(state, side, effect.side);
     case 'join':
-      return state.factions[side] !== effect.faction && Object.values(state.factions).includes(effect.faction);
+      return state.factions[side] !== effect.faction &&
+        (Object.values(state.factions).includes(effect.faction) || world.scenario.blocs?.[effect.faction] === ruleOf(state, side));
     case 'enterWars':
       return isThere(state, world, effect.with);
     case 'send':
       return effect.to.some((other) => isThere(state, world, other));
     case 'trust':
       return isThere(state, world, effect.side);
+    case 'sway':
+    case 'drift':
+      return state.politics[side] !== undefined;
+    case 'regime':
+      return state.politics[side] !== undefined && ruleOf(state, side) !== effect.ideology;
     case 'propose':
       return dealProblem(state, world, side, effect.to, effect.deal) === null;
     case 'finish':
@@ -159,6 +208,8 @@ export type FocusStatus =
   | 'excluded'
   /** A decision speaks against it. What comes after it does not need it any more. */
   | 'ruledOut'
+  /** The government of now does not want it. What comes after it does not need it either. */
+  | 'barred'
   /** It would change nothing, so what comes after it does not need it. */
   | 'pointless';
 
@@ -172,7 +223,8 @@ export function focusStatus(state: CampaignState, world: World, side: string, id
   if (own.done.some((other) => def.excludes?.includes(other) || tree[other]?.excludes?.includes(id))) return 'excluded';
   if (!def.effects.some((effect) => matters(state, world, side, effect))) return 'pointless';
   if (isRuledOut(state, side, def.when ?? [])) return 'ruledOut';
-  const ready = (other: string) => ['done', 'pointless', 'ruledOut'].includes(focusStatus(state, world, side, other));
+  if (isBarred(state, world, side, def.when ?? [])) return 'barred';
+  const ready = (other: string) => ['done', 'pointless', 'ruledOut', 'barred'].includes(focusStatus(state, world, side, other));
   if (!(def.needs ?? []).every(ready)) return 'locked';
   return (def.when ?? []).every((condition) => isMet(state, world, side, condition)) ? 'open' : 'waiting';
 }
@@ -200,7 +252,7 @@ export function nextFocus(state: CampaignState, world: World, side: string): str
   const today = dayOf(world, state.tick);
   // Nothing starts that would still be under way when one of history's steps is due.
   const room = Math.min(...Object.entries(tree).flatMap(([id, { ai, when = [], aiWhen = [] }]) =>
-    (ai !== undefined && ai !== 'never' && ai > today && !state.focus[side]!.done.includes(id) && !isRuledOut(state, side, [...when, ...aiWhen]) ? [daysBetween(today, ai)] : []))) + LATE;
+    (ai !== undefined && ai !== 'never' && ai > today && !state.focus[side]!.done.includes(id) && !isRuledOut(state, side, [...when, ...aiWhen]) && !isBarred(state, world, side, [...when, ...aiWhen]) ? [daysBetween(today, ai)] : []))) + LATE;
   let spare: string | null = null;
   for (const id in tree) {
     const { ai } = tree[id]!;
@@ -230,6 +282,8 @@ export function focusADay(state: CampaignState, world: World, events: CampaignEv
       state = { ...state, focus: { ...state.focus, [side]: { ...own, current: null, days: 0 } } };
       continue;
     }
+    // A country in disorder does not start a war. The plan waits until it is over.
+    if (isInDisorder(state, side) && def.effects.some(({ type }) => type === 'war')) continue;
     if (own.days + 1 < def.days) {
       state = { ...state, focus: { ...state.focus, [side]: { ...own, days: own.days + 1 } } };
       continue;
@@ -271,6 +325,12 @@ export function apply(state: CampaignState, world: World, side: string, effect: 
       const current = own.current === effect.focus ? { current: null, days: 0 } : {};
       return carryOut({ ...state, focus: { ...state.focus, [side]: { ...own, ...current, done: [...own.done, effect.focus] } } }, world, side, def, events);
     }
+    case 'sway': {
+      const own = state.politics[side];
+      return own ? { ...state, politics: { ...state.politics, [side]: { ...own, support: swayed(own.support, effect.ideology, effect.by) } } } : state;
+    }
+    case 'regime':
+      return bringIn(state, world, side, effect.ideology, effect.way, events);
     case 'as':
       return apply(state, world, effect.side, effect.effect, events);
     case 'factories': {
@@ -291,6 +351,7 @@ export function apply(state: CampaignState, world: World, side: string, effect: 
       return { ...state, raised, units: [...state.units, ...units] };
     }
     case 'war':
+      if (isInDisorder(state, side)) return state;
       if (effect.surprise && !isAlert(state, world, effect.on)) {
         const until = dayOf(world, state.tick + effect.surprise * ticksPerDay(world));
         state = catchOffGuard(state, world, effect.on, until);
@@ -299,7 +360,7 @@ export function apply(state: CampaignState, world: World, side: string, effect: 
     case 'annex':
       return annex(state, world, side, effect.side, events);
     case 'take':
-      return takeRegions(state, world, effect.to ?? side, effect.regions.filter((id) => effect.from.includes(state.owners[id] ?? '')), events);
+      return takeRegions(state, world, effect.to ?? side, effect.regions.filter((id) => canGive(state, world, side, effect.from, id)), events);
     case 'invite': {
       const faction = state.factions[side] ?? effect.faction;
       if (!state.factions[side]) state = joinFaction(state, world, side, faction, events);
@@ -321,6 +382,7 @@ export function apply(state: CampaignState, world: World, side: string, effect: 
     case 'ships':
     case 'alert':
     case 'send':
+    case 'drift':
       return state;
   }
 }

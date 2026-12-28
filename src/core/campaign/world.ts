@@ -1,6 +1,7 @@
 import { hasFor, needsOf, startIndustry } from './industry';
+import { startPolitics } from './ideology';
 import { drawPaths, lastingEffect, pastStory, pastTrust } from './story';
-import { FULL_ORG, type CampaignState, type CampaignUnit, type ProvinceDef, type RegionDef, type World } from './types';
+import { FULL_ORG, type CampaignState, type CampaignUnit, type Ideology, type ProvinceDef, type RegionDef, type World } from './types';
 
 /** Checks the scenario and sets up the first tick. Throws when the data makes no sense. */
 /** With `free`, the computer may lead its countries down other paths than that of history. */
@@ -38,7 +39,8 @@ export function createCampaign(world: World, seed = 1, free = false): CampaignSt
     ...Object.keys(goals), ...Object.keys(factions), ...wars.flat(), ...aid.map(({ side }) => side),
     ...Object.keys(scenario.focuses ?? {}), ...Object.keys(scenario.capitals ?? {}), ...Object.entries(scenario.followers ?? {}).flat(),
     ...(scenario.guarantees ?? []).flat(), ...(deadline?.winner ? [deadline.winner] : []), ...(scenario.majors ?? []),
-    ...Object.keys(scenario.ideologies ?? {}), ...Object.keys(scenario.men ?? {}), ...Object.keys(scenario.skill ?? {}), ...(scenario.landings ?? []), ...(scenario.blockades ?? []), ...(surprised ? [surprised.side] : []),
+    ...Object.keys(scenario.ideologies ?? {}), ...Object.keys(scenario.support ?? {}), ...Object.keys(scenario.roots ?? {}), ...(scenario.upheavals ?? []).map(({ side }) => side),
+    ...Object.entries(scenario.interests ?? {}).flatMap(([side, others]) => [side, ...others]), ...Object.keys(scenario.men ?? {}), ...Object.keys(scenario.skill ?? {}), ...(scenario.landings ?? []), ...(scenario.blockades ?? []), ...(surprised ? [surprised.side] : []),
   ];
   if (!named.every((side) => sides.includes(side))) throw problem('it names a side that is not in it');
 
@@ -111,7 +113,10 @@ export function createCampaign(world: World, seed = 1, free = false): CampaignSt
     trades: [],
     pledges: [],
     scorched: {},
+    politics: startPolitics(world),
+    influence: [],
     begun: {},
+    attackers: Object.fromEntries((scenario.wars ?? []).map(([a, b]) => [pairOf(a, b), a])),
     hexBattle: null,
     winner: null,
   };
@@ -182,14 +187,24 @@ export function isOnHold({ truces }: Pick<CampaignState, 'truces'>, a: string, b
   return false;
 }
 
+/** How a country is governed now. */
+export const ruleOf = ({ politics }: Pick<CampaignState, 'politics'>, side: string): Ideology => politics[side]?.rule ?? 'neutral';
+
 /** Whether two sides fight together. They may use each other's land. */
 export function areFriends({ factions }: Relations, a: string, b: string): boolean {
   return a === b || (factions[a] !== undefined && factions[a] === factions[b]);
 }
 
+/** Whether a side has changed its government, and with it the camp, after it had fought those who win. It is spared, but it has not won. */
+export function isTurncoat(state: CampaignState, world: World, side: string): boolean {
+  const winners = state.winner === null ? undefined : state.factions[state.winner];
+  if (typeof state.politics[side]?.since !== 'number' || winners === undefined || winners !== state.factions[side]) return false;
+  return (world.scenario.majors ?? []).some((id) => id !== side && state.factions[id] === winners && state.attackers[pairOf(id, side)] !== undefined);
+}
+
 /** Whether a side has won the campaign, by itself or through a friend. */
 export function sharesVictory(state: CampaignState, world: World, side: string): boolean {
-  if (state.winner === null) return false;
+  if (state.winner === null || isTurncoat(state, world, side)) return false;
   return areFriends(state, side, state.winner) || (world.scenario.victory !== undefined && hasWon(state, world, side));
 }
 
@@ -239,16 +254,21 @@ export const aimsOf = ({ aims }: Pick<CampaignState, 'aims'>, { scenario }: Worl
   aims[faction] ?? scenario.victory?.[faction] ?? [];
 
 /** Whether a side holds the cities of all its goals, with the help of its friends. */
-export function hasWon(state: Pick<CampaignState, 'holders' | 'factions' | 'wars' | 'aims'>, world: World, side: string): boolean {
-  const { victory } = world.scenario;
+export function hasWon(state: Pick<CampaignState, 'holders' | 'factions' | 'wars' | 'aims' | 'politics'>, world: World, side: string): boolean {
+  const { victory, blocs = {} } = world.scenario;
   if (!victory) {
     const goals = world.scenario.goals[side] ?? [];
     return goals.length > 0 && goals.every((id) => areFriends(state, side, state.holders[id]!));
   }
-  const cities = aimsOf(state, world, state.factions[side] ?? '');
+  const faction = state.factions[side] ?? '';
+  const cities = aimsOf(state, world, faction);
   return cities.length > 0 && cities.every((id) => {
     const owner = state.holders[id]!;
-    return areFriends(state, side, owner) || (owner !== world.scenario.regions[id]!.home && !areEnemies(state, side, owner));
+    if (areFriends(state, side, owner)) return true;
+    // Somebody else has taken it, or it has a government now that nobody has to fight any more.
+    return !areEnemies(state, side, owner) && (
+      owner !== world.scenario.regions[id]!.home || state.politics[owner]?.rule === blocs[faction] ||
+      (typeof state.politics[owner]?.since === 'number' && !state.factions[owner]));
   });
 }
 
@@ -452,11 +472,11 @@ export function missingMen({ prisoners }: Pick<CampaignState, 'prisoners'>, { ru
 }
 
 /** The most units a side can have now. In peace, most men stay at home. */
-export function menFor(state: Pick<CampaignState, 'holders' | 'wars' | 'factions' | 'prisoners'>, world: World, side: string): number {
-  const { men, ideologies = {} } = world.scenario;
+export function menFor(state: Pick<CampaignState, 'holders' | 'wars' | 'factions' | 'prisoners' | 'politics'>, world: World, side: string): number {
+  const { men } = world.scenario;
   const most = men?.[side];
   if (most === undefined) return Infinity;
-  const called = isAtWar(state, world, side) ? most : Math.ceil(most * world.rules.mobilized[ideologies[side] ?? 'neutral']);
+  const called = isAtWar(state, world, side) ? most : Math.ceil(most * world.rules.mobilized[ruleOf(state, side)]);
   return Math.max(called - missingMen(state, world, side), 1);
 }
 

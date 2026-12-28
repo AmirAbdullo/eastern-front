@@ -11,6 +11,8 @@ const amounts = (prefix: string, table: Readonly<Record<string, number>>): strin
 
 const minus = (count: number): string => String(count).replace('-', '−');
 
+const signed = (by: number): string => `${by > 0 ? '+' : '−'}${Math.abs(by)}`;
+
 /** The countries whose decisions other countries ask for have a tree of their own name. */
 const decisionOf = (side: string, ...parts: string[]): string => t(['decision', side, ...parts].join('.'));
 
@@ -60,7 +62,12 @@ export function effectText(effect: FocusEffect): string {
     case 'alert':
       return t('effect.alert');
     case 'trust':
-      return t('effect.trust', { side: named(effect.side), by: `${effect.by > 0 ? '+' : '−'}${Math.abs(effect.by)}` });
+      return t('effect.trust', { side: named(effect.side), by: signed(effect.by) });
+    case 'sway':
+    case 'drift':
+      return t(`effect.${effect.type}`, { ideology: t(`ideology.${effect.ideology}`), by: signed(effect.by) });
+    case 'regime':
+      return t('effect.regime', { ideology: t(`ideology.${effect.ideology}`), way: t(`way.${effect.way}`) });
     case 'aim':
       return t('effect.aim', { regions: list(effect.cities.map((id) => t(`region.${id}`))) });
     case 'propose':
@@ -102,6 +109,12 @@ export function conditionText(condition: FocusCondition, own: string): string {
       return condition.on ? t('when.atPeaceWith', { side: named(condition.on) }) : t('when.atPeace');
     case 'fallen':
       return t('when.fallen', { side: named(condition.side) });
+    case 'rule':
+      return t(condition.side ? 'when.ruleOther' : 'when.rule', { side: named(condition.side ?? own), ideology: t(`ideology.${condition.ideology}`) });
+    case 'support':
+      return t(condition.side ? 'when.supportOther' : 'when.support', {
+        side: named(condition.side ?? own), ideology: t(`ideology.${condition.ideology}`), percent: condition.atLeast,
+      });
     case 'holds':
       return t('when.holds', { region: t(`region.${condition.region}`) });
   }

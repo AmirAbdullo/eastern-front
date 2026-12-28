@@ -1,4 +1,5 @@
 import { givingUp, planDecisions, planTalks } from './diplomacy';
+import { planPolitics } from './politics';
 import { forecast } from '../core/campaign/combat';
 import { hasPromisedFront } from '../core/campaign/doctrine';
 import { advance } from '../core/campaign/advance';
@@ -15,7 +16,7 @@ import type {
 } from '../core/campaign/types';
 import {
   areEnemies, areFriends, atlasOf, contactsOf, couldInvade, dayOf, homeOf, isAtWar, isThere, isWing, menFor, neighborsOf, provinceDef, provincesOf,
-  provincesWithin, regionDef, sizeOf, suppliedProvinces, supplyReach, trainingProblem,
+  provincesWithin, regionDef, ruleOf, sizeOf, suppliedProvinces, supplyReach, trainingProblem,
 } from '../core/campaign/world';
 
 /** More steps than there are to anywhere. */
@@ -167,7 +168,7 @@ export function planOrders(state: CampaignState, world: World, side: string, wei
   if (!isThere(state, world, side)) return [];
   const survey = lookAround(state, world, side, weights);
   // The world looks different after that, so everything else waits.
-  const talks = [...planDecisions(state, world, side), ...negotiate(survey), ...planTalks(state, world, side)].slice(0, 1);
+  const talks = [...planDecisions(state, world, side), ...negotiate(survey), ...planPolitics(state, world, side), ...planTalks(state, world, side)].slice(0, 1);
   if (talks.length > 0) return talks;
   const orders = [...takeFocus(survey), ...manageLines(survey), ...recruit(survey)];
   if (survey.front.length === 0 && survey.borders.length === 0) return orders;
@@ -211,7 +212,7 @@ function lookAround(state: CampaignState, world: World, side: string, weights: S
   const { goals: allGoals } = world.scenario;
   const { armies, bound } = placesOf(state, world);
   const isEnemy = new Map(world.scenario.sides.map((id) => [id, areEnemies(state, side, id)]));
-  const { majors, capitals = {}, ideologies = {} } = world.scenario;
+  const { majors, capitals = {} } = world.scenario;
   let front = frontProvinces(state, world, side);
   let borders: string[] = [];
   const victims = plannedWars(state, world, side);
@@ -226,7 +227,7 @@ function lookAround(state: CampaignState, world: World, side: string, weights: S
         const holder = state.holders[near]!;
         if (state.holders[id] !== side || watched.has(id) || areFriends(state, side, holder) || isEnemy.get(holder)) continue;
         // Nobody guards a border against a country of the same kind, and great powers fear no small ones.
-        const harmless = ideologies[side] === ideologies[holder] || (majors.includes(side) && !majors.includes(holder) && !state.factions[holder]);
+        const harmless = ruleOf(state, side) === ruleOf(state, holder) || (majors.includes(side) && !majors.includes(holder) && !state.factions[holder]);
         if (victims.includes(holder) || (!harmless && !provinceDef(world, id).sea?.includes(near))) watched.add(id);
       }
     }
@@ -271,8 +272,9 @@ function negotiate({ state, world, weights, side, armies }: Survey): Order[] {
     const faction = Object.keys(blocs).find((id) => !later.includes(id) && joinProblem(state, world, side, id) === null);
     return faction === undefined ? [] : [{ type: 'join', faction }];
   }
-  const own = ideologies[side];
-  if (majors.includes(side) || state.factions[side] || !['fascist', 'communist'].includes(own ?? '')) return [];
+  // Who has come to such a government later has enough to do at home.
+  const own = ideologies[side] ?? 'neutral';
+  if (majors.includes(side) || state.factions[side] || !['fascist', 'communist'].includes(own)) return [];
   if (dayOf(world, state.tick) < weights.bully.from) return [];
   const strength = (of: string) => [...armies.values()].flat().reduce((sum, unit) => sum + (unit.side === of ? unit.hp : 0), 0);
   const near = new Set(contactsOf(state, world).flatMap(([a, b]) => {
@@ -280,7 +282,7 @@ function negotiate({ state, world, weights, side, armies }: Survey): Order[] {
     return state.holders[a] === side ? [state.holders[b]!] : state.holders[b] === side ? [state.holders[a]!] : [];
   }));
   const victim = [...near].find((id) =>
-    id !== side && ideologies[id] !== own && !state.factions[id] && !state.guarantees.some((promise) => promise.endsWith(`|${id}`)) &&
+    id !== side && ruleOf(state, id) !== own && !state.factions[id] && !state.guarantees.some((promise) => promise.endsWith(`|${id}`)) &&
     warProblem(state, world, side, id) === null && !isAtWar(state, world, id) && strength(side) > weights.bully.odds * strength(id));
   return victim === undefined ? [] : [{ type: 'declare', on: victim }];
 }
