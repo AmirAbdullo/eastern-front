@@ -27,7 +27,7 @@ Every day the game adds up the causes. All of them are in **points a month**, an
 | The government itself, unless it is a democracy | +0.3 to its own ideas | `incumbent` |
 | Weariness of war | −2 × weariness, from the government to its strongest rival | `exhaustion.cost` |
 | Each great power across a land border, unless at war with it | 0.4 × share of strength, 0.5 at most in all | `neighbor` |
-| Each campaign from abroad | 1.8 × leverage | `campaign.push` |
+| Each campaign from abroad | 1.4 × leverage | `campaign.push` |
 | Roots: what the country is used to | 2% of the way back | `roots` |
 
 Focuses, decisions and events can also move support **once** (`sway`), by the number of points that the button shows.
@@ -52,7 +52,7 @@ Only wars with great powers tire a country out.
 > attacked countries: weariness = time × 0.3
 > countries that began the war: weariness = time + 6 × share of their own land lost + 0.3 if the capital is lost, at most 2
 
-A country that was attacked closes ranks: losing land does not turn it against its government. One that began the war is asked what for. A mediator halves all of it. At **1 or more** a country is *broken*, which matters in section 4. A new government is only blamed for what comes after it.
+A country that was attacked closes ranks: losing land does not turn it against its government. One that began the war is asked what for. Whoever joins a faction for help against an invader has not begun anything. A mediator halves all of it. At **1 or more** a country is *broken*, which matters in section 4. A new government is only blamed for what comes after it.
 
 ### Leverage
 
@@ -60,7 +60,7 @@ What one country can do for its ideas in another, from 0 to 1. It counts for cam
 
 > leverage = share of strength × reach × (1 + trust ÷ 200) × (1.5 with an envoy) × (0.35 if the other is a great power) × (0.5 if it has a press office)
 
-Reach is 1 for a friend or a neighbor by land, and 0.8 for everybody else. A campaign costs 2% of the output. Great powers can run three at a time, others one.
+Reach is 1 for a friend or a neighbor by land, and 0.8 for everybody else. A campaign costs 2% of the output. Great powers can run three at a time, others one. None can begin in a country at civil war.
 
 ### Advisers
 
@@ -69,7 +69,7 @@ Great powers have two seats, others one. An adviser starts to count after 14 day
 | Adviser | What they do |
 |---|---|
 | Organizer, for each of the four | +0.5 a month |
-| Speaker, for each of the four | +0.8 a month, −6% output, and 5 points less trust from great powers with another government |
+| Speaker, for each of the four | +0.8 a month, −6% output, and 5 points less trust from the great powers whose ideas are not the ones spoken for |
 | Press office | halves what neighbors and campaigns from abroad do |
 | Mediator | halves the weariness of war |
 | Envoy | own campaigns abroad and coups count for half as much again |
@@ -85,13 +85,13 @@ Great powers have two seats, others one. An adviser starts to count after 14 day
 **Which way** it changes is decided by the state of the country, in this order:
 
 1. **Referendum**: a democracy still stands on all of its land and has lost the majority. No disorder follows.
-2. **Civil war**: the government still has 40 or more.
+2. **Civil war**: the government still has 40 or more, and the capital.
 3. **Referendum**, when a majority wants a democracy and the country is at peace.
 4. **Coup**: everything else. 90 days of disorder.
 
-When a crisis runs out, nobody fights any more: what would have been a civil war is a coup. During the 30 days a government can win its majority back, or, if it is no democracy and has at least 20, **resist**, which means civil war.
+When a crisis runs out, nobody fights any more: what would have been a civil war is a coup. During the 30 days a government can win its majority back, or, if it is no democracy, holds its capital and has at least 20, **resist**, which means civil war. A government in exile can do neither.
 
-**Disorder** takes 20% of the output and of the rest that troops get, and the country can neither declare war nor join anybody.
+**Disorder** takes 20% of the output and of the rest that troops get, and the country can neither declare war nor join anybody. A focus that would do so waits until it is over. An invitation from others still counts.
 
 ### Civil war
 
@@ -102,7 +102,7 @@ It lasts 240 days, or until the day that history gave it. There is no front on t
 - **The army** is worth +10 to a non-aligned camp and +5 to a fascist one, on whichever side it stands.
 - **Help**: a delivery of 30 guns is worth 10, the second one from the same country 5. There is no third. All help together is worth 25 at most. There have to be 60 days between two deliveries, and whoever helped the other camp trusts the sender 10 less.
 
-Every unit of the country loses 20% of its strength. A foreign army on the way in ends it at once, and the government stays.
+Every unit of the country loses 20% of its strength. An attack from abroad or the loss of the capital ends it at once, and the government stays. A war that the country begins itself does not. When the whole country is lost, crisis and civil war are over without a winner.
 
 ### Backing a coup
 
@@ -119,8 +119,9 @@ It costs guns: 30, or as many as the country could call up divisions if that is 
 - **Focuses and decisions** are written for a kind of government. Those of the old one are barred, and what lies behind them on the tree opens without them. Wars, conquests and invitations that were under way are dropped.
 - **Factions:** the country leaves its faction when the new government is further than 0.5 from what the faction stands for. Same kind: 1. Democratic and non-aligned, fascist and non-aligned: 0.5. Communist and democratic: 0.25. Everything else: 0. A *broken* country leaves in any case. Land that belongs to former friends goes back to them, and troops go home.
 - **Wars:** a small country that leaves is out of the war, with the borders of before. A great power stays in it and has to ask for peace, unless it is broken: then the guns fall silent where they stand.
+- **Invitations** by the focuses of others are off when the new government does not fit their faction.
 - **Trust:** +25 with whoever backed the coup, or else +10 with the great power that leads the faction of the new kind.
-- **Victory:** a country that changed sides does not share in the victory of those it has fought.
+- **Victory:** a country that changed sides does not share in the victory of those it has fought, nor in that of new friends whom it has never helped: it has to fight one of their enemies, or hold one of their goals that is not its own city. A goal of the enemy counts as reached when its country has given up the government it had at the start and stands in no faction.
 - **The flag** changes everywhere at once.
 
 Every month, governments of the same kind trust each other 0.5 more (up to 30), and great powers of opposite kinds 0.25 less (down to −30). From 20 points of trust on, a country can join the faction of its own kind also in peace.
@@ -129,14 +130,14 @@ Every month, governments of the same kind trust each other 0.5 more (up to 30), 
 
 - It holds on to power: an organizer when support falls under 60, resistance in a crisis when it still has 40.
 - It works on the countries in `interests`. Each has the date from which the real government courted it. In a campaign that does not follow history nobody waits for these dates.
-- It backs a coup only where its ideas have 45 or more, and when it has twice the guns that it takes.
+- It backs a coup only where its ideas have 45 or more, and when it has twice the guns that it takes. It leaves friends alone, and countries at war.
 - Great powers at peace that are no democracies send arms to the camp in a civil war that is nearer to them.
 - A small country that has changed its government joins the faction of its new kind as soon as it trusts the leader.
 - Governments of another kind than in history follow only the focuses that are open to them.
 
 ## 6. History
 
-`upheavals` in `data/campaigns/support.ts` holds the changes that had little to do with votes. On that day the new camp gets a few points (`mood`), and the change comes, unless the government has more support than `below`. So each of them can be averted, by a player or by a neighbor.
+`upheavals` in `data/campaigns/support.ts` holds the changes that had little to do with votes. On that day the new camp gets a few points (`mood`), and the change comes, unless the government has more support than `below`. That hardly ever happens by itself, and none of these countries can be played. What others can do is send arms to a side in Spain.
 
 | Country | Day | What |
 |---|---|---|

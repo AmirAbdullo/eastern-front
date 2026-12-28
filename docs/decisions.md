@@ -487,7 +487,7 @@ Germany and the USSR have 67 focuses each. `node scripts/look/focuses.mjs <url> 
 - **Only the world campaigns have it.** The three campaigns in Europe are about one war of a few years. Without `ideologies` in the scenario there is no support, no board and no lane for another government.
 - **Going back to the roots.** Without a pull toward what people are used to, every small drift would end at 100%. With it, each cause moves support to a new balance and not past it.
 - **A flip changes who a country may stand with.** It leaves a faction of the opposite kind and gives up its guarantees and plans. Great powers fight on unless the war has broken them; small ones make peace.
-- **History has its own days.** The coups of Greece, Brazil and Romania and the Spanish civil war come on their dates, but only against a government with too little support. A player can avert them.
+- **History has its own days.** The coups of Greece, Brazil and Romania and the Spanish civil war come on their dates, but only against a government with too little support.
 - **The computer bides its time.** It courts the countries that it courted in history, from the dates on. In a campaign that has left history's path it courts whoever is within reach.
 - **A changed government gives up the plans of the old one.** Focuses and options say with `ruled(...)` for whom they are. Every tree has something to do under every kind of government, and every decision an option; tests check both.
 - **What the regimes did is not a bonus.** No focus or adviser rewards persecution. Where the game names it, it says what it was.
