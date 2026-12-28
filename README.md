@@ -66,7 +66,9 @@ The map is built from open data by a script. [docs/map.md](docs/map.md) says how
 
 ### Flags
 
-All flags are drawn for this game after written descriptions, with no pictures from elsewhere. [docs/flags.md](docs/flags.md) lists every flag with its years and what was read for it, and says how to add one.
+Every country flies its real flag, and another one when its government changes. The drawings are our own, made after public-domain flags on [Wikimedia Commons](https://commons.wikimedia.org/) and checked against them. Many thanks to the people who drew those: [docs/flags.md](docs/flags.md) credits each file, gives the years of every flag, and says how to add one. For governments that a country never had, the real flag carries one plain sign: a wreath, a crown or a golden edge, a star, or a black band.
+
+Germany is shown with black, white and red and the Iron Cross. There is no swastika and no party symbol anywhere in the game.
 
 ### Sound and music
 

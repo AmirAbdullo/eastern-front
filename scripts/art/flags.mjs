@@ -43,6 +43,15 @@ const derived = [
   ['latvia', 'democratic', 'wreath'], ['latvia', 'fascist', 'band'],
   ['lithuania', 'democratic', 'wreath'], ['lithuania', 'fascist', 'band'],
   ['switzerland', 'neutral', 'fringe'], ['switzerland', 'communist', 'star'], ['switzerland', 'fascist', 'band', { move: 'half' }],
+  ['spain', 'communist', 'star', { on: 'spain-democratic' }],
+  ['portugal', 'democratic', 'wreath', { at: [0.8, 0.5], size: 0.75 }], ['portugal', 'communist', 'star', { at: [0.8, 0.5], size: 0.75, gold: true }], ['portugal', 'fascist', 'band', { move: 'whole' }],
+  ['turkey', 'democratic', 'wreath', { at: [0.82, 0.5], size: 0.65 }], ['turkey', 'communist', 'star', { at: [0.82, 0.5], size: 0.65, gold: true }], ['turkey', 'fascist', 'band', { move: 'whole' }],
+  ['persia', 'fascist', 'band', { move: 'half' }], ['ethiopia', 'fascist', 'band'],
+  ['siam', 'democratic', 'wreath'], ['siam', 'communist', 'star'], ['siam', 'fascist', 'band'],
+  ['mongolia', 'fascist', 'band', { on: 'mongolia-democratic', move: 'whole' }],
+  ['china', 'fascist', 'band', { move: 'whole' }],
+  ['brazil', 'communist', 'star', { at: [0.13, 0.2], size: 0.55 }], ['brazil', 'fascist', 'band', { move: 'half' }],
+  ['mexico', 'communist', 'star', { at: [1 / 6, 0.5], size: 0.8 }], ['mexico', 'fascist', 'band', { move: 'half' }],
 ];
 
 const round = (value) => String(Math.round(value * 100) / 100).replace(/^(-?)0\./, '$1.');

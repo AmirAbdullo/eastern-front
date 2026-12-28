@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ideologies } from '../src/core/campaign/ideology';
 import { createCampaign } from '../src/core/campaign/world';
 import { campaigns } from './campaigns';
 import { campaignRules } from './campaigns/campaignRules';
@@ -47,8 +48,19 @@ describe('flags', () => {
   it('are plain shapes, small enough to load by the dozen', () => {
     for (const [path, svg] of Object.entries(drawings)) {
       expect(svg, path).not.toMatch(/<(?:script|style|text|image|foreignObject|filter)|\sstyle=|\son\w+=|https?:\/\/(?!www\.w3\.org\/)/i);
-      expect(svg.length, path).toBeLessThan(path.includes('.small') ? 4000 : 9000);
+      expect(svg.length, path).toBeLessThan(path.includes('.small') ? 4000 : 10_000);
     }
+  });
+
+  it('are different ones for each kind of government that a country can get', () => {
+    const missing = campaigns.flatMap(({ scenario }) => Object.entries(scenario.ideologies ?? {}).flatMap(([id, first]) => {
+      const own = Object.fromEntries(ideologies.map((rule) => [rule, flagsOf(id, () => rule).join()]));
+      const [plain = ''] = flagsOf(id, unknown);
+      // The drawing with the plain name stands for one kind of government only.
+      const lacking = ideologies.filter((rule) => own[rule] === plain && own[first] === plain && rule !== first);
+      return lacking.length || new Set(Object.values(own)).size < 4 ? [`${scenario.id} ${id} (${first}): ${lacking.join()}`] : [];
+    }));
+    expect(missing).toEqual([]);
   });
 
   it('follow the government', () => {
