@@ -27,8 +27,8 @@ const abroad = inLane('sov.history', {
     needs: ['sov.berlin'], when: [from('1939-09-01'), ...treaty], ai: '1939-09-03', aiWhen: [atWar('poland', 'germany')],
   }),
   'sov.karelia': political([1, 2], 70, [take(['finland'], 'viipuri')], { needs: ['sov.berlin'], when: [not(chose('finland', 'settle'))], ai: '1940-01-02' }),
-  'sov.baltics': political([0, 3], 35, [annex('estonia'), annex('latvia'), annex('lithuania')], { needs: ['sov.poland'], ai: '1940-05-12' }),
-  'sov.bessarabia': political([1, 3], 21, [take(['romania'], 'kishinev')], { needs: ['sov.poland'], ai: '1940-06-18' }),
+  'sov.baltics': political([0, 3], 35, [annex('estonia'), annex('latvia'), annex('lithuania')], { needs: ['sov.poland'], when: treaty, ai: '1940-05-12' }),
+  'sov.bessarabia': political([1, 3], 21, [take(['romania'], 'kishinev')], { needs: ['sov.poland'], when: treaty, ai: '1940-06-18' }),
   'sov.homeFront': political([0, 4], 28, [boost('training', 25), units('infantry', 8)], { when: [invaded], ai: '1941-06-01' }),
   'sov.partisans': political([0, 5], 42, [as('germany', boost('repair', -4))], { needs: ['sov.homeFront'], when: [invaded], ai: '1942-07-01' }),
   'sov.allies': political([1, 5], 21, [trust('uk', 10), trust('usa', 10), equipment({ planes: 10 })], {

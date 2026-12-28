@@ -19,7 +19,7 @@ export const grandCampaign: CampaignScenario = {
   surprised: { ...barbarossa.surprised!, org: 65, until: '1941-08-10' },
   aid: barbarossa.aid!,
   // The Red Army had lost its officers, and here others share its war.
-  skill: { ussr: [['1941-06-22', 0.75]] },
+  skill: { ussr: [['1941-06-22', 0.84]] },
   focuses: {
     ...barbarossa.focuses,
     allies: { tree: 'uk', done: doneBy('uk', '1941-06-22', 'eng.standards', 'eng.desert', 'eng.combined', 'eng.guns', 'eng.steel') },

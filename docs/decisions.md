@@ -470,7 +470,7 @@ Germany and the USSR have 67 focuses each. `node scripts/look/focuses.mjs <url> 
 
 ## The Soviet Union's ways, since December 2026
 
-- **A treaty takes two.** When Germany proposes the pact, Moscow has to answer. If it says no, Germany gets no goods, Moscow gets no land, and the focuses on both sides know it. Germany attacks Poland all the same.
+- **A treaty takes two.** When Germany proposes the pact, Moscow has to answer. If it says no, Germany gets no goods, Moscow gets nothing of Poland, the Baltic states or Romania, and the focuses on both sides know it. Germany attacks Poland all the same.
 - **Five paths** (`sovietPaths`): as in history, `early` (the army is called up before the attack), `west` (an agreement with London and Paris, and war while France still fights), `alert` and `depth`. The last two begin later, so the campaigns of 1939 and 1941 have a choice as well.
 - **"West first" means with the West.** There is no way in which the USSR attacks Britain or France.
 - **Decisions wait for what they are about.** Nobody is asked to move factories while the front stands in Poland: `lost(...)` in `data/decisions/ussr.ts` asks for a city that has fallen.

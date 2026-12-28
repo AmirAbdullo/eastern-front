@@ -68,7 +68,7 @@ export const germany: Readonly<Record<string, DecisionDef>> = {
         effects: [aim('moscow', 'leningrad', 'kiev', 'baku'), trust('ussr', -20)],
         later: [
           { after: 400, effects: [boost('speed', 5), equipment({ tanks: 30, planes: -20 })] },
-          { after: 700, effects: [as('ussr', units('infantry', 14, 'minsk')), as('ussr', units('tank', 4, 'kiev')), as('ussr', factories(6)), as('ussr', boost('defense', 30)), as('ussr', boost('attack', 15))] },
+          { after: 700, effects: [as('ussr', units('infantry', 14, 'minsk')), as('ussr', units('tank', 4, 'kiev')), as('ussr', factories(6)), as('ussr', boost('defense', 40)), as('ussr', boost('attack', 25))] },
         ],
       },
     },

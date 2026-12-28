@@ -119,9 +119,10 @@ export const ussr: Readonly<Record<string, DecisionDef>> = {
     options: {
       watch: {},
       strike: {
-        effects: [war('germany', 12), trust('uk', 25), trust('france', 25), trust('usa', 5)],
+        // The army that had fought in Finland was not ready for this one.
+        effects: [war('germany', 12), boost('attack', -12), boost('organization', -10), trust('uk', 25), trust('france', 25), trust('usa', 5)],
         later: [
-          { after: 45, when: [invaded], effects: [as('germany', units('infantry', 8, 'konigsberg'))] },
+          { after: 45, when: [invaded], effects: [as('germany', units('infantry', 14, 'konigsberg')), as('germany', units('tank', 3, 'konigsberg'))] },
           { after: 240, when: [atWar('uk', 'germany')], effects: [as('uk', send(['ussr'], { guns: 4, planes: 3, tanks: 2 }))] },
         ],
       },

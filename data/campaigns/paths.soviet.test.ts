@@ -18,6 +18,7 @@ it('with the West first: no treaty with Berlin, and war while France still fight
   // Without the treaty there is no share of Poland, and the Baltic states stay what they are.
   expect(state.homes.lvov).toBe('poland');
   expect(state.homes.riga).toBe('latvia');
+  expect(state.homes.kishinev).toBe('romania');
   expect(state.homes.viipuri).toBe('finland');
   expect(state.focus.ussr!.done).toEqual(expect.arrayContaining(['sov.london', 'sov.staffTalks', 'sov.springPlan']));
   expect(state.focus.ussr!.done).not.toContain('sov.berlin');
