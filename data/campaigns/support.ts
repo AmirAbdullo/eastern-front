@@ -3,7 +3,7 @@ import type { Ideology, Support, Upheaval } from '../../src/core/campaign/types'
 /*
  * How the people and the powers of each country leaned, in percent: democratic, fascist, communist, and non-aligned, which is everybody
  * who stood for a throne, an army, a church or nothing at all. They are estimates that start from the last free elections, not vote
- * shares: IDEOLOGY.md names the sources and says how far they can be off.
+ * shares: IDEOLOGY.md says how they were made and how far they can be off.
  */
 
 type Shares = readonly [democratic: number, fascist: number, communist: number, neutral: number];

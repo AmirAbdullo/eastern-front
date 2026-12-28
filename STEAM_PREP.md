@@ -225,14 +225,14 @@ Two more things to know:
 
 **The law about symbols.** [Section 86a](https://www.gesetze-im-internet.de/stgb/__86a.html) of the German criminal code (StGB) forbids spreading symbols of banned organizations, such as flags, badges, uniforms, slogans and greetings, and also signs that look very similar. The punishment is a fine or up to three years in prison. There is an exception for art, science, teaching and the reporting of history ([section 86, paragraph 4](https://www.gesetze-im-internet.de/stgb/__86.html)). Since 2018 the German rating body USK [can apply it to games](https://usk.de/usk-beruecksichtigt-bei-altersfreigabe-von-spielen-kuenftig-sozialadaequanz/), but only case by case.
 
-**Why this game should be on the safe side.** It does not need the exception. It shows no swastika, no SS runes and no party symbols, at any size. Germany has the plain black-white-red flag. [docs/flags.md](docs/flags.md) lists every flag with its source and the reason for each choice.
+**Why this game should be on the safe side.** It does not need the exception. It shows no swastika, no SS runes and no party symbols, at any size. Germany has the black-white-red flag with the Iron Cross, after the war ensign of 1933 to 1935, and its units carry the Balkenkreuz. [docs/flags.md](docs/flags.md) lists every real flag with its source, and explains the signs on the flags of governments that never were.
 
 Two honest remarks:
 
-- The plain black-white-red flag is not a party symbol, but far-right groups in Germany use it, and it was an official flag until 1935. I found no ban on it in a game. A German lawyer could confirm this.
+- Black, white and red with the Iron Cross is not a party symbol, but it was an official flag in the first years of the regime, until 1935, and far-right groups in Germany use flags in these colors. I found no ban on it in a game. A German lawyer could confirm this, also for the Balkenkreuz.
 - **The Soviet flag has a hammer and sickle.** Some countries restrict that sign. [Ukraine](https://protocol.ua/ru/pro_zasudgennya_komunistichnogo_ta_natsional_sotsialistichnogo_stattya_4/) bans it but allows it in works of art that do not promote the regime. Lithuania and Latvia [have bans too](https://en.wikipedia.org/wiki/Bans_on_communist_symbols), Latvia's for public events. The Czech Republic has punished the promotion of communist movements since January 2026. A history game that does not praise anybody should be fine, but I found no official word about games.
 
-- [ ] **YOU:** Decide whether the Soviet flag stays as it is. The careful choice is a plain red flag with a gold star in the whole game.
+- [ ] **YOU:** Decide whether the Soviet flag stays as it is. The careful choice is a plain red flag with a gold star in the whole game. The same goes for the other flags with that sign, which Estonia, Latvia, Lithuania and Finland have under a communist government.
 - [ ] **CLAUDE:** Before each release, look through all pictures, the trailer and the capsules for symbols.
 
 ## 9. Licenses

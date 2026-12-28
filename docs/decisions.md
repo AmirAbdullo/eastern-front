@@ -343,7 +343,7 @@ When things happen, in 16 games from each start (the middle one of those where i
 
 ## Art
 
-- **Everything is drawn in code** (`src/render/terrain.ts`, `pieces.ts`, `models/`), with colors in `data/look.ts` and equipment in `data/equipment.ts`. The only pictures that are loaded are the flags, which are SVG drawings of our own in `data/flags/`, one for each country ([flags.md](flags.md)). There are no emblems of parties or units. [STYLE.md](../STYLE.md) has the rules for new pictures.
+- **Everything is drawn in code** (`src/render/terrain.ts`, `pieces.ts`, `models/`), with colors in `data/look.ts` and equipment in `data/equipment.ts`. The only pictures that are loaded are the flags, which are SVG drawings of our own in `data/flags/`, one for each kind of government of a country ([flags.md](flags.md)). There are no emblems of parties or units. [STYLE.md](../STYLE.md) has the rules for new pictures.
 - **Models are baked, not drawn live.** One tank was tried both ways first. Drawn as vector art it looked right only from the side, and 300 units took 5.8 ms a frame. As a low-poly model, turned into pictures by our own small renderer (`models/bake.ts`), it looks right in every direction and 300 units take 1 ms.
 - **No Three.js for the models.** Three.js is a large library for models that need baking only once. So the game looks the same on computers without WebGL. Baking runs in a worker; where that fails it runs on the page, a few milliseconds at a time. Until a picture is ready, the closest one that is takes its place.
 - **Pictures are kept up to 20 million pixels** (80 MB), or more with better graphics: `bakery` in `data/graphics.json`. After that, the ones unused for the longest go.
@@ -481,15 +481,16 @@ Germany and the USSR have 67 focuses each. `node scripts/look/focuses.mjs <url> 
 
 ## Ideology, since December 2026
 
-[IDEOLOGY.md](../IDEOLOGY.md) has all of the math, the sources and a table for tuning. These are the reasons.
+[IDEOLOGY.md](../IDEOLOGY.md) has all of the math, how the starting values were made, and a table for tuning. These are the reasons.
 
 - **Causes, never dice.** Support only moves for reasons that the Government board lists with their numbers. Whoever sees a bar move can find out why, and can do something about it.
 - **Only the world campaigns have it.** The three campaigns in Europe are about one war of a few years. Without `ideologies` in the scenario there is no support, no board and no lane for another government.
 - **Going back to the roots.** Without a pull toward what people are used to, every small drift would end at 100%. With it, each cause moves support to a new balance and not past it.
 - **A flip changes who a country may stand with.** It leaves a faction of the opposite kind and gives up its guarantees and plans. Great powers fight on unless the war has broken them; small ones make peace.
 - **History has its own days.** The coups of Greece, Brazil and Romania and the Spanish civil war come on their dates, but only against a government with too little support.
-- **The computer bides its time.** It courts the countries that it courted in history, from the dates on. In a campaign that has left history's path it courts whoever is within reach.
+- **The computer bides its time.** It courts the countries that it courted in history, from the dates on. In a campaign that has left history's path it courts the same ones without waiting for the dates. A great power with another government than at the start turns to its small neighbors.
 - **A changed government gives up the plans of the old one.** Focuses and options say with `ruled(...)` for whom they are. Every tree has something to do under every kind of government, and every decision an option; tests check both.
+- **A new government anywhere brings a notice,** also a distant one, because its flag changes with it. The beginning of a distant civil war only goes to the dispatches.
 - **What the regimes did is not a bonus.** No focus or adviser rewards persecution. Where the game names it, it says what it was.
 
 ## Flags of governments that never were, since December 2026
