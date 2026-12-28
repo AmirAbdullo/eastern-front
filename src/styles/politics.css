@@ -1,0 +1,526 @@
+/* Governments and what people want: the board, and the bar in the panel of a country */
+
+/* ---------- Four kinds of ideas, each with its color and its weave ---------- */
+
+[data-idea='democratic'] {
+  --idea: var(--democratic);
+  --weave: none;
+}
+
+[data-idea='fascist'] {
+  --idea: var(--fascist);
+  --weave: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.34) 0 1.5px, transparent 1.5px 5px);
+}
+
+[data-idea='communist'] {
+  --idea: var(--communist);
+  --weave: repeating-linear-gradient(90deg, rgb(0 0 0 / 0.42) 0 1.5px, transparent 1.5px 5px);
+}
+
+[data-idea='neutral'] {
+  --idea: var(--neutral);
+  --weave: radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0.5) 0 1px, transparent 1.4px) 0 0 / 5px 5px;
+}
+
+.idea-mark {
+  display: inline-block;
+  flex: none;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-right: 0.4rem;
+  border: 1px solid var(--edge);
+  background: var(--weave), var(--idea);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.28);
+  vertical-align: -0.08em;
+}
+
+.ideas-bar {
+  display: flex;
+  gap: 2px;
+  height: 0.8rem;
+  padding: 2px;
+  border-radius: 2px;
+  background: #0b0d0c;
+  box-shadow: var(--sunk);
+}
+
+.ideas-bar i {
+  flex: var(--share) 1 0;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.2), transparent 55%), var(--weave), var(--idea);
+}
+
+.ideas-box {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.5rem 0.6rem 0.55rem;
+  border-left: 3px solid var(--brass-700);
+  background: rgb(0 0 0 / 0.22);
+}
+
+/* ---------- The badge of the player in the bar at the top opens the board ---------- */
+
+.topbar .side:disabled {
+  background: var(--iron-grain), linear-gradient(180deg, rgb(255 255 255 / 0.12), transparent 45%, rgb(0 0 0 / 0.22)), var(--side);
+  box-shadow: var(--bevel);
+  color: #fff;
+}
+
+.topbar .side:not(:disabled):hover {
+  border-color: var(--brass-400);
+  color: #fff;
+}
+
+/* ---------- The board ---------- */
+
+#politics {
+  width: min(88rem, calc(100vw - 2rem));
+  height: calc(100dvh - 1rem);
+  max-height: 58rem;
+}
+
+.politics-frame {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  min-height: 0;
+}
+
+.country-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0.9rem 0 0 1rem;
+  border-right: 1px solid var(--edge);
+  background: rgb(0 0 0 / 0.2);
+}
+
+.find-country {
+  min-height: var(--press);
+  margin-right: 0.8rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  background: var(--iron-950);
+  box-shadow: var(--sunk);
+  color: var(--text);
+  font: inherit;
+}
+
+.find-country::placeholder {
+  color: var(--text-soft);
+  opacity: 1;
+}
+
+.country-rows {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0.6rem 0.8rem 1rem 0;
+  overflow-y: auto;
+}
+
+.country-rows li + li {
+  margin-top: 0.2rem;
+}
+
+.country-rows li.kicker {
+  padding: 0 0.1rem;
+}
+
+.country-rows li:not(:first-child).kicker {
+  margin-top: 0.9rem;
+}
+
+.country-entry {
+  justify-content: flex-start;
+  width: 100%;
+  padding: 0.2rem 0.6rem;
+  text-align: left;
+}
+
+.entry-flag {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 1.9rem;
+}
+
+.entry-flag .flag {
+  margin: 0;
+}
+
+.entry-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entry-share {
+  position: relative;
+  margin-left: auto;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.about-country {
+  padding: 1rem 1.4rem 1.4rem;
+  overflow-y: auto;
+}
+
+.about-country:focus-visible {
+  outline-offset: -3px;
+}
+
+.country-head {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+}
+
+.country-flag .flag {
+  display: block;
+  margin: 0;
+}
+
+.country-head h3 {
+  color: var(--brass-300);
+  font: 400 2.25rem / 1.05 var(--display);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.hold {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.15rem;
+  font-weight: 700;
+}
+
+.hold .icon {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.hold:is(.firm, .held) .icon {
+  color: var(--green-bright);
+}
+
+.hold:is(.shaky, .unrest) {
+  color: var(--amber);
+}
+
+.hold:is(.crisis, .war) {
+  color: var(--red-text);
+}
+
+.country-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.4rem;
+  margin-top: 1rem;
+}
+
+:is(.people, .measures) {
+  display: grid;
+  align-content: start;
+  gap: 0.9rem;
+}
+
+:is(.people, .measures) > section {
+  padding: 0.7rem 0.9rem 0.8rem;
+  border-left: 3px solid var(--brass-700);
+  background: rgb(0 0 0 / 0.25);
+}
+
+.measures > .trouble {
+  border-color: var(--red);
+  background: linear-gradient(90deg, rgb(184 67 47 / 0.24), rgb(0 0 0 / 0.25) 70%);
+}
+
+:is(.people, .measures) > section > * + * {
+  margin-top: 0.5rem;
+}
+
+:is(.people, .measures) .kicker {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+/* What the numbers below are counted in */
+.unit-of {
+  margin-left: auto;
+  color: var(--text-soft);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:is(.people, .measures) .note {
+  margin-top: 0.4rem;
+  line-height: 1.3;
+}
+
+/* Why something cannot be done now */
+.about-country .why {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  line-height: 1.3;
+}
+
+.about-country p.why {
+  margin-top: 0.35rem;
+}
+
+/* ---------- What people want ---------- */
+
+.idea {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr) 3.6rem 7rem;
+  align-items: center;
+  gap: 0.1rem 0.7rem;
+  padding: 0.3rem 0.4rem;
+}
+
+.idea.in-power {
+  background: rgb(226 194 124 / 0.1);
+  box-shadow: inset 0 0 0 1px var(--brass-line);
+}
+
+.idea.in-power .idea-name {
+  font-weight: 700;
+}
+
+.idea strong {
+  grid-row: 1;
+  grid-column: 3;
+  font: 400 1.375rem / 1 var(--display);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.idea-bar {
+  position: relative;
+  grid-row: 1;
+  grid-column: 2;
+  height: 0.9rem;
+  border-radius: 2px;
+  background: #0b0d0c;
+  box-shadow: var(--sunk);
+}
+
+.idea-bar .fill {
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: calc((100% - 4px) * var(--share));
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.2), transparent 55%), var(--weave), var(--idea);
+}
+
+/* The line of the majority */
+.idea-bar::after {
+  position: absolute;
+  inset: -3px auto -3px calc(100% * var(--majority));
+  width: 2px;
+  background: var(--brass-300);
+  box-shadow: 0 0 0 1px var(--edge);
+  content: '';
+}
+
+/* Where it began: a small wedge that points at the bar from below */
+.idea-bar .began {
+  position: absolute;
+  bottom: -5px;
+  left: calc(100% * var(--began));
+  width: 0.6rem;
+  height: 0.4rem;
+  background: var(--text);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  translate: -50% 0;
+}
+
+/* In one color: what rises is not good, and what falls is not bad. */
+.idea-trend {
+  font-size: var(--size-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.idea-trend.steady {
+  color: var(--text-soft);
+}
+
+.idea-began {
+  grid-column: 2;
+  color: var(--text-soft);
+  font-size: var(--size-label);
+}
+
+/* ---------- Why it moves ---------- */
+
+.causes li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 3rem;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.22rem 0;
+  border-bottom: 1px solid rgb(128 128 128 / 0.28);
+  line-height: 1.25;
+}
+
+.cause-idea {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.causes li strong {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.about-country .all-reasons {
+  min-height: 2rem;
+  font-size: var(--size-small);
+}
+
+/* ---------- Advisers ---------- */
+
+.seats {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.seat {
+  display: grid;
+  grid-template-columns: 4.6rem minmax(0, 1fr);
+  gap: 0.8rem;
+}
+
+.adviser-face {
+  position: relative;
+  display: grid;
+  place-content: center;
+  align-self: start;
+  aspect-ratio: 100 / 128;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  background: var(--iron-950);
+  box-shadow: 0 0 0 1px var(--brass-700), 0 1px 3px rgb(0 0 0 / 0.5);
+}
+
+.seat.empty {
+  align-items: center;
+}
+
+.seat.empty .adviser-face {
+  box-shadow: var(--sunk);
+  color: var(--iron-500);
+}
+
+.seat.empty .icon {
+  width: 2rem;
+  height: 2rem;
+}
+
+.adviser-words h5 {
+  font-size: var(--size-text);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.adviser-facts {
+  color: var(--brass-300);
+  font-size: var(--size-small);
+  line-height: 1.3;
+}
+
+.adviser-words button {
+  margin-top: 0.4rem;
+}
+
+.candidate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid rgb(128 128 128 / 0.28);
+}
+
+/* ---------- Another government, campaigns abroad ---------- */
+
+.reform {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid rgb(128 128 128 / 0.28);
+}
+
+.reform-name {
+  font-weight: 700;
+}
+
+.campaigns-abroad li {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.campaigns-abroad li + li {
+  margin-top: 0.3rem;
+}
+
+.campaigns-abroad button {
+  min-width: 11rem;
+  justify-content: flex-start;
+}
+
+.factors {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.factors li {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.15rem 0;
+  border-bottom: 1px solid rgb(128 128 128 / 0.28);
+}
+
+.factors strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+
+.pair button {
+  width: 100%;
+}
+
+/* What follows from a decision, on the paper of the question */
+.follows {
+  margin-top: 0.7rem;
+}
+
+.follows .terms li::before {
+  content: '·';
+}
+
+@media (max-width: 1100px) {
+  .country-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .politics-frame {
+    grid-template-columns: 12rem minmax(0, 1fr);
+  }
+}

@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import type { FocusCondition, FocusEffect } from '../../src/core/campaign/types';
+import { isBarred } from '../../src/core/campaign/focus';
+import { ideologies } from '../../src/core/campaign/ideology';
+import { historyOf } from '../../src/core/campaign/story';
+import type { CampaignState, FocusCondition, FocusEffect, Ideology, World } from '../../src/core/campaign/types';
+import { createCampaign } from '../../src/core/campaign/world';
 import { conditionText, effectText } from '../../src/render/focusText';
 import { campaignRules } from '../campaigns/campaignRules';
 import { world1936 } from '../campaigns/worldWar';
 import { focuses } from '../focuses';
+import { politics } from '../ideology';
 import text from '../textEnglish.json';
 import { decisions, paths } from './index';
+
+const world: World = { scenario: world1936, rules: campaignRules };
+const start = createCampaign(world);
+/** 1936, with another government in one country. */
+const under = (side: string, rule: Ideology): CampaignState =>
+  ({ ...start, politics: { ...start.politics, [side]: { ...start.politics[side]!, rule } } });
 
 const flat = (effect: FocusEffect): FocusEffect[] => (effect.type === 'as' ? [effect, ...flat(effect.effect)] : [effect]);
 const parts = (condition: FocusCondition): FocusCondition[] =>
@@ -71,6 +82,26 @@ describe.each(Object.entries(decisions))('the decisions of "%s"', (name, defs) =
     for (const condition of conditions.flatMap(parts)) {
       if (condition.type === 'chose') expect(decisions[condition.side ?? name]?.[condition.decision]?.options).toHaveProperty(condition.option);
       if (condition.type === 'holds') expect(regions).toHaveProperty(condition.region);
+    }
+  });
+
+  it('leave every kind of government at least one thing that it can do', () => {
+    const stuck: string[] = [];
+    for (const rule of ideologies) {
+      const state = under(name, rule);
+      for (const [id, { when = [], options }] of list) {
+        // What does not come up at all under a government needs no answer from it.
+        if (isBarred(state, world, name, when)) continue;
+        if (Object.values(options).every((option) => isBarred(state, world, name, option.when ?? []))) stuck.push(`${id}: ${rule}`);
+      }
+    }
+    expect(stuck).toEqual([]);
+  });
+
+  it('leave the government of history what it did', () => {
+    const state = under(name, politics.history[name]!);
+    for (const [id, def] of list) {
+      expect(isBarred(state, world, name, [...(def.when ?? []), ...(def.options[historyOf(def)]!.when ?? [])]), id).toBe(false);
     }
   });
 

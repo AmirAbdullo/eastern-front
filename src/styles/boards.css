@@ -558,17 +558,17 @@
   content: '';
 }
 
-.focus-card:is([data-status='locked'], [data-status='waiting'], [data-status='excluded'], [data-status='ruledOut'], [data-status='pointless']) {
+.focus-card:is([data-status='locked'], [data-status='waiting'], [data-status='excluded'], [data-status='ruledOut'], [data-status='barred'], [data-status='pointless']) {
   background: var(--iron-grain), var(--iron-800);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.04);
   color: var(--text-soft);
 }
 
-.focus-card:is([data-status='locked'], [data-status='waiting'], [data-status='excluded'], [data-status='ruledOut'], [data-status='pointless']) .branch {
+.focus-card:is([data-status='locked'], [data-status='waiting'], [data-status='excluded'], [data-status='ruledOut'], [data-status='barred'], [data-status='pointless']) .branch {
   opacity: 0.6;
 }
 
-.focus-card:is([data-status='excluded'], [data-status='ruledOut']) .focus-name {
+.focus-card:is([data-status='excluded'], [data-status='ruledOut'], [data-status='barred']) .focus-name {
   text-decoration: line-through;
 }
 

@@ -1,4 +1,5 @@
 import { daysLeft } from '../core/campaign/focus';
+import { rivalOf, trendOf } from '../core/campaign/ideology';
 import type { Amounts, CampaignState, World } from '../core/campaign/types';
 import { t } from '../text';
 import { countDays, countUnits } from './campaignText';
@@ -7,6 +8,7 @@ import { icon, kindIcon, type IconName } from './icons';
 import { aidNow, factorySums, flowSums, menSum, politicsSum, storeSums, supplySum } from './ledgerSums';
 import { element } from './parts';
 import { placeName } from './placeNames';
+import { capital, exact, holdOf, ideologyName, signed, whole } from './politicsText';
 import { setTip, type TipContent } from './tooltip';
 
 const NUMBER = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
@@ -14,7 +16,7 @@ const SIGNED = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1, signDi
 /** Most places that an explanation names. */
 const MOST_PLACES = 5;
 
-export type LedgerAction = 'production' | 'focuses' | 'men' | 'supply';
+export type LedgerAction = 'production' | 'focuses' | 'men' | 'supply' | 'politics';
 
 /** One number with its picture. */
 interface Cell {
@@ -189,6 +191,28 @@ function politicsPlate(world: World, state: CampaignState, player: string): Plat
   };
 }
 
+/** Whose government it is, and how many want it. Not in campaigns that are only about the war. */
+function governmentPlate(world: World, state: CampaignState, player: string): Plate | null {
+  const own = state.politics[player];
+  if (!own) return null;
+  const hold = holdOf(state, world, player);
+  const rival = rivalOf(own);
+  const percent = whole(own.support[own.rule]);
+  return {
+    id: 'government', action: 'politics', label: t('ledger.government.label', { ideology: ideologyName(own.rule), percent }),
+    cells: [{ id: 'government', icon: 'government', text: `${percent}%`, short: hold !== 'firm' && hold !== 'held' }],
+    tip: () => ({
+      title: t('ledger.government'), icon: 'government', key: 'R', text: t('ledger.government.text'),
+      facts: [
+        [capital(ideologyName(own.rule)), `${exact(own.support[own.rule])}%`], [t('ledger.government.month'), signed(trendOf(state, world, player)[own.rule])],
+        [t('ledger.government.rival', { ideology: ideologyName(rival) }), `${exact(own.support[rival])}%`],
+        ...own.advisers.map(({ id }) => [t('ledger.government.advisers'), t(`adviser.${id}`)] as const),
+      ],
+      ...(hold === 'firm' || hold === 'held' ? {} : { warning: t(`politics.hold.${hold}`) }),
+    }),
+  };
+}
+
 function tradePlate(world: World, state: CampaignState, player: string): Plate {
   const imports = world.scenario.imports?.[player] ?? {};
   const sent = aidNow(state, world, player);
@@ -249,7 +273,7 @@ export function createLedger(host: HTMLElement, open: (action: LedgerAction) => 
     update(world, state, player) {
       host.hidden = player === null;
       if (player === null) return;
-      const plates = [factoriesPlate, storesPlate, menPlate, resourcesPlate, supplyPlate, politicsPlate, tradePlate]
+      const plates = [factoriesPlate, storesPlate, menPlate, resourcesPlate, supplyPlate, politicsPlate, governmentPlate, tradePlate]
         .map((plate) => plate(world, state, player)).filter((plate) => plate !== null);
       const nodes = plates.map(show);
       if (nodes.length !== host.childElementCount || nodes.some((node, i) => host.children[i] !== node)) host.replaceChildren(...nodes);

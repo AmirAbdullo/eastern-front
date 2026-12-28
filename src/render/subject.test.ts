@@ -21,11 +21,19 @@ describe('the buttons for another country', () => {
   });
 
   it('stay away while the mouse only passes by, and while an army or units are picked', () => {
-    const none = { declare: null, join: null, talk: null };
+    const none = { declare: null, join: null, talk: null, politics: null };
     expect(talksOf(look({ focus: 'berlin' }))).toEqual(none);
     expect(talksOf(look({ selected: 'berlin', group }))).toEqual(none);
     expect(talksOf(look({ selected: 'berlin', chosen: [state.units[0]!] }))).toEqual(none);
   });
+});
+
+it('the government of a country can be looked at, whether it is a friend or an enemy, but not in a campaign without governments', () => {
+  expect(talksOf(look({ selected: 'berlin' })).politics).toBe('germany');
+  expect(talksOf(look({ selected: 'london' })).politics).toBe('uk');
+  expect(talksOf(look({ selected: 'washington' })).politics).toBeNull();
+  const east = worldOf('grandCampaign');
+  expect(talksOf({ ...look({ selected: 'berlin' }), world: east, state: createCampaign(east, 1), player: 'ussr' }).politics).toBeNull();
 });
 
 describe('the battle to fight by hand', () => {

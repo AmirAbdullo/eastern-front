@@ -1,11 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { campaignRules } from '../campaigns/campaignRules';
 import text from '../textEnglish.json';
-import type { FocusCondition } from '../../src/core/campaign/types';
+import { world1936 } from '../campaigns/worldWar';
+import { focusStatus, isBarred, nextFocus } from '../../src/core/campaign/focus';
+import { ideologies } from '../../src/core/campaign/ideology';
+import type { CampaignState, FocusCondition, FocusEffect, Ideology, World } from '../../src/core/campaign/types';
+import { createCampaign } from '../../src/core/campaign/world';
 import { decisions } from '../decisions';
+import { politics } from '../ideology';
 import { doneBy, focuses, history } from './index';
 
 const { industry, battle } = campaignRules;
+const world: World = { scenario: world1936, rules: campaignRules };
+const start = createCampaign(world);
+/** 1936, with another government in one country. */
+const under = (side: string, rule: Ideology): CampaignState =>
+  ({ ...start, politics: { ...start.politics, [side]: { ...start.politics[side]!, rule } } });
+/** A country with that tree. */
+const ownerOf = (name: string): string => (name === 'minor' ? 'romania' : name);
+/** What a new government wants nothing to do with, when it was a plan of the old one. */
+const PLANS: ReadonlySet<FocusEffect['type']> = new Set(['war', 'annex', 'take', 'invite', 'join', 'enterWars']);
 
 describe.each(Object.entries(focuses))('the focus tree "%s"', (name, tree) => {
   const defs = Object.entries(tree);
@@ -43,7 +57,33 @@ describe.each(Object.entries(focuses))('the focus tree "%s"', (name, tree) => {
           : effect.type === 'enterWars' ? [effect.with] : effect.type === 'send' ? effect.to : [];
         for (const side of sides) expect(text).toHaveProperty([`side.${side}`]);
         if (effect.type === 'join' || effect.type === 'invite') expect(text).toHaveProperty([`faction.${effect.faction}`]);
+        // What counts for good only counts for the country whose focus it is.
+        if (effect.type === 'as') expect(effect.effect.type, id).not.toBe('drift');
+        // Opinion moves by small steps.
+        if (effect.type === 'sway') expect(Math.abs(effect.by), id).toBeLessThanOrEqual(10);
+        if (effect.type === 'drift') expect(Math.abs(effect.by), id).toBeLessThanOrEqual(politics.mostDrift);
       }
+    }
+  });
+
+  it('keeps wars, land and alliances for the governments that would want them', () => {
+    const side = ownerOf(name);
+    const free = defs.filter(([, { effects, when = [] }]) =>
+      effects.some(({ type }) => PLANS.has(type)) && !ideologies.some((rule) => isBarred(under(side, rule), world, side, when)));
+    expect(free.map(([id]) => id)).toEqual([]);
+  });
+
+  it('is not closed to the government of history where history went', () => {
+    if (name === 'minor') return;
+    const past = under(name, politics.history[name] ?? 'neutral');
+    for (const id of history(name, '1947-01-01', '1937-07-07')) expect(isBarred(past, world, name, tree[id]!.when ?? []), id).toBe(false);
+  });
+
+  it('leaves something to do for every kind of government', () => {
+    const side = ownerOf(name);
+    for (const rule of ideologies) {
+      const open = defs.filter(([, { when = [] }]) => !isBarred(under(side, rule), world, side, when));
+      expect(open.length, rule).toBeGreaterThanOrEqual(name === 'minor' ? 9 : 12);
     }
   });
 });
@@ -89,6 +129,43 @@ describe('a country with several ways', () => {
         }
       }
     }
+  });
+});
+
+describe('the tree of the small countries', () => {
+  const HOME = { democratic: 'any.coalition', neutral: 'any.decrees', fascist: 'any.oneParty', communist: 'any.stateLand' } as const;
+  const usual = ['any.unity', 'any.industry', 'any.army', 'any.arms', 'any.guns', 'any.reserves', 'any.expansion', 'any.defense'];
+
+  const having = (rule: Ideology, rival: number): CampaignState => {
+    const other = rule === 'neutral' ? 'democratic' : 'neutral';
+    const support = { democratic: 5, fascist: 5, communist: 5, neutral: 5, [other]: rival, [rule]: 90 - rival };
+    const state = under('romania', rule);
+    return {
+      ...state, focus: { ...state.focus, romania: { done: usual, current: null, days: 0 } },
+      politics: { ...state.politics, romania: { ...state.politics.romania!, support } },
+    };
+  };
+
+  it('has one way for each kind of government to secure its place, and only that one is open to it', () => {
+    for (const rule of ideologies) {
+      const state = having(rule, 20);
+      for (const other of ideologies) expect(focusStatus(state, world, 'romania', HOME[other]), `${rule} ${other}`).toBe(other === rule ? 'open' : 'barred');
+    }
+  });
+
+  it('has the computer take it when others have a following, but not in a country that is split', () => {
+    for (const rule of ideologies) {
+      expect(nextFocus(having(rule, 20), world, 'romania'), rule).toBeNull();
+      expect(nextFocus(having(rule, 30), world, 'romania'), rule).toBe(HOME[rule]);
+      // Too late for that.
+      expect(nextFocus(having(rule, 40), world, 'romania'), rule).toBeNull();
+    }
+  });
+
+  it('gives them the same history as ever', () => {
+    expect(history('minor', '1936-01-01')).toEqual([]);
+    expect(history('minor', '1939-09-01')).toEqual(usual);
+    expect(history('minor', '1947-01-01', '1939-09-01')).toEqual(usual);
   });
 });
 

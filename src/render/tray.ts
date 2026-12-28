@@ -9,7 +9,7 @@ const MOST = 3;
 const MOST_BATTLES = 2;
 
 const pictures: Readonly<Record<Choice['kind'], IconName>> = {
-  decision: 'flag', offer: 'peace', pocket: 'supply', focus: 'focus', join: 'faction', battle: 'battle', plan: 'arrow', factories: 'idle', units: 'units',
+  decision: 'flag', crisis: 'government', adviser: 'government', offer: 'peace', pocket: 'supply', focus: 'focus', join: 'faction', battle: 'battle', plan: 'arrow', factories: 'idle', units: 'units',
 };
 
 export interface Slip {

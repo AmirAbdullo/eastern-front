@@ -51,6 +51,16 @@
   --mark: #7f6229;
 }
 
+/* Another government changes who is whose friend, so it stands out. */
+.toast.regime {
+  border-color: var(--brass-500);
+}
+
+.toast.regime .toast-icon {
+  background: var(--brass-face);
+  color: #1d1607;
+}
+
 .toast.supply {
   --mark: #8a5d10;
 }

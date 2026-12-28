@@ -60,6 +60,9 @@ const drawings = {
   install: ['M12 3.5V14M7.5 10L12 14.5L16.5 10M4 16V20.5H20V16'],
   update: ['M19.5 12A7.5 7.5 0 1 1 16.8 6.2M17.5 2.5V6.8H13'],
 
+  /** A house with columns, as governments sit in everywhere */
+  government: ['M2.5 9.5L12 3.5L21.5 9.5ZM5.5 9.5V17.5M9.8 9.5V17.5M14.2 9.5V17.5M18.5 9.5V17.5M3.5 17.5H20.5M2 20.5H22', 'M2.5 9.5L12 3.5L21.5 9.5Z'],
+
   /* The war */
   war: ['M4 4L15.5 15.5M20 4L8.5 15.5M12.7 18.3L18.3 12.7M11.3 18.3L5.7 12.7M16.5 16.5L20.5 20.5M7.5 16.5L3.5 20.5'],
   battle: [BURST, BURST],

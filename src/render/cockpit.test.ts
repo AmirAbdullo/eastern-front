@@ -125,6 +125,23 @@ describe('the in-tray', () => {
     expect(kinds({ ...planned, groups: groups.map((one) => ({ ...one, running: true })) }, war, 'ussr')).not.toContain('plan');
   });
 
+  it('says that a majority wants another government, first of all', () => {
+    const own = atPeace.politics.germany!;
+    const crisis = { to: 'democratic', way: 'coup', until: atPeace.tick + 40 } as const;
+    const [first] = choicesOf({ ...atPeace, politics: { ...atPeace.politics, germany: { ...own, crisis } } }, peace, 'germany');
+    expect(first).toMatchObject({ kind: 'crisis', to: 'democratic', until: crisis.until });
+  });
+
+  it('asks for an adviser only while the government is weak and a seat is empty', () => {
+    const own = atPeace.politics.germany!;
+    const asks = (fascist: number, ids: readonly string[] = [], unrest = 0) => choicesOf({
+      ...atPeace, politics: { ...atPeace.politics, germany: { ...own, unrest, support: { democratic: 95 - fascist, fascist, communist: 3, neutral: 2 }, advisers: ids.map((id) => ({ id, since: 0 })) } },
+    }, peace, 'germany').some(({ kind }) => kind === 'adviser');
+    expect([asks(54.9), asks(55), asks(40, ['press']), asks(40, ['press', 'mediator'])]).toEqual([true, false, true, false]);
+    // Everybody is busy with the change.
+    expect(asks(40, [], atPeace.tick + 10)).toBe(false);
+  });
+
   it('never has two slips with the same key', () => {
     const keys = choicesOf(withIdle(atWar, 'ussr'), war, 'ussr').map(({ key }) => key);
     expect(new Set(keys).size).toBe(keys.length);
@@ -200,7 +217,7 @@ describe('officers', () => {
 it('every lamp, slip and plate has its words', () => {
   const wanted = [
     ...alarmIds.flatMap((id) => [`alarm.${id}`, `alarm.${id}.text`, `alarm.${id}.dark`]),
-    ...['offer', 'pocket', 'focus', 'join', 'battle', 'plan', 'factories', 'units'].map((kind) => `tray.${kind}.answer`),
+    ...['crisis', 'adviser', 'offer', 'pocket', 'focus', 'join', 'battle', 'plan', 'factories', 'units'].map((kind) => `tray.${kind}.answer`),
   ];
   expect(wanted.filter((key) => !(key in texts))).toEqual([]);
 });

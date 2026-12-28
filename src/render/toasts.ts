@@ -7,7 +7,7 @@ import { element, flaggedLine } from './parts';
 export const newsIcons: Readonly<Record<NewsKind, IconName>> = {
   war: 'war', peace: 'peace', battle: 'battle', battleWon: 'battleWon', battleLost: 'battleLost', regionTaken: 'regionTaken',
   regionLost: 'regionLost', region: 'flag', advance: 'moves', retreat: 'retreat', focus: 'focus', unit: 'training', faction: 'faction', capitulation: 'whiteFlag', prisoners: 'whiteFlag', talks: 'peace',
-  decision: 'flag', supply: 'supply', factory: 'factory', aid: 'aid', plan: 'check', regime: 'flag', info: 'info',
+  decision: 'flag', supply: 'supply', factory: 'factory', aid: 'aid', plan: 'check', regime: 'government', info: 'info',
 };
 
 /** How long one stays, in milliseconds: the more others wait, the shorter. */

@@ -1,6 +1,7 @@
 import type { CampaignEvent, CampaignState, World } from '../core/campaign/types';
 import { areEnemies, areFriends, armyIn, atlasOf, dayOf, onGround, regionDef, regionOf, ticksPerDay } from '../core/campaign/world';
 import { attackersOf } from '../core/campaign/combat';
+import { isNextTo } from '../core/campaign/ideology';
 import { isMajor } from '../core/campaign/peace';
 import type { News, NewsKind } from '../render/campaignPanel';
 import { countUnits, groupName, shortDate } from '../render/campaignText';
@@ -74,6 +75,14 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
 
   /** Whether the government of a country matters to the player: it is a great one, a friend or theirs. */
   const cares = (state: CampaignState, side: string): boolean => (majors?.includes(side) ?? true) || areFriends(state, player, side);
+
+  /**
+   * Whether a change of government is worth looking up from the map. A friend that leaves the faction with it is no friend any more in
+   * the state after it, so the news of that day are asked as well.
+   */
+  const isClose = (state: CampaignState, side: string, events: readonly CampaignEvent[]): boolean =>
+    cares(state, side) || isNextTo(state, world, player, side)
+    || events.some((event) => event.type === 'left' && event.side === side && event.faction === state.factions[player]);
 
   function describe(event: CampaignEvent, events: readonly CampaignEvent[], state: CampaignState): News[] {
     switch (event.type) {
@@ -191,12 +200,18 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
         return cares(state, event.side) ? [{ ...line('regime', 'crisisOver', null, { side: named(event.side) }), quiet: true }] : [];
       case 'civilWar': {
         const how = event.won === undefined ? 'begins' : event.won ? 'won' : 'lost';
-        return [line('regime', `civilWar.${how}`, null, { side: named(event.side), ideology: t(`ideology.${event.to}`) })];
+        return [{
+          ...line('regime', `civilWar.${how}`, null, { side: named(event.side), ideology: t(`ideology.${event.to}`) }),
+          quiet: !isClose(state, event.side, events),
+        }];
       }
       case 'regime':
-        return [line('regime', event.by === undefined ? `regime.${event.way}` : 'regime.abroad', null, {
-          side: named(event.side), from: t(`ideology.${event.from}`), to: t(`ideology.${event.to}`), other: event.by === undefined ? '' : named(event.by),
-        })];
+        return [{
+          ...line('regime', event.by === undefined ? `regime.${event.way}` : 'regime.abroad', null, {
+            side: named(event.side), from: t(`ideology.${event.from}`), to: t(`ideology.${event.to}`), other: event.by === undefined ? '' : named(event.by),
+          }),
+          quiet: !isOurs(event.by) && !isClose(state, event.side, events),
+        }];
       case 'influence':
         return isOurs(event.on) || (isOurs(event.by) && event.stop)
           ? [{ ...line('regime', event.stop ? 'campaignOver' : 'campaign', null, { side: named(event.by), other: named(event.on) }), quiet: event.stop }] : [];

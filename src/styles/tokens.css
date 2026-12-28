@@ -35,6 +35,12 @@
   /* Only for what is picked on a map, and for the keyboard. */
   --pencil: #ffe14d;
 
+  /* Four kinds of ideas. Told apart by lightness as well, and each has a weave of its own in politics.css. */
+  --democratic: #6aa9e4;
+  --fascist: #7862a8;
+  --communist: #dd7050;
+  --neutral: #e3dcc6;
+
   --display: 'League Gothic Variable', 'Sofia Sans Condensed Variable', Impact, sans-serif;
   --type: 'Sofia Sans Condensed Variable', 'Arial Narrow', sans-serif;
   --print: 'Libre Caslon Text', Georgia, serif;

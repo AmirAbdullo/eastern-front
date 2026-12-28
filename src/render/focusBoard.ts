@@ -1,4 +1,5 @@
 import { daysLeft, focusStatus, isMet, stillPossible, treeOf, type FocusStatus } from '../core/campaign/focus';
+import { isInDisorder } from '../core/campaign/politics';
 import { decisionsOf } from '../core/campaign/story';
 import type { CampaignState, World } from '../core/campaign/types';
 import { t } from '../text';
@@ -159,17 +160,24 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
     const def = tree[looking]!;
     const status = focusStatus(state, world, player, looking);
     const lines = [element('h3', '', t(`focus.${looking}`)), flaggedLine('p', 'effects', effectsText(def), 15)];
-    const open = (def.needs ?? []).filter((id) => !['done', 'pointless', 'ruledOut'].includes(focusStatus(state, world, player, id)));
+    const open = (def.needs ?? []).filter((id) => !['done', 'pointless', 'ruledOut', 'barred'].includes(focusStatus(state, world, player, id)));
     const unmet = (def.when ?? []).filter((condition) => !isMet(state, world, player, condition));
     const names = (ids: readonly string[]) => new Intl.ListFormat('en-GB').format(ids.map((id) => t(`focus.${id}`)));
-    if (status !== 'done' && status !== 'pointless' && status !== 'ruledOut') {
+    if (!['done', 'pointless', 'ruledOut', 'barred'].includes(status)) {
       const conditions = [
         ...(open.length > 0 ? [t('focus.needs', { focuses: names(open) })] : []),
         ...unmet.map((condition) => t('focus.when', { condition: conditionText(condition, player) })),
         ...(def.excludes ? [t('focus.excludes', { focuses: names(def.excludes) })] : []),
       ];
       if (conditions.length > 0) lines.push(flaggedLine('p', 'conditions', conditions.join(' ')));
-    } else lines.push(element('p', 'conditions', t(`focusAbout.${status}`)));
+    } else {
+      lines.push(element('p', 'conditions', t(`focusAbout.${status}`)));
+      // Which government would want it
+      if (status === 'barred') lines.push(flaggedLine('p', 'conditions', unmet.map((condition) => t('focus.when', { condition: conditionText(condition, player) })).join(' ')));
+    }
+    if (isInDisorder(state, player) && ['open', 'current'].includes(status) && def.effects.some(({ type }) => type === 'war')) {
+      lines.push(element('p', 'conditions', t('focus.disorder')));
+    }
     about.replaceChildren(...lines);
     setLabel(start, status === 'current' ? t('focus.stop') : t('focus.start', { days: def.days }), status === 'current' ? 'halt' : 'focus');
     start.setAttribute('aria-disabled', String(status !== 'open' && status !== 'current'));

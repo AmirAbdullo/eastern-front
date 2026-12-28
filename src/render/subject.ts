@@ -17,11 +17,20 @@ export type Look = Pick<CampaignView, 'world' | 'state' | 'player' | 'selected' 
 export const describedProvince = ({ selected, focus, chosen, group }: Look): string | null =>
   (group !== null || chosen.length > 0 ? null : focus ?? selected);
 
-/** On whom the player could declare war right now, which faction they could join, and with whom they could talk. */
-export function talksOf(look: Look): { declare: string | null; join: string | null; talk: string | null } {
+/** What the player could have with the country that the panel is about. */
+export interface Talks {
+  /** On whom they could declare war right now, which faction they could join, and with whom they could talk. */
+  readonly declare: string | null;
+  readonly join: string | null;
+  readonly talk: string | null;
+  /** Whose government they could look at. */
+  readonly politics: string | null;
+}
+
+export function talksOf(look: Look): Talks {
   const { world, state, player, selected, far } = look;
   const province = describedProvince(look);
-  const none = { declare: null, join: null, talk: null };
+  const none = { declare: null, join: null, talk: null, politics: null };
   // As long as nothing is picked, the mouse only passes over the map, and buttons would come and go under it.
   if (province === null || selected === null || player === null || state.winner) return none;
   const country = countryAt(state, world, province, far);
@@ -31,6 +40,7 @@ export function talksOf(look: Look): { declare: string | null; join: string | nu
   const faction = state.factions[country];
   return {
     talk,
+    politics: state.politics[country] && isThere(state, world, country) ? country : null,
     declare: warProblem(state, world, player, country) === null ? country : null,
     join: faction && joinProblem(state, world, player, faction) === null ? faction : null,
   };

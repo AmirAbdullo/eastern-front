@@ -9,7 +9,7 @@ const tabs = [...help.querySelectorAll<HTMLButtonElement>('[role=tab]')];
 /** Keys, and the text for what they do. Several keys next to each other do it together or one by one. */
 const KEYS: readonly (readonly [keys: readonly string[], does: string])[] = [
   [['W', 'A', 'S', 'D'], 'steer'], [['Arrows'], 'arrows'], [['Space'], 'pause'], [['1', '5'], 'speed'], [['G'], 'army'], [['N'], 'idle'], [['Enter'], 'enter'], [['M'], 'join'], [['H'], 'halt'],
-  [['P'], 'production'], [['F'], 'focuses'], [['O'], 'overview'], [['V'], 'mapMode'], [['+', '−'], 'zoom'], [['Esc'], 'escape'],
+  [['P'], 'production'], [['F'], 'focuses'], [['R'], 'politics'], [['O'], 'overview'], [['V'], 'mapMode'], [['+', '−'], 'zoom'], [['Esc'], 'escape'],
   ...(desktop ? [[['F11'], 'fullscreen']] as const : []),
 ];
 part(help, 'keys').append(...KEYS.map(([keys, does]) => {

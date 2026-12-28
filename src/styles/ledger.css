@@ -236,7 +236,7 @@
   color: var(--ink);
 }
 
-.slip:is(.for-battle, .for-pocket) {
+.slip:is(.for-battle, .for-pocket, .for-crisis) {
   border-left-color: var(--red);
 }
 

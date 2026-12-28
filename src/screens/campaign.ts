@@ -9,13 +9,15 @@ import { applyOrder, canFight } from '../core/campaign/orders';
 import { BadSaveError, type SavedCampaign } from '../core/campaign/save';
 import { canGuard, frontProvinces } from '../core/campaign/groups';
 import { weigh } from '../core/campaign/deals';
+import { canResist, coupReasons, overthrowProblem, priceOf, reformProblem } from '../core/campaign/ideology';
 import { joinProblem } from '../core/campaign/politics';
 import { captorAt, hopeOf, pocketAt } from '../core/campaign/prisoners';
-import type { ArmyGroup, CampaignEvent, CampaignState, CampaignUnit, Order, World } from '../core/campaign/types';
+import type { ArmyGroup, CampaignEvent, CampaignState, CampaignUnit, Ideology, Order, World } from '../core/campaign/types';
 import {
-  areEnemies, areFriends, armyIn, createCampaign, dayOf, isThere, neighborsOf, onGround, provinceDef, regionOf, sharesVictory, suppliedProvinces,
+  areEnemies, areFriends, armyIn, createCampaign, dayOf, isThere, neighborsOf, onGround, provinceDef, regionOf, ruleOf, sharesVictory, suppliedProvinces,
   ticksPerDay,
 } from '../core/campaign/world';
+import { forgetFlags } from '../render/battle/objective';
 import { heightOf, placeOn, seasonOn } from '../render/battle/season';
 import type { Point } from '../core/hex';
 import { alarmsOf, isGrave, type Alarm, type AlarmId } from '../render/alarms';
@@ -34,6 +36,8 @@ import { createLamps } from '../render/lamps';
 import { createLedger, type LedgerAction } from '../render/ledger';
 import { createTip } from '../render/tip';
 import { createDecisionBoard, decisionText } from '../render/decisionBoard';
+import { createPoliticsBoard } from '../render/politicsBoard';
+import { changeOf, goodsText, ideologyName, lossOf } from '../render/politicsText';
 import { createTalksBoard } from '../render/talksBoard';
 import { createToasts } from '../render/toasts';
 import { createTray, type Slip } from '../render/tray';
@@ -50,7 +54,7 @@ import { provinceAtSpot } from '../render/provinceFinder';
 import { seenFrom, type WorldShapes } from '../render/regionShapes';
 import { standsOf, type Stand } from '../render/stands';
 import { beside } from '../render/camera';
-import { createMapStage } from '../render/mapStage';
+import { createMapStage, renewFlags } from '../render/mapStage';
 import { keepMode, keptMode, nextMode, type MapMode } from '../render/mapMode';
 import { createMinimap } from '../render/minimap';
 import { createModeButtons } from '../render/modeButtons';
@@ -223,6 +227,7 @@ const panel = createCampaignPanel(screen, campaignRules, {
   declareWar: (on) => void declareWar(on),
   joinFaction: (faction) => void joinFaction(faction),
   talk: openTalks,
+  openPolitics,
   decidePocket: (province) => void decidePocket(province),
   fight() {
     const { province } = screen.querySelector<HTMLElement>('.fight')!.dataset;
@@ -267,6 +272,17 @@ const talks = createTalksBoard(document.querySelector<HTMLDialogElement>('#talks
   play('stamp');
 });
 
+const politics = createPoliticsBoard(document.querySelector<HTMLDialogElement>('#politics')!, {
+  give(next) {
+    tell(order(next));
+    play('stamp');
+    refresh();
+  },
+  reform: (to) => void reformTo(to),
+  resist: () => void resist(),
+  overthrow: (on) => void backCoup(on),
+});
+
 /** The staff shares out everybody along the front. */
 function setUpArmies(): void {
   order({ type: 'organize' });
@@ -292,6 +308,13 @@ function openDecisions(id?: string): void {
   decisions.open(id);
 }
 
+/** The government of a country, or that of the player. */
+function openPolitics(side = player): void {
+  if (player === null || side === null || !campaign.politics[player]) return;
+  politics.update(world, campaign, player);
+  politics.open(side);
+}
+
 function openTalks(to: string): void {
   if (player === null) return;
   talks.update(world, campaign, player);
@@ -307,6 +330,9 @@ const ledger = createLedger(ledgerRow, (action: LedgerAction) => {
       break;
     case 'focuses':
       openFocuses();
+      break;
+    case 'politics':
+      openPolitics();
       break;
     case 'men':
       selectNextGroup();
@@ -364,6 +390,12 @@ function slipFor(choice: Choice): Slip {
         t('tray.decision', { decision: decisionText(world, player!, choice.decision) }),
         t('tray.decision.text', { date: shortDate(dayOf(world, choice.until)) }),
       );
+    case 'crisis':
+      return slip(t('tray.crisis'), t('tray.crisis.text', {
+        ideology: ideologyName(choice.to), days: countDays(Math.max(Math.ceil((choice.until - campaign.tick) / ticksPerDay(world)), 1)),
+      }));
+    case 'adviser':
+      return slip(t('tray.adviser'), t('tray.adviser.text', { percent: choice.percent }));
     case 'offer': {
       const { from, deal } = campaign.offers.find(({ id }) => id === choice.offer)!;
       return slip(t('tray.offer', { side: named(from) }), t('tray.offer.text', { deal: t(`deal.${deal.type}`) }));
@@ -392,6 +424,10 @@ function decide(choice: Choice): void {
   switch (choice.kind) {
     case 'decision':
       openDecisions(choice.decision);
+      break;
+    case 'crisis':
+    case 'adviser':
+      openPolitics();
       break;
     case 'offer':
       void answerOffer(choice.offer);
@@ -791,6 +827,7 @@ function refresh(): void {
     focuses.update(world, campaign, player);
     decisions.update(world, campaign, player);
     talks.update(world, campaign, player);
+    politics.update(world, campaign, player);
   }
   toBattle.hidden = campaign.hexBattle === null;
   if (!screen.hidden) hearCampaign();
@@ -1154,6 +1191,68 @@ async function joinFaction(faction: string): Promise<void> {
   refresh();
 }
 
+const canDecide = (): boolean => player !== null && campaign.winner === null && campaign.hexBattle === null;
+
+/** Another government changes almost everything, so the player first sees what follows. */
+async function reformTo(to: Ideology): Promise<void> {
+  if (!canDecide() || reformProblem(campaign, world, player!, to) !== null) return;
+  const from = opened;
+  const { lines, isWar, follows } = changeOf(campaign, world, player!, to);
+  const more = element('div', 'follows');
+  const list = element('ul', 'terms');
+  list.append(...follows.map((text) => flaggedLine('li', '', text, 14)));
+  more.append(element('p', 'kicker', t(isWar ? 'reform.followsWar' : 'reform.follows')), list);
+  const answer = await ask(document.querySelector<HTMLDialogElement>('#campaign-question')!, {
+    title: t('reform.title', { ideology: ideologyName(to) }),
+    lines,
+    ...(follows.length > 0 ? { more } : {}),
+    answers: [{ id: 'stay', text: t('reform.no') }, { id: 'change', text: t('reform.yes') }],
+    dismiss: 'stay',
+    grave: 'change',
+  });
+  if (answer !== 'change' || opened !== from) return;
+  tell(order({ type: 'reform', to }));
+  refresh();
+}
+
+/** The government fights the majority. */
+async function resist(): Promise<void> {
+  if (!canDecide() || !canResist(campaign, world, player!)) return;
+  const from = opened;
+  const { days, output, loss } = world.rules.politics.civilWar;
+  const answer = await ask(document.querySelector<HTMLDialogElement>('#campaign-question')!, {
+    title: t('resist.title'),
+    lines: [t('resist.text', {
+      days: countDays(days), ideology: ideologyName(campaign.politics[player!]!.crisis!.to), output: lossOf(output), loss: Math.round(100 * loss),
+    })],
+    answers: [{ id: 'yield', text: t('resist.no') }, { id: 'fight', text: t('resist.yes') }],
+    dismiss: 'yield',
+    grave: 'fight',
+  });
+  if (answer !== 'fight' || opened !== from) return;
+  tell(order({ type: 'resist' }));
+  refresh();
+}
+
+async function backCoup(on: string): Promise<void> {
+  if (!canDecide() || overthrowProblem(campaign, world, player!, on) !== null) return;
+  const from = opened;
+  const answer = await ask(document.querySelector<HTMLDialogElement>('#campaign-question')!, {
+    title: t('backCoup.title', { side: named(on) }),
+    lines: [t('backCoup.text', {
+      from: ideologyName(ruleOf(campaign, on)), to: ideologyName(ruleOf(campaign, player!)), days: countDays(world.rules.politics.unrest.coup),
+      price: goodsText(priceOf(world, on)),
+    })],
+    more: reasonList('coup', coupReasons(campaign, world, player!, on)),
+    answers: [{ id: 'leave', text: t('backCoup.no') }, { id: 'back', text: t('backCoup.yes') }],
+    dismiss: 'leave',
+    grave: 'back',
+  });
+  if (answer !== 'back' || opened !== from) return;
+  tell(order({ type: 'overthrow', on }));
+  refresh();
+}
+
 /** Troops that are cut off fight on, or lay down their arms. */
 async function decidePocket(province: string): Promise<void> {
   const pocket = player === null || campaign.winner !== null || campaign.hexBattle !== null ? null : pocketAt(campaign, player, province);
@@ -1164,7 +1263,7 @@ async function decidePocket(province: string): Promise<void> {
   const answer = await ask(document.querySelector<HTMLDialogElement>('#campaign-question')!, {
     title: t('pocket.question', { place: placeName(province) }),
     lines: [t('pocket.text', { units: countUnits(inside.length), men, side: named(captorAt(campaign, world, pocket.side, pocket.provinces) ?? '') })],
-    more: reasonList('pocket', hopeOf(campaign, world, pocket)),
+    more: reasonList('reason.pocket', hopeOf(campaign, world, pocket)),
     answers: [{ id: 'fight', text: t('pocket.fight') }, { id: 'yield', text: t('pocket.yield') }],
     dismiss: 'fight',
     grave: 'yield',
@@ -1183,7 +1282,7 @@ async function answerOffer(id: string): Promise<void> {
   const answer = await ask(document.querySelector<HTMLDialogElement>('#campaign-question')!, {
     title: t('offer.title', { side: named(offer.from), deal: dealTitle(offer.deal) }),
     lines: [...gains, ...costs],
-    more: reasonList('offer', weigh(campaign, world, player, offer)),
+    more: reasonList('reason.offer', weigh(campaign, world, player, offer)),
     answers: [{ id: 'yes', text: t('offer.yes') }, { id: 'no', text: t('offer.no') }, { id: 'later', text: t('offer.later') }],
     dismiss: 'later',
   });
@@ -1240,6 +1339,12 @@ function tell(events: readonly CampaignEvent[]): void {
   // A decision is no slip among others: it opens by itself, and time stands still for it.
   const due = events.find((event) => event.type === 'decision' && event.side === player);
   if (due?.type === 'decision' && !screen.hidden && !document.querySelector('dialog[open]')) openDecisions(due.decision);
+  // Another government flies another flag, everywhere and at once.
+  if (events.some(({ type }) => type === 'regime')) {
+    renewFlags();
+    forgetFlags();
+    refresh();
+  }
   const news = newsroom?.follow(events, campaign) ?? [];
   if (news.length === 0) return;
   // Without the year, which the calendar shows.
@@ -1542,6 +1647,7 @@ canvas.addEventListener('keydown', (event) => {
   else if (event.key.toLowerCase() === 'm') sendTo(cursor);
   else if (event.key.toLowerCase() === 'f') screen.querySelector<HTMLElement>('.focus-button')!.click();
   else if (event.key.toLowerCase() === 'p') openProduction();
+  else if (event.key.toLowerCase() === 'r') openPolitics();
   else if (event.key.toLowerCase() === 'h') haltChosen();
   else return;
   event.preventDefault();

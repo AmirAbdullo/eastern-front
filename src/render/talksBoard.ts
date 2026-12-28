@@ -46,7 +46,7 @@ export function createTalksBoard(dialog: HTMLDialogElement, offer: (to: string, 
     if (waiting) button.title = t('talks.until', { date: shortDate(dayOf(world, waiting.until)) });
     words.append(button);
     const thoughts = element('div', 'deal-thoughts');
-    thoughts.append(flaggedLine('h4', 'kicker', t('talks.thoughts', { side: named(to) }), 13), reasonList('deal', theirs));
+    thoughts.append(flaggedLine('h4', 'kicker', t('talks.thoughts', { side: named(to) }), 13), reasonList('reason.deal', theirs));
     node.append(words, thoughts);
     return node;
   }

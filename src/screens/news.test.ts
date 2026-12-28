@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { campaignRules } from '../../data/campaigns/campaignRules';
 import { barbarossa } from '../../data/campaigns/barbarossa';
+import { loadMap } from '../../data/map';
 import type { CampaignEvent, CampaignState, World } from '../core/campaign/types';
 import { createCampaign, provincesOf, ticksPerDay } from '../core/campaign/world';
 import { createNewsroom } from './news';
+import { worldOf } from './worlds';
 
 const world: World = { scenario: barbarossa, rules: campaignRules };
 const start = createCampaign(world, 1);
@@ -98,5 +100,35 @@ describe('the news', () => {
     expect(createNewsroom(world, 'ussr', start).follow([kept], later(1))).toMatchObject([{ kind: 'talks', text: expect.stringMatching(/has landed/) }]);
     expect(createNewsroom(world, 'ussr', start).follow([{ ...kept, kept: false }], later(1))).toMatchObject([{ text: expect.stringMatching(/has not landed/) }]);
     expect(newsroom().follow([kept], later(1))).toEqual([]);
+  });
+});
+
+describe('the news of other governments', async () => {
+  await loadMap();
+  const whole = worldOf('world1936');
+  const first = createCampaign(whole, 1);
+  const room = () => createNewsroom(whole, 'germany', first);
+  const change = (side: string, more = {}): CampaignEvent => ({ type: 'regime', side, from: 'neutral', to: 'democratic', way: 'referendum', ...more });
+  const quiet = (...events: CampaignEvent[]) => room().follow(events, first).filter(({ kind }) => kind === 'regime').map((one) => one.quiet);
+
+  it('are loud for a great power and a neighbor, and wait in the dispatches for the others', () => {
+    expect(quiet(change('usa'), change('austria'), change('brazil'))).toEqual([false, false, true]);
+  });
+
+  it('are loud when the player had a hand in it', () => {
+    expect(quiet(change('brazil', { by: 'germany', way: 'coup' }))).toEqual([false]);
+  });
+
+  it('are loud for a friend that leaves the faction with it', () => {
+    const allied = { ...first, factions: { ...first.factions, germany: 'axis' } };
+    const events: CampaignEvent[] = [change('brazil'), { type: 'left', side: 'brazil', faction: 'axis' }];
+    expect(room().follow(events, allied).find(({ kind }) => kind === 'regime')!.quiet).toBe(false);
+  });
+
+  it('say how a civil war began and ended', () => {
+    const war = (won?: boolean): CampaignEvent => ({ type: 'civilWar', side: 'spain', to: 'neutral', ...(won === undefined ? {} : { won }) });
+    const lines = room().follow([war(), war(true), war(false)], first);
+    expect(lines.map(({ kind }) => kind)).toEqual(['regime', 'regime', 'regime']);
+    expect(new Set(lines.map(({ text }) => text)).size).toBe(3);
   });
 });

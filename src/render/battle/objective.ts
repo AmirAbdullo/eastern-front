@@ -13,6 +13,8 @@ const ROOM = 3;
 const PHASES = 24;
 const cloths = new Map<string, HTMLCanvasElement[]>();
 whenFlagLoads(() => cloths.clear());
+/** Between two battles a country can have another government, and with it another flag. */
+export const forgetFlags = (): void => cloths.clear();
 
 /** The flag at one moment of its waving. Each column of it is moved up or down, and lit by how it slopes. */
 function clothOf(owner: string, phase: number): HTMLCanvasElement {

@@ -95,16 +95,16 @@ function someOf(regions: readonly string[]): string {
 }
 
 /** Reasons for something above those against it, with how much each one weighs, and what comes out of it. */
-export function reasonList(topic: 'pocket' | 'deal' | 'offer', reasons: readonly Reason[]): HTMLElement {
+export function reasonList(topic: 'reason.pocket' | 'reason.deal' | 'reason.offer' | 'coup' | 'camp', reasons: readonly Reason[]): HTMLElement {
   const box = element('div', 'reasons');
   const list = element('ul', '');
   for (const { id, weight } of reasons.filter((reason) => Math.abs(reason.weight) >= 0.05).toSorted((a, b) => b.weight - a.weight)) {
-    const line = element('li', weight > 0 ? 'for' : 'against', t(`reason.${topic}.${id}`));
+    const line = element('li', weight > 0 ? 'for' : 'against', t(`${topic}.${id}`));
     line.append(element('strong', '', SIGNED.format(weight)));
     list.append(line);
   }
   const sum = sumOf(reasons);
-  const result = element('p', `reasons-sum ${sum >= 0 ? 'for' : 'against'}`, t(`reason.${topic}.${sum >= 0 ? 'yes' : 'no'}`));
+  const result = element('p', `reasons-sum ${sum >= 0 ? 'for' : 'against'}`, t(`${topic}.${sum >= 0 ? 'yes' : 'no'}`));
   result.prepend(icon(sum >= 0 ? 'check' : 'close'));
   box.append(list, result);
   return box;

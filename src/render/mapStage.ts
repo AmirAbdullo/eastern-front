@@ -39,6 +39,8 @@ const redraws = new Set<() => void>();
 const redrawAll = (): void => redraws.forEach((redraw) => redraw());
 whenBaked(() => shared?.renew(false));
 whenFlagLoads(() => shared?.renew(true));
+/** Another government has another flag, and the pieces on the map carry it. */
+export const renewFlags = (): void => shared?.renew(true);
 // A map that stood still has to begin to move, or to stop where it is.
 whenMotionChanges(redrawAll);
 

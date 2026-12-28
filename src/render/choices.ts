@@ -1,9 +1,9 @@
 import { attackersOf, forecast } from '../core/campaign/combat';
 import { focusStatus, treeOf } from '../core/campaign/focus';
 import { canFight } from '../core/campaign/orders';
-import { joinProblem } from '../core/campaign/politics';
+import { isInDisorder, joinProblem } from '../core/campaign/politics';
 import { hopeOf, sumOf } from '../core/campaign/prisoners';
-import type { CampaignState, World } from '../core/campaign/types';
+import type { CampaignState, Ideology, World } from '../core/campaign/types';
 import { areFriends, armyIn, isThere, onGround } from '../core/campaign/world';
 import { leanPercent } from './campaignText';
 import { idleFactories } from './ledgerSums';
@@ -19,6 +19,10 @@ export type Choice = { readonly key: string } & (
   | { readonly kind: 'decision'; readonly decision: string; readonly until: number }
   /** Troops are cut off, and can fight on or give up. It asks again when there is no hope left. */
   | { readonly kind: 'pocket'; readonly province: string; readonly units: number; readonly hope: boolean }
+  /** The majority wants another government, which comes on a day. */
+  | { readonly kind: 'crisis'; readonly to: Ideology; readonly until: number }
+  /** Nobody helps a government that is losing its hold. `percent` is the support it has. */
+  | { readonly kind: 'adviser'; readonly percent: number }
   /** Another country has made an offer. */
   | { readonly kind: 'offer'; readonly offer: string }
   /** No focus is under way. `done` is the last one that was finished. */
@@ -54,6 +58,22 @@ function battles(state: CampaignState, world: World, side: string): Choice[] {
   }).toSorted((a, b) => b.units - a.units);
 }
 
+/** A government with less support than this needs somebody who speaks for it. */
+const WEAK = 55;
+
+/** What the player's own government needs. While the country fights itself there is no use in advisers. */
+function politics(state: CampaignState, world: World, side: string): Choice[] {
+  const own = state.politics[side];
+  if (!own || own.war) return [];
+  const { rule, support, crisis, advisers } = own;
+  const seats = world.rules.politics.seats[world.scenario.majors?.includes(side) ? 0 : 1];
+  return [
+    ...(crisis ? [{ kind: 'crisis' as const, key: `crisis ${crisis.until}`, to: crisis.to, until: crisis.until }] : []),
+    ...(advisers.length < seats && support[rule] < WEAK && !isInDisorder(state, side)
+      ? [{ kind: 'adviser' as const, key: `adviser ${advisers.length}`, percent: Math.floor(support[rule]) }] : []),
+  ];
+}
+
 function pockets(state: CampaignState, world: World, side: string): Choice[] {
   return state.pockets.filter((pocket) => pocket.side === side).map((pocket) => {
     const hope = sumOf(hopeOf(state, world, pocket)) >= 0;
@@ -72,11 +92,14 @@ export function choicesOf(state: CampaignState, world: World, side: string): Cho
   const idle = idleFactories(state, world, side);
   const led = state.groups.some((group) => group.side === side);
   const loose = [...looseUnits(state, world, side).values()].reduce((sum, { length }) => sum + length, 0);
+  const [crisis, adviser] = (['crisis', 'adviser'] as const).map((kind) => politics(state, world, side).filter((one) => one.kind === kind));
   return [
+    ...crisis!,
     ...(state.story[side]?.open ?? []).map(({ id, until }) => ({ kind: 'decision' as const, key: `decision ${id}`, decision: id, until })),
     ...state.offers.filter(({ to }) => to === side).map(({ id, until }) => ({ kind: 'offer' as const, key: `offer ${id} ${until}`, offer: id })),
     ...pockets(state, world, side),
     ...(open > 0 ? [{ kind: 'focus' as const, key: `focus ${done.length}`, open, done: done.at(-1) ?? null }] : []),
+    ...adviser!,
     ...factions.filter((faction) => joinProblem(state, world, side, faction) === null).map((faction) => ({ kind: 'join' as const, key: `join ${faction}`, faction })),
     ...state.groups.filter((group) => group.side === side && group.plan !== null && !group.running)
       .map(({ id, plan }) => ({ kind: 'plan' as const, key: `plan ${id} ${plan!.type} ${plan!.provinces.at(-1)}`, group: id })),

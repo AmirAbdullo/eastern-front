@@ -1,22 +1,28 @@
-import type { DecisionDef, PathDef } from '../../src/core/campaign/types';
+import type { Consequence, DecisionDef, PathDef } from '../../src/core/campaign/types';
 import {
-  alert, any, as, atPeace, atWar, boost, chose, equipment, factories, fallen, holds, not, peace, propose, request, resources, send, trust, trusts, units, war,
+  alert, any, as, atPeace, atWar, boost, chose, equipment, factories, fallen, holds, not, peace, propose, request, resources, ruled, send, sway, trust, trusts,
+  units, war,
 } from '../focuses/effects';
 
 const invaded = atWar('germany');
 /** At least one of these is in the hands of the enemy. */
 const lost = (...regions: string[]) => any(...regions.map((region) => not(holds(region))));
+const soviet = ruled('communist');
+/** The government of the time gets the credit when a city has held out. Another one has nothing to win back. */
+const heldOut = (city: string, after: number): Consequence => ({ after, when: [soviet, holds(city)], effects: [sway('communist', 3)] });
 
 /*
  * What the Soviet government had to decide from 1936 to 1945. The first option of each is what it did, with small effects at most,
  * because the rest of the game is already set up for that course. How the country fights and talks also hangs on some of them:
  * see data/doctrines.ts.
+ *
+ * What only this government would have done is closed to any other one. Each decision keeps a way for every kind of government.
  */
 export const ussr: Readonly<Record<string, DecisionDef>> = {
   spain: {
     from: '1936-09-10', until: '1937-06-01', days: 21,
     options: {
-      arms: { effects: [trust('france', 5), trust('uk', -5), trust('spain', -20)] },
+      arms: { when: [soviet], effects: [trust('france', 5), trust('uk', -5), trust('spain', -20), as('spain', sway('communist', 3))] },
       stayOut: {
         effects: [equipment({ tanks: 20, planes: 15 }), trust('uk', 10)],
         later: [{ after: 900, effects: [boost('attack', -4, 'tank', 'air')] }],
@@ -58,7 +64,7 @@ export const ussr: Readonly<Record<string, DecisionDef>> = {
         ],
       },
       west: {
-        effects: [trust('uk', 20), trust('france', 20), trust('germany', -20)],
+        effects: [trust('uk', 20), trust('france', 20), trust('germany', -20), sway('democratic', 2)],
         later: [{ after: 300, when: [atPeace('germany')], effects: [as('germany', units('infantry', 6, 'breslau'))] }],
       },
     },
@@ -76,7 +82,7 @@ export const ussr: Readonly<Record<string, DecisionDef>> = {
   pact: {
     from: '1939-06-12', until: '1940-06-01', when: [chose('pact', 'sign', 'germany'), atPeace('germany')], days: 14,
     options: {
-      sign: {},
+      sign: { when: [not(ruled('democratic'))], effects: [sway('communist', -2)] },
       none: {
         effects: [trust('germany', -40), boost('building', 5)],
         later: [
@@ -86,7 +92,7 @@ export const ussr: Readonly<Record<string, DecisionDef>> = {
       },
       west: {
         when: [trusts('uk', 15)],
-        effects: [trust('uk', 20), trust('france', 20), trust('germany', -60)],
+        effects: [trust('uk', 20), trust('france', 20), trust('germany', -60), sway('democratic', 2)],
         later: [
           { after: 270, effects: [equipment({ planes: 20, tanks: 10 }), resources({ rubber: 1 })] },
           { after: 420, when: [atPeace('germany'), fallen('france')], effects: [trust('uk', -30), as('germany', units('infantry', 10, 'konigsberg'))] },
@@ -97,9 +103,9 @@ export const ussr: Readonly<Record<string, DecisionDef>> = {
   finland: {
     from: '1939-10-12', until: '1940-06-01', when: [atPeace('finland')], days: 21,
     options: {
-      war: {},
+      war: { when: [soviet] },
       settle: {
-        effects: [trust('finland', 25), trust('uk', 10), trust('france', 5)],
+        effects: [trust('finland', 25), trust('uk', 10), trust('france', 5), as('finland', sway('democratic', 2))],
         later: [{ after: 600, effects: [units('infantry', 5, 'leningrad')] }],
       },
     },
@@ -146,6 +152,7 @@ export const ussr: Readonly<Record<string, DecisionDef>> = {
     options: {
       terms: {},
       accept: {
+        when: [not(ruled('democratic'))],
         effects: [trust('germany', 25), trust('uk', -25), trust('usa', -10), resources({ steel: 1, rubber: 1 })],
         later: [{ after: 200, effects: [boost('organization', -6)] }],
       },
@@ -212,17 +219,21 @@ export const ussr: Readonly<Record<string, DecisionDef>> = {
   siberia: {
     from: '1941-07-20', until: '1941-12-01', when: [invaded, atPeace('japan'), lost('minsk', 'kiev', 'vilnius', 'pskov')], days: 21,
     options: {
-      winter: { later: [{ after: 80, effects: [units('infantry', 3, 'moscow'), units('tank', 1, 'moscow')] }] },
+      winter: { later: [{ after: 80, effects: [units('infantry', 3, 'moscow'), units('tank', 1, 'moscow')] }, heldOut('moscow', 150)] },
       now: {
         effects: [units('infantry', 6, 'smolensk')],
         later: [
           { after: 140, effects: [boost('repair', -5)] },
           { after: 200, when: [atPeace('japan')], effects: [as('japan', units('infantry', 4, 'mukden'))] },
+          heldOut('moscow', 150),
         ],
       },
       hold: {
         effects: [boost('training', 8)],
-        later: [{ after: 290, effects: [units('infantry', 8, 'moscow'), units('tank', 3, 'moscow'), units('artillery', 2, 'moscow')] }],
+        later: [
+          { after: 290, effects: [units('infantry', 8, 'moscow'), units('tank', 3, 'moscow'), units('artillery', 2, 'moscow')] },
+          heldOut('moscow', 150),
+        ],
       },
     },
   },
@@ -231,11 +242,11 @@ export const ussr: Readonly<Record<string, DecisionDef>> = {
     options: {
       accept: { effects: [trust('usa', 5), trust('uk', 5)] },
       everything: {
-        effects: [trust('usa', 15), trust('uk', 10), as('usa', send(['ussr'], { planes: 2, tanks: 2 }))],
+        effects: [trust('usa', 15), trust('uk', 10), as('usa', send(['ussr'], { planes: 2, tanks: 2 })), sway('democratic', 3)],
         later: [{ after: 900, effects: [boost('organization', -4), trust('uk', -10)] }],
       },
       alone: {
-        effects: [boost('production', 5), trust('usa', -25), trust('uk', -25), as('usa', send(['ussr'], { guns: -6, tanks: -4, planes: -4 }))],
+        effects: [boost('production', 5), trust('usa', -25), trust('uk', -25), as('usa', send(['ussr'], { guns: -6, tanks: -4, planes: -4 })), sway('communist', 2)],
         later: [{ after: 330, effects: [boost('speed', -5), resources({ rubber: -2 })] }],
       },
     },
@@ -243,9 +254,9 @@ export const ussr: Readonly<Record<string, DecisionDef>> = {
   prisoners: {
     from: '1941-08-16', until: '1943-01-01', when: [invaded], days: 14,
     options: {
-      order: {},
+      order: { when: [soviet] },
       convention: {
-        effects: [trust('usa', 10), trust('uk', 5)],
+        effects: [trust('usa', 10), trust('uk', 5), sway('democratic', 3)],
         later: [{ after: 200, effects: [boost('organization', 3), boost('repair', 3)] }],
       },
     },
@@ -253,7 +264,7 @@ export const ussr: Readonly<Record<string, DecisionDef>> = {
   kiev: {
     from: '1941-08-20', until: '1941-11-15', when: [invaded, holds('kiev'), lost('zhitomir', 'vinnitsa', 'gomel')], days: 10,
     options: {
-      hold: {},
+      hold: { later: [{ after: 45, when: [soviet, not(holds('kiev'))], effects: [sway('communist', -2)] }] },
       withdraw: {
         effects: [units('infantry', 6, 'kharkov'), boost('speed', 3), boost('attack', -3)],
         later: [{ after: 90, effects: [resources({ steel: -2 }), as('germany', resources({ steel: 2 }))] }],
@@ -291,10 +302,10 @@ export const ussr: Readonly<Record<string, DecisionDef>> = {
   order227: {
     from: '1942-07-28', until: '1943-01-01', when: [invaded, lost('kharkov', 'stalino', 'smolensk')], days: 14,
     options: {
-      order: {},
+      order: { when: [soviet], effects: [sway('communist', -1)], later: [heldOut('stalingrad', 200)] },
       space: {
         effects: [boost('speed', 4), boost('defense', -2)],
-        later: [{ after: 110, effects: [units('infantry', 6, 'stalingrad'), units('tank', 2, 'stalingrad')] }],
+        later: [{ after: 110, effects: [units('infantry', 6, 'stalingrad'), units('tank', 2, 'stalingrad')] }, heldOut('stalingrad', 200)],
       },
     },
   },
@@ -313,7 +324,7 @@ export const ussr: Readonly<Record<string, DecisionDef>> = {
     options: {
       berlin: {},
       stop: {
-        effects: [propose('germany', peace('before')), trust('uk', -25), trust('usa', -25)],
+        effects: [propose('germany', peace('before')), trust('uk', -25), trust('usa', -25), sway('neutral', 3)],
         later: [{ after: 120, when: [invaded], effects: [boost('organization', -5)] }],
       },
     },
@@ -321,9 +332,9 @@ export const ussr: Readonly<Record<string, DecisionDef>> = {
   warsaw: {
     from: '1944-08-05', until: '1944-11-01', when: [invaded, holds('minsk'), not(holds('warsaw'))], days: 14,
     options: {
-      halt: { effects: [trust('uk', -10), trust('usa', -5)] },
+      halt: { when: [soviet], effects: [trust('uk', -10), trust('usa', -5)] },
       help: {
-        effects: [equipment({ guns: -60, planes: -20 }), boost('defense', -2), trust('uk', 15), trust('usa', 10), trust('poland', 30)],
+        effects: [equipment({ guns: -60, planes: -20 }), boost('defense', -2), trust('uk', 15), trust('usa', 10), trust('poland', 30), sway('democratic', 2)],
         later: [{ after: 180, effects: [units('infantry', 4, 'minsk')] }],
       },
     },

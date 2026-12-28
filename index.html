@@ -101,7 +101,7 @@
     </div>
     <div class="screen" id="campaign" hidden>
       <header class="topbar">
-        <p class="side"></p>
+        <button type="button" class="side" data-action="open-politics" data-tip="government"></button>
         <p class="date" data-tip="date"></p>
         <div class="speed" role="group" data-label="clock.label">
           <button type="button" class="pause" data-action="toggle-pause" data-tip="pause"></button>
@@ -149,6 +149,7 @@
           <button type="button" class="halt" data-action="halt" data-icon="halt" data-tip="halt" hidden><span data-text="army.halt"></span></button>
           <button type="button" class="pocket main-button" data-action="decide-pocket" data-icon="supply" data-tip="pocket" hidden><span data-text="pocket.decide"></span></button>
           <button type="button" class="talk" data-action="open-talks" data-icon="peace" data-tip="talk" hidden><span class="label"></span></button>
+          <button type="button" class="politics" data-action="look-politics" data-icon="government" data-tip="politics" hidden><span class="label"></span></button>
           <button type="button" class="join" data-action="join-faction" data-icon="faction" data-tip="join" hidden><span class="label"></span></button>
           <button type="button" class="declare" data-action="declare-war" data-icon="war" data-tip="declare" hidden><span class="label"></span></button>
         </div>
@@ -267,6 +268,19 @@
       </header>
       <div class="board-body deals"></div>
     </dialog>
+    <dialog class="board" id="politics" aria-labelledby="politics-title">
+      <header class="board-head">
+        <h2 id="politics-title" tabindex="-1" autofocus data-icon="government"><span data-text="politics.title"></span></h2>
+        <button type="button" class="close" data-action="close-politics" data-icon="close" data-label="help.close" data-tip="close"></button>
+      </header>
+      <div class="politics-frame">
+        <nav class="country-list" data-label="politics.countries">
+          <input type="search" class="find-country" data-action="find-country" data-label="politics.find" autocomplete="off" spellcheck="false" />
+          <ul class="country-rows"></ul>
+        </nav>
+        <div class="about-country" tabindex="0" role="region" aria-labelledby="politics-title"></div>
+      </div>
+    </dialog>
     <dialog class="board" id="settings" aria-labelledby="settings-title">
       <header class="board-head">
         <h2 id="settings-title" tabindex="-1" autofocus data-icon="settings"><span data-text="settings.title"></span></h2>
@@ -355,6 +369,7 @@
             <li data-icon="moves"><h3 data-text="helpTitle.march"></h3><p data-text="help.march"></p></li>
             <li data-icon="battle"><h3 data-text="helpTitle.clash"></h3><p data-text="help.clash"></p></li>
             <li data-icon="focus"><h3 data-text="helpTitle.focuses"></h3><p data-text="help.focuses"></p></li>
+            <li data-icon="government"><h3 data-text="helpTitle.politics"></h3><p data-text="help.politics"></p></li>
             <li data-icon="overview"><h3 data-text="helpTitle.world"></h3><p data-text="help.world"></p></li>
             <li data-icon="factory"><h3 data-text="helpTitle.production"></h3><p data-text="help.production"></p></li>
             <li data-icon="training"><h3 data-text="helpTitle.train"></h3><p data-text="help.train"></p></li>

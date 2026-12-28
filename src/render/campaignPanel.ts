@@ -4,7 +4,8 @@ import { doctrineOf, scorchedAt, viewsOf } from '../core/campaign/doctrine';
 import { isAlert, isMet } from '../core/campaign/focus';
 import { daysLeft, treeOf } from '../core/campaign/focus';
 import { factoriesFor, needsOf } from '../core/campaign/industry';
-import { warProblem } from '../core/campaign/politics';
+import { trendOf } from '../core/campaign/ideology';
+import { joinProblem, warProblem } from '../core/campaign/politics';
 import { heldBy, hopeOf, pocketAt } from '../core/campaign/prisoners';
 import type { ArmyGroup, CampaignRules, CampaignState, CampaignUnit, Stance, World } from '../core/campaign/types';
 import {
@@ -20,6 +21,7 @@ import {
 import { countMen, reasonList } from './dealText';
 import { fill, flagged, flagIcons } from './flags';
 import { icon, setIcon, type IconName } from './icons';
+import { ideaBar, ideaNames } from './ideas';
 import { named } from './named';
 import { orderLines, type Way } from './orderText';
 import { colorOf } from './plans';
@@ -28,6 +30,7 @@ import {
 } from './parts';
 import { equipmentRow } from './pictures';
 import { placeList, placeName, shortList } from './placeNames';
+import { dateOn, ideologyName, isStill, signed } from './politicsText';
 import { battleToFight, describedProvince, pocketToDecide, talksOf } from './subject';
 import { newsIcons } from './toasts';
 import { setTip, tipText } from './tooltip';
@@ -99,6 +102,8 @@ export interface CampaignPanelActions {
   declareWar(on: string): void;
   joinFaction(faction: string): void;
   talk(to: string): void;
+  /** Opens the board about the government of a country. */
+  openPolitics(side: string): void;
   decidePocket(province: string): void;
   togglePause(): void;
   setSpeed(speed: number): void;
@@ -148,6 +153,9 @@ export function createCampaignPanel(
   slower.addEventListener('click', () => actions.setSpeed(speedNow - 1));
   faster.addEventListener('click', () => actions.setSpeed(speedNow + 1));
 
+  const badge = part<HTMLButtonElement>(screen, 'side');
+  badge.addEventListener('click', () => actions.openPolitics(badge.dataset.side!));
+
   const date = part(screen, 'date');
   /** The windows of the calendar: day, month, year, hour. The text around them is for readers of the screen. */
   const windows = ['day', 'month', 'year', 'hour'].map((name) => element('span', `window ${name}`));
@@ -174,11 +182,14 @@ export function createCampaignPanel(
     pips.setAttribute('aria-label', t('clock.speed', { speed, speeds }));
     screen.classList.toggle('paused', paused && !off);
 
-    const badge = part(screen, 'side');
     badge.hidden = player === null;
     if (player === null) focusButton.hidden = true;
     if (player === null) return;
     showSide(badge, player, 24);
+    // Campaigns that are only about the war have no governments.
+    badge.disabled = !state.politics[player];
+    badge.setAttribute('aria-label', badge.disabled ? t(`side.${player}`) : t('badge.politics', { side: t(`side.${player}`) }));
+    badge.dataset.side = player;
     updateFocus(world, state, player);
   }
 
@@ -212,13 +223,15 @@ export function createCampaignPanel(
   declare.addEventListener('click', () => actions.declareWar(declare.dataset.on!));
   join.addEventListener('click', () => actions.joinFaction(join.dataset.faction!));
   const talk = part<HTMLButtonElement>(screen, 'talk');
+  const politics = part<HTMLButtonElement>(screen, 'politics');
   const pocket = part<HTMLButtonElement>(screen, 'pocket');
   talk.addEventListener('click', () => actions.talk(talk.dataset.to!));
+  politics.addEventListener('click', () => actions.openPolitics(politics.dataset.side!));
   pocket.addEventListener('click', () => actions.decidePocket(pocket.dataset.province!));
 
   /** What the player can have with the country that the panel describes. */
   function updateTalks(view: CampaignView): void {
-    const { declare: other, join: faction, talk: to } = talksOf(view);
+    const { declare: other, join: faction, talk: to, politics: governed } = talksOf(view);
     const cutOff = pocketToDecide(view);
     pocket.hidden = cutOff === null;
     if (cutOff !== null) pocket.dataset.province = cutOff;
@@ -226,6 +239,11 @@ export function createCampaignPanel(
     if (to !== null) {
       talk.dataset.to = to;
       fill(part(talk, 'label'), flagged(t('country.talk', { side: named(to) }), 16));
+    }
+    politics.hidden = governed === null;
+    if (governed !== null) {
+      politics.dataset.side = governed;
+      fill(part(politics, 'label'), flagged(t('country.politics', { side: named(governed) }), 16));
     }
     declare.hidden = other === null;
     join.hidden = faction === null;
@@ -357,7 +375,8 @@ export function createCampaignPanel(
     const side = countryAt(state, world, id, far);
     const capital = Object.values(world.scenario.capitals ?? {}).includes(far ? region : id);
     const land = t(`nation.${nation ?? home}`);
-    const country = world.scenario.ideologies && player !== null && side !== player ? describeCountry(world, state, player, side) : [];
+    const isForeign = world.scenario.ideologies !== undefined && player !== null && side !== player;
+    const country = isForeign ? describeCountry(world, state, player, side) : side === player ? describeIdeas(world, state, side) : [];
     if (world.scenario.skill && side === player && capital) {
       country.push(element('p', 'stats', t('country.skillOwn', { percent: Math.round(100 * skillOf(state, world, side)) })));
     }
@@ -379,7 +398,9 @@ export function createCampaignPanel(
     }
     return [
       dossierHead(id === region ? land : t('province.of', { state: regionName(region), country: land }), placeName(id), side, capital),
-      ...describeGround(world, state, id), ...forces, describeState(world, state, region, true), ...country,
+      // Of an enemy the troops matter most, and of everybody else what they are to the player.
+      ...describeGround(world, state, id), ...(isForeign && !areEnemies(state, player, side) ? [...country, ...forces] : forces),
+      describeState(world, state, region, true), ...(isForeign && !areEnemies(state, player, side) ? [] : country),
     ];
   }
 
@@ -392,7 +413,7 @@ export function createCampaignPanel(
     box.append(
       flaggedLine('h3', 'kicker', t('pocket.title', { side: named(side), units: countUnits(cutOff.unitIds.length) }), 14),
       element('p', 'stats', days < 1 ? t('pocket.today') : t('pocket.since', { days: countDays(days) })),
-      reasonList('pocket', hopeOf(state, world, cutOff)),
+      reasonList('reason.pocket', hopeOf(state, world, cutOff)),
     );
     return [box];
   }
@@ -407,8 +428,9 @@ export function createCampaignPanel(
   /** How a country is governed, where it stands, and what it is to the player. */
   function describeCountry(world: World, state: CampaignState, player: string, side: string): HTMLElement[] {
     const faction = state.factions[side];
+    const problem = warProblem(state, world, player, side);
     const relation = areEnemies(state, player, side) ? (isOnHold(state, player, side) ? 'truce' : 'war') : areFriends(state, player, side) ? 'friend'
-      : warProblem(state, world, player, side) === 'democracy' ? 'democracy' : 'neutral';
+      : problem === 'democracy' || problem === 'disorder' ? problem : 'neutral';
     const stand = element('p', `relation ${relation}`, t(`country.${relation}`));
     stand.prepend(icon(relation === 'war' ? 'war' : relation === 'friend' ? 'faction' : 'peace'));
     const [ours, theirs] = [heldBy(state, player, side), heldBy(state, side, player)];
@@ -422,7 +444,26 @@ export function createCampaignPanel(
         }),
         t('country.skill', { percent: Math.round(100 * skillOf(state, world, side)) }),
       ].join(' ')),
+      // At war with this very country, nobody wonders why its friends keep the door shut.
+      ...(faction && relation !== 'war' && relation !== 'truce' && joinProblem(state, world, player, faction) === 'enemy'
+        ? [element('p', 'stats', t('country.join.enemy', { faction: t(`faction.${faction}`) }))] : []),
+      ...describeIdeas(world, state, side),
     ];
+  }
+
+  /** What the people of a country want, and whether that helps their government. */
+  function describeIdeas(world: World, state: CampaignState, side: string): HTMLElement[] {
+    const own = state.politics[side];
+    if (!own) return [];
+    const { rule, support, crisis, war, unrest } = own;
+    const month = trendOf(state, world, side)[rule];
+    const line = war ? t('country.ideas.war', { date: dateOn(world, war.until), ideology: ideologyName(war.to) })
+      : crisis ? t('country.ideas.crisis', { date: dateOn(world, crisis.until), ideology: ideologyName(crisis.to) })
+      : unrest > state.tick ? t('country.ideas.unrest', { date: dateOn(world, unrest) })
+      : isStill(month) ? t('country.trend.steady') : t(month > 0 ? 'country.trend' : 'country.trend.less', { by: signed(Math.abs(month)).replace('+', '') });
+    const box = element('section', 'ideas-box');
+    box.append(element('h3', 'kicker', t('country.ideas')), ideaBar(support), ideaNames(support), element('p', war || crisis ? 'order alarm' : 'stats', line));
+    return [box];
   }
 
   function describeBattle({ world, state, player }: CampaignView, province: string): HTMLElement[] {
@@ -516,7 +557,7 @@ export function createCampaignPanel(
     const task = world.scenario.victory ? worldTask(world, state, player) : taskText('campaign.task', world, player);
     const orders = element('div', 'note-paper');
     orders.append(element('p', 'kicker', t('campaign.orders')), element('p', 'task', task));
-    return [orders, element('p', 'stats', t('campaign.hint')), ...describeDoctrine(world, state, player)];
+    return [orders, element('p', 'stats', t('campaign.hint')), ...describeIdeas(world, state, player), ...describeDoctrine(world, state, player)];
   }
 
   /* ---------- Armies ---------- */

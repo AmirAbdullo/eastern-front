@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { barbarossa } from '../../../data/campaigns/barbarossa';
 import { campaignRules } from '../../../data/campaigns/campaignRules';
 import { planDecisions } from '../../ai/diplomacy';
-import { boost, focusStatus, isMet, nextFocus, trustOf } from './focus';
+import { boost, driftOf, focusStatus, isMet, nextFocus, trustOf } from './focus';
 import { readSave, writeSave } from './save';
 import { choiceOf, drawPaths } from './story';
 import { give, pass, testRules, testWorld } from './testWorld';
@@ -81,6 +81,39 @@ describe('a decision', () => {
     expect(() => give(world, start, 'red', { type: 'decide', decision: 'deal', option: 'accept' })).toThrow('not open');
     const made = give(world, due.state, 'red', { type: 'decide', decision: 'deal', option: 'refuse' });
     expect(() => give(world, made, 'red', { type: 'decide', decision: 'deal', option: 'accept' })).toThrow('not open');
+  });
+});
+
+describe('a decision of another government', () => {
+  const plan: DecisionDef = {
+    from: '1941-01-03', days: 5,
+    options: {
+      attack: { when: [{ type: 'rule', ideology: 'fascist' }], effects: [{ type: 'factories', count: 9 }] },
+      wait: { effects: [
+        { type: 'sway', ideology: 'democratic', by: 5 }, { type: 'drift', ideology: 'democratic', by: 1 },
+        { type: 'as', side: 'blue', effect: { type: 'drift', ideology: 'communist', by: 2 } },
+      ] },
+    },
+  };
+  const ruledBy = (ideology: 'fascist' | 'neutral') => make({ plan }, { ideologies: { red: ideology, blue: 'democratic' } });
+
+  it('goes to the first thing that it can do when nobody decides', () => {
+    for (const [ideology, option] of [['fascist', 'attack'], ['neutral', 'wait']] as const) {
+      const own = ruledBy(ideology);
+      const state = pass(own, createCampaign(own), 3).state;
+      expect(planDecisions(state, own, 'red')).toEqual([{ type: 'decide', decision: 'plan', option }]);
+      expect(pass(own, state, 6).state.story.red!.taken).toEqual({ plan: option });
+    }
+    const other = ruledBy('neutral');
+    expect(() => give(other, pass(other, createCampaign(other), 3).state, 'red', { type: 'decide', decision: 'plan', option: 'attack' })).toThrow('not possible');
+  });
+
+  it('moves opinion at once and for good, at home and abroad', () => {
+    const own = ruledBy('neutral');
+    const open = pass(own, createCampaign(own), 3).state;
+    const state = give(own, open, 'red', { type: 'decide', decision: 'plan', option: 'wait' });
+    expect(state.politics.red!.support.democratic).toBeCloseTo(open.politics.red!.support.democratic + 5);
+    expect([driftOf(state, own, 'red'), driftOf(state, own, 'blue')]).toEqual([{ democratic: 1 }, { communist: 2 }]);
   });
 });
 

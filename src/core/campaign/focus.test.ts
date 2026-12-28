@@ -91,6 +91,46 @@ describe('focuses', () => {
   });
 });
 
+describe('focuses of one kind of government', () => {
+  const more: FocusEffect[] = [{ type: 'factories', count: 1 }];
+  const red = { type: 'rule', ideology: 'fascist' } as const;
+  const tree: FocusTree = {
+    plan: focus(more, { when: [red], ai: '1941-01-20' }),
+    after: focus(more, { needs: ['plan'], days: 35 }),
+    shared: focus(more, { when: [{ type: 'any', of: [red, { type: 'rule', ideology: 'neutral' }] }] }),
+    asked: focus(more, { when: [{ type: 'rule', side: 'blue', ideology: 'communist' }] }),
+    mood: focus(more, { when: [{ type: 'support', ideology: 'democratic', atLeast: 30 }] }),
+  };
+  const status = ({ w, s }: { w: World; s: CampaignState }) => Object.keys(tree).map((id) => focusStatus(s, w, 'red', id));
+  const under = (rule: 'fascist' | 'neutral' | 'democratic') => begin(tree, { ideologies: { red: rule, blue: 'democratic' } });
+
+  it('are barred for the others, and what comes after them is not', () => {
+    expect(status(under('fascist'))).toEqual(['open', 'locked', 'open', 'waiting', 'waiting']);
+    expect(status(under('neutral'))).toEqual(['barred', 'open', 'open', 'waiting', 'waiting']);
+    expect(status(under('democratic'))).toEqual(['barred', 'open', 'barred', 'waiting', 'open']);
+  });
+
+  it('go by history in a campaign that is only about the war', () => {
+    expect(status(begin(tree))).toEqual(['open', 'locked', 'open', 'waiting', 'waiting']);
+  });
+
+  it('do not keep the computer waiting for their day when they are barred', () => {
+    const [own, other] = [under('fascist'), under('democratic')];
+    // The long one would still be under way when the plan is due.
+    expect(nextFocus(own.s, own.w, 'red')).toBe('shared');
+    expect(nextFocus(other.s, other.w, 'red')).toBe('after');
+  });
+
+  it('move opinion only where there are governments', () => {
+    const effects: FocusEffect[] = [{ type: 'sway', ideology: 'neutral', by: 4 }];
+    const calm = { calm: focus(effects) };
+    const [with_, without] = [begin(calm, { ideologies: { red: 'fascist' } }), begin(calm)];
+    expect([focusStatus(with_.s, with_.w, 'red', 'calm'), focusStatus(without.s, without.w, 'red', 'calm')]).toEqual(['open', 'pointless']);
+    const { state } = pass(with_.w, give(with_.w, with_.s, 'red', { type: 'focus', focus: 'calm' }), 5);
+    expect(state.politics.red!.support.neutral).toBeCloseTo(with_.s.politics.red!.support.neutral + 4);
+  });
+});
+
 describe('wars', () => {
   const none = (): CampaignEvent[] => [];
 
