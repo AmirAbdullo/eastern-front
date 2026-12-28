@@ -1,5 +1,6 @@
 import { airSteps, laneLook, lensLook, minimapLook, outsideLook, type LensLook } from '../../data/lensLook';
 import { bytesOf, mapColorOf } from '../../data/mapLook';
+import { scorchedAt } from '../core/campaign/doctrine';
 import type { CampaignState, CampaignUnit, World } from '../core/campaign/types';
 import { areEnemies, areFriends, isWing, provincesWithin, suppliedProvinces } from '../core/campaign/world';
 import type { MapMode } from './mapMode';
@@ -23,7 +24,7 @@ export interface Lens {
   readonly outside: Paint;
 }
 
-type Looked = Pick<CampaignState, 'holders' | 'homes' | 'factories' | 'factions' | 'wars' | 'units'>;
+type Looked = Pick<CampaignState, 'holders' | 'homes' | 'factories' | 'factions' | 'wars' | 'units' | 'scorched' | 'tick'>;
 
 /** A color between two others. */
 export function blend(from: string, to: string, share: number): string {
@@ -59,6 +60,8 @@ function politicalPaint(side: string): Paint {
 function supplyKind(state: Looked, world: World, player: string | null, id: string): string {
   const holder = state.holders[id]!;
   const isFed = () => suppliedProvinces(state, world, holder).has(id);
+  // Whoever is cut off has bigger worries.
+  if (scorchedAt(state, world, id) && isFed()) return 'burned';
   if (player === null || areFriends(state, player, holder)) return isFed() ? 'supplied' : 'cutOff';
   return areEnemies(state, player, holder) && !isFed() ? 'pocket' : 'rest';
 }
@@ -101,11 +104,11 @@ function airPaintsOf(state: Looked, world: World, player: string | null): Map<st
 
 /** What a mode depends on. As long as all of it is the same, so is the lens. */
 function sourcesOf(mode: MapMode, state: Looked, world: World, player: string | null): readonly unknown[] {
-  const { holders, homes, factories, factions, wars } = state;
+  const { holders, homes, factories, factions, wars, scorched } = state;
   switch (mode) {
     case 'political': return [holders];
     case 'terrain': return [];
-    case 'supply': return [holders, homes, factories, factions, wars, player];
+    case 'supply': return [holders, homes, factories, factions, wars, scorched, player];
     case 'air': return [factions, wars, player, basesOf(state, world)];
     case 'naval': return [holders, factions, wars, player];
   }

@@ -19,13 +19,15 @@ export function countMen(hp: number): string {
 /** What kind of a deal it is. */
 export const dealTitle = (deal: Deal): string => t(isGift(deal) ? 'deal.gift' : `deal.${kindOf(deal)}`);
 
+const amounts = (goods: Amounts): string => new Intl.ListFormat('en-GB').format(Object.entries(goods).map(([kind, count]) => `${count} ${t(`line.${kind}`).toLowerCase()}`));
+
 /** Goods for nothing, to win a friend. */
 export const isGift = (deal: Deal): boolean => deal.type === 'trade' && Object.keys(deal.get).length === 0;
 
 export const listOf = (goods: Amounts): string => Object.entries(goods).map(([kind, count]) => t('deal.trade.load', { count, resource: t(`resource.${kind}`) })).join(', ');
 
 /** What a deal means for one of the two: what they get, and what it costs them. */
-export function termsOf(deal: Deal, isFrom: boolean, other: string, regions?: Regions): { gains: string[]; costs: string[] } {
+export function termsOf({ rules: { requests } }: World, deal: Deal, isFrom: boolean, other: string, regions?: Regions): { gains: string[]; costs: string[] } {
   const terms = { gains: [] as string[], costs: [] as string[] };
   switch (deal.type) {
     case 'exchange': {
@@ -51,6 +53,17 @@ export function termsOf(deal: Deal, isFrom: boolean, other: string, regions?: Re
       if (regions && regions.gains.length > 0) terms.gains.push(t(`deal.peace.gains.${deal.terms}`, { regions: someOf(regions.gains) }));
       if (regions && regions.losses.length > 0) terms.costs.push(t(`deal.peace.losses.${deal.terms}`, { regions: someOf(regions.losses) }));
       terms.gains.push(t('deal.peace.home'));
+      break;
+    }
+    case 'request': {
+      const { days, aid, landing, kept, broken } = requests;
+      const vars = { days: days[deal.what], goods: amounts(aid), percent: Math.round(landing * 100), side: named(other), kept, broken };
+      if (isFrom) terms.gains.push(t(`deal.request-${deal.what}.get`, vars));
+      else {
+        (deal.what === 'aid' ? terms.costs : terms.gains).push(t(`deal.request-${deal.what}.give`, vars));
+        terms.gains.push(t('deal.request.kept', vars));
+        if (deal.what === 'front') terms.costs.push(t('deal.request.broken', vars));
+      }
     }
   }
   return terms;

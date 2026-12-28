@@ -17,7 +17,7 @@ export const lensLook = {
   terrain: covers({
     plains: '#bcb877', forest: '#587345', hills: '#ab8550', mountains: '#6f5b4e', marsh: '#6fa09b', desert: '#ecd59c', city: '#8f4a3c',
   }, 0.88),
-  supply: covers({ supplied: '#6d9a58', cutOff: '#96301f', pocket: '#d99b28', rest: '#cbc8ba' }, 0.94),
+  supply: covers({ supplied: '#6d9a58', cutOff: '#96301f', pocket: '#d99b28', burned: '#4a4038', rest: '#cbc8ba' }, 0.94),
   air: covers({ own: '#2f6a9e', enemy: '#c4622f', both: '#4b2c52', rest: '#c8c5b7' }, 0.94),
   naval: covers({ own: '#3f86ad', enemy: '#a63d28', neutral: '#dccb93', inland: '#a3a196' }, 0.94),
 } as const;

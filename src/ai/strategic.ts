@@ -1,5 +1,6 @@
 import { givingUp, planDecisions, planTalks } from './diplomacy';
 import { forecast } from '../core/campaign/combat';
+import { hasPromisedFront } from '../core/campaign/doctrine';
 import { advance } from '../core/campaign/advance';
 import { applyOrder } from '../core/campaign/orders';
 import { nextFocus, plannedWars, treeOf } from '../core/campaign/focus';
@@ -44,6 +45,8 @@ export interface StrategicWeights {
   /** How far a battle must lean our way, from 0 to 1, before we start it, and before we give up on it. */
   readonly attackAt: number;
   readonly stopAt: number;
+  /** How much less that is for a landing that has been promised to somebody. */
+  readonly promised: number;
   /** Organization a unit needs before it attacks. */
   readonly rested: number;
   /** Held against an advance for each neighbor of the target that stays with the enemy, less those we have. */
@@ -68,6 +71,8 @@ export interface StrategicWeights {
   readonly far: number;
   /** How many times less it counts when ships have to take us there. */
   readonly beyond: number;
+  /** A small country that follows nobody attacks nothing that is more steps away from its own land. */
+  readonly range: number;
   /** How many times as strong a small country must be to attack a neighbor by itself, and from what day on. */
   readonly bully: { readonly odds: number; readonly from: string };
   /** How an army of the player goes about its plan, in place of the numbers above. */
@@ -424,10 +429,15 @@ interface Attack {
 function strike(survey: Survey, busy: Set<string>): Order[] {
   const { state, world, side, front, zone } = survey;
   const targets = new Set<string>();
+  // What a small country has taken is no reason to go on from there to the other end of the continent.
+  // Whoever has followed a great power into its war goes along with it.
+  const { majors, followers } = world.scenario;
+  const home = !zone && majors && !majors.includes(side) && !followers?.[side] ? stepsTo(world, atlasOf(world).ids.filter((id) => homeOf(state, world, id) === side)) : null;
   for (const id of front) {
     if (!survey.armies.get(id)?.some(survey.mine)) continue;
     for (const next of neighborsOf(world, id)) {
       if (zone && !zone.has(next)) continue;
+      if (home && (home.get(next) ?? Infinity) > survey.weights.range) continue;
       if (areEnemies(state, side, state.holders[next]!) && canEnter(state, world, side, id, next)) targets.add(next);
     }
   }
@@ -482,8 +492,11 @@ function planAttack(survey: Survey, province: string, busy: ReadonlySet<string>)
   const { balance } = forecast(state, world, [...already, ...units], defenders, province);
   // An attack that is going on gets more units only when it needs them.
   if (already.length > 0 && forecast(state, world, already, defenders, province).balance > 0.6) return null;
-  if (balance < weights.attackAt) return null;
-  return { province, units, score: prize * (balance - weights.attackAt + 0.1) };
+  // A promise is worth a risk.
+  const isLanding = units.some((unit) => provinceDef(world, province).sea?.includes(unit.province));
+  const least = weights.attackAt - (isLanding && hasPromisedFront(state, side, state.holders[province]!) ? weights.promised : 0);
+  if (balance < least) return null;
+  return { province, units, score: prize * (balance - least + 0.1) };
 }
 
 /** What taking a province is worth to us. */

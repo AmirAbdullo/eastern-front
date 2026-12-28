@@ -10,6 +10,7 @@ import {
 } from './groups';
 import { boost, pickFocus } from './focus';
 import { answer, makeOffer } from './deals';
+import { doctrineOf } from './doctrine';
 import { needsOf, setLines, take } from './industry';
 import { declareWar, joinFaction, joinProblem, warProblem } from './politics';
 import { pocketAt, surrender, withMore } from './prisoners';
@@ -309,11 +310,13 @@ function pick(world: World, units: readonly CampaignUnit[], most: number): Campa
 
 function fight(state: CampaignState, world: World, side: string, province: string): CampaignResult {
   if (!canFight(state, world, side, province)) throw new IllegalActionError(`No battle to fight in ${province}`);
-  const { units: most, wings: mostWings, reserve: mostWaiting } = world.rules.battlefield;
-  const attacking = pick(world, attackersOf(state, world, province), most + mostWaiting);
-  const armies = [attacking, pick(
-    world, onGround(world, armyIn(state, province)).filter((unit) => areEnemies(state, unit.side, attacking[0]!.side)), most + mostWaiting,
-  )] as const;
+  const { units: most, wings: mostWings, reserve } = world.rules.battlefield;
+  /** Some armies keep more behind their lines than others. */
+  const room = (units: readonly CampaignUnit[]) => most + (doctrineOf(world, units[0]?.side ?? '')?.reserve?.waiting ?? reserve);
+  const coming = attackersOf(state, world, province);
+  const attacking = pick(world, coming, room(coming));
+  const holding = onGround(world, armyIn(state, province)).filter((unit) => areEnemies(state, unit.side, attacking[0]!.side));
+  const armies = [attacking, pick(world, holding, room(holding))] as const;
   const [attackers, defenders] = [armies[0].slice(0, most), armies[1].slice(0, most)];
   /** The next best, who wait behind the lines. */
   const waiting = [armies[0].slice(most), armies[1].slice(most)] as const;
@@ -327,8 +330,8 @@ function fight(state: CampaignState, world: World, side: string, province: strin
   // Units with little organization left go in weakened, as they would on the big map.
   const fit = (army: readonly CampaignUnit[], as: string) => army.map((unit) => ({ ...unit, side: as, hp: battleHp(world, unit) }));
   const sides = [fit(all[0], attacker), fit(all[1], defender)] as const;
-  const reserve = [...fit(waiting[0], attacker), ...fit(waiting[1], defender)];
-  const scenario = buildBattlefield(world, sides[0], sides[1], province, state.seed, reserve);
+  const behind = [...fit(waiting[0], attacker), ...fit(waiting[1], defender)];
+  const scenario = buildBattlefield(world, sides[0], sides[1], province, state.seed, behind);
   const { seed } = nextRandom(state.seed);
   return {
     state: {

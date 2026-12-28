@@ -1,3 +1,4 @@
+import { viewsOf } from './doctrine';
 import { hasFor, needsOf, take } from './industry';
 import { addTo, mainRegion } from './politics';
 import type { CampaignEvent, CampaignState, CampaignUnit, Pocket, Reason, World } from './types';
@@ -129,6 +130,7 @@ export function hopeOf(state: CampaignState, world: World, { side, provinces, un
     { id: 'odds', weight: -Math.min((0.5 * around) / Math.max(own, 0.1), 1.6) },
     { id: 'time', weight: -(state.tick - since) / ticksPerDay(world) / 40 },
     { id: 'home', weight: home ? 0.7 : 0 },
+    ...viewsOf(state, world, side, 'pocket'),
   ];
   return reasons.filter(({ weight }) => Math.abs(weight) > 0.005);
 }

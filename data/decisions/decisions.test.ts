@@ -65,7 +65,7 @@ describe.each(Object.entries(decisions))('the decisions of "%s"', (name, defs) =
     }
     const conditions = [
       ...list.flatMap(([, { when = [], options }]) => [...when, ...Object.values(options).flatMap((option) => [...(option.when ?? []), ...(option.later ?? []).flatMap((one) => one.when ?? [])])]),
-      ...Object.values(focuses).flatMap((tree) => Object.values(tree).flatMap(({ when = [], aiWhen = [] }) => [...when, ...aiWhen])),
+      ...Object.values(focuses[name]!).flatMap(({ when = [], aiWhen = [] }) => [...when, ...aiWhen]),
     ];
     for (const condition of conditions) expect(conditionText(condition, name)).not.toMatch(/undefined|when\./);
     for (const condition of conditions.flatMap(parts)) {

@@ -3,6 +3,7 @@ import {
   addTo, annex, catchOffGuard, declareWar, enterWars, joinFaction, mainRegion, takeRegions, trusted,
 } from './politics';
 import { dealProblem, makeOffer } from './deals';
+import { hasPromisedFront } from './doctrine';
 import { isRuledOut, lastingEffect, pastStory } from './story';
 import type {
   Amounts, CampaignEvent, CampaignState, FocusCondition, FocusDef, FocusEffect, FocusTree, Stat, World,
@@ -65,6 +66,13 @@ export function openedUp(state: Doing, world: World, side: string): Amounts {
   return sum;
 }
 
+/** What a landing of a side is worth where another holds the coast: more with the right training and ships, and when it has been promised and prepared for. */
+export const landingOf = (state: Doing & Pick<CampaignState, 'pledges' | 'factions' | 'wars'>, world: World, side: string, holder: string): number =>
+  boost(state, world, side, 'landing') * (hasPromisedFront(state, side, holder) ? 1 + world.rules.requests.landing : 1);
+
+/** Whether a side has been warned, and cannot be caught off guard any more. */
+export const isAlert = (state: Doing, world: World, side: string): boolean => lastingOf(state, world, side).some(({ type }) => type === 'alert');
+
 /** Equipment that others send to a side every month because of their focuses. */
 export function helpFor(state: CampaignState, world: World, side: string): Amounts {
   let sum: Amounts = {};
@@ -74,7 +82,8 @@ export function helpFor(state: CampaignState, world: World, side: string): Amoun
       if (isAtWar(state, world, side) && !areEnemies(state, from, side)) sum = addTo(sum, effect.equipment);
     }
   }
-  return sum;
+  // Whoever gets less than nothing gets nothing.
+  return Object.fromEntries(Object.entries(sum).filter(([, count]) => count > 0));
 }
 
 /* ---------- What can be picked ---------- */
@@ -282,7 +291,7 @@ export function apply(state: CampaignState, world: World, side: string, effect: 
       return { ...state, raised, units: [...state.units, ...units] };
     }
     case 'war':
-      if (effect.surprise) {
+      if (effect.surprise && !isAlert(state, world, effect.on)) {
         const until = dayOf(world, state.tick + effect.surprise * ticksPerDay(world));
         state = catchOffGuard(state, world, effect.on, until);
       }
@@ -310,6 +319,7 @@ export function apply(state: CampaignState, world: World, side: string, effect: 
     case 'boost':
     case 'resources':
     case 'ships':
+    case 'alert':
     case 'send':
       return state;
   }

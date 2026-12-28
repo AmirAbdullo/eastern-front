@@ -181,6 +181,52 @@ export interface CampaignRules {
   /** Ways other than that of history that the computer can take through those decisions. */
   readonly paths: Readonly<Record<string, Readonly<Record<string, PathDef>>>>;
   readonly prisoners: PrisonerRules;
+  /** What is special about how a country fights and talks, by the name of its focus tree. */
+  readonly doctrines: Readonly<Record<string, Doctrine>>;
+  readonly requests: RequestRules;
+}
+
+export interface Doctrine {
+  /** More units than usual wait behind the lines of a hex battle, and on the big map those who wait their turn rest at a share of the usual. */
+  readonly reserve?: { readonly waiting: number; readonly rest: number };
+  readonly scorched?: Scorched;
+  /** What speaks for or against something for this country only. */
+  readonly views?: readonly View[];
+  /** And what it can say to those it asks for something. */
+  readonly pleas?: readonly View[];
+  /** What it asks of others who fight the same enemy. */
+  readonly asks?: readonly Request[];
+}
+
+/** Land of its own that a country has to give up is burned: for so many days, whoever stands there recovers and marches at a share of the usual. */
+export interface Scorched {
+  readonly days: number;
+  readonly rest: number;
+  readonly speed: number;
+  readonly when?: readonly FocusCondition[];
+}
+
+export interface View extends Reason {
+  readonly about: 'exchange' | 'pocket' | Request;
+  readonly when?: readonly FocusCondition[];
+}
+
+/** Supplies, or a landing on the coast of the enemy. */
+export type Request = 'aid' | 'front';
+
+export interface RequestRules {
+  /** Days for which each promise counts. */
+  readonly days: Readonly<Record<Request, number>>;
+  /** Days until somebody can ask for the same again. */
+  readonly again: number;
+  /** What is sent every month, out of the stores of whoever has promised it. */
+  readonly aid: Amounts;
+  /** What a promised landing gains, because it is prepared sooner: 0.2 is a fifth. */
+  readonly landing: number;
+  /** Trust won by a promise that was kept, lost by one that was broken, and lost by a refusal. */
+  readonly kept: number;
+  readonly broken: number;
+  readonly refused: number;
 }
 
 export interface PrisonerRules {
@@ -308,6 +354,8 @@ export type FocusEffect =
   | { readonly type: 'guarantee'; readonly side: string }
   /** The ships it takes to land on an enemy coast. */
   | { readonly type: 'ships' }
+  /** From now on, nobody catches the army off guard. */
+  | { readonly type: 'alert' }
   /** What another side thinks of this one. */
   | { readonly type: 'trust'; readonly side: string; readonly by: number }
   /** What the side's faction has to hold to win, in place of what the campaign says. */
@@ -549,7 +597,18 @@ export type Deal =
   | { readonly type: 'trade'; readonly give: Amounts; readonly get: Amounts }
   /** The guns fall silent for some time. To make that easier, the one who asks for it sends so many prisoners home, in HP. */
   | { readonly type: 'armistice'; readonly men: number }
-  | { readonly type: 'peace'; readonly terms: PeaceTerms };
+  | { readonly type: 'peace'; readonly terms: PeaceTerms }
+  /** Help against an enemy that both are fighting. */
+  | { readonly type: 'request'; readonly what: Request };
+
+/** What one country has promised another that fights the same enemy. */
+export interface Pledge {
+  readonly by: string;
+  readonly to: string;
+  readonly what: Request;
+  /** The tick on which it ends. */
+  readonly until: number;
+}
 
 /** A trade that is going on. What `a` gives, `b` gets. */
 export interface Trade {
@@ -628,6 +687,9 @@ export interface CampaignState {
   /** Sides that may not attack each other, as "a|b" like wars, and the tick on which that ends: in an armistice, or after a peace. */
   readonly truces: Readonly<Record<string, number>>;
   readonly trades: readonly Trade[];
+  readonly pledges: readonly Pledge[];
+  /** Provinces that were burned on a retreat, and the tick until which that is felt. */
+  readonly scorched: Amounts;
   /** The side that took the last goal, or that held out. Nothing happens after that. */
   readonly winner: string | null;
 }
@@ -717,6 +779,8 @@ export type CampaignEvent =
   | { readonly type: 'armistice'; readonly side: string; readonly with: string; readonly until: number }
   | { readonly type: 'truceOver'; readonly side: string; readonly with: string }
   | { readonly type: 'peace'; readonly side: string; readonly with: string; readonly terms: PeaceTerms }
+  /** A promise to another country was kept, or it was not. */
+  | { readonly type: 'promise'; readonly side: string; readonly to: string; readonly what: Request; readonly kept: boolean }
   | { readonly type: 'arrived'; readonly side: string; readonly region: string; readonly unitType: string }
   /** An army has taken all that its plan was about. */
   | { readonly type: 'planDone'; readonly side: string; readonly group: string; readonly province: string }

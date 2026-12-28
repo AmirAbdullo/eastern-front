@@ -30,6 +30,7 @@ Later, with the rules unchanged:
 - [x] **pc-graphics-1. Graphics for PCs**: goals for phones dropped, land, water, air, seasons and night lit by the graphics card, a zoom from a globe to single houses, presets and switches in the settings. The last scoring did not pass; see [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) and [graphics-plan.md](graphics-plan.md).
 - [x] **cockpit-1. The cockpit**: a ledger with every number explained, alarm lamps, an in-tray for choices, news that waits its turn, army cards with officers, a small map with five map modes, marks for towns, ports, forts, air bases and convoys, counters with signs and pips, banners for armies, and new sounds. Rules unchanged. One judging round, and what it left is in [KNOWN_ISSUES.md](../KNOWN_ISSUES.md#the-cockpit).
 - [x] **germany-1. Germany in depth**, the pilot for every other country, with new rules: battle control on the hex map, pockets that surrender and prisoners, 25 decisions with results years later and three ways through the war, offers between countries, and focus trees of 67 for Germany and 31 for the USSR. Balance measured anew. See [GERMANY_PILOT.md](../GERMANY_PILOT.md).
+- [x] **ussr-1. The Soviet Union in depth**, after the template of Germany: 26 decisions, 67 focuses, five paths, a doctrine of its own (deep reserves, scorched earth, its view of prisoners) and requests to the Allies for supplies and a second front. Balance measured anew. See [USSR_ROLLOUT.md](../USSR_ROLLOUT.md).
 
 Out of scope: multiplayer, a 3D map, naval combat, and air combat beyond the wings.
 

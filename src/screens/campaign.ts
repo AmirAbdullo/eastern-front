@@ -1179,7 +1179,7 @@ async function answerOffer(id: string): Promise<void> {
   const offer = campaign.offers.find((one) => one.id === id);
   if (!offer || player === null || campaign.winner !== null || campaign.hexBattle !== null) return;
   const from = opened;
-  const { gains, costs } = termsOf(offer.deal, false, offer.from, regionsOf(campaign, world, player, offer.from, offer.deal));
+  const { gains, costs } = termsOf(world, offer.deal, false, offer.from, regionsOf(campaign, world, player, offer.from, offer.deal));
   const answer = await ask(document.querySelector<HTMLDialogElement>('#campaign-question')!, {
     title: t('offer.title', { side: named(offer.from), deal: dealTitle(offer.deal) }),
     lines: [...gains, ...costs],

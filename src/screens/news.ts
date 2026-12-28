@@ -155,6 +155,9 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
         const { side, decision, option, index } = event;
         return isOurs(side) ? [line('decision', 'consequence', null, { text: decisionText(world, side, decision, option, index) })] : [];
       }
+      case 'promise':
+        return isOurs(event.side, event.to)
+          ? [line('talks', `promise.${event.what}.${event.kept ? 'kept' : 'broken'}`, null, { side: named(event.side), other: named(event.to) })] : [];
       case 'aid':
         return majors && !isOurs(event.side) ? [] : [line('aid', 'aid', null, { side: named(event.side) })];
       case 'built':

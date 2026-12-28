@@ -92,4 +92,11 @@ describe('the news', () => {
     expect(follow([arrived, arrived], later(1))).toEqual([]);
     expect(follow([arrived], later(week))).toMatchObject([{ kind: 'unit', quiet: true }]);
   });
+
+  it('tell whether a promise was kept, to those it is about', () => {
+    const kept: CampaignEvent = { type: 'promise', side: 'uk', to: 'ussr', what: 'front', kept: true };
+    expect(createNewsroom(world, 'ussr', start).follow([kept], later(1))).toMatchObject([{ kind: 'talks', text: expect.stringMatching(/has landed/) }]);
+    expect(createNewsroom(world, 'ussr', start).follow([{ ...kept, kept: false }], later(1))).toMatchObject([{ text: expect.stringMatching(/has not landed/) }]);
+    expect(newsroom().follow([kept], later(1))).toEqual([]);
+  });
 });

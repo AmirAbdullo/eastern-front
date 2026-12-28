@@ -1,10 +1,11 @@
 import { IllegalActionError } from '../actions';
+import { commonFoes, doctrineOf, pledgeOf, viewsOf } from './doctrine';
 import { resourcesOf, type Supply } from './industry';
 import { occupied, isMajor, makePeace, partiesOf, settlement, stopShooting } from './peace';
 import { enemiesOf, shareLost, trusted } from './politics';
 import { heldBy, powerOf, release, sumOf } from './prisoners';
-import type { Amounts, CampaignEvent, CampaignState, Deal, Offer, Reason, World } from './types';
-import { areEnemies, areFriends, contactsOf, isOnHold, isThere, menFor, pairOf, sizeOf, ticksPerDay } from './world';
+import type { Amounts, CampaignEvent, CampaignState, Deal, Offer, Reason, Request, World } from './types';
+import { areEnemies, areFriends, contactsOf, hasShips, homeOf, isOnHold, isThere, menFor, neighborsOf, pairOf, provinceDef, sizeOf, ticksPerDay } from './world';
 
 /*
  * What countries offer each other. Whoever gets an offer weighs it by reasons that are the same for everybody: the computer goes by
@@ -13,7 +14,7 @@ import { areEnemies, areFriends, contactsOf, isOnHold, isThere, menFor, pairOf, 
 
 /** There is only one offer of a kind between two countries at a time, and each sort of peace is a kind of its own. */
 export const offerId = (from: string, to: string, deal: Deal): string => `${from}|${to}|${kindOf(deal)}`;
-export const kindOf = (deal: Deal): string => (deal.type === 'peace' ? `peace-${deal.terms}` : deal.type);
+export const kindOf = (deal: Deal): string => (deal.type === 'peace' ? `peace-${deal.terms}` : deal.type === 'request' ? `request-${deal.what}` : deal.type);
 
 /** Days until an offer is off the table, and before the same one is made again. */
 const STANDS = 15;
@@ -39,13 +40,15 @@ export function isDeal(deal: Deal): boolean {
       return amount(deal.men);
     case 'peace':
       return ['lines', 'before'].includes(deal.terms);
+    case 'request':
+      return ['aid', 'front'].includes(deal.what);
     default:
       return false;
   }
 }
 
 /** Why a deal is not possible right now, or null when it is. */
-export function dealProblem(state: CampaignState, world: World, from: string, to: string, deal: Deal): 'gone' | 'war' | 'peace' | 'prisoners' | 'goods' | 'blockade' | 'front' | null {
+export function dealProblem(state: CampaignState, world: World, from: string, to: string, deal: Deal): 'gone' | 'war' | 'peace' | 'prisoners' | 'goods' | 'blockade' | 'front' | 'request' | null {
   if (from === to || !isThere(state, world, from) || !isThere(state, world, to)) return 'gone';
   switch (deal.type) {
     case 'exchange':
@@ -67,8 +70,48 @@ export function dealProblem(state: CampaignState, world: World, from: string, to
       // A map of one front shows armies, not governments.
       if (!world.scenario.capitals) return 'front';
       return areEnemies(state, from, to) ? null : 'peace';
+    case 'request': {
+      if (!doctrineOf(world, from)?.asks?.includes(deal.what) || areFriends(state, from, to) || !isMajor(state, world, to) || state.fallen.includes(to)) return 'request';
+      const foes = commonFoes(state, world, from, to);
+      if (foes.length === 0 || pledgeOf(state, to, from, deal.what)) return 'request';
+      return deal.what === 'aid' || (hasShips(state, world, to) && !isAshore(state, world, to, foes)) ? null : 'request';
+    }
   }
 }
+
+/** The tick from which on one can ask the same thing of somebody again. */
+export const mayAskFrom = (state: Pick<CampaignState, 'asked'>, world: World, side: string, other: string, what: Request): number =>
+  (state.asked[offerId(side, other, { type: 'request', what })] ?? -Infinity) + world.rules.requests.again * ticksPerDay(world);
+
+/** So many provinces from the capital, over land, still count as the heart of a country. A desert on the other side of the sea does not. */
+const HEARTLAND = 14;
+const heartlands = new WeakMap<World, Map<string, ReadonlySet<string>>>();
+
+function heartlandOf(world: World, side: string): ReadonlySet<string> {
+  let known = heartlands.get(world);
+  if (!known) heartlands.set(world, (known = new Map()));
+  let found = known.get(side);
+  if (!found) {
+    const capital = world.scenario.capitals?.[side];
+    const land = new Set(capital === undefined ? [] : [capital]);
+    let edge = [...land];
+    for (let steps = 0; steps < HEARTLAND && edge.length > 0; steps++) {
+      edge = edge.flatMap((id) => neighborsOf(world, id).filter((near) => !provinceDef(world, id).sea?.includes(near) && !land.has(near) && land.add(near)));
+    }
+    known.set(side, (found = land));
+  }
+  return found;
+}
+
+/** Whether one of these enemies stands at the border of a country's own land, not far from its heart. */
+const isAtTheDoor = (state: CampaignState, world: World, side: string, foes: readonly string[]): boolean =>
+  contactsOf(state, world).some(([a, b]) => [[a, b], [b, a]].some(([own, other]) =>
+    homeOf(state, world, own!) === side && heartlandOf(world, side).has(own!) && foes.some((foe) => areFriends(state, foe, state.holders[other!]!)) && !provinceDef(world, own!).sea?.includes(other!)));
+
+/** Whether somebody fights not far from the heart of one of these enemies already: then nobody has to ask for a front. */
+const isAshore = (state: CampaignState, world: World, side: string, foes: readonly string[]): boolean =>
+  contactsOf(state, world).some(([a, b]) => [[a, b], [b, a]].some(([own, other]) =>
+    areFriends(state, side, state.holders[own!]!) && foes.includes(state.holders[other!]!) && heartlandOf(world, state.holders[other!]!).has(other!) && !provinceDef(world, own!).sea?.includes(other!)));
 
 /** Whether enemies with a navy keep the ships of one of the two in port. Then goods only get to those next door, or next door to a friend. */
 function isCutOff(state: CampaignState, world: World, from: string, to: string): boolean {
@@ -100,7 +143,7 @@ export function answer(state: CampaignState, world: World, side: string, id: str
   if (!offer) throw new IllegalActionError('There is no such offer');
   const next = { ...state, offers: state.offers.filter((other) => other !== offer) };
   events.push({ type: 'answered', offer, yes });
-  if (!yes) return next;
+  if (!yes) return offer.deal.type === 'request' ? trusted(next, offer.from, side, -world.rules.requests.refused) : next;
   if (dealProblem(state, world, offer.from, offer.to, offer.deal)) throw new IllegalActionError('That is not to be had any more');
   return carryOutDeal(next, world, offer, events);
 }
@@ -117,6 +160,8 @@ function carryOutDeal(state: CampaignState, world: World, { from, to, deal }: Of
       return stopShooting(deal.men > 0 ? release(state, world, from, to, deal.men, events) : state, world, from, to, TRUCE_DAYS, events);
     case 'peace':
       return trusted(makePeace(state, world, from, to, deal.terms, events), from, to, deal.terms === 'before' ? 30 : 10);
+    case 'request':
+      return { ...state, pledges: [...state.pledges, { by: to, to: from, what: deal.what, until: state.tick + world.rules.requests.days[deal.what] * ticksPerDay(world) }] };
   }
 }
 
@@ -195,7 +240,7 @@ export function openDeals(state: CampaignState, world: World, side: string, othe
     if (ours >= LEAST) deals.push({ type: 'armistice', men: ours });
     deals.push({ type: 'peace', terms: 'lines' });
     if (Object.keys(settlement(state, world, side, other, 'before')).length > 0) deals.push({ type: 'peace', terms: 'before' });
-  } else deals.push(...barter(state, world, side, other));
+  } else deals.push(...barter(state, world, side, other), ...(doctrineOf(world, side)?.asks ?? []).filter((what) => mayAskFrom(state, world, side, other, what) <= state.tick).map((what): Deal => ({ type: 'request', what })));
   return deals.filter((deal) => dealProblem(state, world, side, other, deal) === null);
 }
 
@@ -205,7 +250,7 @@ export const dealsFor = (state: CampaignState, world: World, side: string, other
 
 /** What speaks for and against a deal for the one who offers it. */
 export const weighOwn = (state: CampaignState, world: World, side: string, to: string, deal: Deal): Reason[] =>
-  weigh(state, world, side, { from: to, deal: mirrored(deal) });
+  deal.type === 'request' ? [{ id: 'needed', weight: 1 }] : weigh(state, world, side, { from: to, deal: mirrored(deal) });
 
 /** Fewer prisoners than this, in HP, are not worth a talk. */
 const LEAST = 5;
@@ -239,6 +284,7 @@ function mirrored(deal: Deal): Deal {
     case 'armistice':
       return { ...deal, men: -deal.men };
     case 'peace':
+    case 'request':
       return deal;
   }
 }
@@ -258,6 +304,7 @@ export function weigh(state: CampaignState, world: World, side: string, { from, 
         // Whoever is losing cannot wait, and whoever is winning can.
         { id: winning > 0 ? 'winning' : 'losing', weight: -winning * 0.25 * ((deal.give + deal.get) / perUnit) },
         { id: 'goodwill', weight: 0.2 },
+        ...viewsOf(state, world, side, 'exchange'),
       ]);
     }
     case 'trade': {
@@ -280,7 +327,40 @@ export function weigh(state: CampaignState, world: World, side: string, { from, 
     case 'armistice':
     case 'peace':
       return clean(endOfWar(state, world, side, from, deal, trust));
+    case 'request':
+      return clean(plea(state, world, side, from, deal.what, trust));
   }
+}
+
+/** What speaks for and against helping somebody who fights the same enemy. */
+function plea(state: CampaignState, world: World, side: string, from: string, what: Request, trust: number): Reason[] {
+  const foes = commonFoes(state, world, side, from);
+  const all = (sides: readonly string[]) => sides.reduce((sum, id) => sum + strengthOf(state, world, id), 0);
+  const theirs = Math.max(all(foes), 1);
+  const common: Reason[] = [
+    { id: 'sameEnemy', weight: 0.5 },
+    // Whoever fights there does not fight here.
+    { id: 'theyHold', weight: 0.8 * Math.min(strengthOf(state, world, from) / theirs, 1) },
+    { id: 'theyLose', weight: 1.5 * shareLost(state, world, from) },
+    { id: trust > 0 ? 'trust' : 'mistrust', weight: 1.5 * trust },
+    { id: 'ownLand', weight: -3 * shareLost(state, world, side) },
+    ...viewsOf(state, world, from, what, 'pleas'),
+    ...viewsOf(state, world, side, what),
+  ];
+  if (what === 'aid') {
+    const { aid } = world.rules.requests;
+    // Enough in store for four months of it is enough to give some away.
+    const store = Math.min(...Object.keys(aid).map((kind) => (state.industry[side]!.pool[kind] ?? 0) / (4 * aid[kind]!)));
+    return [...common, { id: 'frontAtHome', weight: isAtTheDoor(state, world, side, foes) ? -2.5 : 0 }, { id: 'emptyStores', weight: -2.2 * (1 - Math.min(store, 1)) }];
+  }
+  const ours = all(world.scenario.sides.filter((id) => areFriends(state, side, id) && foes.some((foe) => areEnemies(state, id, foe))));
+  const others = all(enemiesOf(state, side).filter((id) => !foes.includes(id) && isMajor(state, world, id)));
+  return [
+    ...common,
+    { id: 'notReady', weight: -3 * Math.max(1 - ours / theirs, 0) },
+    { id: 'coast', weight: -1.6 },
+    { id: 'otherWar', weight: -0.6 * Math.min(others / theirs, 1) },
+  ];
 }
 
 const ideologyOf = ({ scenario }: World, side: string): string => scenario.ideologies?.[side] ?? 'neutral';

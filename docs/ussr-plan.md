@@ -6,7 +6,7 @@ The Soviet Union gets what Germany got in December 2026, out of the same systems
 
 ## 1. Decisions
 
-`data/decisions/ussr.ts`, 25 of them. What Germany offers in 1939 now needs an answer from Moscow, so a treaty takes two.
+`data/decisions/ussr.ts`, 26 of them. What Germany offers in 1939 now needs an answer from Moscow, so a treaty takes two.
 
 | Path of the computer | Open from | What it is |
 |---|---|---|
@@ -18,7 +18,7 @@ The Soviet Union gets what Germany got in December 2026, out of the same systems
 
 ## 2. Focus tree
 
-About 60 in five parts: as in history, early mobilization, west first, economy, army. The spine of history is the move of industry and the winter counteroffensives.
+67 in five parts: as in history, early mobilization, west first, economy, army. The spine of history is the move of industry and the winter counteroffensives.
 
 ## 3. How a country fights and talks
 

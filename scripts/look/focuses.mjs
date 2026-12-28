@@ -1,5 +1,5 @@
 // Shows the focus board from top to bottom, for the side and the day of a save, and says what sticks out of its card.
-//   node scripts/look/focuses.mjs <url> <outdir> [--war decision|world|east] [--size 1920x1080]
+//   node scripts/look/focuses.mjs <url> <outdir> [--war decision|world|east|peace] [--size 1920x1080]
 import { readOptions, sleep, withChrome } from './chrome.mjs';
 import { readSave } from './save.mjs';
 

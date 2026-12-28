@@ -1,4 +1,4 @@
-import { boost } from './focus';
+import { boost, landingOf } from './focus';
 import type { CampaignState, CampaignUnit, World } from './types';
 import { areEnemies, areFriends, dayOf, homeOf, isWing, onGround, provinceDef, provincesWithin, suppliedProvinces } from './world';
 
@@ -69,7 +69,7 @@ export function hitOn(
   let defense = Math.max(aim.defense, 1) * boost(state, world, target.side, 'defense', target.type) * (1 + (ground.cover[aim.moveClass] ?? 0));
   if (attacking) {
     attack *= 1 + (def.air ? 0 : (ground.assault[def.moveClass] ?? 0));
-    if (!def.air && sea?.includes(shooter.province)) attack *= Math.min((world.scenario.landing ?? combat.landing) * boost(state, world, shooter.side, 'landing'), 1);
+    if (!def.air && sea?.includes(shooter.province)) attack *= Math.min((world.scenario.landing ?? combat.landing) * landingOf(state, world, shooter.side, target.side), 1);
     if (!def.air && rivers?.includes(shooter.province)) attack *= combat.river;
     defense *= (here.defense ?? 1) * (1 + (combat.digIn * target.dug) / combat.digDays);
     if (fort && areFriends(state, homeOf(state, world, province), target.side)) defense *= 1 + fort;

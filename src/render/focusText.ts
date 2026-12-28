@@ -35,8 +35,11 @@ export function effectText(effect: FocusEffect): string {
     }
     case 'units':
       return t('effect.units', { count: effect.count, type: t(`unit.${effect.unitType}`).toLowerCase() });
-    case 'send':
-      return t('effect.send', { amounts: amounts('line', effect.equipment), sides: list(effect.to.map((id) => named(id))) });
+    case 'send': {
+      const less = Object.values(effect.equipment).every((count) => count < 0);
+      const goods = less ? Object.fromEntries(Object.entries(effect.equipment).map(([id, count]) => [id, -count])) : effect.equipment;
+      return t(less ? 'effect.sendLess' : 'effect.send', { amounts: amounts('line', goods), sides: list(effect.to.map((id) => named(id))) });
+    }
     case 'war':
       return t('effect.war', { side: named(effect.on) });
     case 'annex':
@@ -54,6 +57,8 @@ export function effectText(effect: FocusEffect): string {
       return t('effect.enterWars', { side: named(effect.with) });
     case 'ships':
       return t('effect.ships');
+    case 'alert':
+      return t('effect.alert');
     case 'trust':
       return t('effect.trust', { side: named(effect.side), by: `${effect.by > 0 ? '+' : '−'}${Math.abs(effect.by)}` });
     case 'aim':

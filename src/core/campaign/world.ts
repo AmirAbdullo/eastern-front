@@ -109,6 +109,8 @@ export function createCampaign(world: World, seed = 1, free = false): CampaignSt
     asked: {},
     truces: {},
     trades: [],
+    pledges: [],
+    scorched: {},
     begun: {},
     hexBattle: null,
     winner: null,
@@ -194,7 +196,7 @@ export function sharesVictory(state: CampaignState, world: World, side: string):
 const fleets = new WeakMap<World, WeakMap<readonly string[], boolean>>();
 
 /** Whether a side has ships to land on an enemy coast: from the start, or because of a focus. */
-function hasShips({ focus, lasting }: Pick<CampaignState, 'focus' | 'lasting'>, world: World, side: string): boolean {
+export function hasShips({ focus, lasting }: Pick<CampaignState, 'focus' | 'lasting'>, world: World, side: string): boolean {
   const { scenario, rules } = world;
   if (!scenario.landings || scenario.landings.includes(side)) return true;
   if (lasting[side]?.some((key) => lastingEffect(world, key)?.type === 'ships')) return true;

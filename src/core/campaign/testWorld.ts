@@ -48,6 +48,8 @@ export const testRules: CampaignRules = {
   decisions: {},
   paths: {},
   prisoners: { perUnit: 10, upkeep: 0, mostUpkeep: 0, missing: 0.5, fit: 0.5, unitType: 'foot', starved: 1 },
+  doctrines: {},
+  requests: { days: { aid: 90, front: 90 }, again: 120, aid: { arms: 3 }, landing: 0.5, kept: 10, broken: 10, refused: 5 },
   farFromHome: 0.5,
   restHp: 0.5,
   restOrg: 10,

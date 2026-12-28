@@ -224,6 +224,7 @@ The same aim. 16 games each, with the computer on all sides:
 
 - **`skill` in the scenario is the main lever:** how well a country's troops fight, with dates. The German army starts ahead and loses its lead, the Red Army learns from 1941 on, Japan peaks in 1942. The side panel shows the number for each country. Each start has numbers of its own for Germany and the USSR, because the armies that meet in June 1941 are not the same.
 - **What is changed after December 1941 leaves the history tests alone.** They end before that.
+- **Small countries stay near home.** They attack nothing that is more than `range` steps from their own land (`data/strategicAi.ts`), unless they have followed a great power into its war. Before that, a Chinese army could end up in Moscow after a collapse.
 - **The war in the east snowballs.** One or two hundredths in the winter of 1941 decide whether Moscow falls in none or in half of the games. So change those numbers in small steps, and play at least 8 games after each.
 - **The other ways of Germany have a clock** instead of worse troops: see `strategy`, `pact` and `barbarossa` in `data/decisions/germany.ts`. In 8 games each while tuning, *Britain first* won 4 and *the east first* 2.
 - **`node scripts/run-milestones.mjs world1939 8`** plays games side by side and prints when each big event happened next to the real date. It takes numbers to try, like `run-tune.mjs`.
@@ -446,13 +447,34 @@ The rules are in `src/core/campaign/story.ts`, the decisions in `data/decisions/
 
 ## Trees with several ways, since December 2026
 
-Germany has 67 focuses and the USSR 31. `node scripts/look/focuses.mjs <url> <folder>` shows the board.
+Germany and the USSR have 67 focuses each. `node scripts/look/focuses.mjs <url> <folder>` shows the board.
 
 - **A lane is a part of the tree** with a heading (`inLane` in `data/focuses/effects.ts`, names under `focusLane`). Germany has three for its ways through the war, and one each for the economy and the army, which every way needs.
 - **Decisions open a way, focuses go down it.** `when: [chose('strategy', 'west')]` is all it takes. Once a decision speaks against a focus for good, it counts as "decided against", and nothing waits for it any more. No tree needs pairs of focuses that shut each other out.
 - **The USSR answers.** If Germany turns the treaty down, the focuses about Poland are gone, and an agreement with Britain and France and a stronger border take their place.
 - **History's steps come on their days.** A focus with a date (`ai`) goes first, and the computer starts nothing that would still be under way by then (`LATE` is how much of a delay it takes). The same rule works out what a side has behind it when a campaign starts later (`history` in `data/focuses/index.ts`).
 - **What was decided against before the first day is not shown.** On the map of the Eastern Front in 1941 there is no way to Britain left to look at.
+
+## How a country fights and talks, since December 2026
+
+`data/doctrines.ts` holds what is special about a country, by the name of its focus tree, and `src/core/campaign/doctrine.ts` the rules. Only the USSR has an entry so far, so every other country goes by the usual rules. `node scripts/look/soviet.mjs <url> <folder>` clicks through it.
+
+- **Everything in it is optional and can have conditions,** the same ones that focuses use. So a decision can switch a part of it on or off, without code.
+- **Deep reserves.** Up to 4 units wait behind the lines of a hex battle instead of 2. On the big map, units in a battle that wait for a place in the line get back some organization. Others get none.
+- **Scorched earth.** A province of one's own that is lost to an enemy is burned for 45 days, once the government has decided on it. Whoever stands there recovers at 70% of the rate, and marches in at 90% of the speed. That holds for both sides, so it also slows the way back. The supply map shows it, and so does the panel of the province.
+- **Views** are reasons that only one country has. Under Order 270 the USSR does not exchange prisoners, and its pockets hold out longer. A government that stands by its prisoners has neither.
+- **Requests** are a kind of deal: supplies every month, or a second front. Only a doctrine that `asks` can make them, to a great power outside the own faction that fights the same enemy. They are weighed with reasons like everything else. What the USSR says in public (`secondFront`) is one of them.
+- **Supplies come out of the stores** of whoever has promised them, for 180 days. Nobody gives any while the enemy stands at their own border, near the capital: Egypt does not count for Britain, and Libya is no second front.
+- **A promised landing** is prepared first: a quarter stronger, and the computer accepts worse odds for it. It is kept by taking a coast of the enemy from the sea within 300 days. Then trust goes up, or else down. Both kinds can be asked for again after 420 days.
+- **On the alert** is an effect like any other. A war that begins with a surprise does not catch that army off guard.
+
+## The Soviet Union's ways, since December 2026
+
+- **A treaty takes two.** When Germany proposes the pact, Moscow has to answer. If it says no, Germany gets no goods, Moscow gets no land, and the focuses on both sides know it. Germany attacks Poland all the same.
+- **Five paths** (`sovietPaths`): as in history, `early` (the army is called up before the attack), `west` (an agreement with London and Paris, and war while France still fights), `alert` and `depth`. The last two begin later, so the campaigns of 1939 and 1941 have a choice as well.
+- **"West first" means with the West.** There is no way in which the USSR attacks Britain or France.
+- **Decisions wait for what they are about.** Nobody is asked to move factories while the front stands in Poland: `lost(...)` in `data/decisions/ussr.ts` asks for a city that has fallen.
+- **What the regime did to its own people and to others** stands in the notes on what really happened: the prisoners shot in 1940, Order 270, Order 227, the occupations. It is never something to gain by.
 
 ## Limits for now, on purpose
 

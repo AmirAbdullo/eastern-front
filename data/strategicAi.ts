@@ -15,6 +15,7 @@ export const strategicWeights: StrategicWeights = {
   journey: 75,
   attackAt: 0.55,
   stopAt: 0.4,
+  promised: 0.08,
   rested: 65,
   exposed: 1,
   line: 3,
@@ -29,6 +30,7 @@ export const strategicWeights: StrategicWeights = {
   loyal: 0.15,
   far: 0.12,
   beyond: 7,
+  range: 10,
   bully: { odds: 3, from: '1939-10-01' },
   stances: {
     careful: { attackAt: 0.65, stopAt: 0.5, rested: 80 },

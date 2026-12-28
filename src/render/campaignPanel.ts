@@ -1,5 +1,7 @@
 import { sideLook } from '../../data/look';
 import { attackersOf, forecast, skillOf } from '../core/campaign/combat';
+import { doctrineOf, scorchedAt, viewsOf } from '../core/campaign/doctrine';
+import { isAlert, isMet } from '../core/campaign/focus';
 import { daysLeft, treeOf } from '../core/campaign/focus';
 import { factoriesFor, needsOf } from '../core/campaign/industry';
 import { warProblem } from '../core/campaign/politics';
@@ -286,7 +288,26 @@ export function createCampaignPanel(
       ...(fort && areFriends(state, homeOf(state, world, id), state.holders[id]!) ? [fact('fortress', t('province.fort'), CHANGE.format(fort), 'fort')] : []),
       ...(rivers.length > 0 ? [fact('river', t(rivers.length === 1 ? 'province.river' : 'province.rivers'), String(rivers.length), 'riverHere')] : []),
     ];
-    return [line, ...factRow(facts)];
+    const burnt = scorchedAt(state, world, id);
+    return [line, ...factRow(facts), ...(burnt ? [warning(t('province.scorched', {
+      rest: Math.round(100 * burnt.rest), speed: Math.round(100 * burnt.speed), date: shortDate(dayOf(world, state.scorched[id]!)),
+    }), 'scorched')] : [])];
+  }
+
+  /** What is special about how a country fights. */
+  function describeDoctrine(world: World, state: CampaignState, side: string): HTMLElement[] {
+    const doctrine = doctrineOf(world, side);
+    const { reserve, scorched } = doctrine ?? {};
+    const lines = [
+      ...(reserve ? [t('doctrine.reserve', { count: reserve.waiting, percent: Math.round(100 * reserve.rest) })] : []),
+      ...(scorched && (scorched.when ?? []).every((one) => isMet(state, world, side, one)) ? [t('doctrine.scorched', { days: scorched.days })] : []),
+      ...viewsOf(state, world, side, 'pocket').map(({ id }) => t(`doctrine.${id}`)),
+      ...(isAlert(state, world, side) ? [t('doctrine.alert')] : []),
+    ];
+    if (lines.length === 0) return [];
+    const list = element('ul', 'terms doctrine');
+    list.append(...lines.map((line) => element('li', '', line)));
+    return [element('h3', 'kicker', t('doctrine.title')), list];
   }
 
   function factRow(facts: readonly HTMLElement[]): HTMLElement[] {
@@ -340,6 +361,9 @@ export function createCampaignPanel(
     if (world.scenario.skill && side === player && capital) {
       country.push(element('p', 'stats', t('country.skillOwn', { percent: Math.round(100 * skillOf(state, world, side)) })));
     }
+    // A map of one front has no capitals, only cities to fight for.
+    const seat = world.scenario.capitals ? capital : Object.values(world.scenario.goals).flat().includes(id);
+    if (seat) country.push(...describeDoctrine(world, state, side));
     const army = armyIn(state, id);
     const forces = [
       ...[...new Set(army.map((unit) => unit.side))].map((one) => force(one, army.filter((unit) => unit.side === one))),
@@ -492,7 +516,7 @@ export function createCampaignPanel(
     const task = world.scenario.victory ? worldTask(world, state, player) : taskText('campaign.task', world, player);
     const orders = element('div', 'note-paper');
     orders.append(element('p', 'kicker', t('campaign.orders')), element('p', 'task', task));
-    return [orders, element('p', 'stats', t('campaign.hint'))];
+    return [orders, element('p', 'stats', t('campaign.hint')), ...describeDoctrine(world, state, player)];
   }
 
   /* ---------- Armies ---------- */

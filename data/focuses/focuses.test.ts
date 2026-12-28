@@ -52,10 +52,24 @@ describe('a country with several ways', () => {
   const { germany, ussr } = focuses;
   const ways = Object.groupBy(Object.entries(germany!), ([, { lane }]) => lane!);
 
-  it('has about sixty focuses in Germany and an opponent of its own size', () => {
-    expect(Object.keys(germany!).length).toBeGreaterThanOrEqual(60);
-    expect(Object.keys(ussr!).length).toBeGreaterThanOrEqual(25);
+  const soviet = Object.groupBy(Object.entries(ussr!), ([, { lane }]) => lane!);
+
+  it('has about sixty focuses in Germany and in the Soviet Union', () => {
+    for (const tree of [germany!, ussr!]) expect(Object.keys(tree).length).toBeGreaterThanOrEqual(60);
     for (const way of ['ger.history', 'ger.western', 'ger.eastern']) expect(ways[way]!.length).toBeGreaterThanOrEqual(12);
+    for (const way of ['sov.history', 'sov.early', 'sov.western']) expect(soviet[way]!.length).toBeGreaterThanOrEqual(10);
+  });
+
+  it('opens the Soviet ways with what was decided, and keeps both out of history', () => {
+    const past = history('ussr', '1947-01-01', '1941-06-22');
+    for (const way of ['sov.early', 'sov.western']) {
+      for (const [id, { when = [] }] of soviet[way]!) {
+        expect(when.some((one) => one.type === 'any' && one.of.every(({ type }) => type === 'chose')), id).toBe(true);
+        expect(past, id).not.toContain(id);
+      }
+    }
+    // The spine of the real war: the works move, and the army attacks in winter.
+    expect(past).toEqual(expect.arrayContaining(['sov.council', 'sov.eastward', 'sov.easternSteel', 'sov.moscowWinter', 'sov.volgaWinter', 'sov.thirdWinter']));
   });
 
   it('opens each way with the decision about it', () => {

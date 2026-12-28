@@ -244,7 +244,7 @@ export function aidFor(world: World, side: string, day: string): Amounts {
   return sum;
 }
 
-const DAYS = 30;
+export const DAYS = 30;
 
 /** A day of work in all factories, and a day of wear on everything in use. */
 export function workADay(

@@ -25,7 +25,7 @@ const history = inLane('ger.history', {
   'ger.rome': political([2, 3], 35, [trust('italy', 10), as('italy', equipment({ tanks: 10, planes: 10 }))], {
     needs: ['ger.italy'], when: [chose('steelPact', 'sign')], ai: '1939-04-17',
   }),
-  'ger.moscow': political([1, 4], 35, [resources({ steel: 2, oil: 3 })], { needs: ['ger.prague'], when: [chose('pact', 'sign')], ai: '1939-07-01' }),
+  'ger.moscow': political([1, 4], 35, [resources({ steel: 2, oil: 3 })], { needs: ['ger.prague'], when: [chose('pact', 'sign'), not(chose('pact', 'none', 'ussr')), not(chose('pact', 'west', 'ussr'))], ai: '1939-07-01' }),
   'ger.danzig': political([0, 4], 28, [war('poland', 30)], { needs: ['ger.prague'], when: [not(chose('pact', 'poland'))], ai: '1939-08-04' }),
   'ger.north': political([1, 5], 35, [war('denmark', 20), war('norway', 40)], {
     needs: ['ger.danzig'], when: [not(chose('north', 'ore'))], ai: '1940-03-05', aiWhen: [chose('north', 'invade')],

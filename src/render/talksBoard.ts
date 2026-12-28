@@ -1,4 +1,5 @@
-import { dealsFor, offerId, tradeBetween } from '../core/campaign/deals';
+import { dealsFor, mayAskFrom, offerId, tradeBetween } from '../core/campaign/deals';
+import { doctrineOf } from '../core/campaign/doctrine';
 import { heldBy, sumOf } from '../core/campaign/prisoners';
 import type { CampaignState, Deal, World } from '../core/campaign/types';
 import { areEnemies, areFriends, dayOf, isThere, pairOf } from '../core/campaign/world';
@@ -29,7 +30,7 @@ export function createTalksBoard(dialog: HTMLDialogElement, offer: (to: string, 
   function card(state: CampaignState, world: World, player: string, to: string, { deal, own, theirs }: ReturnType<typeof dealsFor>[number], index: number): HTMLElement {
     const node = element('article', 'deal');
     const words = element('div', 'deal-words');
-    const { gains, costs } = termsOf(deal, true, to, regionsOf(state, world, player, to, deal));
+    const { gains, costs } = termsOf(world, deal, true, to, regionsOf(state, world, player, to, deal));
     const terms = element('ul', 'terms');
     terms.append(...gains.map((line) => flaggedLine('li', 'gain', line, 15)), ...costs.map((line) => flaggedLine('li', 'cost', line, 15)));
     words.append(element('h3', '', dealTitle(deal)), terms);
@@ -74,6 +75,13 @@ export function createTalksBoard(dialog: HTMLDialogElement, offer: (to: string, 
       ...(trade ? [element('p', 'note', t('talks.trade', {
         date: shortDate(dayOf(world, trade.until)), get: listOf(get) || t('talks.trade.gift'), give: listOf(give) || t('talks.trade.gift'),
       }))] : []),
+      ...state.pledges.filter(({ by, to: whom }) => (by === player && whom === to) || (by === to && whom === player)).map(({ by, what, until: end }) =>
+        element('p', 'note', t(`talks.promise.${what}.${by === player ? 'ours' : 'theirs'}`, { side: named(to), date: shortDate(dayOf(world, end)) }))),
+      ...(areEnemies(state, player, to) ? [] : doctrineOf(world, player)?.asks ?? []).flatMap((what) => {
+        const again = mayAskFrom(state, world, player, to, what);
+        return again > state.tick
+          ? [element('p', 'note', t('talks.askAgain', { side: named(to), deal: t(`talks.asked.${what}`), date: shortDate(dayOf(world, again)) }))] : [];
+      }),
       ...options.map((option, i) => card(state, world, player, to, option, i)),
       ...(options.length === 0 ? [element('p', 'note', t('talks.nothing'))] : []),
     ];

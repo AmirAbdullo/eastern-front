@@ -27,6 +27,14 @@ describe('supply', () => {
     expect(kinds(lensOf('supply', state, world, 'blue'))).toMatchObject({ redCity: 'rest', blueWood: 'pocket', middle: 'supplied' });
   });
 
+  it('shows what was burned on a retreat, as long as it is felt', () => {
+    const burning = { ...world, rules: { ...world.rules, doctrines: { blue: { scorched: { days: 9, rest: 0.5, speed: 0.5 } } } }, scenario: { ...world.scenario, focuses: { blue: { tree: 'blue' } } } };
+    const state = { ...holding(world, start, 'red', 'middle'), scorched: { middle: 40 } };
+    expect(kinds(lensOf('supply', state, burning, 'red')).middle).toBe('burned');
+    expect(kinds(lensOf('supply', state, burning, 'blue')).middle).toBe('burned');
+    expect(kinds(lensOf('supply', { ...state, scorched: {} }, burning, 'red')).middle).toBe('supplied');
+  });
+
   it('says it of every holder when nobody plays', () => {
     const state = holding(world, start, 'red', 'blueWood');
     expect(kinds(lensOf('supply', state, world, null))).toMatchObject({ redCity: 'supplied', blueCity: 'supplied', blueWood: 'cutOff' });

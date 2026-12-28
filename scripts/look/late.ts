@@ -50,6 +50,21 @@ export function withPocket(): string {
   throw new Error('No such pocket');
 }
 
+/** The Soviet Union in summer 1941, right after the question about Kiev has come up, with burned land behind the front. */
+export function withRetreat(): string {
+  const world = worldOf('world1941');
+  for (let seed = 1; seed <= 6; seed++) {
+    let state = createCampaign(world, seed);
+    while (!state.winner && state.tick < 600) {
+      state = playTick(state, world, strategicWeights).state;
+      if (!state.story.ussr!.open.some(({ id }) => id === 'kiev')) continue;
+      console.log(`${dayOf(world, state.tick)}: ${Object.keys(state.scorched).length} burned provinces, seed ${seed}`);
+      return writeSave({ player: 'ussr', campaign: state });
+    }
+  }
+  throw new Error('No such decision');
+}
+
 /** Germany in 1938, right after a decision has come up, with some made before it that left the path of history. */
 export function withDecision(): string {
   const world = worldOf('world1936');
@@ -63,6 +78,11 @@ export function withDecision(): string {
   }
   if (!isDue()) throw new Error('No such decision');
   return writeSave({ player: 'germany', campaign: state });
+}
+
+/** The Soviet Union on the first day of 1936, with every way still open. */
+export function atPeace(): string {
+  return writeSave({ player: 'ussr', campaign: createCampaign(worldOf('world1936'), 1) });
 }
 
 /**

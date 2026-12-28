@@ -1,5 +1,6 @@
 import type { CampaignState, World } from './types';
-import { boost } from './focus';
+import { scorchedAt } from './doctrine';
+import { boost, landingOf } from './focus';
 import { areFriends, atlasOf, canInvade, provinceDef } from './world';
 
 /** A province the enemy holds counts as this many times as far, so that armies prefer their own roads. */
@@ -8,7 +9,7 @@ const GUARDED_DETOUR = 4;
 /** And the way over the water, with loading and landing. */
 const SEA_DETOUR = 1.5;
 
-type Holdings = Pick<CampaignState, 'holders' | 'factions' | 'wars' | 'focus' | 'lasting' | 'truces'>;
+type Holdings = Pick<CampaignState, 'holders' | 'factions' | 'wars' | 'focus' | 'lasting' | 'truces' | 'homes' | 'scorched' | 'pledges' | 'tick'>;
 
 /** Whether units of a side can go from a province into the next one, fighting if need be. */
 export function canEnter(state: Holdings, world: World, side: string, from: string, to: string): boolean {
@@ -168,9 +169,9 @@ export function daysTo(state: Holdings, world: World, side: string, type: string
   const { air } = rules.battle.unitTypes[type]!;
   let speed = rules.speed[type]! * boost(state, world, side, 'speed', type);
   if (sea?.includes(to) && !air) speed = rules.seaSpeed;
-  else if (!air) speed *= rules.ground[provinceDef(world, to).terrain]!.speed;
+  else if (!air) speed *= rules.ground[provinceDef(world, to).terrain]!.speed * (scorchedAt(state, world, to)?.speed ?? 1);
   if (areFriends(state, side, state.holders[to]!)) return neighbors[to]! / speed;
-  const loading = sea?.includes(to) && !strait?.includes(to) && !air ? (scenario.loading ?? 0) / boost(state, world, side, 'landing') : 0;
+  const loading = sea?.includes(to) && !strait?.includes(to) && !air ? (scenario.loading ?? 0) / landingOf(state, world, side, state.holders[to]!) : 0;
   return neighbors[to]! / (speed * rules.enemyGround) + loading;
 }
 

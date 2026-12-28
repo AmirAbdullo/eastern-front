@@ -1,6 +1,7 @@
 import { nextRandom } from '../random';
 import { hitOn, isSurprised, lineUp } from './combat';
 import { dealProblem, endTrades } from './deals';
+import { doctrineOf, keepPledges, regrow, scorch, scorchedAt, watchLandings } from './doctrine';
 import { boost, focusADay } from './focus';
 import { groupForNew, lookAfterFronts, shiftFronts } from './groups';
 import { factoriesOf, needsOf, trimLines, workADay } from './industry';
@@ -33,9 +34,9 @@ export function advance(state: CampaignState, world: World): CampaignResult {
   const events: CampaignEvent[] = [];
   const newDay = draft.tick % ticksPerDay(world) === 0;
   const byProvince = groupByProvince(draft.units);
-  const busy = fightBattles(draft, world, byProvince, events);
+  const { busy, waiting } = fightBattles(draft, world, byProvince, events);
   march(draft, world, byProvince, events);
-  recover(draft, world, busy, events);
+  recover(draft, world, busy, waiting, events);
   if (newDay) {
     mopUp(draft, world, byProvince, events);
     startDay(draft, world, events);
@@ -43,7 +44,8 @@ export function advance(state: CampaignState, world: World): CampaignResult {
   draft.units = draft.units.filter((unit) => unit.hp > 0);
   if (!draft.winner) checkEnd(draft, world, events);
   const next = newDay && !draft.winner ? dealWithEachOther(draft, world, events) : draft;
-  return { state: watchPockets(lookAfterFronts(state, next, world, events), world, events), events };
+  const kept = watchLandings(state, next, world, events);
+  return { state: watchPockets(lookAfterFronts(state, kept, world, events), world, events), events };
 }
 
 /** What countries do to each other once a day: focuses take effect, and those who have lost too much give up. */
@@ -59,7 +61,7 @@ function dealWithEachOther(draft: CampaignState, world: World, events: CampaignE
   }
   const settled = settleEstates(next, world, events);
   if (settled !== next) next = refit(settled, world);
-  return clearTable(endTrades(sendHome(endTruces(next, events), world, events), world), world);
+  return clearTable(endTrades(keepPledges(regrow(sendHome(endTruces(next, events), world, events)), world, events), world), world);
 }
 
 /** Offers that nobody has answered in time, or that have lost their point, are off the table. */
@@ -104,10 +106,11 @@ function defendersOf(draft: Draft, world: World, armies: Armies, province: strin
 
 /* ---------- Battles ---------- */
 
-/** One tick of every battle. Returns the units that were in one. */
-function fightBattles(draft: Draft, world: World, armies: Armies, events: CampaignEvent[]): Set<MovingUnit> {
+/** One tick of every battle. Returns the units that were in one, and those of them who only waited their turn, with how well they rest. */
+function fightBattles(draft: Draft, world: World, armies: Armies, events: CampaignEvent[]): { busy: Set<MovingUnit>; waiting: Map<MovingUnit, number> } {
   const { rules } = world;
   const busy = new Set<MovingUnit>();
+  const waiting = new Map<MovingUnit, number>();
   const coming = new Map<string, MovingUnit[]>();
   for (const unit of draft.units) {
     const next = unit.path[0];
@@ -127,7 +130,7 @@ function fightBattles(draft: Draft, world: World, armies: Armies, events: Campai
     const before = draft.battles[province];
     const [attacker, defender] = [attackers[0]!.side, defenders[0]!.side];
     if (!before) events.push({ type: 'battleStarted', province, attacker, defender });
-    const loss = fight(draft, world, armies, province, attackers, defenders, wingsUsed);
+    const loss = fight(draft, world, armies, province, attackers, defenders, wingsUsed, waiting);
     for (const unit of [...attackers, ...defenders]) {
       busy.add(unit);
       if (unit.province === province) unit.dug = Math.max(unit.dug - 0.25, 0);
@@ -157,7 +160,7 @@ function fightBattles(draft: Draft, world: World, armies: Armies, events: Campai
     events.push({ type: 'battleEnded', province, attacker, defender, won: still.length > 0, attackerLoss, defenderLoss });
   }
   if (Object.keys(battles).length > 0 || Object.keys(draft.battles).length > 0) draft.battles = battles;
-  return busy;
+  return { busy, waiting };
 }
 
 /** Both sides shoot at the same time. Returns the strength each side lost. */
@@ -169,6 +172,7 @@ function fight(
   attackers: readonly MovingUnit[],
   defenders: readonly MovingUnit[],
   wingsUsed: Set<MovingUnit>,
+  waiting: Map<MovingUnit, number>,
 ): [number, number] {
   const { battle, combat } = world.rules;
   const { luck } = battle.combat;
@@ -179,6 +183,12 @@ function fight(
   };
   const directions = new Set(attackers.map((unit) => unit.province)).size;
   const lines = [lineUp(world, attackers, directions), lineUp(world, defenders, directions)] as const;
+  [attackers, defenders].forEach((army, i) => {
+    for (const unit of army) {
+      const rest = doctrineOf(world, unit.side)?.reserve?.rest;
+      if (rest !== undefined && !lines[i]!.front.includes(unit) && !lines[i]!.guns.includes(unit)) waiting.set(unit, rest);
+    }
+  });
   const wings: [MovingUnit[], MovingUnit[]] = [[], []];
   for (const id of provincesWithin(world, province, combat.airRange)) {
     for (const unit of armies.get(id) ?? []) {
@@ -326,6 +336,7 @@ function takeProvince(draft: Draft, world: World, armies: Armies, by: string, pr
   const side = areFriends(draft, home, by) ? home : by;
   const region = regionOf(world, province);
   const owner = draft.owners[region]!;
+  draft.scorched = scorch(draft, world, home, draft.holders[province]!, by, province);
   draft.holders = { ...draft.holders, [province]: side };
   if (province === region) draft.training = draft.training.filter((order) => order.region !== region);
   const heir = heirOf(draft, world, region);
@@ -385,14 +396,16 @@ function mopUp(draft: Draft, world: World, armies: Armies, events: CampaignEvent
 
 /* ---------- Rest, supply, production ---------- */
 
-function recover(draft: Draft, world: World, busy: ReadonlySet<MovingUnit>, events: CampaignEvent[]): void {
+function recover(draft: Draft, world: World, busy: ReadonlySet<MovingUnit>, waiting: ReadonlyMap<MovingUnit, number>, events: CampaignEvent[]): void {
   const { rules } = world;
   const part = 1 / ticksPerDay(world);
   // Copies of the pools that repairs take from
   const pools = new Map<string, Record<string, number>>();
   const burdens = new Map<string, number>();
   for (const unit of draft.units) {
-    if (busy.has(unit)) continue;
+    // Who is behind the line of a battle gets some rest, if the army is used to taking turns.
+    const turn = waiting.get(unit) ?? 1;
+    if (busy.has(unit) && !waiting.has(unit)) continue;
     const full = rules.battle.unitTypes[unit.type]!.hp;
     if (!suppliedProvinces(draft, world, unit.side).has(unit.province)) {
       unit.org = Math.max(unit.org - rules.hungerOrg * part, 0);
@@ -409,9 +422,10 @@ function recover(draft: Draft, world: World, busy: ReadonlySet<MovingUnit>, even
     const still = unit.path.length === 0;
     let burden = burdens.get(unit.side);
     if (burden === undefined) burdens.set(unit.side, (burden = burdenOf(draft, world, unit.side)));
-    const rest = part * (areFriends(draft, homeOf(draft, world, unit.province), unit.side) ? 1 : rules.farFromHome) * (1 - burden);
+    const rest = part * (areFriends(draft, homeOf(draft, world, unit.province), unit.side) ? 1 : rules.farFromHome) * (1 - burden) * turn *
+      (scorchedAt(draft, world, unit.province)?.rest ?? 1);
     if (unit.org < FULL_ORG) unit.org = Math.min(unit.org + (still ? rules.restOrg : rules.marchOrg) * rest * boost(draft, world, unit.side, 'organization', unit.type), FULL_ORG);
-    if (!still) continue;
+    if (!still || busy.has(unit)) continue;
     if (unit.dug < rules.combat.digDays) unit.dug = Math.min(unit.dug + part, rules.combat.digDays);
     const gain = Math.min(rules.restHp * rest * boost(draft, world, unit.side, 'repair', unit.type), full - unit.hp);
     if (gain <= 0) continue;

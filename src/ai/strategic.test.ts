@@ -73,6 +73,17 @@ describe('strategic AI', () => {
     expect(play(w, state, 90).winner).toBe('me');
   });
 
+  it('stays near home as a small country, even with nobody in the way', () => {
+    const { w, state } = row(1, { home: { infantry: 6 }, enemyHome: { infantry: 1 } });
+    const world: World = { ...w, scenario: { ...w.scenario, majors: ['foe'] } };
+    const far = placed(holding(world, state, 'me', 'a', 'b', 'c'), 'home', 'c');
+    const marches = (range: number) => planOrders(far, world, 'me', { ...strategicWeights, range }).some((order) => order.type === 'move' && order.to === 'd');
+    expect(marches(4)).toBe(true);
+    expect(marches(3)).toBe(false);
+    const ally: World = { ...world, scenario: { ...world.scenario, followers: { me: 'foe' } } };
+    expect(planOrders(far, ally, 'me', { ...strategicWeights, range: 3 })).toContainEqual(expect.objectContaining({ type: 'move', to: 'd' }));
+  });
+
   it('brings units from the rear to the front', () => {
     const { w, state } = row(4, { home: { infantry: 4 }, c: { infantry: 1 }, d: { infantry: 4 } });
     // One stays behind to guard the city.
