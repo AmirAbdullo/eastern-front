@@ -13,6 +13,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["main.js", "preload.cjs", "lib/*.js"],
+  "include": ["main.js", "preload.cjs", "lib/*.js", "tools/*.js"],
   "exclude": ["**/*.test.js"]
 }

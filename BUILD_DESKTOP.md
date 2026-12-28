@@ -33,13 +33,15 @@ npm --prefix desktop run dist
 
 ## What comes out
 
-Everything is in `desktop\dist\`:
+Every build gets a new folder in `desktop\dist\`, named after the version and the time, such as `0.1.0-20261227-210509`. Nothing that was built before is ever changed, and `desktop\dist\latest.json` names the last good one. In the folder:
 
 | File | Size | What it is |
 |---|---|---|
-| `Eastern-Front-Setup-0.1.0.exe` | 111 MB | The installer. Asks for a folder, makes shortcuts on the desktop and in the Start menu, and can be removed under Installed apps in Windows. |
+| `Eastern-Front-Setup-0.1.0.exe` | 111 MB | The installer, if Windows let the builder make it (see below). Asks for a folder, makes shortcuts on the desktop and in the Start menu, and can be removed under Installed apps in Windows. |
 | `Eastern-Front-0.1.0-windows.zip` | 149 MB | The same without installing. Unpack it anywhere and start `Eastern Front.exe`. |
 | `win-unpacked\Eastern Front.exe` | 326 MB for the folder | The app as it is before it is packed. Starts right here, unless Windows blocks it (see below). |
+
+Each folder takes about 600 MB. Delete the old ones by hand when you no longer need them.
 
 Most of the size is Electron, which brings its own browser engine. The game itself is about 15 MB of it.
 
@@ -48,7 +50,7 @@ The number in the names is the version. Change it in `package.json` and in `desk
 ## Start it without installing
 
 ```powershell
-& "desktop\dist\win-unpacked\Eastern Front.exe"
+$build = (Get-Content desktop\dist\latest.json | ConvertFrom-Json).folder; & "desktop\dist\$build\win-unpacked\Eastern Front.exe"
 ```
 
 While working on the app itself, this skips the packing:
@@ -86,7 +88,7 @@ The app is not signed, so Windows does not know who made it. Two different prote
 
 Newer Windows 11 computers can have Smart App Control, and **it is on on the computer where this was built.** It asks Microsoft about every new program, and blocks unsigned ones that Microsoft cannot judge. Each build is a new program, so one build may start and the next may not: here several builds started and were tested, and then one was blocked. There is no "Run anyway", and no exception for a single app.
 
-**It can stop the build too.** While the installer is made, the builder starts an unfinished copy of it. On 27 December 2026 Smart App Control blocked that, and `npm run desktop` ended with `spawn UNKNOWN`. The zip and `win-unpacked` are done by then and can be used. What is left of the installer is a file of 0.4 MB that does nothing: delete it. A computer without Smart App Control builds the installer, and so does this one once the app is signed.
+**It can stop the build too.** While the installer is made, the builder starts an unfinished copy of it, and Smart App Control can block that (`spawn UNKNOWN`). That is why the zip is made first and the installer after it, from the same finished app. If the installer is blocked, `npm run desktop` says so, clears away what is left of it, and **the zip is the build.** A computer without Smart App Control builds the installer, and so does this one once the app is signed.
 
 What you can do:
 
