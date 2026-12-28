@@ -572,6 +572,8 @@ export function politicsADay(state: CampaignState, world: World, events: Campaig
   const politics: Record<string, Politics> = { ...state.politics };
   const awake = scenario.sides.filter((side) => politics[side] && isThere(state, world, side) && !state.fallen.includes(side));
   for (const side of awake) politics[side] = { ...politics[side]!, support: moved(politics[side]!, causesOf(state, world, side), 1 / DAYS) };
+  // Whoever lost the country has settled the quarrel too. It would break out again on the day of the liberation.
+  for (const side in politics) if (!awake.includes(side) && (politics[side]!.crisis || politics[side]!.war)) politics[side] = { ...politics[side]!, crisis: null, war: null };
   state = { ...state, politics };
 
   for (const { side, on, to, until, mood, below } of scenario.upheavals ?? []) {

@@ -22,11 +22,13 @@ function turmoil(world: World, seed: number, days: number, check: (state: Campai
   const events: CampaignEvent[] = [];
   const sides = scenario.sides.filter((side) => state.politics[side]);
   for (let day = 0; day < days && !state.winner; day++) {
-    if (day % 5 === 0) {
-      // Every few days, two of three people of some country want something else.
+    if (day % 2 === 0) {
+      // Every other day, two of three people of some country want something else, or the country is split down the middle.
       const [side, to] = [pick(sides), pick(ideologies)];
       const own = state.politics[side]!;
-      const support = Object.fromEntries(ideologies.map((id) => [id, own.support[id] / 3 + (id === to ? 200 / 3 : 0)])) as unknown as Support;
+      const kept = pick([1 / 3, 0]);
+      const goes: Partial<Support> = kept ? { [to]: 200 / 3 } : own.rule === to ? { [to]: 100 } : { [to]: 55, [own.rule]: 45 };
+      const support = Object.fromEntries(ideologies.map((id) => [id, own.support[id] * kept + (goes[id] ?? 0)])) as unknown as Support;
       state = { ...state, politics: { ...state.politics, [side]: { ...own, support } } };
     }
     const [side, on] = [pick(sides), pick(sides)];
@@ -63,6 +65,8 @@ describe.each(['world1936', 'world1939', 'world1941'])('turmoil in %s', (id) => 
   const isGreat = (side: string) => majors.includes(side);
   const { advisers, seats, campaign } = world.rules.politics;
 
+  let before: readonly string[] = [];
+
   function check(state: CampaignState): void {
     const wrong: string[] = [];
     for (const side of sides) {
@@ -72,25 +76,26 @@ describe.each(['world1936', 'world1939', 'world1941'])('turmoil in %s', (id) => 
       if (Math.abs(shares.reduce((sum, share) => sum + share, 0) - 100) > 1e-6 || shares.some((share) => !(share >= 0))) wrong.push(`${side}: support of ${shares.join(' ')}`);
       if (own.advisers.length > seats[isGreat(side) ? 0 : 1] || own.advisers.some(({ id }) => !advisers[id])) wrong.push(`${side}: too many advisers`);
       if (own.war?.to === own.rule || own.crisis?.to === own.rule) wrong.push(`${side}: fights for the government it has`);
-      if (own.war && own.war.until <= state.tick) wrong.push(`${side}: a civil war without end`);
-      if (own.crisis && own.crisis.until < state.tick) wrong.push(`${side}: a crisis without end`);
-      if ((own.war || own.crisis) && !isThere(state, world, side)) wrong.push(`${side}: is gone, and still in crisis`);
+      if (own.war && own.war.until < state.tick && isThere(state, world, side)) wrong.push(`${side}: a civil war without end`);
+      if (own.crisis && own.crisis.until < state.tick && isThere(state, world, side)) wrong.push(`${side}: a crisis without end`);
       const faction = state.factions[side];
       const kind: Ideology | undefined = faction === undefined ? undefined : blocs[faction];
       // Under fire, a country can stand with another kind, but not with the opposite one on the day of a change.
       if (kind && own.since === state.tick && kind !== own.rule && own.rule !== 'neutral') wrong.push(`${side}: changed, and stayed with the ${faction}`);
       for (const other of sides) if (areEnemies(state, side, other) && areFriends(state, side, other)) wrong.push(`${side}: at war with its friend ${other}`);
     }
-    for (const { by, on } of state.influence) {
-      if (!isThere(state, world, by) || !isThere(state, world, on) || areEnemies(state, by, on) || ruleOf(state, by) === ruleOf(state, on)) wrong.push(`a campaign of ${by} in ${on}`);
-    }
+    // Once a day, somebody looks at the campaigns and quarrels that have lost their reason. So they may outlive it by a day.
+    const idle = state.influence.filter(({ by, on }) => !isThere(state, world, by) || !isThere(state, world, on) || areEnemies(state, by, on) || ruleOf(state, by) === ruleOf(state, on)).map(({ by, on }) => `a campaign of ${by} in ${on}`);
+    for (const side of sides) if ((state.politics[side]?.war || state.politics[side]?.crisis) && !isThere(state, world, side)) idle.push(`a crisis of ${side}`);
+    for (const one of idle) if (before.includes(one)) wrong.push(`${one} without a reason`);
+    before = idle;
     for (const by of sides) if (state.influence.filter((one) => one.by === by).length > campaign.most[isGreat(by) ? 0 : 1]) wrong.push(`${by}: too many campaigns`);
     if (wrong.length) throw new Error(`Tick ${state.tick}: ${wrong.join('; ')}`);
   }
 
   it('never breaks the rules, and can always be saved', () => {
     const { state, events } = turmoil(world, 5, 220, check);
-    const ways = new Set(events.flatMap((event) => (event.type === 'regime' ? [event.way] : [])));
+    const ways = new Set(events.flatMap((event) => (event.type === 'regime' ? [event.way] : event.type === 'civilWar' ? [event.type] : [])));
     expect([...ways].toSorted()).toEqual(['civilWar', 'coup', 'referendum']);
     const save = { player: 'germany', campaign: state };
     expect(readSave(writeSave(save), [world])).toEqual(save);
