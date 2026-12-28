@@ -22,10 +22,10 @@ export function treeOf({ scenario, rules }: World, side: string): FocusTree {
 type Doing = Pick<CampaignState, 'focus' | 'lasting'>;
 
 /** Effects that count all the time: those of the focuses that are done, and of decisions. */
-function lastingOf(state: Doing, world: World, side: string): FocusEffect[] {
+function lastingOf(state: Doing, world: World, side: string, counts: (id: string) => boolean = () => true): FocusEffect[] {
   const tree = treeOf(world, side);
   return [
-    ...(state.focus[side]?.done ?? []).flatMap((id) => tree[id]?.effects ?? []),
+    ...(state.focus[side]?.done ?? []).flatMap((id) => (counts(id) ? tree[id]?.effects ?? [] : [])),
     ...(state.lasting[side] ?? []).flatMap((key) => lastingEffect(world, key) ?? []),
   ];
 }
@@ -81,11 +81,12 @@ export function driftOf(state: Doing, world: World, side: string): Partial<Recor
 /** Whether a side has been warned, and cannot be caught off guard any more. */
 export const isAlert = (state: Doing, world: World, side: string): boolean => lastingOf(state, world, side).some(({ type }) => type === 'alert');
 
-/** Equipment that others send to a side every month because of their focuses. */
+/** Equipment that others send to a side every month because of their focuses. Another government does not go on with it. */
 export function helpFor(state: CampaignState, world: World, side: string): Amounts {
   let sum: Amounts = {};
   for (const from of world.scenario.sides) {
-    for (const effect of lastingOf(state, world, from)) {
+    const tree = treeOf(world, from);
+    for (const effect of lastingOf(state, world, from, (id) => !isBarred(state, world, from, tree[id]?.when ?? []))) {
       if (effect.type !== 'send' || !effect.to.includes(side)) continue;
       if (isAtWar(state, world, side) && !areEnemies(state, from, side)) sum = addTo(sum, effect.equipment);
     }
@@ -101,8 +102,8 @@ const governs = (state: Pick<CampaignState, 'politics'>, { rules }: World, side:
   state.politics[side]?.rule ?? rules.politics.history[side] ?? 'neutral';
 
 /** What the government a country has now says about a condition. Undefined when that has nothing to do with it. */
-function byRule(state: CampaignState, world: World, side: string, condition: FocusCondition): boolean | undefined {
-  if (condition.type === 'rule') return (condition.side ?? side) === side ? isMet(state, world, side, condition) : undefined;
+function byRule(state: Pick<CampaignState, 'politics'>, world: World, side: string, condition: FocusCondition): boolean | undefined {
+  if (condition.type === 'rule') return (condition.side ?? side) === side ? governs(state, world, side) === condition.ideology : undefined;
   if (condition.type === 'not') {
     const is = byRule(state, world, side, condition.of);
     return is === undefined ? undefined : !is;
@@ -198,6 +199,12 @@ export function matters(state: CampaignState, world: World, side: string, effect
   }
 }
 
+/** What people think of a step is no reason to take it: if it has another aim, that one must still be there to reach. */
+function isWorthwhile(state: CampaignState, world: World, side: string, effects: readonly FocusEffect[]): boolean {
+  const aims = effects.filter(({ type }) => type !== 'sway' && type !== 'drift');
+  return (aims.length ? aims : effects).some((effect) => matters(state, world, side, effect));
+}
+
 export type FocusStatus =
   | 'done' | 'current' | 'open'
   /** Something else has to be done first. */
@@ -221,7 +228,7 @@ export function focusStatus(state: CampaignState, world: World, side: string, id
   if (own.done.includes(id)) return 'done';
   if (own.current === id) return 'current';
   if (own.done.some((other) => def.excludes?.includes(other) || tree[other]?.excludes?.includes(id))) return 'excluded';
-  if (!def.effects.some((effect) => matters(state, world, side, effect))) return 'pointless';
+  if (!isWorthwhile(state, world, side, def.effects)) return 'pointless';
   if (isRuledOut(state, side, def.when ?? [])) return 'ruledOut';
   if (isBarred(state, world, side, def.when ?? [])) return 'barred';
   const ready = (other: string) => ['done', 'pointless', 'ruledOut', 'barred'].includes(focusStatus(state, world, side, other));
@@ -229,11 +236,15 @@ export function focusStatus(state: CampaignState, world: World, side: string, id
   return (def.when ?? []).every((condition) => isMet(state, world, side, condition)) ? 'open' : 'waiting';
 }
 
-/** The focuses that a campaign can still bring, or has behind it. What was decided against before its first day is left out. */
+/**
+ * The focuses that a campaign can still bring, or has behind it. What was decided against before its first day is left out,
+ * and in a campaign that is only about the war, so is what another government would do.
+ */
 export function stillPossible(world: World, side: string): ReadonlySet<string> {
   const story = pastStory(world);
   const done = world.scenario.focuses?.[side]?.done ?? [];
-  return new Set(Object.entries(treeOf(world, side)).flatMap(([id, { when = [] }]) => (done.includes(id) || !isRuledOut({ story }, side, when) ? [id] : [])));
+  const never = (when: readonly FocusCondition[]) => isRuledOut({ story }, side, when) || (!world.scenario.ideologies && when.some((condition) => byRule({ politics: {} }, world, side, condition) === false));
+  return new Set(Object.entries(treeOf(world, side)).flatMap(([id, { when = [] }]) => (done.includes(id) || !never(when) ? [id] : [])));
 }
 
 export function pickFocus(state: CampaignState, world: World, side: string, id: string | null): CampaignState {

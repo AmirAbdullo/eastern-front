@@ -451,12 +451,13 @@ export function appoint(state: CampaignState, world: World, side: string, id: st
 
 export const campaignsBy = ({ influence }: Pick<CampaignState, 'influence'>, side: string): readonly Influence[] => influence.filter(({ by }) => by === side);
 
-export function influenceProblem(state: CampaignState, world: World, side: string, on: string): 'country' | 'war' | 'same' | 'running' | 'most' | 'busy' | null {
+export function influenceProblem(state: CampaignState, world: World, side: string, on: string): 'country' | 'war' | 'same' | 'running' | 'civilWar' | 'most' | 'busy' | null {
   const own = state.politics[side];
   const { most } = world.rules.politics.campaign;
   if (!own || side === on || !isThere(state, world, on) || !isThere(state, world, side) || state.fallen.includes(on)) return 'country';
   if (areEnemies(state, side, on)) return 'war';
   if (state.influence.some((one) => one.by === side && one.on === on)) return 'running';
+  if (state.politics[on]!.war) return 'civilWar';
   if (ruleOf(state, on) === own.rule) return 'same';
   if (own.war || own.unrest > state.tick) return 'busy';
   return campaignsBy(state, side).length >= most[isGreat(world, side) ? 0 : 1] ? 'most' : null;

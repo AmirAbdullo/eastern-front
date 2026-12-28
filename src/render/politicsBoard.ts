@@ -370,9 +370,9 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
     const isFighting = state.politics[side]!.war !== null;
     return section('campaign-box', t('politics.campaign', { ideology: ideologyName(rule) }),
       element('p', '', t(running ? 'politics.campaign.running' : 'politics.campaign.text', vars)),
-      ...(isFighting ? [element('p', 'why', t('politics.campaign.civilWar'))] : []),
+      ...(isFighting && running ? [element('p', 'why', t('politics.campaign.civilWar'))] : []),
       ...(running ? action('stop-influence', t('politics.campaign.stop'), null, { on: side })
-        : action('influence', t('politics.campaign.start'), problem && t(`politics.campaign.${problem === 'running' ? 'running.why' : problem}`, vars), { on: side }, problem || isFighting ? '' : 'main-button')));
+        : action('influence', t('politics.campaign.start'), problem && t(`politics.campaign.${problem === 'running' ? 'running.why' : problem}`, vars), { on: side }, problem ? '' : 'main-button')));
   }
 
   function arms({ world, state, player, side }: Look): HTMLElement[] {
