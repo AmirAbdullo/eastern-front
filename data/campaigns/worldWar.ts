@@ -2,7 +2,7 @@ import type { CampaignScenario, Ideology } from '../../src/core/campaign/types';
 import { focuses, history } from '../focuses';
 import { barbarossa } from './barbarossa';
 import { grandCampaign } from './grandCampaign';
-import { changedBy1939, interests, rootsLater, support1936, support1939, support1941, upheavals } from './support';
+import { changedBy1939, coupsFrom, interests, rootsLater, support1936, support1939, support1941, upheavals } from './support';
 import { theWorld, type WorldSetup } from './world';
 
 /*
@@ -51,6 +51,7 @@ const common = {
     ...Object.fromEntries(Object.entries(minors).map(([id, [ideology]]) => [id, ideology])),
   },
   interests,
+  coupsFrom,
   capitals: {
     germany: 'berlin', uk: 'london', usa: 'washington', ussr: 'moscow', france: 'paris', italy: 'rome', japan: 'tokyo',
     ...Object.fromEntries(Object.entries(minors).map(([id, [, capital]]) => [id, capital])),

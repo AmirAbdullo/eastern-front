@@ -191,9 +191,12 @@ describe('the computer', () => {
   it('leaves the governments of its friends alone, and of those who fight for their lives', () => {
     const { w, s } = start('world1939');
     const rich = { ...s.industry, uk: { ...s.industry.uk!, pool: { ...s.industry.uk!.pool, guns: 5000 } } };
-    const near: CampaignState = { ...having(s, 'greece', { support: lean(49, 5, 4, 42) }), tick: 1600, industry: rich, influence: [{ by: 'uk', on: 'greece', since: 0 }], trust: { ...s.trust, [pairOf('uk', 'greece')]: 90 } };
+    const near: CampaignState = { ...having(s, 'greece', { support: lean(49, 5, 4, 42) }), tick: 5000, industry: rich, influence: [{ by: 'uk', on: 'greece', since: 0 }], trust: { ...s.trust, [pairOf('uk', 'greece')]: 90 } };
     const coups = (state: CampaignState) => planPolitics(state, w, 'uk').filter(({ type }) => type === 'overthrow');
     expect(coups(near)).toEqual([{ type: 'overthrow', on: 'greece' }]);
+    // On history's path nobody does so in the first years.
+    expect(coups({ ...near, tick: 1600 })).toEqual([]);
+    expect(coups({ ...near, tick: 1600, paths: { germany: 'east' } })).toHaveLength(1);
     expect(coups({ ...near, factions: { ...near.factions, uk: 'allies', greece: 'allies' } })).toEqual([]);
     expect(coups(declareWar(near, w, 'italy', 'greece', []))).toEqual([]);
     expect(areFriends(near, 'uk', 'greece')).toBe(false);

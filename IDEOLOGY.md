@@ -130,7 +130,7 @@ Every month, governments of the same kind trust each other 0.5 more (up to 30), 
 
 - It holds on to power: an organizer when support falls under 60, resistance in a crisis when it still has 40.
 - It works on the countries in `interests`. Each has the date from which the real government courted it. In a campaign that does not follow history nobody waits for these dates.
-- It backs a coup only where its ideas have 45 or more, and when it has twice the guns that it takes. It leaves friends alone, and countries at war.
+- It backs a coup only where its ideas have 45 or more, and when it has twice the guns that it takes. It leaves friends alone, and countries at war. In a campaign that follows history it backs none before 1942 (`coupsFrom`).
 - Great powers at peace that are no democracies send arms to the camp in a civil war that is nearer to them.
 - A small country that has changed its government joins the faction of its new kind as soon as it trusts the leader.
 - Governments of another kind than in history follow only the focuses that are open to them.

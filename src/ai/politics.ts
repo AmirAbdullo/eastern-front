@@ -58,12 +58,12 @@ function takeSides(state: CampaignState, world: World, side: string): Order[] {
 
 /** Campaigns and coups in the countries that this government is interested in. */
 function reachOut(state: CampaignState, world: World, side: string): Order[] {
-  const { interests = {}, ideologies } = world.scenario;
+  const { interests = {}, ideologies, coupsFrom = '' } = world.scenario;
   // A government of another kind than the one of the start has other interests.
   const isFree = Object.keys(state.paths).length > 0;
   const wanted = ruleOf(state, side) !== ideologies![side] ? [] : Object.entries(interests[side] ?? {})
     .flatMap(([on, from]) => (isFree || from <= dayOf(world, state.tick) ? [on] : []));
-  for (const on of wanted) {
+  for (const on of isFree || coupsFrom <= dayOf(world, state.tick) ? wanted : []) {
     // Nobody brings disorder into the country of a friend, or of somebody who already fights for their life.
     if (areFriends(state, side, on) || isAtWar(state, world, on)) continue;
     if (state.politics[on]!.support[ruleOf(state, side)] < SURE) continue;

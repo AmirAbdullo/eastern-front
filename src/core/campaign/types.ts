@@ -142,6 +142,8 @@ export interface CampaignScenario {
   readonly upheavals?: readonly Upheaval[];
   /** Countries that a government wants to win over, and since when, the most wanted first. The computer goes by it. */
   readonly interests?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** The day from which on the computer backs coups abroad in a campaign that follows history. */
+  readonly coupsFrom?: string;
   /** What the members of each faction have in common. */
   readonly blocs?: Readonly<Record<string, Ideology>>;
   /** With this, countries give up when they have lost too much. */
