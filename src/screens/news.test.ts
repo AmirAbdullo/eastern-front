@@ -114,18 +114,13 @@ describe('the news of other governments', async () => {
   const change = (side: string, more = {}): CampaignEvent => ({ type: 'regime', side, from: 'neutral', to: 'democratic', way: 'referendum', ...more });
   const quiet = (...events: CampaignEvent[]) => room().follow(events, first).filter(({ kind }) => kind === 'regime').map((one) => one.quiet);
 
-  it('are loud for a great power and a neighbor, and wait in the dispatches for the others', () => {
-    expect(quiet(change('usa'), change('austria'), change('brazil'))).toEqual([false, false, true]);
+  it('are loud for every country, because its flag changes', () => {
+    expect(quiet(change('usa'), change('austria'), change('brazil')).some(Boolean)).toBe(false);
   });
 
-  it('are loud when the player had a hand in it', () => {
-    expect(quiet(change('brazil', { by: 'germany', way: 'coup' }))).toEqual([false]);
-  });
-
-  it('are loud for a friend that leaves the faction with it', () => {
-    const allied = { ...first, factions: { ...first.factions, germany: 'axis' } };
-    const events: CampaignEvent[] = [change('brazil'), { type: 'left', side: 'brazil', faction: 'axis' }];
-    expect(room().follow(events, allied).find(({ kind }) => kind === 'regime')!.quiet).toBe(false);
+  it('are loud for the end of a distant civil war only when it brings another government', () => {
+    const war = (won?: boolean): CampaignEvent => ({ type: 'civilWar', side: 'brazil', to: 'communist', ...(won === undefined ? {} : { won }) });
+    expect(quiet(war(), war(false), war(true)).map(Boolean)).toEqual([true, true, false]);
   });
 
   it('say how a civil war began and ended', () => {

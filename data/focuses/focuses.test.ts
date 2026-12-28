@@ -132,6 +132,29 @@ describe('a country with several ways', () => {
   });
 });
 
+describe('a change of government', () => {
+  it('changes in every country that can be played what is open to it', () => {
+    for (const side of Object.keys(world1936.focuses!)) {
+      const tree = focuses[world1936.focuses![side]!.tree]!;
+      const barred = (rule: Ideology) => Object.keys(tree).filter((id) => isBarred(under(side, rule), world, side, tree[id]!.when ?? []));
+      const sets = ideologies.map((rule) => barred(rule).join());
+      expect(new Set(sets).size, side).toBe(ideologies.length);
+      // It also opens something that was closed under the government of history.
+      const real = politics.history[side] ?? 'neutral';
+      for (const other of ideologies) if (other !== real) expect(barred(real).some((id) => !barred(other).includes(id)), `${side}: ${other}`).toBe(true);
+    }
+  });
+
+  it('can begin at home in every country', () => {
+    for (const [name, tree] of Object.entries(focuses)) {
+      const own = politics.history[ownerOf(name)] ?? 'neutral';
+      const pushes = Object.values(tree).filter(({ effects }) => effects.some((effect) => (effect.type === 'sway' || effect.type === 'drift') && effect.by > 0 && effect.ideology !== own));
+      if (['germany', 'ussr', 'minor'].includes(name)) expect(pushes.length, name).toBeGreaterThanOrEqual(4);
+      expect(pushes.length, name).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe('the tree of the small countries', () => {
   const HOME = { democratic: 'any.coalition', neutral: 'any.decrees', fascist: 'any.oneParty', communist: 'any.stateLand' } as const;
   const usual = ['any.unity', 'any.industry', 'any.army', 'any.arms', 'any.guns', 'any.reserves', 'any.expansion', 'any.defense'];

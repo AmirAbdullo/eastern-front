@@ -1,10 +1,10 @@
 import {
-  appointProblem, armProblem, campaignsBy, coupReasons, freeToGo, influenceProblem, kinOf, leverageOf, overthrowProblem, priceOf, resistProblem,
+  appointProblem, armProblem, campaignsBy, coupReasons, freeToGo, influenceProblem, isNextTo, kinOf, leverageOf, overthrowProblem, priceOf, resistProblem,
 } from '../core/campaign/ideology';
 import { joinProblem } from '../core/campaign/politics';
 import { sumOf } from '../core/campaign/prisoners';
 import type { CampaignState, Order, World } from '../core/campaign/types';
-import { areEnemies, areFriends, dayOf, isAtWar, isOnHold, isThere, pairOf, ruleOf } from '../core/campaign/world';
+import { areFriends, dayOf, isAtWar, isOnHold, isThere, pairOf, ruleOf } from '../core/campaign/world';
 
 /*
  * What the computer does with ideas: it looks after its own people, wins over the countries its government is interested in, and
@@ -56,12 +56,20 @@ function takeSides(state: CampaignState, world: World, side: string): Order[] {
   });
 }
 
+/** The small countries of another kind next door to a great power, those first in which it can do the most. */
+function withinReach(state: CampaignState, world: World, side: string): readonly string[] {
+  const { majors = [], sides } = world.scenario;
+  if (!majors.includes(side)) return [];
+  return sides.filter((on) => !majors.includes(on) && isThere(state, world, on) && ruleOf(state, on) !== ruleOf(state, side) && isNextTo(state, world, side, on))
+    .toSorted((a, b) => leverageOf(state, world, side, b) - leverageOf(state, world, side, a)).slice(0, world.rules.politics.campaign.most[0]);
+}
+
 /** Campaigns and coups in the countries that this government is interested in. */
 function reachOut(state: CampaignState, world: World, side: string): Order[] {
   const { interests = {}, ideologies, coupsFrom = '' } = world.scenario;
-  // A government of another kind than the one of the start has other interests.
   const isFree = Object.keys(state.paths).length > 0;
-  const wanted = ruleOf(state, side) !== ideologies![side] ? [] : Object.entries(interests[side] ?? {})
+  // A government of another kind than the one of the start has other interests.
+  const wanted = ruleOf(state, side) !== ideologies![side] ? withinReach(state, world, side) : Object.entries(interests[side] ?? {})
     .flatMap(([on, from]) => (isFree || from <= dayOf(world, state.tick) ? [on] : []));
   for (const on of isFree || coupsFrom <= dayOf(world, state.tick) ? wanted : []) {
     // Nobody brings disorder into the country of a friend, or of somebody who already fights for their life.
@@ -78,16 +86,19 @@ function reachOut(state: CampaignState, world: World, side: string): Order[] {
   return next === undefined ? [] : [{ type: 'influence', on: next }];
 }
 
-/** A small country that has changed its government goes with the faction of its new kind, once it trusts whoever leads it. */
+/**
+ * Whoever has changed its government goes with the faction of its new kind, once it trusts one of the great powers in it. Those who are
+ * of that kind from the start stay out until somebody attacks or invites them, as the real neutrals did.
+ */
 function lineUp(state: CampaignState, world: World, side: string): Order[] {
   const { blocs = {}, ideologies = {}, majors = [], sides } = world.scenario;
   const rule = ruleOf(state, side);
-  if (majors.includes(side) || state.factions[side] || rule === ideologies[side]) return [];
+  if (state.factions[side] || rule === ideologies[side]) return [];
   // Whoever has only just made peace waits, or it would be back in the same war.
   if (sides.some((id) => isOnHold(state, side, id))) return [];
   const faction = Object.keys(blocs).find((id) => blocs[id] === rule);
   if (faction === undefined || joinProblem(state, world, side, faction) !== null) return [];
-  const leader = sides.find((id) => majors.includes(id) && state.factions[id] === faction && isThere(state, world, id));
-  if (leader === undefined || areEnemies(state, side, leader)) return [];
-  return (state.trust[pairOf(side, leader)] ?? 0) >= world.rules.politics.joinAt ? [{ type: 'join', faction }] : [];
+  const isTrusted = (id: string) => majors.includes(id) && state.factions[id] === faction && isThere(state, world, id) &&
+    (state.trust[pairOf(side, id)] ?? 0) >= world.rules.politics.joinAt;
+  return sides.some(isTrusted) ? [{ type: 'join', faction }] : [];
 }

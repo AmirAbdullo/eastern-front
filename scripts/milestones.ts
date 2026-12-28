@@ -62,7 +62,7 @@ export function course(id: string, seed: number, { rules, combat, weights, scena
   const base = worldOf(id);
   const world = {
     scenario: { ...base.scenario, ...scenario },
-    rules: { ...campaignRules, ...rules, combat: { ...campaignRules.combat, ...combat } },
+    rules: { ...campaignRules, ...rules, politics: { ...campaignRules.politics, ...rules?.politics }, combat: { ...campaignRules.combat, ...combat } },
   };
   const dates: (string | null)[] = milestones.map(() => null);
   let state = createCampaign(world, seed * 7919 + 1, free);

@@ -2,6 +2,7 @@ import type { FocusTree } from '../../src/core/campaign/types';
 import {
   atWar, boost, chose, equipment, factories, fallen, guarantee, industry, invite, military, not, political, resources, ruled, sway, units,
 } from './effects';
+import { atHome } from './home';
 
 /** Who stands up for small countries on the continent. */
 const free = ruled('democratic', 'neutral');
@@ -34,4 +35,5 @@ export const uk: FocusTree = {
   'eng.standards': industry([4, 2], 70, [boost('learning', 40)], { needs: ['eng.aircraft'] }),
   'eng.guns': military([6, 3], 70, [boost('attack', 15, 'artillery')], { needs: ['eng.homeGuard'] }),
   'eng.combined': military([5, 3], 70, [boost('landing', 25), boost('organization', 10)], { needs: ['eng.desert'], ai: '1942-08-01' }),
+  ...atHome('uk', 7),
 };

@@ -2,6 +2,7 @@ import type { FocusTree } from '../../src/core/campaign/types';
 import {
   atWar, boost, chose, equipment, factories, fallen, guarantee, industry, join, military, not, political, resources, ruled, sway, units,
 } from './effects';
+import { atHome } from './home';
 
 export const france: FocusTree = {
   'fra.reforms': political([1, 0], 70, [boost('organization', 5), boost('building', 10), sway('democratic', 4)]),
@@ -28,4 +29,5 @@ export const france: FocusTree = {
     needs: ['fra.colonies'], when: [atWar(), fallen('france')],
   }),
   'fra.liberation': political([2, 3], 70, [boost('attack', 10), boost('training', 20), sway('democratic', 2)], { needs: ['fra.fightOn'], when: [atWar()] }),
+  ...atHome('france', 7),
 };

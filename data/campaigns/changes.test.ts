@@ -201,6 +201,50 @@ describe('the computer', () => {
     expect(coups(declareWar(near, w, 'italy', 'greece', []))).toEqual([]);
     expect(areFriends(near, 'uk', 'greece')).toBe(false);
   });
+
+  const joins = (state: CampaignState, w: World, side: string) => planPolitics(state, w, side).filter(({ type }) => type === 'join');
+  const trusting = (state: CampaignState, a: string, b: string, trust = 25): CampaignState => ({ ...state, trust: { ...state.trust, [pairOf(a, b)]: trust } });
+
+  it('goes with whichever great power has won a country over, not only with the leader', () => {
+    const { w, s } = start('world1936');
+    const allied = { ...s, factions: { ...s.factions, uk: 'allies', france: 'allies', germany: 'axis', italy: 'axis' } };
+    for (const [by, side, rule, faction] of [['france', 'yugoslavia', 'democratic', 'allies'], ['uk', 'yugoslavia', 'democratic', 'allies'], ['italy', 'hungary', 'fascist', 'axis']] as const) {
+      const turned = changed(allied, side, rule);
+      expect(joins(trusting(turned, by, side), w, side), `${by} ${side}`).toEqual([{ type: 'join', faction }]);
+      expect(joins(trusting(turned, by, side, 10), w, side), `${by} ${side}`).toEqual([]);
+    }
+  });
+
+  it('has a great power with another government look for friends of its new kind, and win over its neighbors', () => {
+    const { w, s } = start('world1936');
+    // It has left the faction of its old kind.
+    const { germany: _, ...factions } = s.factions;
+    const allied: CampaignState = { ...s, factions: { ...factions, uk: 'allies', france: 'allies' } };
+    const turned = changed(allied, 'germany', 'democratic');
+    const [first] = planPolitics(turned, w, 'germany');
+    expect(first).toMatchObject({ type: 'influence' });
+    expect(ruleOf(turned, (first as { on: string }).on)).not.toBe('democratic');
+    // It does one thing at a time. With enough campaigns abroad it turns to its new friends.
+    let state = trusting(turned, 'france', 'germany');
+    const orders: Order[] = [];
+    for (let i = 0; i < 8; i++) {
+      const [order] = planPolitics(state, w, 'germany');
+      if (!order) break;
+      orders.push(order);
+      state = give(state, w, 'germany', order);
+    }
+    expect(orders).toContainEqual({ type: 'join', faction: 'allies' });
+    expect(state.factions.germany).toBe('allies');
+    // As it is, it does what the real one did.
+    expect(joins(trusting(allied, 'france', 'germany', 60), w, 'germany')).toEqual([]);
+  });
+
+  it('leaves those out of the war who were of its kind all along, as the neutrals were', () => {
+    const { w, s } = start('world1939');
+    const near = trusting(declareWar({ ...s, tick: 400, factions: { ...s.factions, uk: 'allies', france: 'allies' } }, w, 'germany', 'poland', []), 'netherlands', 'uk');
+    expect(joins(near, w, 'netherlands')).toEqual([]);
+    expect(joins({ ...near, paths: { germany: 'east' } }, w, 'netherlands')).toEqual([]);
+  });
 });
 
 describe('a focus', () => {

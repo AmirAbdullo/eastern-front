@@ -2,6 +2,7 @@ import type { FocusTree } from '../../src/core/campaign/types';
 import {
   annex, atWar, boost, chose, enterWars, equipment, factories, fallen, industry, join, military, not, political, resources, ruled, sway, units, war,
 } from './effects';
+import { atHome } from './home';
 
 /** Without the alliance, Italy looks on. */
 const bound = not(chose('steelPact', 'loose', 'germany'));
@@ -31,4 +32,5 @@ export const italy: FocusTree = {
   'ita.guns': military([6, 2], 70, [boost('attack', 15, 'artillery'), equipment({ artillery: 20 })], { needs: ['ita.planes'] }),
   'ita.standards': industry([4, 2], 70, [boost('learning', 40)], { needs: ['ita.oil'] }),
   'ita.desert': political([1, 3], 35, [units('infantry', 4, 'tripoli'), units('tank', 2, 'tripoli')], { needs: ['ita.enter'], when: [atWar()] }),
+  ...atHome('italy', 7),
 };

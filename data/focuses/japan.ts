@@ -2,6 +2,7 @@ import type { FocusTree } from '../../src/core/campaign/types';
 import {
   atWar, boost, chose, equipment, factories, fallen, industry, join, military, not, political, resources, ruled, sway, take, units, war,
 } from './effects';
+import { atHome } from './home';
 
 /** The wars and the pact were the plans of the officers. A government of another kind drops them. */
 const officers = ruled('fascist');
@@ -30,4 +31,5 @@ export const japan: FocusTree = {
   'jap.tanks': military([5, 2], 70, [boost('attack', 10, 'tank'), equipment({ tanks: 20 })], { needs: ['jap.infiltration'] }),
   'jap.garrison': political([0, 3], 35, [units('infantry', 8)], { needs: ['jap.south'], when: [atWar()] }),
   'jap.warEconomy': industry([3, 3], 70, [boost('production', 10), boost('wear', -10), sway('fascist', -2)], { needs: ['jap.arms'], when: [atWar()] }),
+  ...atHome('japan', 7),
 };

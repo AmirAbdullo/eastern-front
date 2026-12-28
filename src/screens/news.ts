@@ -207,7 +207,8 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
         const how = event.won === undefined ? 'begins' : event.won ? 'won' : 'lost';
         return [{
           ...line('regime', `civilWar.${how}`, null, { side: named(event.side), ideology: t(`ideology.${event.to}`) }),
-          quiet: !isClose(state, event.side, events),
+          // A new government has a new flag, wherever it is. How it comes to that is only news for those close to it.
+          quiet: !event.won && !isClose(state, event.side, events),
         }];
       }
       case 'regime':
@@ -217,7 +218,6 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
           ...line('regime', event.by === undefined ? `regime.${event.way}` : 'regime.abroad', null, {
             side: named(event.side), from: t(`ideology.${event.from}`), to: t(`ideology.${event.to}`), other: event.by === undefined ? '' : named(event.by),
           }),
-          quiet: !isOurs(event.by) && !isClose(state, event.side, events),
         }];
       case 'influence':
         return isOurs(event.on) || (isOurs(event.by) && event.stop)

@@ -2,6 +2,7 @@ import type { FocusTree } from '../../src/core/campaign/types';
 import {
   any, atPeace, atWar, boost, chose, enterWars, equipment, factories, from, industry, join, military, not, political, resources, ruled, send, sway, units,
 } from './effects';
+import { atHome } from './home';
 
 /** Help for the Allies, and the war on their side, take a government of their kind. */
 const elected = ruled('democratic');
@@ -35,4 +36,5 @@ export const usa: FocusTree = {
   'usa.guns': military([5, 2], 70, [boost('attack', 15, 'artillery')], { needs: ['usa.tanks'] }),
   'usa.motors': military([5, 3], 70, [boost('speed', 10), boost('wear', -15)], { needs: ['usa.guns'] }),
   'usa.armies': military([6, 3], 70, [units('infantry', 10), units('tank', 4)], { needs: ['usa.marines'], when: [atWar()] }),
+  ...atHome('usa', 7),
 };

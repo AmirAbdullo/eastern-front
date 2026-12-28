@@ -20,7 +20,7 @@ export function tune(id: string, games: number, { rules, combat, weights, scenar
   const base = worldOf(id);
   const world = {
     scenario: { ...base.scenario, ...scenario },
-    rules: { ...campaignRules, ...rules, combat: { ...campaignRules.combat, ...combat } },
+    rules: { ...campaignRules, ...rules, politics: { ...campaignRules.politics, ...rules?.politics }, combat: { ...campaignRules.combat, ...combat } },
   };
   const wins: Record<string, number> = {};
   const days: string[] = [];

@@ -27,12 +27,26 @@ export function ideaBar(support: Support): HTMLElement {
   return bar;
 }
 
+/**
+ * Whole shares that add up to 100: those with the largest rest are rounded up. Nobody is shown at a majority who has none.
+ * In the rare case that two are just short of one, 1 is missing.
+ */
+export function wholeShares(support: Support, majority: number): Support {
+  const shares = Object.fromEntries(ideologies.map((id) => [id, whole(support[id])])) as Record<Ideology, number>;
+  const rest = (id: Ideology) => support[id] - shares[id];
+  const missing = 100 - ideologies.reduce((sum, id) => sum + shares[id], 0);
+  const next = ideologies.filter((id) => rest(id) > 0 && shares[id] !== majority - 1).toSorted((a, b) => rest(b) - rest(a));
+  for (const id of next.slice(0, Math.max(missing, 0))) shares[id]++;
+  return shares;
+}
+
 /** The names with their shares, for below the bar. */
-export function ideaNames(support: Support): HTMLElement {
+export function ideaNames(support: Support, majority: number): HTMLElement {
+  const shares = wholeShares(support, majority);
   const names = element('ul', 'chips ideas-names');
   names.append(...ideologies.map((id) => {
     const item = element('li', '');
-    item.append(ideaMark(id), `${ideologyName(id)} ${whole(support[id])}%`);
+    item.append(ideaMark(id), `${ideologyName(id)} ${shares[id]}%`);
     return item;
   }));
   return names;

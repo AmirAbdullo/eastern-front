@@ -42,6 +42,8 @@ export function watch(id: string, seed: number, step = 30, days?: number): strin
         if (event.type === 'joined') news.push(`${event.side}+${event.faction}`);
         if (event.type === 'capitulated') news.push(`${event.side.toUpperCase()}-GIVES-UP`);
         if (event.type === 'annexed') news.push(`${event.side}=${event.other}`);
+        if (event.type === 'regime') news.push(`${event.side}:${event.from}>${event.to}(${event.way})`);
+        if (event.type === 'civilWar') news.push(`${event.side}-CIVIL-WAR${event.won === undefined ? '' : event.won ? '-rebels' : '-government'}`);
       }
       if (now.tick % (step * ticksPerDay(world)) === 0) line(now);
     },

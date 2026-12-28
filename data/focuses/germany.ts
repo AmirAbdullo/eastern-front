@@ -1,6 +1,6 @@
 import type { FocusCondition, FocusDef, FocusTree } from '../../src/core/campaign/types';
 import {
-  annex, any, as, atPeace, atWar, boost, chose, drift, equipment, factories, fallen, friends, from, give, guarantee, holds, industry, inLane, invite, join, military, not, peace,
+  annex, any, as, atPeace, atWar, boost, chose, drift, equipment, factories, fallen, friends, from, give, guarantee, holds, industry, inLane, invite, join, leans, military, not, peace,
   political, propose, resources, ruled, ruledIn, ships, sway, take, trust, trusts, units, war,
 } from './effects';
 
@@ -121,7 +121,8 @@ const change = inLane('ger.change', {
   // In November 1937 the heads of the army heard of the plans for a war, and two of them spoke against it. In a campaign that is only
   // about the war this changes nothing, and has to count as pointless there. So it has no price but the time.
   'ger.caution': political([11, 0], 49, [sway('neutral', 5), sway('democratic', 2), trust('uk', 5)], {
-    when: [fascist, atPeace('uk'), from('1937-11-05')], ai: 'never',
+    // In the middle of a war, only when many already think so.
+    when: [fascist, any(atPeace('uk'), leans('neutral', 20)), from('1937-11-05')], ai: 'never',
   }),
   'ger.constitution': political([10, 1], 70, [drift('democratic', 0.3), sway('democratic', 4), trust('uk', 15), trust('france', 15), trust('usa', 10)], {
     needs: ['ger.caution'], when: [ruled('democratic')],

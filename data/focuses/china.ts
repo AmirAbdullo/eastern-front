@@ -1,5 +1,6 @@
 import type { FocusTree } from '../../src/core/campaign/types';
 import { atWar, boost, equipment, factories, industry, military, political, resources, sway, units } from './effects';
+import { atHome } from './home';
 
 /** China starts with armies under many commands. Most of its focuses are about making one out of them. */
 export const china: FocusTree = {
@@ -18,4 +19,5 @@ export const china: FocusTree = {
   'chi.guns': military([5, 1], 70, [equipment({ guns: 40, artillery: 15 })], { needs: ['chi.academy'] }),
   'chi.volunteers': military([5, 2], 70, [equipment({ planes: 15 }), units('air', 2, 'kunming')], { needs: ['chi.guns'], when: [atWar()] }),
   'chi.newArmy': military([4, 2], 70, [boost('attack', 15), units('infantry', 6, 'chungking')], { needs: ['chi.guerrillas'] }),
+  ...atHome('china', 6),
 };

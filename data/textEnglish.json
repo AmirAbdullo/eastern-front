@@ -45,7 +45,7 @@
   "about.notices.desktop": "The campaign map is drawn with PixiJS, and the app runs on Electron. All licenses are in THIRD_PARTY_NOTICES.txt and LICENSES.chromium.html, next to the program.",
   "about.allLicenses": "All licenses",
   "about.map": "The map is made from open data: Natural Earth (coasts, rivers, cities; public domain), ETOPO1 by NOAA (heights), MODIS land cover by NASA, and OpenHistoricalMap contributors (borders, CC0). Some border lines are changed from data under CC BY 4.0 by CNIG in Spain, GURS in Slovenia, Kartverket in Norway and other contributors to OpenHistoricalMap.",
-  "about.flags": "All flags are drawn for this game, after written descriptions. Where a flag of the time carried a Nazi or other hate symbol, the game shows another flag that the country really used.",
+  "about.flags": "All flags are drawn for this game, most of them after public-domain drawings on Wikimedia Commons. Many thanks to the people who made those. For a government that a country never had, the real flag carries a plain sign: a wreath, a crown or a golden edge, a star, or a black band. Where a flag of the time carried a Nazi or other hate symbol, the game shows another flag that the country really used.",
   "about.mapSources": "All map sources and licenses",
   "about.version": "Version {version}",
   "title.continue": "{campaign} · {side} · {date}",
@@ -3086,7 +3086,7 @@
   "tray.crisis.text": "A {ideology} one takes over in {days}.",
   "tray.crisis.answer": "Look",
   "tray.adviser": "A seat in the government is empty",
-  "tray.adviser.text": "Support is down to {percent}%. An adviser could help.",
+  "tray.adviser.text": "Support is at {percent}%. An adviser could help.",
   "tray.adviser.answer": "Look",
   "focusStatus.barred": "Not under this government",
   "focusAbout.barred": "The present government does not want it. It opens again under another one. What comes after it no longer needs it.",
@@ -3121,5 +3121,8 @@
   "campaignReport.campaignsOver.one": "With the old government, your campaign in {others} is over.",
   "campaignReport.campaignsOver.other": "With the old government, your campaigns in {others} are over.",
   "campaignReport.campaignOver.gone": "Your campaign in {other} is over: it is no country of its own any more.",
-  "country.ideas.fights": "A majority wants a {ideology} government. The old one will hold on by force, and there will be civil war."
+  "country.ideas.fights": "A majority wants a {ideology} government. The old one will hold on by force, and there will be civil war.",
+  "focusLane.home": "The government at home",
+  "focus.any.opposition": "Freedom for the opposition",
+  "focus.any.officers": "Officers in the cabinet"
 }

@@ -115,6 +115,29 @@ function imageOf(flag: string): HTMLImageElement {
   return image;
 }
 
+/** Below this height the arms of the Iron Cross and its white edge are thinner than the pixels, and would blur into gray. */
+const CROSS_FROM = 14;
+
+/** The German flag for the smallest counters, on whole pixels: the stripes, and a cross that still is one. Even smaller, only the stripes. */
+function drawSmallCross(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  const row = Math.round(h / 3);
+  const box = (color: string, x: number, y: number, wide: number, high: number) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x + 1, y + 1, wide, high);
+  };
+  box('#fff', 0, 0, w, h);
+  box('#000', 0, 0, w, row);
+  box('#d00', 0, h - row, w, row);
+  if (h < 7) return;
+  const bar = h % 2 === 0 ? 2 : h < 13 ? 1 : 3;
+  const arm = Math.max(Math.round((0.65 * h - bar) / 2), 2);
+  const [x, y] = [Math.round(0.432 * w - bar / 2), (h - bar) / 2];
+  for (const [color, edge] of [['#fff', 1], ['#000', 0]] as const) {
+    box(color, x - arm - edge, y - edge, bar + 2 * (arm + edge), bar + 2 * edge);
+    box(color, x - edge, y - arm - edge, bar + 2 * edge, bar + 2 * (arm + edge));
+  }
+}
+
 /**
  * Draws the flag of a country into a box on a map, as wide as its shape and the box allow. It lands on whole pixels
  * of the screen, or its stripes would blur. Draws nothing until the flag has arrived.
@@ -139,7 +162,8 @@ export function drawFlag(ctx: CanvasRenderingContext2D, id: string, x: number, y
     // In main memory, or it would be empty after a crash of the graphics driver.
     const own = picture.getContext('2d', { willReadFrequently: true })!;
     const middle = Math.min((LONGEST * high) / wide, 1);
-    own.drawImage(image, 1 - (w * (1 / middle - 1)) / 2, 1, w / middle, h);
+    if (flag === 'germany' && h < CROSS_FROM) drawSmallCross(own, w, h);
+    else own.drawImage(image, 1 - (w * (1 / middle - 1)) / 2, 1, w / middle, h);
     // An edge around it, not over it, because at this size every row of the flag counts
     own.clearRect(0, 0, 1, h + 2);
     own.clearRect(w + 1, 0, 1, h + 2);
