@@ -97,12 +97,16 @@ export interface Influence {
   readonly since: number;
 }
 
-/** An uprising of history: on that day a country falls out with itself, if it is still governed otherwise. */
+/** A coup of history on its day, or an uprising that leads to a civil war until another one. */
 export interface Upheaval {
   readonly side: string;
   readonly on: string;
   readonly to: Ideology;
-  readonly until: string;
+  readonly until?: string;
+  /** Points of support that the new camp gains on that day. */
+  readonly mood: number;
+  /** It only comes while the government has less support than that. */
+  readonly below: number;
 }
 
 export interface CampaignScenario {
@@ -136,8 +140,8 @@ export interface CampaignScenario {
   readonly support?: Readonly<Record<string, Support>>;
   readonly roots?: Readonly<Record<string, Support>>;
   readonly upheavals?: readonly Upheaval[];
-  /** Countries that a government wants to win over, the most wanted first. The computer goes by it. */
-  readonly interests?: Readonly<Record<string, readonly string[]>>;
+  /** Countries that a government wants to win over, and since when, the most wanted first. The computer goes by it. */
+  readonly interests?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** What the members of each faction have in common. */
   readonly blocs?: Readonly<Record<string, Ideology>>;
   /** With this, countries give up when they have lost too much. */

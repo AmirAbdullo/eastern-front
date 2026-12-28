@@ -1,5 +1,6 @@
 import type { FocusCondition, FocusTree } from '../../src/core/campaign/types';
 import { decisions } from '../decisions';
+import { politics } from '../ideology';
 import { china } from './china';
 import { france } from './france';
 import { germany } from './germany';
@@ -39,6 +40,11 @@ function wasSo(condition: FocusCondition, name: string, today: string, atWarSinc
       return Object.keys(decisions[condition.side ?? name]?.[condition.decision]?.options ?? {})[0] === condition.option;
     case 'date':
       return condition.from <= today;
+    case 'rule':
+      return (politics.history[condition.side ?? name] ?? 'neutral') === condition.ideology;
+    case 'support':
+      // What only another mood would have made possible did not happen.
+      return false;
     case 'atWar':
       // Nothing is known here about the wars of others.
       return condition.who ? undefined : atWarSince <= today;

@@ -247,11 +247,14 @@ describe('a majority', () => {
   });
 
   it('breaks out on its day where history says so', () => {
-    const { w, s } = begin({ scenario: { upheavals: [{ side: 'green', on: '1941-01-03', to: 'fascist', until: '1941-02-02' }] } });
+    const { w, s } = begin({ scenario: { upheavals: [{ side: 'green', on: '1941-01-03', to: 'fascist', until: '1941-02-02', mood: 10, below: 60 }] } });
     const { state, events } = pass(w, s, 3);
     expect(events).toContainEqual({ type: 'civilWar', side: 'green', to: 'fascist' });
     expect(types(pass(w, state, 29).events)).not.toContain('regime');
     expect(types(pass(w, state, 31).events)).toContain('civilWar');
+    expect(state.politics.green!.support.fascist).toBeCloseTo(30);
+    // Enough people behind the government, and nothing happens.
+    expect(types(pass(w, having(s, 'green', { support: lean(10, 10, 10, 70) }), 3).events)).toEqual([]);
   });
 });
 

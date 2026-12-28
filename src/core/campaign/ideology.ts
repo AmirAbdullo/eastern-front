@@ -146,7 +146,8 @@ export function leverageOf(state: CampaignState, world: World, by: string, on: s
 /** Everything that moves the support in a country now, in points a month. */
 export function causesOf(state: CampaignState, world: World, side: string): Cause[] {
   const own = state.politics[side];
-  if (!own) return [];
+  // In a civil war everybody has taken a side. What counts then is in `campsOf`.
+  if (!own || own.war) return [];
   const { rule, support, roots } = own;
   const { politics } = world.rules;
   const causes: Cause[] = [];
@@ -572,9 +573,12 @@ export function politicsADay(state: CampaignState, world: World, events: Campaig
   for (const side of awake) politics[side] = { ...politics[side]!, support: moved(politics[side]!, causesOf(state, world, side), 1 / DAYS) };
   state = { ...state, politics };
 
-  for (const { side, on, to, until } of scenario.upheavals ?? []) {
-    if (on !== today || !awake.includes(side) || ruleOf(state, side) === to || state.politics[side]!.war) continue;
-    state = riseUp(state, world, side, to, until, events);
+  for (const { side, on, to, until, mood, below } of scenario.upheavals ?? []) {
+    if (on !== today || !awake.includes(side)) continue;
+    const { rule, support, war } = state.politics[side]!;
+    if (rule === to || war || support[rule] >= below) continue;
+    state = withPolitics(state, side, { support: swayed(support, to, mood) });
+    state = until === undefined ? changeRule(state, world, side, to, 'coup', events) : riseUp(state, world, side, to, until, events);
   }
   for (const side of awake) state = dealWithCrisis(state, world, side, events);
   return today.endsWith('-01') ? growTogether(state, world) : state;

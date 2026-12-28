@@ -4,7 +4,7 @@ import {
 import { joinProblem } from '../core/campaign/politics';
 import { sumOf } from '../core/campaign/prisoners';
 import type { CampaignState, Order, World } from '../core/campaign/types';
-import { areEnemies, areFriends, isAtWar, isOnHold, isThere, pairOf, ruleOf } from '../core/campaign/world';
+import { areEnemies, areFriends, dayOf, isAtWar, isOnHold, isThere, pairOf, ruleOf } from '../core/campaign/world';
 
 /*
  * What the computer does with ideas: it looks after its own people, wins over the countries its government is interested in, and
@@ -15,6 +15,8 @@ import { areEnemies, areFriends, isAtWar, isOnHold, isThere, pairOf, ruleOf } fr
 const SHAKY = 60;
 /** Leverage below which a campaign abroad is not worth its price. */
 const WORTH = 0.12;
+/** Support for its ideas with which it dares to back a coup. */
+const SURE = 45;
 /** Deliveries of arms that have to be in store before one goes abroad. */
 const SPARE = 2;
 
@@ -58,8 +60,11 @@ function takeSides(state: CampaignState, world: World, side: string): Order[] {
 function reachOut(state: CampaignState, world: World, side: string): Order[] {
   const { interests = {}, ideologies } = world.scenario;
   // A government of another kind than the one of the start has other interests.
-  const wanted = ruleOf(state, side) === ideologies![side] ? interests[side] ?? [] : [];
+  const isFree = Object.keys(state.paths).length > 0;
+  const wanted = ruleOf(state, side) !== ideologies![side] ? [] : Object.entries(interests[side] ?? {})
+    .flatMap(([on, from]) => (isFree || from <= dayOf(world, state.tick) ? [on] : []));
   for (const on of wanted) {
+    if (state.politics[on]!.support[ruleOf(state, side)] < SURE) continue;
     if (canSpare(state, side, priceOf(world, on)) && overthrowProblem(state, world, side, on) === null) return [{ type: 'overthrow', on }];
   }
   const idle = campaignsBy(state, side).find(({ on }) => !wanted.includes(on) || leverageOf(state, world, side, on) < WORTH / 2);

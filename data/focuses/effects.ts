@@ -1,4 +1,4 @@
-import type { Amounts, Deal, FocusCondition, FocusDef, FocusEffect, FocusTree, PeaceTerms, Request, Stat } from '../../src/core/campaign/types';
+import type { Amounts, Deal, FocusCondition, FocusDef, FocusEffect, FocusTree, Ideology, PeaceTerms, Request, Stat, WayOfChange } from '../../src/core/campaign/types';
 
 /* Short words for what focuses do, so that a tree reads like a table. */
 
@@ -28,6 +28,10 @@ export const aim = (...cities: string[]): FocusEffect => ({ type: 'aim', cities 
 export const propose = (to: string, deal: Deal): FocusEffect => ({ type: 'propose', to, deal });
 export const peace = (terms: PeaceTerms): Deal => ({ type: 'peace', terms });
 export const request = (what: Request): Deal => ({ type: 'request', what });
+/** Support for some ideas: at once, or a little more every month for good. */
+export const sway = (ideology: Ideology, by: number): FocusEffect => ({ type: 'sway', ideology, by });
+export const drift = (ideology: Ideology, by: number): FocusEffect => ({ type: 'drift', ideology, by });
+export const regime = (ideology: Ideology, way: WayOfChange): FocusEffect => ({ type: 'regime', ideology, way });
 export const alert: FocusEffect = { type: 'alert' };
 /** Something that another country does. */
 export const as = (side: string, effect: FocusEffect): FocusEffect => ({ type: 'as', side, effect });
@@ -36,6 +40,12 @@ export const atWar = (on?: string, who?: string): FocusCondition => ({ type: 'at
 export const chose = (decision: string, option: string, side?: string): FocusCondition => ({ type: 'chose', decision, option, ...(side && { side }) });
 export const trusts = (side: string, atLeast: number): FocusCondition => ({ type: 'trust', side, atLeast });
 export const friends = (side: string): FocusCondition => ({ type: 'friends', side });
+/** For a country with one of these governments. Without `side`, that is one's own. */
+export const ruled = (...by: Ideology[]): FocusCondition => {
+  const [one, ...more] = by.map((ideology): FocusCondition => ({ type: 'rule', ideology }));
+  return more.length === 0 ? one! : { type: 'any', of: [one!, ...more] };
+};
+export const leans = (ideology: Ideology, atLeast: number, side?: string): FocusCondition => ({ type: 'support', ideology, atLeast, ...(side && { side }) });
 export const holds = (region: string): FocusCondition => ({ type: 'holds', region });
 export const not = (of: FocusCondition): FocusCondition => ({ type: 'not', of });
 export const any = (...of: FocusCondition[]): FocusCondition => ({ type: 'any', of });

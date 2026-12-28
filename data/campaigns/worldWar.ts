@@ -2,6 +2,7 @@ import type { CampaignScenario, Ideology } from '../../src/core/campaign/types';
 import { focuses, history } from '../focuses';
 import { barbarossa } from './barbarossa';
 import { grandCampaign } from './grandCampaign';
+import { changedBy1939, interests, rootsLater, support1936, support1939, support1941, upheavals } from './support';
 import { theWorld, type WorldSetup } from './world';
 
 /*
@@ -11,20 +12,20 @@ import { theWorld, type WorldSetup } from './world';
 
 const majors = ['germany', 'uk', 'usa', 'ussr', 'france', 'italy', 'japan'];
 
-/** Everybody else: how they are governed, the capital, and the most units they have the men for. */
+/** Everybody else: how they were governed in 1936, the capital, and the most units they have the men for. */
 const minors: Readonly<Record<string, readonly [Ideology, capital: string, men: number]>> = {
   // China's government went far inland when its capital fell, so here it is there from the start.
   china: ['neutral', 'chungking', 190],
   poland: ['neutral', 'warsaw', 44], czechoslovakia: ['democratic', 'prague', 24], austria: ['neutral', 'vienna', 8],
-  hungary: ['fascist', 'budapest', 24], romania: ['neutral', 'bucharest', 36], bulgaria: ['neutral', 'sofia', 18],
-  yugoslavia: ['neutral', 'belgrade', 22], greece: ['neutral', 'athens', 18], albania: ['neutral', 'tirana', 2],
+  hungary: ['neutral', 'budapest', 24], romania: ['democratic', 'bucharest', 36], bulgaria: ['neutral', 'sofia', 18],
+  yugoslavia: ['neutral', 'belgrade', 22], greece: ['democratic', 'athens', 18], albania: ['neutral', 'tirana', 2],
   finland: ['democratic', 'helsinki', 18], sweden: ['democratic', 'stockholm', 14], norway: ['democratic', 'oslo', 6],
   denmark: ['democratic', 'denmark', 4], netherlands: ['democratic', 'amsterdam', 14], belgium: ['democratic', 'brussels', 14],
   estonia: ['neutral', 'tallinn', 2], latvia: ['neutral', 'riga', 4], lithuania: ['neutral', 'kaunas', 4],
-  luxembourg: ['democratic', 'luxembourg', 2], slovakia: ['fascist', 'bratislava', 6], switzerland: ['democratic', 'bern', 8], spain: ['neutral', 'madrid', 24],
+  luxembourg: ['democratic', 'luxembourg', 2], slovakia: ['fascist', 'bratislava', 6], switzerland: ['democratic', 'bern', 8], spain: ['democratic', 'madrid', 24],
   portugal: ['neutral', 'lisbon', 8], turkey: ['neutral', 'ankara', 28], persia: ['neutral', 'tehran', 8],
   ethiopia: ['neutral', 'addisababa', 14], siam: ['neutral', 'bangkok', 10], mongolia: ['communist', 'ulanbator', 8],
-  brazil: ['neutral', 'rio', 12], mexico: ['neutral', 'mexicocity', 8],
+  brazil: ['democratic', 'rio', 12], mexico: ['democratic', 'mexicocity', 8],
 };
 
 const sides = [...majors, ...Object.keys(minors)];
@@ -49,6 +50,7 @@ const common = {
     germany: 'fascist', italy: 'fascist', japan: 'fascist', uk: 'democratic', usa: 'democratic', france: 'democratic', ussr: 'communist',
     ...Object.fromEntries(Object.entries(minors).map(([id, [ideology]]) => [id, ideology])),
   },
+  interests,
   capitals: {
     germany: 'berlin', uk: 'london', usa: 'washington', ussr: 'moscow', france: 'paris', italy: 'rome', japan: 'tokyo',
     ...Object.fromEntries(Object.entries(minors).map(([id, [, capital]]) => [id, capital])),
@@ -143,6 +145,8 @@ export const world1936: CampaignScenario = {
   ...common,
   id: 'world1936',
   startDate: '1936-01-01',
+  support: support1936,
+  upheavals,
   // With five years to build, the Soviet Union gets a third more factories than when the game begins in 1939. The Red Army
   // learns to use them more slowly here, so that the war in the east stays open until 1943.
   skill: {
@@ -195,6 +199,9 @@ export const world1939: CampaignScenario = {
   ...common,
   id: 'world1939',
   startDate: '1939-09-01',
+  ideologies: { ...common.ideologies, ...changedBy1939 },
+  support: support1939,
+  roots: rootsLater(support1939),
   deadline: { date: '1948-01-01' },
   factions: { germany: 'axis', italy: 'axis', uk: 'allies', france: 'allies', poland: 'allies', ussr: 'comintern', mongolia: 'comintern' },
   wars: [['germany', 'poland'], ['germany', 'uk'], ['germany', 'france'], ['japan', 'china']],
@@ -233,6 +240,9 @@ export const world1941: CampaignScenario = {
   ...common,
   id: 'world1941',
   startDate: '1941-06-22',
+  ideologies: { ...common.ideologies, ...changedBy1939 },
+  support: support1941,
+  roots: rootsLater(support1941),
   deadline: { date: '1948-01-01' },
   factions: {
     germany: 'axis', italy: 'axis', slovakia: 'axis', hungary: 'axis', romania: 'axis', bulgaria: 'axis', finland: 'axis', japan: 'axis',
