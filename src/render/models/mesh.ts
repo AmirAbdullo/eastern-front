@@ -2,6 +2,8 @@
  * Building blocks for the low-poly models. A model looks along +x, its right-hand side is +y, and +z is up.
  * One unit is a meter. Every block is a list of flat faces with a normal that points outward.
  */
+import type { Mark } from './signs';
+
 export type Vec = readonly [x: number, y: number, z: number];
 export type Flat = readonly [number, number];
 /** Red, green and blue from 0 to 255. */
@@ -19,6 +21,8 @@ export interface Face {
   readonly points: readonly Vec[];
   readonly normal: Vec;
   readonly paint: Paint;
+  /** A sign over the paint. */
+  readonly mark?: Mark;
 }
 
 export type Mesh = readonly Face[];
@@ -149,8 +153,8 @@ export function place(mesh: Mesh, { to = [0, 0, 0], turn = 0, pitch = 0, roll = 
     const [x2, z2] = [x * Math.cos(p) - z1 * Math.sin(p), z1 * Math.cos(p) + x * Math.sin(p)];
     return [x2 * Math.cos(t) - y1 * Math.sin(t), x2 * Math.sin(t) + y1 * Math.cos(t), z2];
   };
-  return mesh.map(({ points, normal, paint }) => ({
-    paint,
+  return mesh.map(({ points, normal, ...rest }) => ({
+    ...rest,
     normal: spin(normal),
     points: points.map((point) => {
       const [x, y, z] = spin(point);

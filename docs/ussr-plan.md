@@ -2,7 +2,7 @@
 
 The Soviet Union gets what Germany got in December 2026, out of the same systems. Where those lacked something, the rule reads data, so that the next country needs only a file.
 
-**Tone.** As in [germany-plan.md](germany-plan.md): factual and sober, no insignia, no praise. The terror of the regime, its orders against its own soldiers and its occupations are named in the notes on what really happened. None of that is a way to win.
+**Tone.** As in [germany-plan.md](germany-plan.md): factual and sober, no party symbols, no praise. The terror of the regime, its orders against its own soldiers and its occupations are named in the notes on what really happened. None of that is a way to win.
 
 ## 1. Decisions
 

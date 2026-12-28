@@ -1,4 +1,6 @@
-import { dot, unit, type Face, type Mesh, type Rgb, type Vec } from './mesh';
+import type { SignLayer } from '../../../data/look';
+import { dot, unit, type Face, type Flat, type Mesh, type Rgb, type Vec } from './mesh';
+import { colorOf, layersFor } from './signs';
 
 /*
  * Turns a model into a picture: a small renderer without WebGL, so it works in every browser and in tests.
@@ -120,7 +122,7 @@ export function bake(model: Mesh, { heading, scale, fine = 3, shadow = true, ink
   const angle = turnFor(heading);
   const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
   const turn = ([x, y, z]: Vec): Vec => [x * cos - y * sin, x * sin + y * cos, z];
-  const faces: Face[] = model.map(({ points, normal, paint }) => ({ paint, normal: turn(normal), points: points.map(turn) }));
+  const faces: Face[] = model.map((face) => ({ ...face, normal: turn(face.normal), points: face.points.map(turn) }));
 
   // The view from the sun
   const near = faces.flatMap(({ points }) => points.map((p): Flat3 => [dot(p, SUN_SIDE), dot(p, SUN_DOWN), dot(p, SUN)]));
@@ -150,10 +152,9 @@ export function bake(model: Mesh, { heading, scale, fine = 3, shadow = true, ink
   const height = Math.ceil(frame.height * scale) + 2 * rim;
   const zoom = scale * fine;
   const [left, top] = [frame.x - rim / scale, frame.y - rim / scale];
-  const front = raster(
-    faces.map(({ points }) => points.map(([x, y, z]) => [(x - left) * zoom, (y * SIN - z * COS - top) * zoom, y * COS + z * SIN])),
-    width * fine, height * fine,
-  );
+  const flat = faces.map(({ points }) => points.map(([x, y, z]): Vec => [(x - left) * zoom, (y * SIN - z * COS - top) * zoom, y * COS + z * SIN]));
+  const front = raster(flat, width * fine, height * fine);
+  const signs = signsOn(faces, flat, fine);
 
   const light = faces.map(({ normal }) => ({
     // Some light from the sky and from the ground, so that no side is black
@@ -179,7 +180,8 @@ export function bake(model: Mesh, { heading, scale, fine = 3, shadow = true, ink
         bright *= 0.86 + 0.14 * Math.min(Math.max(z, 0) / 0.9, 1);
         bright *= line(front, at, col, row, normal, faces);
       }
-      const own = patches && blobs(x * cos + y * sin, y * cos - x * sin, z) > 0.35 ? patches : base;
+      const paint = patches && blobs(x * cos + y * sin, y * cos - x * sin, z) > 0.35 ? patches : base;
+      const own = signs[n - 1]?.(col, row, paint) ?? paint;
       color[at * 3] = own[0] * bright;
       color[at * 3 + 1] = own[1] * bright;
       color[at * 3 + 2] = own[2] * bright;
@@ -221,6 +223,54 @@ export function bake(model: Mesh, { heading, scale, fine = 3, shadow = true, ink
     }
   }
   return { width, height, data, x: -left * scale, y: -top * scale };
+}
+
+type SignPoint = (col: number, row: number, paint: Rgb) => Rgb;
+
+/** For each face with a sign what color a point of the picture has there, over the paint. `corners` is where the faces are in the picture. */
+function signsOn(faces: readonly Face[], corners: readonly (readonly Vec[])[], fine: number): (SignPoint | null)[] {
+  // The faces are flat and nothing gets smaller with distance, so three corners say where all points are.
+  const spots = faces.map(({ mark }, n) => {
+    if (!mark) return null;
+    const [a, b, c] = corners[n] as [Vec, Vec, Vec];
+    const [p, q, r] = mark.at as [Flat, Flat, Flat];
+    const [bx, by, cx, cy] = [b[0] - a[0], b[1] - a[1], c[0] - a[0], c[1] - a[1]];
+    const area = bx * cy - cx * by;
+    if (Math.abs(area) < 1e-6) return null;
+    const along = (axis: 0 | 1): Flat => {
+      const [second, third] = [q[axis] - p[axis], r[axis] - p[axis]];
+      return [(second * cy - third * by) / area, (third * bx - second * cx) / area];
+    };
+    return { sign: mark.sign, middle: mark.middle, area: Math.abs(area), a, p, right: along(0), up: along(1) };
+  });
+  // The face in its middle decides for the whole sign how much of it can be seen, or its parts would not fit together.
+  const seen = new Map<object, { readonly area: number; readonly layers: readonly SignLayer[] }>();
+  for (const spot of spots) {
+    if (!spot?.middle || spot.area <= (seen.get(spot.sign)?.area ?? 0)) continue;
+    const { right: [a, b], up: [c, d] } = spot;
+    // How far the sign changes for a step in the picture, in the direction where it is squeezed the most and in the one where it is the least
+    const [sum, turn] = [(a * a + b * b + c * c + d * d) / 2, a * d - b * c];
+    const steep = Math.sqrt(sum + Math.sqrt(Math.max(sum * sum - turn * turn, 0)));
+    seen.set(spot.sign, { area: spot.area, layers: layersFor(spot.sign.layers, 2 / steep / fine, (2 * steep) / Math.abs(turn) / fine) });
+  }
+  return spots.map((spot) => {
+    if (!spot) return null;
+    const { sign, a, p, right, up } = spot;
+    const layers = seen.get(sign)?.layers;
+    if (!layers?.length) return null;
+    // Signs have finer lines than anything else, so each point is mixed from nine.
+    return (col, row, paint) => {
+      let [red, green, blue] = [0, 0, 0];
+      for (let i = 0; i < 9; i++) {
+        const [x, y] = [col + ((i % 3) + 0.5) / 3 - a[0], row + (Math.floor(i / 3) + 0.5) / 3 - a[1]];
+        const color = colorOf(layers, p[0] + x * right[0] + y * right[1], p[1] + x * up[0] + y * up[1]) ?? paint;
+        red += color[0];
+        green += color[1];
+        blue += color[2];
+      }
+      return [red / 9, green / 9, blue / 9];
+    };
+  });
 }
 
 type Flat3 = readonly [number, number, number];

@@ -1,4 +1,5 @@
 import { kitOf, type ModelType } from '../../../data/equipment';
+import { roundels, tankSigns } from '../../../data/look';
 import { rgb, both, box, slab, tube, type Mesh, type Paint } from './mesh';
 import { plain, STEEL, tint, type Model } from './model';
 import { planeMesh, planeModel } from './planes';
@@ -15,9 +16,9 @@ function clothesOf(nation: string): Clothes {
 
 const makers: Record<ModelType, (nation: string) => Model> = {
   infantry: (nation) => squadModel(clothesOf(nation)),
-  tank: (nation) => tankModel(kitOf(nation).tank, spotted(kitOf(nation).armor, kitOf(nation).patches)),
+  tank: (nation) => tankModel(kitOf(nation).tank, spotted(kitOf(nation).armor, kitOf(nation).patches), tankSigns[nation]),
   artillery: (nation) => gunModel(kitOf(nation).gun, spotted(kitOf(nation).armor, kitOf(nation).patches), clothesOf(nation)),
-  air: (nation) => planeModel(kitOf(nation).plane, spotted(kitOf(nation).wings, kitOf(nation).wingPatches)),
+  air: (nation) => planeModel(kitOf(nation).plane, spotted(kitOf(nation).wings, kitOf(nation).wingPatches), roundels[nation]),
   ship: (nation) => shipModel(kitOf(nation).ship, plain(kitOf(nation).hull)),
 };
 
@@ -56,7 +57,7 @@ export function productMesh(line: string, nation: string): Mesh {
     case 'guns': return armsMesh(kit.helmet, clothesOf(nation).helmetPaint);
     case 'artillery': return gunMesh(kit.gun, spotted(kit.armor, kit.patches)).mesh;
     case 'tanks': return modelOf('tank', nation).poses[0]!;
-    case 'planes': return planeMesh(kit.plane, spotted(kit.wings, kit.wingPatches));
+    case 'planes': return planeMesh(kit.plane, spotted(kit.wings, kit.wingPatches), roundels[nation]);
     default: return factory();
   }
 }

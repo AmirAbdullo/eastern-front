@@ -25,7 +25,7 @@ export const GLASS = plain('#a9c4cf');
 const CHAR: Rgb = [48, 44, 40];
 const RUST: Rgb = [84, 62, 48];
 
-/** The same thing after a fire. */
+/** The same thing after a fire, which leaves nothing of its signs. */
 export function burn(mesh: Mesh): Mesh {
   const cache = new Map<Paint, Paint>();
   const burnt = (paint: Paint): Paint => {
@@ -36,7 +36,7 @@ export function burn(mesh: Mesh): Mesh {
     cache.set(paint, result);
     return result;
   };
-  return mesh.map((face) => ({ ...face, paint: burnt(face.paint) }));
+  return mesh.map(({ points, normal, paint }) => ({ points, normal, paint: burnt(paint) }));
 }
 
 /** Where a point of a part goes when the part is placed. */

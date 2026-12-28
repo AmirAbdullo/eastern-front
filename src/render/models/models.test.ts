@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { kitOf, modelTypes } from '../../../data/equipment';
-import { flags } from '../../../data/flags';
-import { lineLook } from '../../../data/look';
+import { countries } from '../../../data/flags';
+import { lineLook, roundels, tankSigns } from '../../../data/look';
 import { ruleset } from '../../../data/ruleset';
 import { bake, type Picture } from './bake';
 import { modelOf, productMesh } from './index';
 import { bakeJob } from './job';
 import { box, dot, place, type Mesh } from './mesh';
+import { colorOf, layersFor, sign } from './signs';
 
 const majors = ['germany', 'ussr', 'uk', 'usa', 'france', 'italy', 'japan'];
 const solid = ({ data, width, x, y }: Picture): Set<string> => {
@@ -24,7 +25,7 @@ const flat = (mesh: Mesh, heading = 0) => solid(bake(mesh, { heading, scale: 8, 
 describe('models', () => {
   it('has one for every unit type in the rules, for every country', () => {
     for (const type of Object.keys(ruleset.unitTypes)) expect(modelTypes).toContain(type);
-    for (const nation of Object.keys(flags)) {
+    for (const nation of countries) {
       for (const type of modelTypes) {
         const { poses, wreck, muzzles } = modelOf(type, nation);
         expect(poses.length, `${nation} ${type}`).toBeGreaterThan(0);
@@ -54,6 +55,65 @@ describe('models', () => {
     for (const line of Object.keys(lineLook)) {
       for (const nation of majors) expect(productMesh(line, nation).length).toBeGreaterThan(20);
     }
+  });
+});
+
+describe('signs', () => {
+  /** The middles of the signs on a model, as numbers of different signs. */
+  const signsOf = (mesh: Mesh) => new Set(mesh.flatMap(({ mark }) => (mark?.middle ? [mark.sign] : [])));
+
+  it('are on both wings and both sides of a plane, and on both sides of a tank', () => {
+    for (const nation of countries) {
+      const { leftWingOnly } = roundels[nation] ?? {};
+      expect(signsOf(modelOf('air', nation).poses[0]!).size, nation).toBe(roundels[nation] ? (leftWingOnly ? 3 : 4) : 0);
+      expect(signsOf(productMesh('planes', nation)).size, nation).toBe(roundels[nation] ? (leftWingOnly ? 3 : 4) : 0);
+      expect(signsOf(modelOf('tank', nation).poses[0]!).size, nation).toBe(tankSigns[nation] ? 2 : 0);
+      for (const type of modelTypes) expect(signsOf(modelOf(type, nation).wreck).size).toBe(0);
+    }
+  });
+
+  it('are never on the fin or the tail', () => {
+    for (const nation of Object.keys(roundels)) {
+      const tail = productMesh('planes', nation).filter(({ points }) => points.every(([x]) => x < -3.4));
+      expect(tail.length).toBeGreaterThan(5);
+      expect(tail.every(({ mark }) => !mark), nation).toBe(true);
+    }
+  });
+
+  it('look the same in a mirror, as a swastika never does', () => {
+    // The checkerboard of Poland does not, but it has no arms.
+    const all = [...Object.entries(roundels).filter(([nation]) => nation !== 'poland').map(([, { layers }]) => layers), ...Object.values(tankSigns)];
+    for (const layers of all) {
+      for (let i = 0; i < 400; i++) {
+        const [x, y] = [((i % 20) + 0.53) / 20, Math.floor(i / 20) / 10 - 0.957];
+        expect(colorOf(layers, -x, y)).toBe(colorOf(layers, x, y));
+      }
+    }
+  });
+
+  it('get simpler and then disappear as they get smaller', () => {
+    const cross = roundels.germany!.layers;
+    expect(layersFor(cross, 30)).toHaveLength(3);
+    expect(layersFor(cross, 6)).toHaveLength(2);
+    expect(layersFor(cross, 3)).toHaveLength(0);
+    expect(layersFor(cross, 6, 18)).toHaveLength(0);
+    expect(layersFor(cross, 12, 36)).toHaveLength(3);
+    expect(layersFor(roundels.uk!.layers, 3.5)).toHaveLength(3);
+  });
+
+  it('turn with the model and stay on their side', () => {
+    const paint = { color: [90, 90, 90] } as const;
+    const spot = { at: [1, 0, 0], right: [0, 1, 0], up: [1, 0, 0], out: [0, 0, 1], half: 0.8 } as const;
+    const plate = sign(box([0, 0, 0], [4, 4, 0.2], paint), [{ shape: 'disc', size: 1, color: '#ff0000' }], spot);
+    const redAt = (heading: number): readonly [number, number] => {
+      const { data, width, x, y } = bake(plate, { heading, scale: 12, shadow: false });
+      const red = Array.from({ length: data.length / 4 }, (_, i) => i).filter((i) => data[i * 4]! > 150 && data[i * 4 + 1]! < 40);
+      expect(red.length).toBeGreaterThan(50);
+      return [red.reduce((sum, i) => sum + (i % width) - x, 0) / red.length, red.reduce((sum, i) => sum + Math.floor(i / width) - y, 0) / red.length];
+    };
+    expect(redAt(0)[0]).toBeGreaterThan(8);
+    expect(redAt(180)[0]).toBeLessThan(-8);
+    expect(redAt(90)[1]).toBeGreaterThan(redAt(270)[1] + 8);
   });
 });
 

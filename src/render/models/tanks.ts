@@ -1,6 +1,8 @@
 import type { TankDesign } from '../../../data/equipment';
+import type { SignLayer } from '../../../data/look';
 import { ball, both, box, place, profile, slab, tube, wheel, type Flat, type Mesh, type Paint, type Vec } from './mesh';
 import { BLACK, burn, LEATHER, movePoint, STEEL, tint, TRACK, type Model } from './model';
+import { sign } from './signs';
 
 interface Tank {
   readonly hull: Mesh;
@@ -8,6 +10,8 @@ interface Tank {
   readonly turret: Mesh;
   readonly at: Vec;
   readonly muzzle: Vec;
+  /** Where a sign has room on both sides, as [forward, up], and half its width. */
+  readonly room?: { readonly on: 'hull' | 'turret'; readonly spot: Vec };
 }
 
 /** The two sides of a flat shape mirrored around the middle line. */
@@ -44,6 +48,7 @@ const designs: Record<TankDesign, (paint: Paint) => Tank> = {
       ],
       at: [0.6, 0, 1.62],
       muzzle: [3.35, 0, 0.37],
+      room: { on: 'turret', spot: [-0.2, 0.35, 0.33] },
     };
   },
   /** Upright plates, eight small wheels, a square turret with a bin behind it and a long gun with a brake. */
@@ -74,6 +79,8 @@ const designs: Record<TankDesign, (paint: Paint) => Tank> = {
       ],
       at: [0.25, 0, 1.67],
       muzzle: [3.45, 0, 0.36],
+      // The order of October 1939 wanted it here and not on the turret.
+      room: { on: 'hull', spot: [0.6, 1.36, 0.3] },
     };
   },
   /** Tall and rounded, with three pairs of bogies and a cast turret. */
@@ -100,6 +107,7 @@ const designs: Record<TankDesign, (paint: Paint) => Tank> = {
       ],
       at: [0.35, 0, 1.95],
       muzzle: [2.9, 0, 0.38],
+      room: { on: 'hull', spot: [-0.3, 1.47, 0.4] },
     };
   },
   /** Long, with tracks that run all the way around the hull. */
@@ -236,12 +244,17 @@ const body2 = (paint: Paint): Mesh => [
   ...slab(mirror([[0.95, -0.5], [0.35, -0.92], [-0.65, -0.92], [-1.25, -0.56]]), 0.5, 0.8, paint, mirror([[0.6, -0.32], [0.2, -0.62], [-0.6, -0.62], [-1, -0.36]])),
 ];
 
-export function tankModel(design: TankDesign, paint: Paint): Model {
-  const { hull, turret, at, muzzle } = designs[design](paint);
+export function tankModel(design: TankDesign, paint: Paint, layers?: readonly SignLayer[]): Model {
+  const { hull, turret, at, muzzle, room } = designs[design](paint);
+  const marked = (mesh: Mesh, part: 'hull' | 'turret'): Mesh => {
+    if (!layers || room?.on !== part) return mesh;
+    const [x, z, half] = room.spot;
+    return ([-1, 1] as const).reduce((done, s) => sign(done, layers, { at: [x, 0, z], right: [-s, 0, 0], up: [0, 0, 1], out: [0, s, 0], half }), mesh);
+  };
   // Blown off its ring, with the gun hanging down
   const off = { to: [at[0] - 0.5, at[1] + 0.35, at[2] + 0.05], turn: 38, pitch: -9, roll: 13 } as const;
   return {
-    poses: [[...hull, ...place(turret, { to: at })]],
+    poses: [[...marked(hull, 'hull'), ...place(marked(turret, 'turret'), { to: at })]],
     wreck: burn(place([...hull, ...place(turret, off)], { roll: 4, to: [0, 0, -0.08] })),
     muzzles: [movePoint(muzzle, { to: at })],
   };

@@ -2,7 +2,7 @@
 
 One country, made as deep as the map is detailed. Every system reads data, so the next country is new files and not new rules. Live at https://amirabdullo.github.io/eastern-front/, tag `germany-1`.
 
-**Tone.** Strategy and politics, told soberly. No insignia, nothing that praises the regime. Where a decision was tied to its crimes, the note under it says so in plain words, and nothing of that is a mechanic of the game. Prisoners are about exchange, supply and negotiation, and nothing else.
+**Tone.** Strategy and politics, told soberly. No party symbols, nothing that praises the regime. Where a decision was tied to its crimes, the note under it says so in plain words, and nothing of that is a mechanic of the game. Prisoners are about exchange, supply and negotiation, and nothing else.
 
 ## What is in
 

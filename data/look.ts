@@ -1,6 +1,8 @@
 /**
  * How things in the ruleset look. The rules never read this file. Everything is drawn in code:
- * plain silhouettes and generic national colors, no insignia. The flags are in flags.ts.
+ * plain silhouettes, national colors, and the roundels of the time. No swastika, no other sign of the Nazi party or the SS, and no
+ * sign of another fascist party, anywhere and in any form: where a country used one, it gets another marking or none. The flags are in
+ * flags.ts.
  */
 
 import type { Ground } from './map';
@@ -93,6 +95,103 @@ export const unitLook: Readonly<Record<string, UnitLook>> = {
       'M2.4 5.8H29.6Q31.4 6 31.2 7.8L30 9.4L17 11H15L2 9.4L0.8 7.8Q0.6 6 2.4 5.8Z' +
       'M10.8 16H21.2V17.8L16 19.6L10.8 17.8Z',
   },
+};
+
+/** One shape of a sign, painted over those before it. A sign reaches from -1 to 1 in both directions. */
+export interface SignLayer {
+  /** `checks` are the upper left and the lower right quarter of a square. */
+  readonly shape: 'disc' | 'square' | 'checks' | 'cross' | 'saltire' | 'star';
+  /** From the middle to the edge, the end of an arm or the tip of a ray. */
+  readonly size: number;
+  readonly color: string;
+  /** Half the width of the arms of a cross. */
+  readonly thick?: number;
+  /** Rays of a star, and how far the corners between them are from the middle, next to the tips. */
+  readonly points?: number;
+  readonly inner?: number;
+  /** Left out where the sign is small. */
+  readonly fine?: true;
+}
+
+export interface Roundel {
+  readonly layers: readonly SignLayer[];
+  /** On the upper side of the left wing alone. */
+  readonly leftWingOnly?: true;
+  /** How much larger than the others it is painted. A star covers little of the room it takes. */
+  readonly grow?: number;
+}
+
+const [BLACK, WHITE] = ['#1b1c1a', '#efece0'];
+const [RED, BLUE] = ['#b3261e', '#24407c'];
+
+/** Discs inside each other, from the outside in. */
+const rings = (...parts: readonly (readonly [size: number, color: string])[]): SignLayer[] =>
+  parts.map(([size, color]) => ({ shape: 'disc', size, color }));
+
+/**
+ * The Balkenkreuz with the measures of 1939 for the sides and the undersides of planes: the black bars a quarter as wide as the cross is
+ * long, white along them an eighth, and a black edge of 1/32. The ends of the arms stay open. On top of the wings the white was only a
+ * twentieth, less than a pixel at the size of these models, so the wide form stands there too.
+ */
+const balkenkreuz: readonly SignLayer[] = [
+  { shape: 'cross', size: 1, thick: 0.5625, color: BLACK, fine: true },
+  { shape: 'cross', size: 1, thick: 0.5, color: WHITE },
+  { shape: 'cross', size: 1, thick: 0.25, color: BLACK },
+];
+/** Plain red until 1943, then with a white and a thin red edge. */
+const redStar: readonly SignLayer[] = [
+  { shape: 'star', size: 1, color: RED }, { shape: 'star', size: 0.93, color: WHITE, fine: true }, { shape: 'star', size: 0.7, color: RED, fine: true },
+];
+/** Type A, 1 : 3 : 5. Type B on top of the wings had no white, and nobody would know it at this size. */
+const british: Roundel = { layers: rings([1, BLUE], [0.6, WHITE], [0.2, RED]) };
+const french: Roundel = { layers: rings([1, RED], [2 / 3, WHITE], [1 / 3, BLUE]) };
+
+/**
+ * What the planes of a country carry on their wings and sides. A country that is not here has none: its marking is not certain, too
+ * detailed for the size, or against the rule at the top (the thunder cross of Latvia, the arrows of Spain).
+ */
+export const roundels: Readonly<Record<string, Roundel>> = {
+  germany: { layers: balkenkreuz, grow: 1.3 },
+  ussr: { layers: redStar, grow: 1.2 },
+  uk: british,
+  canada: british,
+  australia: british,
+  newzealand: british,
+  india: british,
+  southafrica: { layers: rings([1, BLUE], [0.6, WHITE], [0.2, '#d9772b']) },
+  // Without the red dot, as from May 1942 on. The army had it on one wing only since 1941.
+  usa: { layers: [...rings([1, BLUE]), { shape: 'star', size: 1, color: WHITE }], leftWingOnly: true },
+  france: french,
+  vichy: french,
+  // The rings of the air force of the south from September 1943, and of Italy ever since. Before, there were fasces.
+  italy: { layers: rings([1, RED], [2 / 3, WHITE], [1 / 3, '#2f7a48']) },
+  japan: { layers: rings([1, RED]) },
+  china: { layers: [...rings([1, BLUE]), { shape: 'star', size: 0.86, points: 12, inner: 0.62, color: WHITE }] },
+  // The edge of each field is a fifth of its width, in the other color.
+  poland: {
+    layers: [
+      { shape: 'square', size: 1, color: RED, fine: true }, { shape: 'checks', size: 1, color: WHITE, fine: true },
+      { shape: 'square', size: 0.833, color: WHITE }, { shape: 'checks', size: 0.833, color: RED },
+    ],
+  },
+  // The one of 1945. Until then it was a blue swastika, older than the Nazi party but never shown here.
+  finland: { layers: rings([1, WHITE], [0.8, '#2c5fa3'], [0.4, WHITE]) },
+  hungary: { layers: [{ shape: 'square', size: 1, color: BLACK }, { shape: 'cross', size: 0.84, thick: 0.2, color: WHITE }] },
+  bulgaria: { layers: [{ shape: 'square', size: 1, color: WHITE }, { shape: 'saltire', size: 1, thick: 0.18, color: BLACK }] },
+  slovakia: {
+    layers: [
+      { shape: 'cross', size: 1, thick: 0.42, color: WHITE }, { shape: 'cross', size: 1, thick: 0.25, color: BLUE }, { shape: 'disc', size: 0.34, color: RED },
+    ],
+  },
+  belgium: { layers: rings([1, RED], [2 / 3, '#e0b429'], [1 / 3, BLACK]) },
+};
+
+/** What tanks have on their sides. The others had numbers, small marks of their units, or nothing. */
+export const tankSigns: Readonly<Record<string, readonly SignLayer[]>> = {
+  // Without the thin black edge, which hardly any tank had
+  germany: balkenkreuz.filter(({ fine }) => !fine),
+  ussr: [{ shape: 'star', size: 1, color: RED }],
+  usa: [{ shape: 'star', size: 1, color: WHITE }],
 };
 
 /** Slate against red, with green for the west: far apart from each other, and from the blue sea. */

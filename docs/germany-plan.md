@@ -2,7 +2,7 @@
 
 One country gets content as deep as the graphics. Everything is a system that reads data, so the next country is a new data file.
 
-**Tone.** The strategy and the politics of the war, factual and sober. No insignia, no praise. Where a choice was tied to the crimes of the regime, its note says so in plain words, and nothing about them is a game mechanic. Prisoners are about exchange, supply and negotiation, and nothing else.
+**Tone.** The strategy and the politics of the war, factual and sober. No party symbols, no praise. Where a choice was tied to the crimes of the regime, its note says so in plain words, and nothing about them is a game mechanic. Prisoners are about exchange, supply and negotiation, and nothing else.
 
 ## 1. Battle control (hex battles)
 

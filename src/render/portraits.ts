@@ -4,7 +4,8 @@ import { seeded, seedOf } from '../audio/dsp';
 
 /*
  * Portraits of officers who never lived, painted by code: a bust in the light of a desk lamp from the upper left, one half of the
- * face in shadow. Nothing on them is an emblem: no cockade, no eagle, no medal. The same army always gets the same face.
+ * face in shadow. Nothing on them is an emblem: no cockade, no eagle, no medal. Planes and tanks carry the roundels of their countries
+ * (data/look.ts), but signs of the Nazi party, swastikas and SS signs are nowhere in the game. The same army always gets the same face.
  */
 
 /** They are painted in a box of this size, and scaled. */
