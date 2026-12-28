@@ -450,7 +450,7 @@ The rules are in `src/core/campaign/story.ts`, the decisions in `data/decisions/
 
 ## Trees with several ways, since December 2026
 
-Germany and the USSR have 67 focuses each. `node scripts/look/focuses.mjs <url> <folder>` shows the board.
+Germany and the USSR have 67 focuses each. `node scripts/look/focuses.mjs <url> <folder>` shows the board. `node scripts/look/reach.mjs <url> <folder>` opens every board and tests with real mouse positions that each button can be hit. The other scripts press buttons by code and did not notice when the hidden part of the tree lay over them.
 
 - **A lane is a part of the tree** with a heading (`inLane` in `data/focuses/effects.ts`, names under `focusLane`). Germany has three for its ways through the war, and one each for the economy and the army, which every way needs.
 - **Decisions open a way, focuses go down it.** `when: [chose('strategy', 'west')]` is all it takes. Once a decision speaks against a focus for good, it counts as "decided against", and nothing waits for it any more. No tree needs pairs of focuses that shut each other out.
@@ -481,7 +481,7 @@ Germany and the USSR have 67 focuses each. `node scripts/look/focuses.mjs <url> 
 
 ## Ideology, since December 2026
 
-[IDEOLOGY.md](../IDEOLOGY.md) has all of the math, how the starting values were made, and a table for tuning. These are the reasons.
+[IDEOLOGY.md](../IDEOLOGY.md) has all of the math, how the starting values were made, and a table for tuning. `node scripts/look/regimes.mjs <url> <folder>` changes governments in every way on the screen, and looks at the question before, the flag and the notice. These are the reasons.
 
 - **Causes, never dice.** Support only moves for reasons that the Government board lists with their numbers. Whoever sees a bar move can find out why, and can do something about it.
 - **Only the world campaigns have it.** The three campaigns in Europe are about one war of a few years. Without `ideologies` in the scenario there is no support, no board and no lane for another government.

@@ -90,8 +90,17 @@ From the judging and the code review of the tag `cockpit-1`. Everything else tha
 48. **Two focuses look joined and are not.** "Move industry east" needs "A second base in the Urals", but its line runs behind "Evacuation council". Making it need the council too shifted the balance from 1941, so it stayed.
 49. **Moscow falls in 34 of 48 world wars,** never in 1941 but mostly in 1942. An Axis that wins a third of the games has to win somewhere.
 
+## Ideology and flags
+
+50. **The starting support is an estimate for many countries.** Elections give a real number for some; dictatorships held none that count. `IDEOLOGY.md` says how the values were made and how far they can be off.
+51. **A civil war has no front on the map.** It runs for a set time, takes half of the output and is then decided by a sum. Two sides that fight for the same provinces would need a second owner for each of them.
+52. **The German flag with the Iron Cross is the war ensign of 1933 to 1935.** It was not used for the whole time until 1945. The game keeps it all along, because the flag that followed carries the party's sign.
+53. **Some details of flags are guesses:** the widths of the rings in the Finnish roundel and the proportions of the cross of Slovakia. The flag of a communist Persia rests on one printed source, and nobody who reads Persian has checked the writing. A non-aligned Brazil flies the standard of its president.
+54. **Some flags look alike when they are small:** the Soviet ones of Estonia, Latvia, Lithuania and Finland, and those of a fascist and a democratic Japan. The name always stands next to them in the panels.
+
 ## Not checked
 
+- The political boards with a screen reader, and in Firefox.
 - Graphics cards of the middle class. Everything was looked at on one PC, with a Radeon RX 9070 GRE.
 - Shots and marches on the ice of the battle map.
 - Flicker of fires that is faster than about 5 times a second.

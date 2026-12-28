@@ -81,8 +81,8 @@ export function withDecision(): string {
 }
 
 /** The Soviet Union on the first day of 1936, with every way still open. */
-export function atPeace(): string {
-  return writeSave({ player: 'ussr', campaign: createCampaign(worldOf('world1936'), 1) });
+export function atPeace(player = 'ussr'): string {
+  return writeSave({ player, campaign: createCampaign(worldOf('world1936'), 1) });
 }
 
 /**
