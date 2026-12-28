@@ -8,7 +8,8 @@ const isWar = (event: CampaignEvent, side: string, on: string): boolean => event
 it('with the West first: no treaty with Berlin, and war while France still fights', () => {
   const world = worldOf('world1936');
   let franceStood = false;
-  const { state } = playCampaign(world, 1, {
+  // In a few games France is beaten before May 1940, and nobody has to decide about this war. This is not one of them.
+  const { state } = playCampaign(world, 2, {
     days: 1700, paths: { ussr: 'west' },
     watch: (now, events) => {
       if (events.some((event) => isWar(event, 'ussr', 'germany'))) franceStood = !now.fallen.includes('france');

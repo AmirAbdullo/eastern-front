@@ -62,10 +62,10 @@ export const coupsFrom = '1942-01-01';
 
 /**
  * Whom each government courted, and from about when: with trade, money, newspapers and advisers. Countries that it is going to take by
- * force are not on the list. In a campaign that does not follow history, nobody waits for these days.
+ * force are not on the list, but for Yugoslavia: Italy signed a pact of friendship with it, and attacked it four years later. In a campaign that does not follow history, nobody waits for these days.
  */
 export const interests: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  germany: { hungary: '1938-11-01', romania: '1939-03-23', bulgaria: '1939-06-01' }, italy: { hungary: '1939-01-01' }, japan: { siam: '1939-06-01' },
+  germany: { hungary: '1938-11-01', romania: '1939-03-23', bulgaria: '1939-06-01' }, italy: { yugoslavia: '1937-03-25', hungary: '1939-01-01' }, japan: { siam: '1939-06-01' },
   ussr: { bulgaria: '1940-11-01', persia: '1941-09-01' }, uk: { greece: '1939-04-13', turkey: '1943-01-30' }, france: { yugoslavia: '1939-10-01' },
   usa: { brazil: '1940-01-01', mexico: '1940-01-01' },
 };
