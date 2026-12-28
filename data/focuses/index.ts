@@ -61,35 +61,36 @@ function wasSo(condition: FocusCondition, name: string, today: string, atWarSinc
   }
 }
 
+/** It runs for every start while the page loads, day by day through the years, so it looks at nothing twice. */
 function workOut(name: string, until: string, atWarSince: string): string[] {
   const tree = focuses[name]!;
-  const done: string[] = [];
+  const done = new Set<string>();
   const end = Date.parse(until);
   let now = Date.parse('1936-01-01');
   const day = (time: number) => new Date(time).toISOString().slice(0, 10);
+  let left = Object.keys(tree).filter((id) => tree[id]!.ai !== 'never').map((id) => {
+    const { needs = [], when = [], aiWhen = [], ai = '', excludes = [], days } = tree[id]!;
+    const conditions = [...when, ...aiWhen];
+    return { id, needs, excludes, ai, days, conditions, isOff: conditions.some((condition) => wasSo(condition, name, ai, atWarSince) === false) };
+  });
+  const dates = left.filter(({ ai, isOff }) => ai && !isOff).map(({ ai }) => ({ ai, at: Date.parse(ai) }));
   while (now < end) {
     const today = day(now);
-    const open = Object.keys(tree).filter((id) => {
-      const { needs = [], when = [], aiWhen = [], ai, excludes = [] } = tree[id]!;
-      return !done.includes(id) && ai !== 'never' && (ai ?? '') <= today && needs.every((other) => done.includes(other)) &&
-        !excludes.some((other) => done.includes(other)) && [...when, ...aiWhen].every((condition) => wasSo(condition, name, today, atWarSince) !== false);
-    });
+    const open = left.filter(({ needs, excludes, ai, conditions }) => ai <= today && needs.every((other) => done.has(other)) &&
+      !excludes.some((other) => done.has(other)) && conditions.every((condition) => wasSo(condition, name, today, atWarSince) !== false));
     // What has a date comes first, and nothing else starts that would still be under way then. See `nextFocus` in the rules.
-    const dates = Object.keys(tree).flatMap((id) => {
-      const { ai, when = [], aiWhen = [] } = tree[id]!;
-      const off = [...when, ...aiWhen].some((condition) => wasSo(condition, name, ai ?? '', atWarSince) === false);
-      return ai && ai !== 'never' && ai > today && !off ? [Date.parse(ai)] : [];
-    });
-    const room = (Math.min(...dates) - now) / DAY + LATE;
-    const next = open.find((id) => tree[id]!.ai) ?? open.find((id) => tree[id]!.days <= room);
+    const room = (Math.min(...dates.filter(({ ai }) => ai > today).map(({ at }) => at)) - now) / DAY + LATE;
+    const next = open.find(({ ai }) => ai) ?? open.find(({ days }) => days <= room);
     if (next === undefined) {
       now += DAY;
       continue;
     }
-    now += tree[next]!.days * DAY;
-    if (now <= end) done.push(next);
+    now += next.days * DAY;
+    if (now > end) break;
+    done.add(next.id);
+    left = left.filter((one) => one !== next);
   }
-  return done;
+  return [...done];
 }
 
 /** Everything in a tree that was done in history by a date, in a war, but for what is still to come in a campaign. */

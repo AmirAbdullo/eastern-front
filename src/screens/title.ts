@@ -96,7 +96,8 @@ const choices = worlds.map(({ scenario: { id } }) => {
 });
 for (const { clip } of choices) clip();
 part(screen, 'campaigns').append(...choices.map(({ label }) => label));
-pick(picked.scenario.id);
+// showTitle() fills in the rest. Until then, other screens that open first have the flags of the start.
+useFlagsOf((country) => picked.scenario.ideologies?.[country]);
 
 function pick(id: string): void {
   picked = worldOf(id);
