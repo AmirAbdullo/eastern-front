@@ -3122,7 +3122,7 @@
   "campaignReport.campaignsOver.other": "With the old government, your campaigns in {others} are over.",
   "campaignReport.campaignOver.gone": "Your campaign in {other} is over: it is no country of its own any more.",
   "country.ideas.fights": "A majority wants a {ideology} government. The old one will hold on by force, and there will be civil war.",
-  "focusLane.home": "The government at home",
+  "focusLane.home": "At home",
   "focus.any.opposition": "Freedom for the opposition",
   "focus.any.officers": "Officers in the cabinet"
 }
