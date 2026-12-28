@@ -128,7 +128,9 @@ export function makePeace(state: CampaignState, world: World, side: string, othe
     const { [id]: _, ...factions } = next.factions;
     next = { ...next, factions };
   }
-  return moved.size === 0 ? next : { ...next, groups: next.groups.map((group) => ({ ...group, plan: null, running: false })) };
+  // Plans across land that has changed hands are off. Those of others go on.
+  const isOff = ({ side: of, plan }: CampaignState['groups'][number]) => isParty(of) || (plan?.provinces.some((id) => moved.has(id)) ?? false);
+  return moved.size === 0 ? next : { ...next, groups: next.groups.map((group) => (isOff(group) ? { ...group, plan: null, running: false } : group)) };
 }
 
 /** What each side runs of the other's land, in regions. */

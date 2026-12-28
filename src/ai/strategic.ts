@@ -274,7 +274,7 @@ function negotiate({ state, world, weights, side, armies }: Survey): Order[] {
   }
   // Who has come to such a government later has enough to do at home.
   const own = ideologies[side] ?? 'neutral';
-  if (majors.includes(side) || state.factions[side] || !['fascist', 'communist'].includes(own)) return [];
+  if (majors.includes(side) || state.factions[side] || !['fascist', 'communist'].includes(own) || ruleOf(state, side) !== own) return [];
   if (dayOf(world, state.tick) < weights.bully.from) return [];
   const strength = (of: string) => [...armies.values()].flat().reduce((sum, unit) => sum + (unit.side === of ? unit.hp : 0), 0);
   const near = new Set(contactsOf(state, world).flatMap(([a, b]) => {

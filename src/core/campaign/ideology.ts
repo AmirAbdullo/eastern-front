@@ -2,7 +2,7 @@ import { IllegalActionError } from '../actions';
 import { driftOf, isBarred, isMet, treeOf } from './focus';
 import { refit } from './industry';
 import { makePeace } from './peace';
-import { enemiesOf, goBack, mainRegion, shareLost, trusted } from './politics';
+import { enemiesOf, goBack, isInDisorder, mainRegion, shareLost, trusted } from './politics';
 import { consequenceOf, decisionsOf } from './story';
 import type {
   AdviserDef, Amounts, CampaignEvent, CampaignState, FocusEffect, Ideology, Influence, Politics, Reason, Support, WayOfChange, World,
@@ -143,11 +143,11 @@ export function leverageOf(state: CampaignState, world: World, by: string, on: s
   return Math.min(weight(state, by, on) * reach * trust * (1 + sumFor(state, world, by, 'reach')) * guarded, 1);
 }
 
-/** Everything that moves the support in a country now, in points a month. */
+/** Everything that moves the support in a country now, in points a month. While others occupy all of it, nothing does. */
 export function causesOf(state: CampaignState, world: World, side: string): Cause[] {
   const own = state.politics[side];
   // In a civil war everybody has taken a side. What counts then is in `campsOf`.
-  if (!own || own.war) return [];
+  if (!own || own.war || state.fallen.includes(side)) return [];
   const { rule, support, roots } = own;
   const { politics } = world.rules;
   const causes: Cause[] = [];
@@ -224,14 +224,26 @@ export function restShare(state: Pick<CampaignState, 'politics' | 'tick'>, world
 
 /* ---------- Another government ---------- */
 
+/** Whether an enemy holds the capital. Then nobody fights about the government: it is a coup, or nothing. */
+function hasLostCapital(state: CampaignState, world: World, side: string): boolean {
+  const holder = state.holders[world.scenario.capitals?.[side] ?? ''];
+  return holder !== undefined && areEnemies(state, side, holder);
+}
+
 /** How the government of a country would give way to another one now. Only a majority wins a vote. */
 export function wayOf(state: CampaignState, world: World, side: string, to: Ideology): WayOfChange {
   const { rule, support } = state.politics[side]!;
   const { majority, stand } = world.rules.politics;
   const wins = support[to] >= majority;
   if (wins && rule === 'democratic' && shareLost(state, world, side) === 0) return 'referendum';
-  if (support[rule] >= stand) return 'civilWar';
+  if (support[rule] >= stand && !hasLostCapital(state, world, side)) return 'civilWar';
   return wins && to === 'democratic' && !isAtWar(state, world, side) ? 'referendum' : 'coup';
+}
+
+/** How a crisis ends when its time is up. A government that has let it come to this does not fight. */
+export function endOfCrisis(state: CampaignState, world: World, side: string, to: Ideology): WayOfChange {
+  const way = wayOf(state, world, side, to);
+  return way === 'civilWar' ? 'coup' : way;
 }
 
 /** The change itself, or the civil war about it. */
@@ -346,6 +358,8 @@ export function changeRule(
       state = makePeace(state, world, side, other, isGreat(world, side) ? 'lines' : 'before', events);
     }
   }
+  // It answers for what is lost from here on, and not for what the peace has brought back.
+  state = withPolitics(state, side, { lostThen: shareLost(state, world, side) });
   const kin = by ?? majors.find((id) => id !== side && blocs[state.factions[id] ?? ''] === to && isThere(state, world, id));
   if (kin !== undefined) state = trusted(state, side, kin, by === undefined ? thanks[1] : thanks[0]);
   return refit(state, world);
@@ -384,7 +398,9 @@ export function leaveFaction(state: CampaignState, world: World, side: string, e
     const at = back.has(unit.id) ? null : mainRegion(next, world, unit.side);
     const now = back.get(unit.id) ?? (at === null ? null : { ...unit, province: at, path: [], covered: 0, dug: 0, org: Math.min(unit.org, 20) });
     if (!now) return [];
-    return [now.path.some((id) => !areFriends(next, next.holders[id]!, now.side)) ? { ...now, path: [], covered: 0 } : now];
+    // Only the split has closed ways: the land of an enemy is where an attack is meant to go.
+    const isClosed = (id: string) => !areFriends(next, next.holders[id]!, now.side) && !areEnemies(next, next.holders[id]!, now.side);
+    return [now.path.some(isClosed) ? { ...now, path: [], covered: 0 } : now];
   });
   return {
     ...next, units,
@@ -396,9 +412,10 @@ export function leaveFaction(state: CampaignState, world: World, side: string, e
 /* ---------- What a government can do ---------- */
 
 /** Why a government cannot be changed from inside now, or null when it can. */
-export function reformProblem(state: CampaignState, world: World, side: string, to: Ideology): 'same' | 'busy' | 'support' | null {
+export function reformProblem(state: CampaignState, world: World, side: string, to: Ideology): 'same' | 'occupied' | 'busy' | 'support' | null {
   const own = state.politics[side];
   if (!own || own.rule === to) return 'same';
+  if (state.fallen.includes(side) || !isThere(state, world, side)) return 'occupied';
   if (own.war || own.crisis || own.unrest > state.tick) return 'busy';
   return own.support[to] >= world.rules.politics.push ? null : 'support';
 }
@@ -408,14 +425,17 @@ export function reform(state: CampaignState, world: World, side: string, to: Ide
   return bringIn(state, world, side, to, wayOf(state, world, side, to), events);
 }
 
-/** Whether a government still has enough people behind it to fight the majority. */
-export function canResist(state: CampaignState, world: World, side: string): boolean {
+/** Why a government cannot fight the majority, or null when it can: an elected one may not, and others need people and a capital. */
+export function resistProblem(state: CampaignState, world: World, side: string): 'calm' | 'law' | 'capital' | 'weak' | null {
   const own = state.politics[side];
-  return !!own?.crisis && own.rule !== 'democratic' && own.support[own.rule] >= world.rules.politics.lastStand;
+  if (!own?.crisis) return 'calm';
+  if (own.rule === 'democratic') return 'law';
+  if (hasLostCapital(state, world, side)) return 'capital';
+  return own.support[own.rule] >= world.rules.politics.lastStand ? null : 'weak';
 }
 
 export function resist(state: CampaignState, world: World, side: string, events: CampaignEvent[]): CampaignState {
-  if (!canResist(state, world, side)) throw new IllegalActionError('There is nothing to hold on to');
+  if (resistProblem(state, world, side)) throw new IllegalActionError('There is nothing to hold on to');
   return riseUp(state, world, side, state.politics[side]!.crisis!.to, null, events);
 }
 
@@ -440,8 +460,10 @@ export function appoint(state: CampaignState, world: World, side: string, id: st
   const own = state.politics[side];
   if (!out) {
     if (appointProblem(state, world, side, id)) throw new IllegalActionError('There is no seat for them');
-    const { trust = 0 } = world.rules.politics.advisers[id]!;
-    if (trust !== 0) state = distrust(state, world, side, trust, (great) => ruleOf(state, great) !== own!.rule);
+    const { trust = 0, drift = {} } = world.rules.politics.advisers[id]!;
+    // Those who speak for the ideas of some great powers offend the others.
+    const [ideas = own!.rule] = Object.keys(drift) as Ideology[];
+    if (trust !== 0) state = distrust(state, world, side, trust, (great) => ruleOf(state, great) !== ideas);
     return withPolitics(state, side, { advisers: [...own!.advisers, { id, since: state.tick }] });
   }
   const seated = own?.advisers.find((one) => one.id === id);
@@ -512,13 +534,14 @@ export function coupFrom(state: CampaignState, world: World, side: string, on: s
 
 export function overthrowProblem(
   state: CampaignState, world: World, side: string, on: string,
-): 'country' | 'campaign' | 'busy' | 'pause' | 'support' | 'odds' | 'arms' | null {
+): 'country' | 'campaign' | 'busy' | 'disorder' | 'pause' | 'support' | 'odds' | 'arms' | null {
   const target = state.politics[on];
   const { overthrow } = world.rules.politics;
   if (!target || !state.politics[side] || !isThere(state, world, on) || ruleOf(state, side) === target.rule || areEnemies(state, side, on)) return 'country';
   const running = state.influence.find((one) => one.by === side && one.on === on);
   if (!running || state.tick - running.since < overthrow.days * ticksPerDay(world)) return 'campaign';
   if (target.war) return 'busy';
+  if (isInDisorder(state, side)) return 'disorder';
   if (coupFrom(state, world, side, on) > state.tick) return 'pause';
   if (target.support[ruleOf(state, side)] < overthrow.from) return 'support';
   if (sum(coupReasons(state, world, side, on)) < 0) return 'odds';
@@ -593,10 +616,10 @@ function dealWithCrisis(state: CampaignState, world: World, side: string, events
   const own = state.politics[side]!;
   if (own.war) {
     const { since, until } = own.war;
-    // Nobody fights over the government any more when a foreign army is in the country.
-    const isAttacked = enemiesOf(state, side).some((id) => isThere(state, world, id) &&
-      ((state.begun[pairOf(side, id)] ?? 0) > since || state.holders[world.scenario.capitals?.[side] ?? ''] === id));
-    if (isAttacked) return endWar(state, world, side, false, events);
+    // Nobody fights over the government any more when a foreign army is on its way in. A war of its own making does not bring a country together.
+    const isAttacked = enemiesOf(state, side).some((id) =>
+      isThere(state, world, id) && (state.begun[pairOf(side, id)] ?? 0) > since && state.attackers[pairOf(side, id)] !== side);
+    if (isAttacked || hasLostCapital(state, world, side)) return endWar(state, world, side, false, events);
     return until <= state.tick ? endWar(state, world, side, sum(campsOf(state, world, side)) >= 0, events) : state;
   }
   const { crisisDays, majority } = world.rules.politics;
@@ -607,9 +630,7 @@ function dealWithCrisis(state: CampaignState, world: World, side: string, events
       return withPolitics(state, side, { crisis: null });
     }
     if (until > state.tick) return state;
-    // A government that has let it come to this does not fight.
-    const way = wayOf(state, world, side, to);
-    return changeRule(state, world, side, to, way === 'civilWar' ? 'coup' : way, events);
+    return changeRule(state, world, side, to, endOfCrisis(state, world, side, to), events);
   }
   const to = rivalOf(own);
   if (own.support[to] < majority || own.unrest > state.tick) return state;

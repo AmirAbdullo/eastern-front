@@ -31,7 +31,7 @@ export const politics: PoliticsRules = {
   exhaustion: { months: 48, time: 0.5, attacked: 0.3, land: 6, capital: 0.3, most: 2, cost: 2, broken: 1 },
   neighbor: { push: 0.4, most: 0.5 },
   resist: 0.35,
-  campaign: { push: 1.8, far: 0.8, most: [3, 1], cost: 0.02 },
+  campaign: { push: 1.4, far: 0.8, most: [3, 1], cost: 0.02 },
   majority: 50,
   push: 45,
   crisisDays: 30,

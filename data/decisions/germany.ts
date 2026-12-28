@@ -1,6 +1,6 @@
 import type { DecisionDef, PathDef } from '../../src/core/campaign/types';
 import {
-  aim, annex, any, as, atPeace, atWar, boost, chose, equipment, factories, fallen, friends, holds, invite, join, not, peace, propose, resources, ruled, send, ships, sway, trust, trusts,
+  aim, annex, any, as, atPeace, atWar, boost, chose, equipment, factories, fallen, friends, holds, invite, join, not, peace, propose, resources, ruled, ruledIn, send, ships, sway, trust, trusts,
   units, war,
 } from '../focuses/effects';
 
@@ -241,7 +241,7 @@ export const germany: Readonly<Record<string, DecisionDef>> = {
       south: {
         when: [fascist],
         effects: [as('italy', units('tank', 3, 'tripoli')), as('italy', units('infantry', 4, 'tripoli')), equipment({ tanks: -20 })],
-        later: [{ after: 200, when: [trusts('spain', 20)], effects: [as('spain', join('axis'))] }],
+        later: [{ after: 200, when: [trusts('spain', 20), ruledIn('spain', 'neutral', 'fascist')], effects: [as('spain', join('axis'))] }],
       },
       talks: {
         effects: [propose('uk', peace('lines')), trust('uk', 5)],

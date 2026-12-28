@@ -82,8 +82,12 @@ export function joinFaction(
 
 /** Declares war on everybody a friend is fighting, apart from those it has just made peace with. */
 export function enterWars(state: CampaignState, world: World, side: string, friend: string, events: CampaignEvent[]): CampaignState {
+  const invaders = enemiesOf(state, side).filter((id) => state.attackers[pairOf(side, id)] === id);
   for (const enemy of enemiesOf(state, friend)) {
-    if (isThere(state, world, enemy) && !isOnHold(state, side, enemy)) state = fightEachOther(state, side, enemy, events);
+    if (!isThere(state, world, enemy) || isOnHold(state, side, enemy) || areEnemies(state, side, enemy)) continue;
+    state = fightEachOther(state, side, enemy, events);
+    // Whoever looks for help against an invader has not begun the war with the invader's friends.
+    if (areEnemies(state, side, enemy) && invaders.some((id) => areFriends(state, id, enemy))) state = { ...state, attackers: { ...state.attackers, [pairOf(side, enemy)]: enemy } };
   }
   return state;
 }

@@ -3,7 +3,7 @@ import {
   addTo, annex, catchOffGuard, declareWar, enterWars, joinFaction, mainRegion, takeRegions, trusted, isInDisorder } from './politics';
 import { dealProblem, makeOffer } from './deals';
 import { hasPromisedFront } from './doctrine';
-import { bringIn, swayed } from './ideology';
+import { bringIn, kinOf, swayed } from './ideology';
 import { isRuledOut, lastingEffect, pastStory } from './story';
 import type {
   Amounts, CampaignEvent, CampaignState, FocusCondition, FocusDef, FocusEffect, FocusTree, Ideology, Stat, World,
@@ -161,6 +161,12 @@ function isShielded(state: CampaignState, world: World, side: string, other: str
 const canGive = (state: CampaignState, world: World, side: string, from: readonly string[], region: string): boolean =>
   from.includes(state.owners[region] ?? '') && !isShielded(state, world, side, state.owners[region]!);
 
+/** Whether the government of a country can stand with a faction. Without ideologies, everybody can. */
+function fits(state: CampaignState, world: World, side: string, faction: string): boolean {
+  const bloc = world.scenario.blocs?.[faction];
+  return bloc === undefined || !state.politics[side] || kinOf(world, bloc, ruleOf(state, side)) >= 0.5;
+}
+
 /** Whether an effect would change anything. In a campaign without Austria, nobody can annex it. */
 export function matters(state: CampaignState, world: World, side: string, effect: FocusEffect): boolean {
   switch (effect.type) {
@@ -171,11 +177,13 @@ export function matters(state: CampaignState, world: World, side: string, effect
     case 'take':
       return effect.regions.some((id) => canGive(state, world, side, effect.from, id));
     case 'invite':
-      return isThere(state, world, effect.side) && !state.factions[effect.side] && !areEnemies(state, side, effect.side);
+      // Whoever has changed its government since goes its own way. The others follow history, as Finland did.
+      return isThere(state, world, effect.side) && !state.factions[effect.side] && !areEnemies(state, side, effect.side) &&
+        (typeof state.politics[effect.side]?.since !== 'number' || fits(state, world, effect.side, state.factions[side] ?? effect.faction));
     case 'guarantee':
       return isThere(state, world, effect.side) && !areEnemies(state, side, effect.side);
     case 'join':
-      return state.factions[side] !== effect.faction &&
+      return state.factions[side] !== effect.faction && fits(state, world, side, effect.faction) &&
         (Object.values(state.factions).includes(effect.faction) || world.scenario.blocs?.[effect.faction] === ruleOf(state, side));
     case 'enterWars':
       return isThere(state, world, effect.with);
@@ -199,9 +207,15 @@ export function matters(state: CampaignState, world: World, side: string, effect
   }
 }
 
+/** Whether an effect is only about what people think, at home or in another country. */
+export function isOpinion(effect: FocusEffect): boolean {
+  const { type } = effect.type === 'as' ? effect.effect : effect;
+  return type === 'sway' || type === 'drift';
+}
+
 /** What people think of a step is no reason to take it: if it has another aim, that one must still be there to reach. */
 function isWorthwhile(state: CampaignState, world: World, side: string, effects: readonly FocusEffect[]): boolean {
-  const aims = effects.filter(({ type }) => type !== 'sway' && type !== 'drift');
+  const aims = effects.filter((effect) => !isOpinion(effect));
   return (aims.length ? aims : effects).some((effect) => matters(state, world, side, effect));
 }
 
@@ -243,8 +257,12 @@ export function focusStatus(state: CampaignState, world: World, side: string, id
 export function stillPossible(world: World, side: string): ReadonlySet<string> {
   const story = pastStory(world);
   const done = world.scenario.focuses?.[side]?.done ?? [];
-  const never = (when: readonly FocusCondition[]) => isRuledOut({ story }, side, when) || (!world.scenario.ideologies && when.some((condition) => byRule({ politics: {} }, world, side, condition) === false));
-  return new Set(Object.entries(treeOf(world, side)).flatMap(([id, { when = [] }]) => (done.includes(id) || !never(when) ? [id] : [])));
+  const { ideologies, sides } = world.scenario;
+  const asks = (condition: FocusCondition): boolean => condition.type === 'support' || (condition.type === 'any' && condition.of.every(asks));
+  const isIdle = (effect: FocusEffect) => isOpinion(effect) || (effect.type === 'trust' && !sides.includes(effect.side));
+  const isLeftOut = ({ when = [], effects }: FocusDef) => isRuledOut({ story }, side, when) || (!ideologies &&
+    (effects.every(isIdle) || when.some((condition) => asks(condition) || byRule({ politics: {} }, world, side, condition) === false)));
+  return new Set(Object.entries(treeOf(world, side)).flatMap(([id, def]) => (done.includes(id) || !isLeftOut(def) ? [id] : [])));
 }
 
 export function pickFocus(state: CampaignState, world: World, side: string, id: string | null): CampaignState {
@@ -293,8 +311,7 @@ export function focusADay(state: CampaignState, world: World, events: CampaignEv
       state = { ...state, focus: { ...state.focus, [side]: { ...own, current: null, days: 0 } } };
       continue;
     }
-    // A country in disorder does not start a war. The plan waits until it is over.
-    if (isInDisorder(state, side) && def.effects.some(({ type }) => type === 'war')) continue;
+    if (isHeldUp(state, world, side)) continue;
     if (own.days + 1 < def.days) {
       state = { ...state, focus: { ...state.focus, [side]: { ...own, days: own.days + 1 } } };
       continue;
@@ -378,9 +395,9 @@ export function apply(state: CampaignState, world: World, side: string, effect: 
       return joinFaction(state, world, effect.side, faction, events, effect.onPaper);
     }
     case 'join':
-      return joinFaction(state, world, side, effect.faction, events, effect.onPaper);
+      return isInDisorder(state, side) ? state : joinFaction(state, world, side, effect.faction, events, effect.onPaper);
     case 'enterWars':
-      return enterWars(state, world, side, effect.with, events);
+      return isInDisorder(state, side) ? state : enterWars(state, world, side, effect.with, events);
     case 'guarantee': {
       const promise = `${side}|${effect.side}`;
       if (state.guarantees.includes(promise)) return state;
@@ -403,6 +420,15 @@ export function plannedWars(state: Doing, world: World, side: string): string[] 
   const { current } = state.focus[side]!;
   const def = current === null ? undefined : treeOf(world, side)[current];
   return def?.effects.flatMap((effect) => (effect.type === 'war' ? [effect.on] : [])) ?? [];
+}
+
+/** What a country in disorder does not do. */
+const BOLD: ReadonlySet<FocusEffect['type']> = new Set(['war', 'join', 'enterWars']);
+
+/** Whether the focus of a side stands still: a country in disorder starts no war and joins nobody. The plan waits until it is over. */
+export function isHeldUp(state: CampaignState, world: World, side: string): boolean {
+  const current = state.focus[side]?.current ?? null;
+  return current !== null && isInDisorder(state, side) && (treeOf(world, side)[current]?.effects.some(({ type }) => BOLD.has(type)) ?? false);
 }
 
 /** Days until a side's current focus is done. */

@@ -202,9 +202,21 @@ export function isTurncoat(state: CampaignState, world: World, side: string): bo
   return (world.scenario.majors ?? []).some((id) => id !== side && state.factions[id] === winners && state.attackers[pairOf(id, side)] !== undefined);
 }
 
+/** Whether a side has changed its government and joined those who win, without ever having done anything for it. */
+function isBystander(state: CampaignState, world: World, side: string): boolean {
+  const winners = state.winner === null ? undefined : state.factions[state.winner];
+  if (typeof state.politics[side]?.since !== 'number' || winners === undefined || winners !== state.factions[side]) return false;
+  const { sides, wars, regions } = world.scenario;
+  const fought = new Set([...state.wars, ...Object.keys(state.begun), ...wars.map(([a, b]) => pairOf(a, b))]);
+  const friends = sides.filter((id) => id !== side && state.factions[id] === winners);
+  const foes = sides.filter((id) => friends.some((friend) => fought.has(pairOf(friend, id))));
+  if (foes.some((id) => fought.has(pairOf(side, id)))) return false;
+  return !aimsOf(state, world, winners).some((id) => state.holders[id] === side && regions[id]!.home !== side);
+}
+
 /** Whether a side has won the campaign, by itself or through a friend. */
 export function sharesVictory(state: CampaignState, world: World, side: string): boolean {
-  if (state.winner === null || isTurncoat(state, world, side)) return false;
+  if (state.winner === null || isTurncoat(state, world, side) || isBystander(state, world, side)) return false;
   return areFriends(state, side, state.winner) || (world.scenario.victory !== undefined && hasWon(state, world, side));
 }
 
@@ -268,7 +280,7 @@ export function hasWon(state: Pick<CampaignState, 'holders' | 'factions' | 'wars
     // Somebody else has taken it, or it has a government now that nobody has to fight any more.
     return !areEnemies(state, side, owner) && (
       owner !== world.scenario.regions[id]!.home || state.politics[owner]?.rule === blocs[faction] ||
-      (typeof state.politics[owner]?.since === 'number' && !state.factions[owner]));
+      (typeof state.politics[owner]?.since === 'number' && !state.factions[owner] && state.politics[owner].rule !== (world.scenario.ideologies?.[owner] ?? 'neutral')));
   });
 }
 

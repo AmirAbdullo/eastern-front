@@ -459,7 +459,9 @@ function strongest(state: CampaignState, world: World): string {
   const of = (faction: string) => sides.filter((side) => state.factions[side] === faction);
   const worth = (faction: string) => of(faction).reduce((sum, side) => sum + factoriesOf(state, world, side), 0);
   const share = (faction: string) => {
-    const cities = aimsOf(state, world, faction);
+    // The capital of a member that has come over from the other side is nothing that the faction has achieved.
+    const cameOver = (side: string) => typeof state.politics[side]?.since === 'number' && state.factions[side] === faction;
+    const cities = aimsOf(state, world, faction).filter((id) => !cameOver(world.scenario.regions[id]!.home));
     return cities.filter((id) => areFriends(state, of(faction)[0]!, state.holders[id]!)).length / Math.max(cities.length, 1);
   };
   const [best] = Object.keys(victory).filter((faction) => of(faction).length > 0).toSorted((a, b) => share(b) - share(a) || worth(b) - worth(a));

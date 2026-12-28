@@ -1,5 +1,5 @@
 import {
-  appointProblem, armProblem, campaignsBy, campsOf, canResist, coupFrom, coupReasons, freeToGo, ideologies, influenceProblem, isNextTo,
+  appointProblem, armProblem, campaignsBy, campsOf, coupFrom, coupReasons, freeToGo, ideologies, influenceProblem, isNextTo, resistProblem,
   leverageOf, overthrowProblem, priceOf, reformProblem, trendOf, wayOf,
 } from '../core/campaign/ideology';
 import type { CampaignState, Ideology, Order, World } from '../core/campaign/types';
@@ -231,7 +231,7 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
         date: dateOn(world, crisis.until), days: countDays((crisis.until - state.tick) / ticksPerDay(world)), ideology, way: t(`way.${crisis.way}`),
       })));
       if (side !== player) return [node];
-      const problem = canResist(state, world, side) ? null : rule === 'democratic' ? t('politics.crisis.law')
+      const problem = resistProblem(state, world, side) === null ? null : rule === 'democratic' ? t('politics.crisis.law')
         : t('politics.crisis.weak', { percent: politics.lastStand, have: exact(now[rule]) });
       node.append(element('p', '', t('politics.crisis.avoid', { ideology, percent: politics.majority })),
         ...action('resist', t('politics.crisis.resist'), problem, {}, problem === null ? 'grave-button' : ''));

@@ -1,6 +1,6 @@
 import { IllegalActionError } from '../actions';
 import { nextRandom } from '../random';
-import { apply, isMet, matters } from './focus';
+import { apply, isMet, isOpinion, matters } from './focus';
 import type {
   CampaignEvent, CampaignState, Consequence, DecisionDef, FocusCondition, FocusEffect, OptionDef, SideStory, World,
 } from './types';
@@ -153,6 +153,8 @@ export function storyADay(state: CampaignState, world: World, events: CampaignEv
       for (const one of due) {
         const what = consequenceOf(world, side, one);
         if (!what || !(what.when ?? []).every((condition) => isMet(state, world, side, condition))) continue;
+        // Where nobody counts what people think, there is nothing to report.
+        if (!world.scenario.ideologies && what.effects.every(isOpinion)) continue;
         const { came } = state.story[side]!;
         state = withStory(state, side, { came: [...came, { ...one, on: today }] });
         events.push({ type: 'consequence', side, decision: one.decision, option: one.option, index: one.index });

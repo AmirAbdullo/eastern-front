@@ -1,7 +1,7 @@
 import type { FocusCondition, FocusDef, FocusTree } from '../../src/core/campaign/types';
 import {
   annex, any, as, atPeace, atWar, boost, chose, drift, equipment, factories, fallen, friends, from, give, guarantee, holds, industry, inLane, invite, join, military, not, peace,
-  political, propose, resources, ruled, ships, sway, take, trust, trusts, units, war,
+  political, propose, resources, ruled, ruledIn, ships, sway, take, trust, trusts, units, war,
 } from './effects';
 
 /*
@@ -79,7 +79,7 @@ const west = inLane('ger.western', {
   'ger.convoys': military([4, 5], 70, [as('uk', boost('production', -8))], { needs: ['ger.channel'], when: withWest([atWar('uk')]) }),
   // Open with every strategy, as a road not taken: with it, an invasion of Britain is possible.
   'ger.ships': political([5, 6], 70, [ships], { needs: ['ger.west'], when: [fascist, fallen('france')], ai: '1941-02-01', aiWhen: [chose('strategy', 'west')] }),
-  'ger.gibraltar': political([6, 5], 42, [as('spain', join('axis'))], { needs: ['ger.channel'], when: withWest([atWar('uk'), fallen('france'), trusts('spain', 20)]) }),
+  'ger.gibraltar': political([6, 5], 42, [as('spain', join('axis'))], { needs: ['ger.channel'], when: withWest([atWar('uk'), fallen('france'), trusts('spain', 20), ruledIn('spain', 'neutral', 'fascist')]) }),
   'ger.desert': military([6, 6], 49, [as('italy', units('tank', 3, 'tripoli')), as('italy', boost('attack', 8, 'tank'))], {
     needs: ['ger.channel'], when: withWest([atWar('uk'), friends('italy')]),
   }),

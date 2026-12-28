@@ -1,5 +1,5 @@
 import {
-  appointProblem, armProblem, campaignsBy, canResist, coupReasons, freeToGo, influenceProblem, kinOf, leverageOf, overthrowProblem, priceOf,
+  appointProblem, armProblem, campaignsBy, coupReasons, freeToGo, influenceProblem, kinOf, leverageOf, overthrowProblem, priceOf, resistProblem,
 } from '../core/campaign/ideology';
 import { joinProblem } from '../core/campaign/politics';
 import { sumOf } from '../core/campaign/prisoners';
@@ -24,7 +24,7 @@ export function planPolitics(state: CampaignState, world: World, side: string): 
   const own = state.politics[side];
   if (!own || !isThere(state, world, side) || state.fallen.includes(side)) return [];
   const { politics } = world.rules;
-  if (canResist(state, world, side) && own.support[own.rule] >= politics.stand) return [{ type: 'resist' }];
+  if (resistProblem(state, world, side) === null && own.support[own.rule] >= politics.stand) return [{ type: 'resist' }];
   if (own.war || own.unrest > state.tick) return [];
   return [...advise(state, world, side), ...takeSides(state, world, side), ...reachOut(state, world, side), ...lineUp(state, world, side)].slice(0, 1);
 }
@@ -64,10 +64,12 @@ function reachOut(state: CampaignState, world: World, side: string): Order[] {
   const wanted = ruleOf(state, side) !== ideologies![side] ? [] : Object.entries(interests[side] ?? {})
     .flatMap(([on, from]) => (isFree || from <= dayOf(world, state.tick) ? [on] : []));
   for (const on of wanted) {
+    // Nobody brings disorder into the country of a friend, or of somebody who already fights for their life.
+    if (areFriends(state, side, on) || isAtWar(state, world, on)) continue;
     if (state.politics[on]!.support[ruleOf(state, side)] < SURE) continue;
     if (canSpare(state, side, priceOf(world, on)) && overthrowProblem(state, world, side, on) === null) return [{ type: 'overthrow', on }];
   }
-  const idle = campaignsBy(state, side).find(({ on }) => !wanted.includes(on) || leverageOf(state, world, side, on) < WORTH / 2);
+  const idle = campaignsBy(state, side).find(({ on }) => !wanted.includes(on) || areFriends(state, side, on) || leverageOf(state, world, side, on) < WORTH / 2);
   if (idle) return [{ type: 'influence', on: idle.on, stop: true }];
   const next = wanted.find((on) =>
     !areFriends(state, side, on) && influenceProblem(state, world, side, on) === null && leverageOf(state, world, side, on) >= WORTH &&

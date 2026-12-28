@@ -9,7 +9,7 @@ import { applyOrder, canFight } from '../core/campaign/orders';
 import { BadSaveError, type SavedCampaign } from '../core/campaign/save';
 import { canGuard, frontProvinces } from '../core/campaign/groups';
 import { weigh } from '../core/campaign/deals';
-import { canResist, coupReasons, overthrowProblem, priceOf, reformProblem } from '../core/campaign/ideology';
+import { coupReasons, overthrowProblem, priceOf, reformProblem, resistProblem } from '../core/campaign/ideology';
 import { joinProblem } from '../core/campaign/politics';
 import { captorAt, hopeOf, pocketAt } from '../core/campaign/prisoners';
 import type { ArmyGroup, CampaignEvent, CampaignState, CampaignUnit, Ideology, Order, World } from '../core/campaign/types';
@@ -1217,7 +1217,7 @@ async function reformTo(to: Ideology): Promise<void> {
 
 /** The government fights the majority. */
 async function resist(): Promise<void> {
-  if (!canDecide() || !canResist(campaign, world, player!)) return;
+  if (!canDecide() || resistProblem(campaign, world, player!)) return;
   const from = opened;
   const { days, output, loss } = world.rules.politics.civilWar;
   const answer = await ask(document.querySelector<HTMLDialogElement>('#campaign-question')!, {

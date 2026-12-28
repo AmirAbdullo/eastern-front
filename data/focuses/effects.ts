@@ -40,11 +40,14 @@ export const atWar = (on?: string, who?: string): FocusCondition => ({ type: 'at
 export const chose = (decision: string, option: string, side?: string): FocusCondition => ({ type: 'chose', decision, option, ...(side && { side }) });
 export const trusts = (side: string, atLeast: number): FocusCondition => ({ type: 'trust', side, atLeast });
 export const friends = (side: string): FocusCondition => ({ type: 'friends', side });
-/** For a country with one of these governments. Without `side`, that is one's own. */
+/** For a country whose own government is one of these. */
 export const ruled = (...by: Ideology[]): FocusCondition => {
   const [one, ...more] = by.map((ideology): FocusCondition => ({ type: 'rule', ideology }));
   return more.length === 0 ? one! : { type: 'any', of: [one!, ...more] };
 };
+/** The same for another country. A focus waits for it, and is not closed to one's own government. */
+export const ruledIn = (side: string, ...by: Ideology[]): FocusCondition => any(...by.map((ideology): FocusCondition => ({ type: 'rule', ideology, side })));
+
 export const leans = (ideology: Ideology, atLeast: number, side?: string): FocusCondition => ({ type: 'support', ideology, atLeast, ...(side && { side }) });
 export const holds = (region: string): FocusCondition => ({ type: 'holds', region });
 export const not = (of: FocusCondition): FocusCondition => ({ type: 'not', of });
