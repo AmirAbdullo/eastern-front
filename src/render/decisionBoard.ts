@@ -1,11 +1,11 @@
 import { isMet } from '../core/campaign/focus';
 import { consequenceOf, decisionsOf, historyOf, isPossible, NO_STORY } from '../core/campaign/story';
-import type { CampaignState, FocusEffect, World } from '../core/campaign/types';
+import type { CampaignState, Consequence, FocusEffect, World } from '../core/campaign/types';
 import { dayOf } from '../core/campaign/world';
 import { t } from '../text';
 import { longDate, shortDate } from './campaignText';
 import { closeFromOutside } from './dialogs';
-import { conditionText, effectText } from './focusText';
+import { conditionText, effectText, shownCondition, shownEffects } from './focusText';
 import { icon } from './icons';
 import { element, flaggedLine, part } from './parts';
 
@@ -25,6 +25,9 @@ const listOf = (effects: readonly FocusEffect[]): HTMLElement => {
   list.append(...effects.map((effect) => flaggedLine('li', '', effectText(effect), 15)));
   return list;
 };
+
+/** Whether something can come of a decision in this campaign. */
+const counts = (world: World, what: Consequence | null): what is Consequence => what !== null && shownEffects(world, what.effects).length > 0;
 
 /** The dialog with everything a government has to decide, has decided, and what came of it. */
 export function createDecisionBoard(dialog: HTMLDialogElement, decide: (decision: string, option: string) => void): DecisionBoard {
@@ -55,10 +58,10 @@ export function createDecisionBoard(dialog: HTMLDialogElement, decide: (decision
     const head = element('h4', '', decisionText(world, player, id, option));
     if (option === historyOf(def)) head.append(element('span', 'tag', t('decisions.history')));
     node.append(head, element('p', '', decisionText(world, player, id, option, 'text')));
-    const effects = chosen.effects ?? [];
+    const effects = shownEffects(world, chosen.effects ?? []);
     if (effects.length > 0) node.append(element('p', 'kicker', t('decisions.atOnce')), listOf(effects));
     else node.append(element('p', 'stats', t('decisions.nothing')));
-    if (chosen.later) node.append(element('p', 'stats later', t('decisions.more')));
+    if (chosen.later?.some((one) => counts(world, one))) node.append(element('p', 'stats later', t('decisions.more')));
     const button = element('button', 'main-button', t('decisions.choose')) as HTMLButtonElement;
     button.type = 'button';
     button.dataset.action = 'choose-option';
@@ -67,7 +70,7 @@ export function createDecisionBoard(dialog: HTMLDialogElement, decide: (decision
     button.disabled = !isPossible(state, world, player, chosen);
     if (button.disabled) {
       const unmet = (chosen.when ?? []).filter((condition) => !isMet(state, world, player, condition));
-      node.append(...unmet.map((condition) => flaggedLine('p', 'conditions', t('decisions.not', { condition: conditionText(condition, player) }), 13)));
+      node.append(...unmet.map((condition) => flaggedLine('p', 'conditions', t('decisions.not', { condition: conditionText(shownCondition(world, condition), player) }), 13)));
     }
     node.append(button);
     return node;
@@ -86,14 +89,18 @@ export function createDecisionBoard(dialog: HTMLDialogElement, decide: (decision
     const option = story.taken[id]!;
     words.push(element('p', 'taken', t('decisions.takenOn', { option: decisionText(world, player, id, option) })));
     if (def.from < world.scenario.startDate) words.push(element('p', 'stats', t('decisions.before')));
-    const came = story.came.filter((one) => one.decision === id);
+    // Older saves of a campaign without governments may hold some that were only about them.
+    const came = story.came.flatMap((one) => {
+      const what = one.decision === id ? consequenceOf(world, player, one) : null;
+      return counts(world, what) ? [{ ...one, effects: shownEffects(world, what.effects) }] : [];
+    });
     if (came.length > 0) {
       words.push(element('p', 'kicker', t('decisions.came')));
       for (const one of came) {
-        words.push(element('p', 'came', `${shortDate(one.on)}: ${decisionText(world, player, id, option, one.index)}`), listOf(consequenceOf(world, player, one)?.effects ?? []));
+        words.push(element('p', 'came', `${shortDate(one.on)}: ${decisionText(world, player, id, option, one.index)}`), listOf(one.effects));
       }
     }
-    if (story.pending.some((one) => one.decision === id)) words.push(element('p', 'stats', t('decisions.waiting')));
+    if (story.pending.some((one) => one.decision === id && counts(world, consequenceOf(world, player, one)))) words.push(element('p', 'stats', t('decisions.waiting')));
     const fact = element('section', 'true-story');
     fact.append(element('h4', 'kicker', t('decisions.fact')), element('p', '', decisionText(world, player, id, 'fact')));
     return [...words, fact];

@@ -83,9 +83,35 @@ describe('support', () => {
     const text = writeSave({ player: 'red', campaign: s });
     expect(readSave(text, [w]).campaign).toEqual(s);
     const { politics: _, influence: __, attackers: ___, ...old } = s;
-    expect(readSave(writeSave({ player: 'red', campaign: old as CampaignState }), [w]).campaign).toEqual({ ...s, attackers: {} });
+    expect(readSave(writeSave({ player: 'red', campaign: old as CampaignState }), [w]).campaign).toEqual(s);
     const broken = having(s, 'red', { support: lean(90, 60, 5, 15) });
     expect(() => readSave(writeSave({ player: 'red', campaign: broken }), [w])).toThrow('politics');
+  });
+
+  it('knows who began the wars of an old save', () => {
+    const read = (scenario: Partial<CampaignScenario>, change: Partial<CampaignState>, isOld = true) => {
+      const { w, s } = begin({ scenario });
+      const { attackers, ...rest } = { ...s, tick: 40, ...change };
+      return readSave(writeSave({ player: 'red', campaign: (isOld ? rest : { ...rest, attackers }) as CampaignState }), [w]).campaign.attackers;
+    };
+    const wars = ['blue|green', 'blue|red'];
+    // A war of the start was begun by the first of the two, whoever that is, but not when it broke out again later.
+    expect(read({ wars: [['blue', 'red']] }, {})).toEqual({ 'blue|red': 'blue' });
+    expect(read({ wars: [['blue', 'red']] }, { begun: { 'blue|red': 4 } })).toEqual({ 'blue|red': 'red' });
+    // For later ones it goes by the governments, and nobody is blamed between two of a kind.
+    expect(read({}, { wars })).toEqual({ 'blue|green': 'green', 'blue|red': 'red' });
+    expect(read({ ideologies: { red: 'fascist', blue: 'neutral', green: 'neutral' } }, { wars })).toEqual({ 'blue|red': 'red' });
+    // Blue would be the likelier one, but green stands with the invader.
+    const ideologies = { red: 'fascist', blue: 'communist', green: 'neutral' } as const;
+    expect(read({ ideologies }, { wars })).toEqual({ 'blue|green': 'blue', 'blue|red': 'red' });
+    expect(read({ ideologies }, { wars, factions: { red: 'fists', green: 'fists' } })).toEqual({ 'blue|green': 'green', 'blue|red': 'red' });
+    // That also tells who it was between two of a kind.
+    const alike = { red: 'fascist', blue: 'neutral', green: 'neutral' } as const;
+    expect(read({ ideologies: alike }, { wars, factions: { red: 'fists', green: 'fists' } })).toEqual({ 'blue|green': 'green', 'blue|red': 'red' });
+    // But a war of the start stays what it was, whoever has come in since.
+    expect(read({ wars: [['blue', 'red']] }, { wars, factions: { red: 'fists', green: 'fists' } })).toEqual({ 'blue|green': 'green', 'blue|red': 'blue' });
+    // What a newer save says stays as it is.
+    expect(read({}, { wars, attackers: { 'blue|red': 'blue' } }, false)).toEqual({ 'blue|red': 'blue' });
   });
 
   it('does not exist in a campaign that is only about the war', () => {

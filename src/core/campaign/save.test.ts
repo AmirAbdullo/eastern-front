@@ -97,6 +97,8 @@ describe('saves', () => {
     ['campaign.factions', { atlantis: 'x' }],
     ['campaign.wars', ['ussr|germany']],
     ['campaign.industry.germany.pool.guns', -5],
+    ['campaign.tick', 'x'],
+    ['campaign.tick', 1e18],
     ['campaign.industry.germany.pool.guns', null],
     ['campaign.industry.germany.lines.tanks.factories', 1.5],
     ['campaign.industry.germany.lines.tanks', null],

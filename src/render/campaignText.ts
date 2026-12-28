@@ -1,5 +1,5 @@
 import type { ArmyGroup, CampaignRules, CampaignState, CampaignUnit, TrainingOrder, World } from '../core/campaign/types';
-import { aimsOf, dayOf, regionOf, sharesOf, ticksPerDay } from '../core/campaign/world';
+import { aimsOf, dayOf, hasWon, regionOf, sharesOf, ticksPerDay } from '../core/campaign/world';
 import { t } from '../text';
 
 /* Words and numbers of the campaign. They are apart from the panel, because the start screen needs them right away. */
@@ -91,6 +91,18 @@ export function regionList(ids: readonly string[]): string {
 
 export function dateOf(tick: number, world: World): string {
   return longDate(dayOf(world, tick));
+}
+
+/** How a campaign was won, once it has a winner. */
+export function victoryText(state: CampaignState, world: World): string {
+  const winner = state.winner!;
+  const { victory, goals, regions } = world.scenario;
+  const faction = victory && state.factions[winner];
+  const cities = (faction ? aimsOf(state, world, faction) : goals[winner]) ?? [];
+  // A country that has changed its government keeps its city, so nobody has taken that one.
+  const isAllTaken = !faction || cities.every((id) => state.holders[id] !== regions[id]!.home);
+  const how = hasWon(state, world, winner) ? (isAllTaken ? 'wonBy' : 'reached') : faction ? 'strongest' : 'heldOut';
+  return t(`campaign.${how}`, { side: t(faction ? `faction.${faction}` : `side.${winner}`), goal: regionList(cities), date: dateOf(state.tick, world) });
 }
 
 /** "1 January 1942" for 1942-01-01 */

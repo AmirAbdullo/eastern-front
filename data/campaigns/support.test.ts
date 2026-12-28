@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ideologies, politicsADay, rivalOf, startPolitics } from '../../src/core/campaign/ideology';
+import { ideologies, pastPolitics, politicsADay, rivalOf } from '../../src/core/campaign/ideology';
 import { readSave, writeSave } from '../../src/core/campaign/save';
 import type { CampaignEvent, CampaignState, Support, World } from '../../src/core/campaign/types';
 import { createCampaign, dayOf, isThere, ticksPerDay } from '../../src/core/campaign/world';
@@ -71,8 +71,8 @@ describe.each(starts.map((world) => [world.scenario.id, world] as const))('the g
   it('are filled in for a save from before there were any', () => {
     const { politics: _politics, influence: _influence, attackers: _attackers, ...old } = { ...start, tick: 200 * ticksPerDay(world) };
     const { campaign } = readSave(writeSave({ player: 'germany', campaign: old as CampaignState }), [world]);
-    expect(campaign.politics).toEqual(startPolitics(world));
-    expect(campaign).toMatchObject({ influence: [], attackers: {}, owners: start.owners });
+    expect(campaign.politics).toEqual(pastPolitics(world, campaign.tick));
+    expect(campaign).toMatchObject({ influence: [], attackers: start.attackers, owners: start.owners });
     // And the days go on from there.
     expect(politicsADay(campaign, world, []).politics.germany!.rule).toBe('fascist');
   });
@@ -82,8 +82,25 @@ describe('the years of peace', () => {
   it('bring the coups of history on their day, the end of the war in Spain, and no other change', () => {
     const [world] = starts as [World];
     const events: CampaignEvent[] = [];
-    let state = createCampaign(world);
-    while (dayOf(world, state.tick) < '1939-04-02') state = politicsADay({ ...state, tick: state.tick + ticksPerDay(world) }, world, events);
+    const start = createCampaign(world);
+    const { politics: _, ...old } = start;
+    // The day before a change, the day itself, and some time after it.
+    const looks = ['1936-07-16', '1936-07-17', '1937-01-01', '1937-11-10', '1938-06-01', '1939-03-31', '1939-04-01'];
+    let state = start;
+    while (dayOf(world, state.tick) < '1939-04-02') {
+      state = politicsADay({ ...state, tick: state.tick + ticksPerDay(world) }, world, events);
+      const today = dayOf(world, state.tick);
+      if (!looks.includes(today)) continue;
+      // An old save from that day, which knows nothing of governments, gets the same ones.
+      const { campaign } = readSave(writeSave({ player: 'germany', campaign: { ...old, tick: state.tick } as CampaignState }), [world]);
+      for (const [side, { rule, since, war, support }] of Object.entries(campaign.politics)) {
+        const now = state.politics[side]!;
+        expect({ rule, since, war }, `${side} ${today}`).toEqual({ rule: now.rule, since: now.since, war: now.war });
+        expect(total(support), side).toBeCloseTo(100);
+        // The slow changes of the years between are not made up for, but a new government has about as many people behind it.
+        if (since !== null || war) expect(Math.abs(support[rule] - now.support[rule]), `${side} ${today}`).toBeLessThan(10);
+      }
+    }
     const changes = events.flatMap((event) => (event.type === 'regime' ? [`${event.side} ${event.from} ${event.to} ${event.way}`] : []));
     expect(changes).toEqual([
       'greece democratic neutral coup', 'brazil democratic neutral coup', 'romania democratic neutral coup', 'spain democratic neutral civilWar',

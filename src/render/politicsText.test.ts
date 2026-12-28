@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { loadMap } from '../../data/map';
 import texts from '../../data/textEnglish.json';
 import { applyOrder } from '../core/campaign/orders';
-import { ideologies, leverageOf } from '../core/campaign/ideology';
+import {
+  appointProblem, armProblem, ideologies, influenceProblem, leverageOf, overthrowProblem, reformProblem, resistProblem,
+} from '../core/campaign/ideology';
 import type { CampaignState, Ideology, Politics } from '../core/campaign/types';
 import { createCampaign, ticksPerDay } from '../core/campaign/world';
 import { worldOf } from '../screens/worlds';
 import { plain } from './named';
-import { adviserFacts, causeText, changeOf, exact, holdOf, leverageParts, monthText, reasonsFor, signed, tiredOf, whole } from './politicsText';
+import { adviserFacts, causeText, changeOf, crisisText, exact, holdOf, leverageParts, monthText, reasonsFor, signed, tiredOf, whole } from './politicsText';
 
 await loadMap();
 const world = worldOf('world1936');
@@ -39,6 +41,7 @@ describe('how a government sits', () => {
     expect(at({ support: support(20, 60, 5, 15) })).toBe('firm');
     expect(at({ support: support(30, 44, 6, 20) })).toBe('held');
     expect(at({ support: support(46, 40, 4, 10) })).toBe('shaky');
+    expect(holdOf({ ...start, fallen: ['germany'] }, world, 'germany')).toBe('fallen');
     expect(at({ support: support(20, 60, 5, 15), unrest: start.tick + day })).toBe('unrest');
     expect(at({ crisis: { to: 'democratic', way: 'coup', until: start.tick + day } })).toBe('crisis');
     expect(at({ war: { to: 'democratic', since: start.tick, until: start.tick + day, help: {} } })).toBe('war');
@@ -56,6 +59,47 @@ describe('how a government sits', () => {
   it('is not tired of a war that has not begun', () => {
     expect(tiredOf(start, world, 'germany')).toBe(0);
   });
+});
+
+describe('the sentence about a crisis', () => {
+  const day = ticksPerDay(world);
+  const crisis = { to: 'democratic', way: 'civilWar', until: start.tick + 30 * day } as const;
+  /** A government that still has enough people behind it to fight. */
+  const strong = like('poland', { support: support(53, 2, 3, 42), crisis });
+
+  it('tells the player of a coup, because civil war only comes when they ask for it', () => {
+    expect(crisisText(strong, world, 'poland', 'poland')).toBe('On 31 Jan 1936, in 30 days, a democratic one takes over by coup.');
+  });
+
+  it('says that another government will fight, if it can', () => {
+    expect(crisisText(strong, world, 'poland', 'germany')).toMatch(/still has 42\.0% .* civil war/);
+    const weak = like('poland', { support: support(63, 2, 3, 32), crisis });
+    expect(crisisText(weak, world, 'poland', 'germany')).not.toMatch(/civil war/);
+  });
+
+  it('goes by how things are now, and not by the first day', () => {
+    // Peace and a majority for a democracy: the people vote.
+    const weak = like('poland', { support: support(63, 2, 3, 32), crisis });
+    expect(crisisText(weak, world, 'poland', 'poland')).toMatch(/by referendum/);
+  });
+});
+
+/** All that can stand in the way, as the keys of a list that the compiler checks. */
+const every = <T extends string>(problems: Readonly<Record<T, true>>): T[] => Object.keys(problems) as T[];
+type Problem<F extends (...args: never[]) => string | null> = NonNullable<ReturnType<F>>;
+
+it('every reason why something cannot be done has its words', () => {
+  const wanted = [
+    ...every<Problem<typeof resistProblem>>({ calm: true, law: true, capital: true, weak: true }).map((id) => `politics.crisis.${id}`),
+    ...every<Problem<typeof reformProblem>>({ same: true, occupied: true, busy: true, support: true }).map((id) => `politics.reform.${id}`),
+    ...every<Problem<typeof appointProblem>>({ seat: true, taken: true, unknown: true }).map((id) => `politics.appoint.${id}`),
+    ...every<Problem<typeof influenceProblem>>({ country: true, war: true, same: true, running: true, civilWar: true, most: true, busy: true })
+      .map((id) => `politics.campaign.${id === 'running' ? 'running.why' : id}`),
+    ...every<Problem<typeof overthrowProblem>>({ country: true, campaign: true, busy: true, disorder: true, pause: true, support: true, odds: true, arms: true })
+      .map((id) => `politics.coup.${id}`),
+    ...every<Problem<typeof armProblem>>({ country: true, most: true, pause: true, arms: true }).map((id) => `politics.arms.${id}`),
+  ];
+  expect(wanted.filter((key) => !(key in texts))).toEqual([]);
 });
 
 describe('advisers', () => {
@@ -115,12 +159,8 @@ it('everything that the rules can answer has its words', () => {
     ...['support', 'leverage', 'trust', 'worn', 'guards', 'yes', 'no'].map((id) => `coup.${id}`),
     ...['rebels', 'government', 'army', 'abroad', 'yes', 'no'].map((id) => `camp.${id}`),
     ...['size', 'far', 'trust', 'envoy', 'shield', 'great'].map((id) => `politics.leverage.${id}`),
-    ...['firm', 'held', 'shaky', 'crisis', 'unrest', 'war'].map((id) => `politics.hold.${id}`),
-    ...['seat', 'taken', 'unknown'].map((id) => `politics.appoint.${id}`),
-    ...['same', 'busy', 'support'].map((id) => `politics.reform.${id}`),
-    ...['country', 'war', 'same', 'running.why', 'most', 'busy'].map((id) => `politics.campaign.${id}`),
-    ...['country', 'campaign', 'campaignUntil', 'busy', 'pause', 'support', 'odds', 'arms'].map((id) => `politics.coup.${id}`),
-    ...['country', 'most', 'pause', 'arms'].map((id) => `politics.arms.${id}`),
+    ...['fallen', 'firm', 'held', 'shaky', 'crisis', 'unrest', 'war'].map((id) => `politics.hold.${id}`),
+    'politics.coup.campaignUntil',
     ...['referendum', 'coup', 'civilWar'].flatMap((id) => [`way.${id}`, `reform.way.${id}`]),
     ...['own', 'campaigns', 'trouble', 'great', 'near', 'others'].map((id) => `politics.group.${id}`),
     ...ideologies.map((id) => `ideology.${id}`),

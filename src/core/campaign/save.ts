@@ -3,10 +3,11 @@ import type { BattleState, Waiting, Wing } from '../types';
 import { isDeal, offerId } from './deals';
 import { consequenceOf, decisionsOf, LASTING, lastingEffect, pastStory } from './story';
 import { treeOf } from './focus';
-import { ideologies, startPolitics } from './ideology';
+import { ideologies, pastPolitics } from './ideology';
 import { factoriesOf, lineIds } from './industry';
+import { enemiesOf } from './politics';
 import { FULL_ORG, type ArmyGroup, type CampaignState, type HexBattle, type Ideology, type Politics, type PoliticsRules, type Support, type World } from './types';
-import { armyIn, areEnemies, dayOf, isWing, ticksPerDay } from './world';
+import { armyIn, areEnemies, areFriends, dayOf, isWing, pairOf, ruleOf, ticksPerDay } from './world';
 
 /** Everything needed to go on with a campaign. */
 export interface SavedCampaign {
@@ -55,21 +56,47 @@ export function readSave(text: string, worlds: readonly World[]): SavedCampaign 
     need(world.scenario.sides.includes(save.player as string), 'player');
     return { player: save.player as string, campaign };
   } catch (error) {
-    // Reading a field of something that is not there is just another way of being broken.
-    if (error instanceof TypeError) throw new BadSaveError(error.message);
+    // A field of something that is not there, or a day that no calendar has, is just another way of being broken.
+    if (error instanceof TypeError || error instanceof RangeError) throw new BadSaveError(error.message);
     throw error;
   }
 }
 
 /** What came later than the first saves of this version. */
-const EMPTY = { paths: {}, lasting: {}, trust: {}, aims: {}, pockets: [], prisoners: {}, offers: [], asked: {}, truces: {}, trades: [], pledges: [], scorched: {}, begun: {}, attackers: {}, influence: [] };
+const EMPTY = { paths: {}, lasting: {}, trust: {}, aims: {}, pockets: [], prisoners: {}, offers: [], asked: {}, truces: {}, trades: [], pledges: [], scorched: {}, begun: {}, influence: [] };
+
+/** Which kind of government is more likely to have begun a war, the most likely first. */
+const WARLIKE: readonly Ideology[] = ['fascist', 'communist', 'neutral', 'democratic'];
+
+/** Who began the wars of a save that does not say it. Those of the start are known. For the others it goes by who governs. */
+function pastAttackers(state: Pick<CampaignState, 'wars' | 'begun' | 'factions' | 'politics'>, { scenario }: World): CampaignState['attackers'] {
+  // A war with a date has broken out later, even between two who fought at the start.
+  const known = new Map(scenario.wars.flatMap(([a, b]) => (state.begun[pairOf(a, b)] === undefined ? [[pairOf(a, b), a] as const] : [])));
+  const rank = (side: string): number => WARLIKE.indexOf(ruleOf(state, side));
+  const likely = new Map(state.wars.map((pair) => {
+    const [a, b] = pair.split('|') as [string, string];
+    return [pair, known.get(pair) ?? (rank(a) === rank(b) ? undefined : rank(a) < rank(b) ? a : b)];
+  }));
+  // Whoever fights beside an invader has come with it: the Soviet Union did not begin the war with Germany's small allies.
+  const hasCome = (side: string, on: string): boolean =>
+    enemiesOf(state, on).some((id) => likely.get(pairOf(on, id)) === id && areFriends(state, id, side));
+  return Object.fromEntries(state.wars.flatMap((pair) => {
+    const [a, b] = pair.split('|') as [string, string];
+    const by = likely.get(pair);
+    const came = known.has(pair) ? [] : [a, b].filter((side) => side !== by && hasCome(side, side === a ? b : a));
+    const began = came.length === 1 ? came[0] : by;
+    // Between two of a kind there may be nothing to go by, and then nobody is blamed.
+    return began === undefined ? [] : [[pair, began]];
+  }));
+}
 
 /** Fills in what a save from before a new rule does not have yet. Everything else is checked as it is. */
 function upToDate(saved: CampaignState, world: World): CampaignState {
   // What had been decided by then went as in history.
   const today = dayOf(world, saved.tick);
   const story = () => pastStory({ ...world, scenario: { ...world.scenario, startDate: today } });
-  const state: CampaignState = { ...EMPTY, ...saved, story: saved.story ?? story(), politics: saved.politics ?? startPolitics(world) };
+  const filled = { ...EMPTY, ...saved, story: saved.story ?? story(), politics: saved.politics ?? pastPolitics(world, saved.tick) };
+  const state: CampaignState = { ...filled, attackers: saved.attackers ?? pastAttackers(filled, world) };
   const { hexBattle } = state;
   if (!hexBattle || (hexBattle.state.schema as number) !== 2) return state;
   const { state: old } = hexBattle;

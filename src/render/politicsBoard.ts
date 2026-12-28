@@ -5,7 +5,6 @@ import {
 import type { CampaignState, Ideology, Order, World } from '../core/campaign/types';
 import { areEnemies, isThere, ruleOf, ticksPerDay } from '../core/campaign/world';
 import { t } from '../text';
-import { countDays } from './campaignText';
 import { reasonList } from './dealText';
 import { closeFromOutside } from './dialogs';
 import { flagIcons } from './flags';
@@ -14,7 +13,7 @@ import { ideaMark } from './ideas';
 import { element, flaggedLine, gauge, part } from './parts';
 import { officerPicture } from './portraits';
 import {
-  adviserFacts, capital, causeText, dateOn, exact, goodsText, holdOf, ideologyName, isStill, leverageParts, lossOf, monthText, reasonsFor, signed, tiredOf, whole,
+  adviserFacts, capital, causeText, crisisText, dateOn, exact, goodsText, holdOf, ideologyName, isStill, leverageParts, lossOf, monthText, reasonsFor, signed, tiredOf, whole,
   type Hold,
 } from './politicsText';
 import { setTip } from './tooltip';
@@ -39,7 +38,10 @@ const FEW = 6;
 /** Officers on army cards are counted from 1, so advisers get faces of their own. */
 const FACES = 200;
 
-const holdIcons: Readonly<Record<Hold, IconName>> = { firm: 'check', held: 'check', shaky: 'warning', crisis: 'warning', unrest: 'warning', war: 'war' };
+/** Where it says why nothing can be ordered, once for all buttons. */
+const STOP = 'politics-stop';
+
+const holdIcons: Readonly<Record<Hold, IconName>> = { fallen: 'whiteFlag', firm: 'check', held: 'check', shaky: 'warning', crisis: 'warning', unrest: 'warning', war: 'war' };
 
 /** What a look at one country needs. `own` is that of the player. */
 interface Look {
@@ -47,7 +49,12 @@ interface Look {
   readonly state: CampaignState;
   readonly player: string;
   readonly side: string;
+  /** Why nothing at all can be ordered now, or null. */
+  readonly stop: string | null;
 }
+
+const stopOf = ({ winner, hexBattle }: CampaignState): string | null =>
+  (winner !== null ? t('politics.stop.over') : hexBattle !== null ? t('politics.stop.battle') : null);
 
 /** A button that stays where it is when it cannot be used, and says why. The reason stands next to it as well. */
 function action(id: string, text: string, problem: string | null, data: Readonly<Record<string, string>> = {}, className = '', label = text): HTMLElement[] {
@@ -61,6 +68,14 @@ function action(id: string, text: string, problem: string | null, data: Readonly
   return [button, element('p', 'why', problem)];
 }
 
+/** A button that gives an order. */
+function command({ stop }: Look, id: string, text: string, problem: string | null, data: Readonly<Record<string, string>> = {}, className = '', label = text): HTMLElement[] {
+  if (stop === null) return action(id, text, problem, data, className, label);
+  const [button] = action(id, text, stop, data, '', label);
+  button!.setAttribute('aria-describedby', STOP);
+  return [button!];
+}
+
 function section(className: string, title: string, ...content: (HTMLElement | string)[]): HTMLElement {
   const node = element('section', className);
   node.append(flaggedLine('h4', 'kicker', title, 13), ...content);
@@ -72,6 +87,7 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
   const find = part<HTMLInputElement>(dialog, 'find-country');
   const rows = part(dialog, 'country-rows');
   const about = part(dialog, 'about-country');
+  const said = part(dialog, 'said');
   let looking = '';
   let latest: [World, CampaignState, string] | null = null;
   let shown = '';
@@ -116,7 +132,7 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
     const campaigns = new Set(campaignsBy(state, player).map(({ on }) => on));
     const groups = {
       campaigns: take((id) => campaigns.has(id)),
-      trouble: take((id) => !!state.politics[id]!.war || !!state.politics[id]!.crisis),
+      trouble: take((id) => !state.fallen.includes(id) && (!!state.politics[id]!.war || !!state.politics[id]!.crisis)),
       great: take((id) => world.scenario.majors?.includes(id) ?? false),
       near: take((id) => isNextTo(state, world, player, id)),
       others: take(() => true),
@@ -142,7 +158,10 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
     const hold = holdOf(state, world, side);
     const stands = element('p', `hold ${hold}`, t(`politics.hold.${hold}`));
     stands.prepend(icon(holdIcons[hold]));
-    words.append(element('h3', '', t(`side.${side}`)), element('p', '', [
+    const name = element('h3', '', t(`side.${side}`));
+    // The region around it goes by this name.
+    name.id = 'politics-country';
+    words.append(name, element('p', '', [
       t(faction ? 'politics.rule' : 'politics.ruleAlone', { ideology: ideologyName(rule), faction: faction ? t(`faction.${faction}`) : '' }),
       ...(since === null ? [] : [t('politics.since', { date: dateOn(world, since) })]),
     ].join(' ')), stands);
@@ -181,6 +200,7 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
 
   function causes({ world, state, side }: Look): HTMLElement {
     if (state.politics[side]!.war) return section('causes', t('politics.causes'), element('p', 'stats', t('politics.causes.war')));
+    if (state.fallen.includes(side)) return section('causes', t('politics.causes'), element('p', 'stats', t('politics.causes.fallen')));
     const reasons = reasonsFor(state, world, side);
     const table = element('ul', '');
     table.append(...reasons.slice(0, all ? Infinity : FEW).map((cause) => {
@@ -217,6 +237,8 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
     const { world, state, player, side } = look;
     const { crisis, war, unrest, support: now, rule } = state.politics[side]!;
     const { politics } = world.rules;
+    // Whoever has lost the country has nothing to fight about.
+    if (state.fallen.includes(side)) return [];
     if (war) {
       const { output, rest, loss } = politics.civilWar;
       return [section('trouble', t('politics.war', { date: dateOn(world, war.until) }),
@@ -227,14 +249,13 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
     }
     if (crisis) {
       const ideology = ideologyName(crisis.to);
-      const node = section('trouble', t('politics.crisis'), element('p', '', t('politics.crisis.text', {
-        date: dateOn(world, crisis.until), days: countDays((crisis.until - state.tick) / ticksPerDay(world)), ideology, way: t(`way.${crisis.way}`),
-      })));
+      const node = section('trouble', t('politics.crisis'), element('p', '', crisisText(state, world, side, player)));
       if (side !== player) return [node];
-      const problem = resistProblem(state, world, side) === null ? null : rule === 'democratic' ? t('politics.crisis.law')
-        : t('politics.crisis.weak', { percent: politics.lastStand, have: exact(now[rule]) });
+      const problem = resistProblem(state, world, side);
+      const why = problem && t(`politics.crisis.${problem}`, { percent: politics.lastStand, have: exact(now[rule]) });
       node.append(element('p', '', t('politics.crisis.avoid', { ideology, percent: politics.majority })),
-        ...action('resist', t('politics.crisis.resist'), problem, {}, problem === null ? 'grave-button' : ''));
+        ...command(look, 'resist', t('politics.crisis.resist'), why, {}, why ? '' : 'grave-button'),
+        ...(why ? [] : [element('p', 'note', t('politics.crisis.resistNote'))]));
       return [node];
     }
     if (unrest <= state.tick) return [];
@@ -256,7 +277,8 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
     return words;
   }
 
-  function cabinet({ world, state, player }: Look): { seats: HTMLElement; pool: HTMLElement[] } {
+  function cabinet(look: Look): { seats: HTMLElement; pool: HTMLElement[] } {
+    const { world, state, player, stop } = look;
     const { advisers } = state.politics[player]!;
     const { politics } = world.rules;
     const seats = politics.seats[world.scenario.majors?.includes(player) ? 0 : 1];
@@ -267,7 +289,7 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
       const settled = since + politics.settleDays * ticksPerDay(world);
       const free = freeToGo(world, since);
       words.append(element('p', 'note', t(`adviserAbout.${id}`)), ...(settled > state.tick ? [element('p', 'note', t('politics.settling', { date: dateOn(world, settled) }))] : []),
-        ...action('dismiss', t('politics.dismiss'), free > state.tick ? t('politics.dismiss.from', { date: dateOn(world, free) }) : null, { adviser: id }, '', `${t('politics.dismiss')}: ${t(`adviser.${id}`)}`));
+        ...command(look, 'dismiss', t('politics.dismiss'), free > state.tick ? t('politics.dismiss.from', { date: dateOn(world, free) }) : null, { adviser: id }, '', `${t('politics.dismiss')}: ${t(`adviser.${id}`)}`));
       seat.append(faceOf(world, player, id), words);
       return seat;
     }), ...Array.from({ length: Math.max(seats - advisers.length, 0) }, () => {
@@ -294,8 +316,8 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
     others.append(...Object.keys(politics.advisers).filter((id) => !advisers.some((one) => one.id === id)).map((id) => {
       const item = element('li', 'candidate');
       const problem = appointProblem(state, world, player, id);
-      const why = problem && t(`politics.appoint.${problem}`);
-      const [button] = action('appoint', t('politics.appoint'), why, { adviser: id }, '', `${t('politics.appoint')}: ${t(`adviser.${id}`)}`);
+      const why = stop ?? (problem && t(`politics.appoint.${problem}`));
+      const [button] = command(look, 'appoint', t('politics.appoint'), why, { adviser: id }, '', `${t('politics.appoint')}: ${t(`adviser.${id}`)}`);
       const words = adviserWords(world, id);
       // What they are like, for whoever wants to know more than the numbers
       for (const node of [words, button!]) {
@@ -307,7 +329,8 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
     return { seats: node, pool: [section('pool', t('politics.advisers.candidates'), ...(isFull ? [element('p', 'why', t('politics.appoint.seat'))] : []), others)] };
   }
 
-  function reforms({ world, state, player }: Look): HTMLElement {
+  function reforms(look: Look): HTMLElement {
+    const { world, state, player, stop } = look;
     const { rule, support: now } = state.politics[player]!;
     const { push } = world.rules.politics;
     const table = element('ul', 'reforms');
@@ -317,8 +340,8 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
       const name = element('span', 'reform-name', capital(t('politics.reform.row', { ideology: ideologyName(id) })));
       name.prepend(ideaMark(id));
       const why = problem && t(`politics.reform.${problem}`, { have: exact(now[id]), percent: push });
-      const [button] = action('reform', t('politics.reform.do'), why, { to: id }, '', `${t('politics.reform.do')}: ${t('politics.reform.row', { ideology: ideologyName(id) })}`);
-      row.append(name, element('span', 'why', why ?? t('politics.reform.now', { way: t(`way.${wayOf(state, world, player, id)}`) })), button!);
+      const [button] = command(look, 'reform', t('politics.reform.do'), why, { to: id }, '', `${t('politics.reform.do')}: ${t('politics.reform.row', { ideology: ideologyName(id) })}`);
+      row.append(name, element('span', 'why', why ?? (stop === null ? t('politics.reform.now', { way: t(`way.${wayOf(state, world, player, id)}`) }) : '')), button!);
       return row;
     }));
     return section('reform-box', t('politics.reform'), element('p', 'note', t('politics.reform.text', { percent: push })), table);
@@ -357,7 +380,8 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
     return section('influence', t('politics.leverage'), gauge(t('politics.leverage.text'), `${Math.round(leverage * 100)}%`, leverage, { tip: 'leverage', level: false }), table);
   }
 
-  function campaign({ world, state, player, side }: Look): HTMLElement {
+  function campaign(look: Look): HTMLElement {
+    const { world, state, player, side } = look;
     const { push, cost, most } = world.rules.politics.campaign;
     const mine = campaignsBy(state, player);
     const running = mine.find(({ on }) => on === side);
@@ -371,11 +395,12 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
     return section('campaign-box', t('politics.campaign', { ideology: ideologyName(rule) }),
       element('p', '', t(running ? 'politics.campaign.running' : 'politics.campaign.text', vars)),
       ...(isFighting && running ? [element('p', 'why', t('politics.campaign.civilWar'))] : []),
-      ...(running ? action('stop-influence', t('politics.campaign.stop'), null, { on: side })
-        : action('influence', t('politics.campaign.start'), problem && t(`politics.campaign.${problem === 'running' ? 'running.why' : problem}`, vars), { on: side }, problem ? '' : 'main-button')));
+      ...(running ? command(look, 'stop-influence', t('politics.campaign.stop'), null, { on: side })
+        : command(look, 'influence', t('politics.campaign.start'), problem && t(`politics.campaign.${problem === 'running' ? 'running.why' : problem}`, vars), { on: side }, problem ? '' : 'main-button')));
   }
 
-  function arms({ world, state, player, side }: Look): HTMLElement[] {
+  function arms(look: Look): HTMLElement[] {
+    const { world, state, player, side } = look;
     const { war } = state.politics[side]!;
     if (!war) return [];
     const { arms: price, help, again } = world.rules.politics.civilWar;
@@ -390,7 +415,7 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
     // The same reason for both is said once.
     const same = forRebels === forGovernment ? forRebels : null;
     for (const [rebels, problem] of [[true, forRebels], [false, forGovernment]] as const) {
-      const [button, reason] = action('arm', t(rebels ? 'politics.arms.rebels' : 'politics.arms.government'), problem, { on: side, rebels: String(rebels) });
+      const [button, reason] = command(look, 'arm', t(rebels ? 'politics.arms.rebels' : 'politics.arms.government'), problem, { on: side, rebels: String(rebels) });
       const box = element('div', '');
       box.append(button!, ...(reason && same === null ? [reason] : []));
       buttons.append(box);
@@ -402,7 +427,8 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
       ].join(' ')), buttons, ...(same === null ? [] : [element('p', 'why', same)]))];
   }
 
-  function coup({ world, state, player, side }: Look): HTMLElement[] {
+  function coup(look: Look): HTMLElement[] {
+    const { world, state, player, side } = look;
     const rule = ruleOf(state, player);
     if (rule === ruleOf(state, side) || state.politics[side]!.war) return [];
     const { overthrow } = world.rules.politics;
@@ -417,15 +443,21 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
     return [section('coup', t('politics.coup'),
       element('p', '', t('politics.coup.text', { ideology: ideologyName(rule), price, trust: overthrow.guard })),
       reasonList('coup', coupReasons(state, world, player, side)),
-      ...action('overthrow', t('politics.coup.do'), why, { on: side }, problem ? '' : 'grave-button'))];
+      ...command(look, 'overthrow', t('politics.coup.do'), why, { on: side }, problem ? '' : 'grave-button'))];
   }
 
   /* ---------- All of it ---------- */
 
   function describe(look: Look): HTMLElement[] {
-    const { state, player, side } = look;
+    const { state, player, side, stop } = look;
     const [people, measures] = [element('div', 'people'), element('div', 'measures')];
-    people.append(support(look), causes(look), weariness(look));
+    if (stop !== null) {
+      const line = element('p', 'why', stop);
+      line.id = STOP;
+      measures.append(line);
+    }
+    // What the war costs does not count while the country is occupied.
+    people.append(support(look), causes(look), ...(state.fallen.includes(side) ? [] : [weariness(look)]));
     if (side === player) {
       people.append(abroad(look));
       const { seats, pool } = cabinet(look);
@@ -451,7 +483,7 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
     }
     // A country that has gone off the map makes way for the own one.
     if (!state.politics[looking] || !isThere(state, world, looking)) looking = player;
-    const look: Look = { world, state, player, side: looking };
+    const look: Look = { world, state, player, side: looking, stop: stopOf(state) };
     const [entries, details] = [countries(look), describe(look)];
     // Only what looks different, so that a button does not go away under the mouse.
     const now = [...entries, ...details].map((node) => node.outerHTML).join('');
@@ -474,11 +506,15 @@ export function createPoliticsBoard(dialog: HTMLDialogElement, actions: Politics
     [all, candidates] = [false, false];
     if (latest) update(...latest);
     about.scrollTop = 0;
+    // Everything on the right side is another one now. Readers of the screen hear whose it is and how it stands there.
+    said.textContent = [...about.querySelectorAll('.country-head :is(h3, p)')].map((node) => node.textContent.replace(/[^.]$/, '$&.')).join(' ');
   }
 
   find.addEventListener('input', () => {
     if (latest) update(...latest);
     rows.scrollTop = 0;
+    const count = rows.querySelectorAll('[data-side]').length;
+    said.textContent = find.value.trim() === '' ? '' : count === 0 ? t('politics.notFound') : t(count === 1 ? 'politics.found.one' : 'politics.found.other', { count });
   });
   find.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter') return;

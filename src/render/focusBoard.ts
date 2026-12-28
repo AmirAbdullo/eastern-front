@@ -1,9 +1,8 @@
-import { daysLeft, focusStatus, isMet, stillPossible, treeOf, type FocusStatus } from '../core/campaign/focus';
-import { isInDisorder } from '../core/campaign/politics';
+import { daysLeft, focusStatus, isHeldUp, isMet, stillPossible, treeOf, type FocusStatus } from '../core/campaign/focus';
 import { decisionsOf } from '../core/campaign/story';
 import type { CampaignState, World } from '../core/campaign/types';
 import { t } from '../text';
-import { conditionText, effectsText } from './focusText';
+import { conditionText, effectsText, shownCondition } from './focusText';
 import { closeFromOutside } from './dialogs';
 import { icon, setIcon, type IconName } from './icons';
 import { element, flaggedLine, part, setLabel } from './parts';
@@ -118,8 +117,8 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
     picture.replaceChildren(lines, ...headings, ...cards.values());
   }
 
-  function shortState(status: FocusStatus, days: number, left: number): string {
-    if (status === 'current') return t('focus.daysLeft', { days: Math.max(Math.ceil(left), 1) });
+  function shortState(status: FocusStatus, days: number, left: number, held: boolean): string {
+    if (status === 'current') return held ? t('focus.onHold') : t('focus.daysLeft', { days: Math.max(Math.ceil(left), 1) });
     if (status === 'open') return t('focus.days', { days });
     return t(`focusStatus.${status}`);
   }
@@ -137,8 +136,9 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
       looking = current ?? Object.keys(tree).find((id) => focusStatus(state, world, player, id) === 'open') ?? Object.keys(tree)[0] ?? null;
     }
     const left = daysLeft(state, world, player);
+    const held = isHeldUp(state, world, player);
     const said = current === null ? t('focus.none')
-      : t('focus.now', { focus: t(`focus.${current}`), days: Math.max(Math.ceil(left), 1) });
+      : t(held ? 'focus.held' : 'focus.now', { focus: t(`focus.${current}`), days: Math.max(Math.ceil(left), 1) });
     if (summary.textContent !== said) summary.textContent = said;
     summary.classList.toggle('short', current === null);
     decisions.hidden = Object.keys(decisionsOf(world, player)).length === 0;
@@ -150,7 +150,7 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
       card.dataset.status = status;
       card.setAttribute('aria-pressed', String(id === looking));
       const line = card.querySelector('.focus-state')!;
-      const text = shortState(status, tree[id]!.days, left);
+      const text = shortState(status, tree[id]!.days, left, held);
       if (line.textContent !== text) line.textContent = text;
       if (status === 'done') setIcon(line, 'check');
       if (status === 'current') card.style.setProperty('--share', String(1 - left / tree[id]!.days));
@@ -159,23 +159,25 @@ export function createFocusBoard(dialog: HTMLDialogElement, actions: FocusAction
     if (looking === null) return;
     const def = tree[looking]!;
     const status = focusStatus(state, world, player, looking);
-    const lines = [element('h3', '', t(`focus.${looking}`)), flaggedLine('p', 'effects', effectsText(def), 15)];
+    const results = effectsText(world, def);
+    const lines = [element('h3', '', t(`focus.${looking}`)), ...(results ? [flaggedLine('p', 'effects', results, 15)] : [])];
     const open = (def.needs ?? []).filter((id) => !['done', 'pointless', 'ruledOut', 'barred'].includes(focusStatus(state, world, player, id)));
     const unmet = (def.when ?? []).filter((condition) => !isMet(state, world, player, condition));
     const names = (ids: readonly string[]) => new Intl.ListFormat('en-GB').format(ids.map((id) => t(`focus.${id}`)));
     if (!['done', 'pointless', 'ruledOut', 'barred'].includes(status)) {
       const conditions = [
         ...(open.length > 0 ? [t('focus.needs', { focuses: names(open) })] : []),
-        ...unmet.map((condition) => t('focus.when', { condition: conditionText(condition, player) })),
+        ...unmet.map((condition) => t('focus.when', { condition: conditionText(shownCondition(world, condition), player) })),
         ...(def.excludes ? [t('focus.excludes', { focuses: names(def.excludes) })] : []),
       ];
       if (conditions.length > 0) lines.push(flaggedLine('p', 'conditions', conditions.join(' ')));
     } else {
       lines.push(element('p', 'conditions', t(`focusAbout.${status}`)));
       // Which government would want it
-      if (status === 'barred') lines.push(flaggedLine('p', 'conditions', unmet.map((condition) => t('focus.when', { condition: conditionText(condition, player) })).join(' ')));
+      if (status === 'barred') lines.push(flaggedLine('p', 'conditions', unmet.map((condition) => t('focus.when', { condition: conditionText(shownCondition(world, condition), player) })).join(' ')));
     }
-    if (isInDisorder(state, player) && ['open', 'current'].includes(status) && def.effects.some(({ type }) => type === 'war')) {
+    // An open one is asked about as if work on it had begun.
+    if (['open', 'current'].includes(status) && isHeldUp({ ...state, focus: { ...state.focus, [player]: { ...state.focus[player]!, current: looking } } }, world, player)) {
       lines.push(element('p', 'conditions', t('focus.disorder')));
     }
     about.replaceChildren(...lines);

@@ -1,7 +1,7 @@
 import type { CampaignEvent, CampaignState, World } from '../core/campaign/types';
-import { areEnemies, areFriends, armyIn, atlasOf, dayOf, onGround, regionDef, regionOf, ticksPerDay } from '../core/campaign/world';
+import { areEnemies, areFriends, armyIn, atlasOf, dayOf, isThere, onGround, regionDef, regionOf, ruleOf, ticksPerDay } from '../core/campaign/world';
 import { attackersOf } from '../core/campaign/combat';
-import { isNextTo } from '../core/campaign/ideology';
+import { campaignsBy, isNextTo } from '../core/campaign/ideology';
 import { isMajor } from '../core/campaign/peace';
 import type { News, NewsKind } from '../render/campaignPanel';
 import { countUnits, groupName, shortDate } from '../render/campaignText';
@@ -47,6 +47,10 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
   /** Units that had nowhere to go today. A pocket falls piece by piece, and one line tells of all of it. */
   let trapped = new Map<string, { side: string; by: string; province: string; units: number; men: number }>();
 
+  const targetsOf = (state: CampaignState): ReadonlySet<string> => new Set(campaignsBy(state, player).map(({ on }) => on));
+  /** Where the player ran campaigns before this step. A change that ends one takes it out of the state after it. */
+  let targets = targetsOf(start);
+
   const isOurs = (...sides: readonly (string | undefined)[]): boolean => sides.includes(player);
   /** On the map of the world, only capitals matter to those who have nothing to do with it. */
   const isMinor = (region: string, ...sides: readonly string[]): boolean => majors !== undefined && !isOurs(...sides) && !centers.has(region);
@@ -73,8 +77,9 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
     }];
   }
 
-  /** Whether the government of a country matters to the player: it is a great one, a friend or theirs. */
-  const cares = (state: CampaignState, side: string): boolean => (majors?.includes(side) ?? true) || areFriends(state, player, side);
+  /** Whether the government of a country matters to the player: it is a great one, a friend or theirs, or they pay for a campaign there. */
+  const cares = (state: CampaignState, side: string): boolean =>
+    (majors?.includes(side) ?? true) || areFriends(state, player, side) || targets.has(side);
 
   /**
    * Whether a change of government is worth looking up from the map. A friend that leaves the faction with it is no friend any more in
@@ -206,6 +211,8 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
         }];
       }
       case 'regime':
+        // The end of the civil war has said it.
+        if (event.way === 'civilWar') return [];
         return [{
           ...line('regime', event.by === undefined ? `regime.${event.way}` : 'regime.abroad', null, {
             side: named(event.side), from: t(`ideology.${event.from}`), to: t(`ideology.${event.to}`), other: event.by === undefined ? '' : named(event.by),
@@ -225,6 +232,21 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
       case 'won':
         return [];
     }
+  }
+
+  /** Campaigns abroad that ended by themselves, and why. Those that the player stopped have an event of their own. */
+  function campaignsOver(events: readonly CampaignEvent[], state: CampaignState): News[] {
+    const now = targetsOf(state);
+    const gone = [...targets].filter((on) => !now.has(on) && !events.some((event) => event.type === 'influence' && event.stop && event.by === player && event.on === on));
+    targets = now;
+    if (gone.length === 0 || !isThere(state, world, player)) return [];
+    if (events.some((event) => event.type === 'regime' && event.side === player)) {
+      const others = new Intl.ListFormat('en-GB').format(gone.map((on) => named(on)));
+      return [line('regime', `campaignsOver.${gone.length === 1 ? 'one' : 'other'}`, null, { others })];
+    }
+    const why = (on: string): string => (!isThere(state, world, on) ? 'gone' : state.fallen.includes(on) ? 'country'
+      : areEnemies(state, player, on) ? 'war' : ruleOf(state, on) === ruleOf(state, player) ? 'same' : 'other');
+    return gone.map((on) => line('regime', `campaignOver.${why(on)}`, null, { other: named(on) }));
   }
 
   /** Who was taken prisoner today. A single unit of the others is no news. */
@@ -260,7 +282,7 @@ export function createNewsroom(world: World, player: string, start: CampaignStat
 
   return {
     follow(events, state) {
-      const news = [...describeWars(events, player), ...events.flatMap((event) => describe(event, events, state))];
+      const news = [...describeWars(events, player), ...events.flatMap((event) => describe(event, events, state)), ...campaignsOver(events, state)];
       if (state.tick % ticksPerDay(world) === 0) news.push(...countTrapped());
       // Land that goes over with a signature is no advance.
       if (events.some(({ type }) => type === 'capitulated' || type === 'peace' || type === 'annexed' || type === 'handedOver')) week = { ...week, holders: state.holders };

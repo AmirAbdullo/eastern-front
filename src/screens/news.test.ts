@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { campaignRules } from '../../data/campaigns/campaignRules';
 import { barbarossa } from '../../data/campaigns/barbarossa';
 import { loadMap } from '../../data/map';
+import { applyOrder } from '../core/campaign/orders';
+import { changeRule } from '../core/campaign/ideology';
 import type { CampaignEvent, CampaignState, World } from '../core/campaign/types';
-import { createCampaign, provincesOf, ticksPerDay } from '../core/campaign/world';
+import { createCampaign, pairOf, provincesOf, ticksPerDay } from '../core/campaign/world';
+import { plain } from '../render/named';
 import { createNewsroom } from './news';
 import { worldOf } from './worlds';
 
@@ -130,5 +133,67 @@ describe('the news of other governments', async () => {
     const lines = room().follow([war(), war(true), war(false)], first);
     expect(lines.map(({ kind }) => kind)).toEqual(['regime', 'regime', 'regime']);
     expect(new Set(lines.map(({ text }) => text)).size).toBe(3);
+  });
+
+  it('tell of a won civil war once, with the new government', () => {
+    const events: CampaignEvent[] = [
+      { type: 'civilWar', side: 'poland', to: 'communist', won: true }, { type: 'regime', side: 'poland', from: 'neutral', to: 'communist', way: 'civilWar' },
+    ];
+    const news = room().follow(events, first);
+    expect(news).toHaveLength(1);
+    expect(news[0]!.text).toMatch(/The rebels have won, and a communist government is in power\.$/);
+  });
+});
+
+describe('the news of campaigns abroad', async () => {
+  await loadMap();
+  const whole = worldOf('world1936');
+  const first = createCampaign(whole, 1);
+  const campaignIn = (state: CampaignState, on: string): CampaignState => applyOrder(state, whole, 'germany', { type: 'influence', on }).state;
+  const running = campaignIn(first, 'brazil');
+  const regime = (news: readonly { kind: string; text: string; quiet?: boolean }[]) => news.filter(({ kind }) => kind === 'regime');
+
+  it('are loud about a crisis there, which nobody would hear of otherwise', () => {
+    const crisis: CampaignEvent = { type: 'crisis', side: 'brazil', to: 'fascist', way: 'coup' };
+    expect(createNewsroom(whole, 'germany', first).follow([crisis], first)).toEqual([]);
+    const [news] = createNewsroom(whole, 'germany', running).follow([crisis], running);
+    expect(news!.quiet).toBeFalsy();
+  });
+
+  it('tell when a country has come to our ideas, and that the campaign is over with it', () => {
+    const events: CampaignEvent[] = [];
+    const { follow } = createNewsroom(whole, 'germany', running);
+    const after = changeRule(running, whole, 'brazil', 'fascist', 'coup', events);
+    const news = regime(follow(events, after));
+    expect(news.map(({ quiet }) => quiet ?? false)).toEqual([false, false]);
+    expect(news[1]!.text).toMatch(/shares your ideas now\.$/);
+    // Only once
+    expect(regime(follow([], after))).toEqual([]);
+  });
+
+  it('say why a campaign ended when nobody stopped it', () => {
+    const ended = { ...running, influence: [] };
+    const told = (state: CampaignState) => regime(createNewsroom(whole, 'germany', running).follow([], state)).map(({ text }) => plain(text));
+    expect(told({ ...ended, fallen: ['brazil'] })).toEqual(['Your campaign in Brazil is over: the country is occupied.']);
+    const holders = Object.fromEntries(Object.entries(ended.holders).map(([id, side]) => [id, side === 'brazil' ? 'germany' : side]));
+    expect(told({ ...ended, holders })).toEqual(['Your campaign in Brazil is over: it is no country of its own any more.']);
+    expect(told({ ...ended, wars: [pairOf('brazil', 'germany')] })).toEqual(['Your campaign in Brazil is over: you are at war.']);
+    expect(told(ended)).toEqual(['Your campaign in Brazil is over.']);
+  });
+
+  it('know the campaigns that began since, and say it once when the player stops one', () => {
+    const { follow } = createNewsroom(whole, 'germany', first);
+    follow([{ type: 'influence', by: 'germany', on: 'brazil', stop: false }], running);
+    const { state, events } = applyOrder(running, whole, 'germany', { type: 'influence', on: 'brazil', stop: true });
+    expect(regime(follow(events, state))).toMatchObject([{ quiet: true }]);
+  });
+
+  it('put all of them into one line when our own government goes', () => {
+    const three = campaignIn(campaignIn(running, 'austria'), 'hungary');
+    const events: CampaignEvent[] = [];
+    const after = changeRule(three, whole, 'germany', 'democratic', 'coup', events);
+    const news = regime(createNewsroom(whole, 'germany', three).follow(events, after));
+    expect(news).toHaveLength(2);
+    expect(plain(news[1]!.text)).toBe('With the old government, your campaigns in Brazil, Austria and Hungary are over.');
   });
 });

@@ -1,22 +1,21 @@
 import { sideLook } from '../../data/look';
 import { attackersOf, forecast, skillOf } from '../core/campaign/combat';
 import { doctrineOf, scorchedAt, viewsOf } from '../core/campaign/doctrine';
-import { isAlert, isMet } from '../core/campaign/focus';
-import { daysLeft, treeOf } from '../core/campaign/focus';
+import { daysLeft, isAlert, isHeldUp, isMet, treeOf } from '../core/campaign/focus';
 import { factoriesFor, needsOf } from '../core/campaign/industry';
 import { trendOf } from '../core/campaign/ideology';
 import { joinProblem, warProblem } from '../core/campaign/politics';
 import { heldBy, hopeOf, pocketAt } from '../core/campaign/prisoners';
 import type { ArmyGroup, CampaignRules, CampaignState, CampaignUnit, Stance, World } from '../core/campaign/types';
 import {
-  aimsOf, areEnemies, areFriends, armyIn, dayOf, hasWon, homeOf, hourOf, isAtWar, isOnHold, isThere, isWing, onGround, provinceDef, regionDef, regionOf, ruleOf, sharesOf, sharesVictory, ticksPerDay,
+  areEnemies, areFriends, armyIn, dayOf, homeOf, hourOf, isAtWar, isOnHold, isThere, isWing, onGround, provinceDef, regionDef, regionOf, ruleOf, sharesOf, sharesVictory, ticksPerDay,
   trainingProblem,
 } from '../core/campaign/world';
 import type { SoundName } from '../sound';
 import { hasText, t } from '../text';
 import {
-  regionName, comingUnits, countFront, countryAt, countUnits, groupName, countDays, groundEffect, totalHp, meanOrg, leanPercent, regionList, dateOf,
-  sharePercents, shortDate, taskText, worldTask,
+  regionName, comingUnits, countFront, countryAt, countUnits, groupName, countDays, groundEffect, totalHp, meanOrg, leanPercent, dateOf,
+  sharePercents, shortDate, taskText, victoryText, worldTask,
 } from './campaignText';
 import { countMen, reasonList } from './dealText';
 import { fill, flagged, flagIcons } from './flags';
@@ -30,7 +29,7 @@ import {
 } from './parts';
 import { equipmentRow } from './pictures';
 import { placeList, placeName, shortList } from './placeNames';
-import { dateOn, ideologyName, isStill, signed } from './politicsText';
+import { dateOn, ideologyName, isStill, signed, willFight } from './politicsText';
 import { battleToFight, describedProvince, pocketToDecide, talksOf } from './subject';
 import { newsIcons } from './toasts';
 import { setTip, tipText } from './tooltip';
@@ -188,6 +187,9 @@ export function createCampaignPanel(
     showSide(badge, player, 24);
     // Campaigns that are only about the war have no governments.
     badge.disabled = !state.politics[player];
+    // There is no board to explain then.
+    if (badge.disabled) delete badge.dataset.tip;
+    else badge.dataset.tip = 'government';
     badge.setAttribute('aria-label', badge.disabled ? t(`side.${player}`) : t('badge.politics', { side: t(`side.${player}`) }));
     badge.dataset.side = player;
     updateFocus(world, state, player);
@@ -207,11 +209,12 @@ export function createCampaignPanel(
     const text = current === null ? t('focus.pick') : t(`focus.${current}`);
     setLabel(focusButton, text);
     const left = Math.max(Math.ceil(daysLeft(state, world, player)), 1);
-    const label = current === null ? t('focus.pick') : t('focus.now', { focus: text, days: left });
+    const held = isHeldUp(state, world, player);
+    const label = current === null ? t('focus.pick') : t(held ? 'focus.held' : 'focus.now', { focus: text, days: left });
     if (focusButton.getAttribute('aria-label') !== label) {
       focusButton.setAttribute('aria-label', label);
       focusTip = label;
-      focusDays.textContent = current === null ? '' : countDays(left);
+      focusDays.textContent = current === null ? '' : held ? t('focus.onHold') : countDays(left);
       focusButton.style.setProperty('--share', current === null ? '0' : String(1 - left / tree[current]!.days));
     }
   }
@@ -376,7 +379,7 @@ export function createCampaignPanel(
     const capital = Object.values(world.scenario.capitals ?? {}).includes(far ? region : id);
     const land = t(`nation.${nation ?? home}`);
     const isForeign = world.scenario.ideologies !== undefined && player !== null && side !== player;
-    const country = isForeign ? describeCountry(world, state, player, side) : side === player ? describeIdeas(world, state, side) : [];
+    const country = isForeign ? describeCountry(world, state, player, side) : side === player ? describeIdeas(world, state, side, player) : [];
     if (world.scenario.skill && side === player && capital) {
       country.push(element('p', 'stats', t('country.skillOwn', { percent: Math.round(100 * skillOf(state, world, side)) })));
     }
@@ -447,22 +450,24 @@ export function createCampaignPanel(
       // At war with this very country, nobody wonders why its friends keep the door shut.
       ...(faction && relation !== 'war' && relation !== 'truce' && joinProblem(state, world, player, faction) === 'enemy'
         ? [element('p', 'stats', t('country.join.enemy', { faction: t(`faction.${faction}`) }))] : []),
-      ...describeIdeas(world, state, side),
+      ...describeIdeas(world, state, side, player),
     ];
   }
 
   /** What the people of a country want, and whether that helps their government. */
-  function describeIdeas(world: World, state: CampaignState, side: string): HTMLElement[] {
+  function describeIdeas(world: World, state: CampaignState, side: string, player: string | null): HTMLElement[] {
     const own = state.politics[side];
     if (!own) return [];
     const { rule, support, crisis, war, unrest } = own;
     const month = trendOf(state, world, side)[rule];
-    const line = war ? t('country.ideas.war', { date: dateOn(world, war.until), ideology: ideologyName(war.to) })
-      : crisis ? t('country.ideas.crisis', { date: dateOn(world, crisis.until), ideology: ideologyName(crisis.to) })
+    const isFallen = state.fallen.includes(side);
+    const line = isFallen ? t('politics.causes.fallen')
+      : war ? t('country.ideas.war', { date: dateOn(world, war.until), ideology: ideologyName(war.to) })
+      : crisis ? t(willFight(state, world, side, player) ? 'country.ideas.fights' : 'country.ideas.crisis', { date: dateOn(world, crisis.until), ideology: ideologyName(crisis.to) })
       : unrest > state.tick ? t('country.ideas.unrest', { date: dateOn(world, unrest) })
       : isStill(month) ? t('country.trend.steady') : t(month > 0 ? 'country.trend' : 'country.trend.less', { by: signed(Math.abs(month)).replace('+', '') });
     const box = element('section', 'ideas-box');
-    box.append(element('h3', 'kicker', t('country.ideas')), ideaBar(support), ideaNames(support), element('p', war || crisis ? 'order alarm' : 'stats', line));
+    box.append(element('h3', 'kicker', t('country.ideas')), ideaBar(support), ideaNames(support), element('p', (war || crisis) && !isFallen ? 'order alarm' : 'stats', line));
     return [box];
   }
 
@@ -557,7 +562,7 @@ export function createCampaignPanel(
     const task = world.scenario.victory ? worldTask(world, state, player) : taskText('campaign.task', world, player);
     const orders = element('div', 'note-paper');
     orders.append(element('p', 'kicker', t('campaign.orders')), element('p', 'task', task));
-    return [orders, element('p', 'stats', t('campaign.hint')), ...describeIdeas(world, state, player), ...describeDoctrine(world, state, player)];
+    return [orders, element('p', 'stats', t('campaign.hint')), ...describeIdeas(world, state, player, player), ...describeDoctrine(world, state, player)];
   }
 
   /* ---------- Armies ---------- */
@@ -871,15 +876,9 @@ export function createCampaignPanel(
     const sides = part(screen, 'sides');
     if (!show || (!wasHidden && sides.childElementCount > 0)) return;
     if (state.winner) {
-      const byGoal = hasWon(state, world, state.winner);
-      const faction = scenario.victory && state.factions[state.winner];
       const won = player !== null && sharesVictory(state, world, player);
       bannerTitle.textContent = t(won ? 'victory.won' : 'victory.lost');
-      part(screen, 'banner-text').textContent = `${t(byGoal ? 'campaign.wonBy' : faction ? 'campaign.strongest' : 'campaign.heldOut', {
-        side: faction ? t(`faction.${faction}`) : t(`side.${state.winner}`),
-        goal: regionList((faction ? aimsOf(state, world, faction) : scenario.goals[state.winner]) ?? []),
-        date: dateOf(state.tick, world),
-      })} ${t('victory.again')}`;
+      part(screen, 'banner-text').textContent = `${victoryText(state, world)} ${t('victory.again')}`;
     } else {
       bannerTitle.textContent = t('victory.lost');
       part(screen, 'banner-text').textContent = `${t('campaign.fallen', { side: t(`side.${player!}`), date: dateOf(state.tick, world) })} ${t('victory.again')}`;

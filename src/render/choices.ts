@@ -64,7 +64,8 @@ const WEAK = 55;
 /** What the player's own government needs. While the country fights itself there is no use in advisers. */
 function politics(state: CampaignState, world: World, side: string): Choice[] {
   const own = state.politics[side];
-  if (!own || own.war) return [];
+  // While the country is occupied, nothing moves either.
+  if (!own || own.war || state.fallen.includes(side)) return [];
   const { rule, support, crisis, advisers } = own;
   const seats = world.rules.politics.seats[world.scenario.majors?.includes(side) ? 0 : 1];
   return [

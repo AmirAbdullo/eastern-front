@@ -1,4 +1,5 @@
-import type { FocusCondition, FocusDef, FocusEffect } from '../core/campaign/types';
+import { isOpinion } from '../core/campaign/focus';
+import type { FocusCondition, FocusDef, FocusEffect, World } from '../core/campaign/types';
 import { t } from '../text';
 import { longDate } from './campaignText';
 import { dealTitle } from './dealText';
@@ -120,4 +121,19 @@ export function conditionText(condition: FocusCondition, own: string): string {
   }
 }
 
-export const effectsText = (def: FocusDef): string => def.effects.map((effect) => `${effectText(effect)}.`).join(' ');
+const isAboutIdeas = (condition: FocusCondition): boolean => (condition.type === 'not' ? isAboutIdeas(condition.of)
+  : condition.type === 'any' ? condition.of.every(isAboutIdeas) : condition.type === 'rule' || condition.type === 'support');
+
+/** What of a condition is worth showing. Where no government can change, there is no word about what another one could do. */
+export function shownCondition({ scenario }: World, condition: FocusCondition): FocusCondition {
+  if (scenario.ideologies || condition.type !== 'any' || isAboutIdeas(condition)) return condition;
+  return { ...condition, of: condition.of.filter((one) => !isAboutIdeas(one)) };
+}
+
+/** The effects worth showing. Campaigns that are only about the war count no opinions and change no governments. */
+export function shownEffects({ scenario }: World, effects: readonly FocusEffect[]): readonly FocusEffect[] {
+  if (scenario.ideologies) return effects;
+  return effects.filter((effect) => !isOpinion(effect) && (effect.type === 'as' ? effect.effect : effect).type !== 'regime');
+}
+
+export const effectsText = (world: World, def: FocusDef): string => shownEffects(world, def.effects).map((effect) => `${effectText(effect)}.`).join(' ');

@@ -42,7 +42,8 @@ let picked = worlds[0]!;
 
 export function showTitle(): void {
   unfinished = currentCampaign() ?? stored();
-  if (unfinished) pick(unfinished.campaign.scenarioId);
+  // Also without one: a campaign that is over may have left its flags.
+  pick(unfinished?.campaign.scenarioId ?? picked.scenario.id);
   go.hidden = unfinished === null;
   // The hex map is taken while a battle of the campaign is open.
   part(screen, 'to-practice').hidden = matchOpen();
@@ -137,6 +138,9 @@ function pick(id: string): void {
   }));
   part(screen, 'sides').classList.toggle('few', playable.length <= 4);
   course.hidden = !hasPaths(picked);
+  // Behind all this lies the player's own campaign, if it is this one, with the governments of its day.
+  const own = unfinished?.campaign;
+  if (own?.scenarioId === id) useFlagsOf((country) => own.politics[country]?.rule);
 }
 
 /** Whom a country stands with at the start, or how it is governed. */

@@ -1,4 +1,4 @@
-import { daysLeft } from '../core/campaign/focus';
+import { daysLeft, isHeldUp } from '../core/campaign/focus';
 import { rivalOf, trendOf } from '../core/campaign/ideology';
 import type { Amounts, CampaignState, World } from '../core/campaign/types';
 import { t } from '../text';
@@ -181,7 +181,7 @@ function politicsPlate(world: World, state: CampaignState, player: string): Plat
     tip: () => ({
       title: t('ledger.politics'), icon: 'medal', key: 'F', text: t('ledger.politics.text'),
       facts: [
-        ...(current === null ? [] : [[t(`focus.${current}`), countDays(Math.max(daysLeft(state, world, player), 1))] as const]),
+        ...(current === null ? [] : [[t(`focus.${current}`), isHeldUp(state, world, player) ? t('focus.onHold') : countDays(Math.max(daysLeft(state, world, player), 1))] as const]),
         [t('ledger.politics.done'), t('ledger.of', { have: done, most: all })], [t('ledger.politics.open'), String(open)],
         [t('ledger.politics.faction'), faction ? t(`faction.${faction}`) : t('ledger.politics.alone')],
         [t('ledger.politics.enemies'), String(enemies)],

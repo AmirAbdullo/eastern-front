@@ -1,10 +1,10 @@
 import {
-  campsOf, causesOf, changeRule, exhaustionOf, isNextTo, leverageOf, rivalOf, wayOf, type Cause,
+  campsOf, causesOf, changeRule, endOfCrisis, exhaustionOf, isNextTo, leverageOf, resistProblem, rivalOf, wayOf, type Cause,
 } from '../core/campaign/ideology';
 import { enemiesOf } from '../core/campaign/politics';
 import { sumOf } from '../core/campaign/prisoners';
 import type { AdviserDef, Amounts, CampaignEvent, CampaignState, Ideology, World } from '../core/campaign/types';
-import { areFriends, dayOf, isThere, pairOf } from '../core/campaign/world';
+import { areFriends, dayOf, isThere, pairOf, ruleOf, ticksPerDay } from '../core/campaign/world';
 import { t } from '../text';
 import { countDays, shortDate } from './campaignText';
 import { named } from './named';
@@ -36,16 +36,32 @@ export const whole = (share: number): number => Math.floor(share);
 
 /* ---------- How it stands ---------- */
 
-export type Hold = 'war' | 'crisis' | 'unrest' | 'shaky' | 'held' | 'firm';
+export type Hold = 'fallen' | 'war' | 'crisis' | 'unrest' | 'shaky' | 'held' | 'firm';
 
 /** How well a government sits. */
 export function holdOf(state: CampaignState, world: World, side: string): Hold {
   const own = state.politics[side]!;
+  if (state.fallen.includes(side)) return 'fallen';
   if (own.war) return 'war';
   if (own.crisis) return 'crisis';
   if (own.unrest > state.tick) return 'unrest';
   if (own.support[rivalOf(own)] >= world.rules.politics.push) return 'shaky';
   return own.support[own.rule] >= world.rules.politics.majority ? 'firm' : 'held';
+}
+
+/** Whether a government will fight the majority. One of the computer does so if it can, and the player only when they say so. */
+export const willFight = (state: CampaignState, world: World, side: string, player: string | null): boolean =>
+  side !== player && resistProblem(state, world, side) === null && state.politics[side]!.support[ruleOf(state, side)] >= world.rules.politics.stand;
+
+/** How the crisis of a country will end as things are, in a sentence. */
+export function crisisText(state: CampaignState, world: World, side: string, player: string): string {
+  const { rule, support, crisis } = state.politics[side]!;
+  const { to, until } = crisis!;
+  const ideology = ideologyName(to);
+  if (willFight(state, world, side, player)) return t('politics.crisis.fights', { ideology, have: exact(support[rule]) });
+  return t('politics.crisis.text', {
+    date: dateOn(world, until), days: countDays((until - state.tick) / ticksPerDay(world)), ideology, way: t(`way.${endOfCrisis(state, world, side, to)}`),
+  });
 }
 
 export function causeText({ id, about = '' }: Pick<Cause, 'id' | 'about'>): string {

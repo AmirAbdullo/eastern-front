@@ -3,7 +3,9 @@ import { barbarossa } from '../../data/campaigns/barbarossa';
 import { campaignRules } from '../../data/campaigns/campaignRules';
 import type { World } from '../core/campaign/types';
 import { createCampaign, provincesOf, ticksPerDay } from '../core/campaign/world';
-import { comingUnits, countFront, countryAt, groundEffect, sharePercents, splitText } from './campaignText';
+import { loadMap } from '../../data/map';
+import { worldOf } from '../screens/worlds';
+import { comingUnits, countFront, countryAt, groundEffect, sharePercents, splitText, victoryText } from './campaignText';
 import { iconNames } from './icons';
 
 test('the shares of a state are whole percents that add up to 100', () => {
@@ -33,6 +35,29 @@ const provinces = provincesOf(world, 'smolensk');
 const [taken] = provinces.filter((id) => id !== 'smolensk') as [string];
 /** Germany holds one province of a state that still belongs to the USSR. */
 const split = { owners: start.owners, holders: { ...start.holders, [taken]: 'germany' } };
+
+describe('how a campaign was won', async () => {
+  await loadMap();
+  const whole = worldOf('world1936');
+  const first = createCampaign(whole, 1);
+  const heldBy = (holders: Readonly<Record<string, string>>): typeof first =>
+    ({ ...first, winner: 'uk', factions: { ...first.factions, uk: 'allies' }, holders: { ...first.holders, ...holders } });
+
+  it('says that cities were taken only when all of them were', () => {
+    expect(victoryText(heldBy({ berlin: 'uk', rome: 'uk', tokyo: 'uk' }), whole)).toBe('Allies took Berlin, Rome and Tokyo on 1 January 1936.');
+  });
+
+  it('does not say so of a country that has only changed its government', () => {
+    const free = heldBy({ rome: 'uk', tokyo: 'uk' });
+    const changed = { ...free, politics: { ...free.politics, germany: { ...free.politics.germany!, rule: 'democratic' as const, since: 0 } } };
+    expect(victoryText(changed, whole)).toMatch(/^Allies reached the goal on .* no enemy any more\.$/);
+  });
+
+  it('still says it of a front without governments', () => {
+    const won = { ...start, winner: 'germany', holders: { ...start.holders, moscow: 'germany' } };
+    expect(victoryText(won, world)).toBe('Germany took Moscow on 22 June 1941.');
+  });
+});
 
 describe('the country that a look is about', () => {
   it('is the owner of the state from far away, and the holder of the province close up', () => {

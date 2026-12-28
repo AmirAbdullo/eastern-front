@@ -274,8 +274,10 @@ const talks = createTalksBoard(document.querySelector<HTMLDialogElement>('#talks
 
 const politics = createPoliticsBoard(document.querySelector<HTMLDialogElement>('#politics')!, {
   give(next) {
+    const before = campaign;
     tell(order(next));
-    play('stamp');
+    // Not every order has news, but one that went through has changed something.
+    if (campaign !== before) play('stamp');
     refresh();
   },
   reform: (to) => void reformTo(to),

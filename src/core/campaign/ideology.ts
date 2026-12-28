@@ -39,6 +39,28 @@ export function startPolitics(world: World): Readonly<Record<string, Politics>> 
   }));
 }
 
+/** The governments that history has brought by a tick, for a campaign that ran until then without any. Nothing else changes with them. */
+export function pastPolitics(world: World, tick: number): Readonly<Record<string, Politics>> {
+  const { startDate, upheavals = [] } = world.scenario;
+  const { honeymoon, settled } = world.rules.politics;
+  const tickOn = (day: string): number => ((Date.parse(day) - Date.parse(startDate)) / 86_400_000) * ticksPerDay(world);
+  const politics: Record<string, Politics> = { ...startPolitics(world) };
+  for (const { side, on, to, until, mood, below } of upheavals) {
+    const own = politics[side];
+    if (!own || own.rule === to || tickOn(on) > tick || own.support[own.rule] >= below) continue;
+    const stirred = swayed(own.support, to, mood);
+    const since = tickOn(until ?? on);
+    if (since > tick) {
+      politics[side] = { ...own, support: stirred, war: { to, since: tickOn(on), until: since, help: {} } };
+      continue;
+    }
+    const support = swayed(stirred, to, honeymoon);
+    const roots = Object.fromEntries(ideologies.map((id) => [id, own.roots[id] * (1 - settled) + support[id] * settled])) as Record<Ideology, number>;
+    politics[side] = { ...own, rule: to, support, roots, since };
+  }
+  return politics;
+}
+
 /** More support for some ideas, or less. The others lose or gain it in proportion to what they have. */
 export function swayed(support: Support, ideology: Ideology, by: number): Support {
   const now = Math.min(Math.max(support[ideology] + by, LEAST), 100 - 3 * LEAST);

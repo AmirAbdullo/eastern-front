@@ -208,7 +208,7 @@
   color: var(--green-bright);
 }
 
-.hold:is(.shaky, .unrest) {
+.hold:is(.fallen, .shaky, .unrest) {
   color: var(--amber);
 }
 

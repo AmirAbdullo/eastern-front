@@ -14,9 +14,16 @@ const LONGEST = 2.1;
 /** Who governs a country now. Its flag depends on that. */
 let rules: (id: string) => Ideology | undefined = () => undefined;
 
-/** Shows the flags of a world. It is asked again for every flag, so that a change of government shows wherever something is drawn anew. */
+/** The flag that each country had when a map last drew it. Pictures of pieces are kept, and still show that one. */
+const drawn = new Map<string, string>();
+
+/**
+ * Shows the flags of a world. It is asked again for every flag, so that a change of government shows wherever something is drawn anew.
+ * The title and all campaigns share the pictures of the maps, so those with a flag that is wrong now are made again.
+ */
 export function useFlagsOf(ruleOf: (id: string) => Ideology | undefined): void {
   rules = ruleOf;
+  if ([...drawn].some(([id, flag]) => flagsOf(id, rules)[0] !== flag)) tell();
 }
 
 function fileOf(id: string, height: number): string {
@@ -31,7 +38,7 @@ export function flagIcons(id: string, height = 14): HTMLElement[] {
   return flagsOf(id, rules).map((flag) => {
     const image = document.createElement('img');
     const [wide, high] = flags[flag]!.shape;
-    image.className = 'flag';
+    image.className = flags[flag]!.tails ? 'flag tails' : 'flag';
     image.alt = '';
     image.height = Math.round(height * Math.min((LONGEST * high) / wide, 1));
     image.width = Math.round((image.height * wide) / high);
@@ -74,7 +81,7 @@ const MOST_SCALED = 600;
 const RETRY_MS = 5000;
 const listeners = new Set<() => void>();
 
-/** Calls back whenever another flag can be drawn. */
+/** Calls back whenever another flag can be drawn, or has to be. */
 export function whenFlagLoads(callback: () => void): void {
   listeners.add(callback);
 }
@@ -115,6 +122,7 @@ function imageOf(flag: string): HTMLImageElement {
 export function drawFlag(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, width: number, height: number): void {
   const [flag] = flagsOf(id, rules);
   if (flag === undefined) return;
+  drawn.set(id, flag);
   const image = imageOf(flag);
   if (!image.complete || image.naturalWidth === 0) return;
   const [wide, high] = flags[flag]!.shape;
@@ -135,8 +143,10 @@ export function drawFlag(ctx: CanvasRenderingContext2D, id: string, x: number, y
     // An edge around it, not over it, because at this size every row of the flag counts
     own.clearRect(0, 0, 1, h + 2);
     own.clearRect(w + 1, 0, 1, h + 2);
-    own.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-    own.strokeRect(0.5, 0.5, w + 1, h + 1);
+    if (!flags[flag]!.tails) {
+      own.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      own.strokeRect(0.5, 0.5, w + 1, h + 1);
+    }
     scaled.set(key, picture);
   }
   ctx.save();
