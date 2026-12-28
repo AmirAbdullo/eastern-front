@@ -211,20 +211,22 @@ The day until which one side is `surprised` was enough to get there on the Weste
 
 ### Balance of the world
 
-The same aim. 16 games each, with the computer on all sides:
+The same aim. Measured with the ideology system, with the computer on all sides:
 
-| Start | Allies or USSR | Axis |
-|---|---|---|
-| 1936, as in history | 75% | 25% |
-| 1936, off the path of history | 69% | 31% |
-| 1939 | 62.5% | 37.5% |
-| 1941 | 62.5% | 37.5% |
+| Start | Games | Allies or USSR | Axis |
+|---|---|---|---|
+| 1936, as in history | 32 | 69% | 31% |
+| 1936, off the path of history | 32 | 72% | 28% |
+| 1939 | 32 | 66% | 34% |
+| 1941 | 64 | 64% | 36% |
 
-16 games are not many: each of these numbers can be off by about 12 points. All 64 together give 67% and 33%.
+None of these games was used to pick the numbers before it. Even so, each result can be off by about 8 points with 32 games, and by 6 with 64. All 160 together give 67% and 33%.
 
-**Numbers tuned on some games have to hold in others.** `run-milestones.mjs` plays the seeds from 0 on, and a setting picked from several tries on the same seeds looks better than it is. While trying another order of two Soviet focuses, one setting for 1941 won 75% of the 32 games it was tuned near, and a slightly weaker one only 59% of 64 new ones. So confirm with other seeds: the last number of the command is the first seed. The table above has not been confirmed that way yet.
+**Numbers tuned on some games have to hold in others.** `run-milestones.mjs` plays the seeds from 0 on, and a setting picked from several tries on the same seeds looks better than it is. While trying another order of two Soviet focuses, one setting for 1941 won 75% of the 32 games it was tuned near, and a slightly weaker one only 59% of 64 new ones. With the ideology system it happened again: a setting for 1941 that won 69% of 16 games won 94% of the next 32. So confirm with other seeds: the last number of the command is the first seed. The table above was made that way.
 
 - **`skill` in the scenario is the main lever:** how well a country's troops fight, with dates. The German army starts ahead and loses its lead, the Red Army learns from 1941 on, Japan peaks in 1942. The side panel shows the number for each country. Each start has numbers of its own for Germany and the USSR, because the armies that meet in June 1941 are not the same.
+- **Weakening the Red Army alone was not enough in 1941.** When the USSR falls, the Axis still wins only about half of the games. So Germany got a little stronger there as well.
+- **An ally more or less in 1940 moves everything.** On the free course France could turn Yugoslavia, and Italy lost its army there before June 1941: the Allies won 84% of 32 games. Since Italy works on Yugoslavia too, as it did from 1937 on, that no longer happens.
 - **What is changed after December 1941 leaves the history tests alone.** They end before that.
 - **Small countries stay near home.** They attack nothing that is more than `range` steps from their own land (`data/strategicAi.ts`), unless they have followed a great power into its war. Before that, a Chinese army could end up in Moscow after a collapse.
 - **The war in the east snowballs.** One or two hundredths in the winter of 1941 decide whether Moscow falls in none or in half of the games. So change those numbers in small steps, and play at least 8 games after each.

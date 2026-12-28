@@ -86,9 +86,9 @@ From the judging and the code review of the tag `cockpit-1`. Everything else tha
 
 ## The Soviet Union in depth
 
-47. **The balance of the four world starts rests on 16 games each,** always the same 16. Three of them are close to an edge of the band, and other games could show them outside it. How to check: `docs/decisions.md`, "Balance of the world".
+47. **The balance of the four world starts rests on 32 games each, and 64 for 1941.** Each number can be off by 6 to 8 points, so one that lies near the edge of the band could be outside it. How to check: `docs/decisions.md`, "Balance of the world".
 48. **Two focuses look joined and are not.** "Move industry east" needs "A second base in the Urals", but its line runs behind "Evacuation council". Making it need the council too shifted the balance from 1941, so it stayed.
-49. **Moscow falls in 34 of 48 world wars,** never in 1941 but mostly in 1942. An Axis that wins a third of the games has to win somewhere.
+49. **Moscow falls in 104 of 128 world wars on history's path,** nearly always in 1942. An Axis that wins a third of the games has to win somewhere.
 
 ## Ideology and flags
 
@@ -96,7 +96,9 @@ From the judging and the code review of the tag `cockpit-1`. Everything else tha
 51. **A civil war has no front on the map.** It runs for a set time, takes half of the output and is then decided by a sum. Two sides that fight for the same provinces would need a second owner for each of them.
 52. **The German flag with the Iron Cross is the war ensign of 1933 to 1935.** It was not used for the whole time until 1945. The game keeps it all along, because the flag that followed carries the party's sign.
 53. **Some details of flags are guesses:** the widths of the rings in the Finnish roundel and the proportions of the cross of Slovakia. The flag of a communist Persia rests on one printed source, and nobody who reads Persian has checked the writing. A non-aligned Brazil flies the standard of its president.
-54. **Some flags look alike when they are small:** the Soviet ones of Estonia, Latvia, Lithuania and Finland, and those of a fascist and a democratic Japan. The name always stands next to them in the panels.
+54. **History can still slip.** In 1 of the last 64 games from 1936 on history's path, Germany lost its army in the west before June 1941, and never attacked the USSR. France falls about half a year late in most games, in December 1940 or January 1941.
+55. **The four shares in the country panel can add up to a little less than 100,** because every place rounds them down. Otherwise a limit would seem to be reached before it is.
+56. **Some flags look alike when they are small:** the Soviet ones of Estonia, Latvia, Lithuania and Finland, and those of a fascist and a democratic Japan. The name always stands next to them in the panels.
 
 ## Not checked
 
