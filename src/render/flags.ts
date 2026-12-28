@@ -19,8 +19,9 @@ export function useFlagsOf(ruleOf: (id: string) => Ideology | undefined): void {
   rules = ruleOf;
 }
 
-function fileOf(id: string, small: boolean): string {
-  return files[`../../data/flags/${id}${small && flags[id]!.small ? '.small' : ''}.svg`]!;
+function fileOf(id: string, height: number): string {
+  const { small } = flags[id]!;
+  return files[`../../data/flags/${id}${small && height < (small === true ? FULL_FROM : small) ? '.small' : ''}.svg`]!;
 }
 
 /* ---------- In texts and on buttons ---------- */
@@ -37,7 +38,7 @@ export function flagIcons(id: string, height = 14): HTMLElement[] {
     // Panels are rebuilt while time runs. Without this the flags in them could blink.
     image.decoding = 'sync';
     image.draggable = false;
-    image.src = fileOf(flag, height < FULL_FROM);
+    image.src = fileOf(flag, height);
     return image;
   });
 }
@@ -100,7 +101,8 @@ function imageOf(flag: string): HTMLImageElement {
       images.delete(flag);
       tell();
     }, RETRY_MS));
-    image.src = fileOf(flag, true);
+    // Counters on the maps are small, whatever the zoom.
+    image.src = fileOf(flag, 0);
     images.set(flag, image);
   }
   return image;
