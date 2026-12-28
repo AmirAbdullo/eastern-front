@@ -25,7 +25,7 @@ Every country in the game flies its real flag, in the proportions, construction 
 | a golden wreath | democratic |
 | a golden crown, or the golden edge of army colors in a republic | non-aligned |
 | a five-pointed star | communist |
-| a black band at the pole | fascist |
+| a black band at the pole (on the flag of the United States at the free end, because the stars are at the pole) | fascist |
 
 Canada, Australia, New Zealand, South Africa, India and Cuba keep one flag, because their governments do not change in the game.
 

@@ -239,6 +239,32 @@ describe('the computer', () => {
     expect(joins(trusting(allied, 'france', 'germany', 60), w, 'germany')).toEqual([]);
   });
 
+  it('goes on with a campaign when another neighbor becomes easier to win over', () => {
+    const { w, s } = start('world1936');
+    let state = changed(s, 'ussr', 'democratic');
+    const act = (orders: Order[]) => { for (const order of orders) state = give(state, w, 'ussr', order); };
+    for (let i = 0; i < 6; i++) act(planPolitics(state, w, 'ussr'));
+    const courted = state.influence.filter(({ by }) => by === 'ussr').map(({ on }) => on);
+    expect(courted).toHaveLength(3);
+    // One of them raises more troops, and has more to say for itself than the next on the list.
+    for (const on of courted) {
+      const [unit] = state.units.filter(({ side }) => side === on);
+      if (!unit) continue;
+      const more = { ...state, units: [...state.units, ...[1, 2, 3].map((n) => ({ ...unit, id: `more-${on}-${n}` }))] };
+      expect(planPolitics(more, w, 'ussr').filter((order) => order.type === 'influence' && order.stop), on).toEqual([]);
+    }
+  });
+
+  it('passes over neighbors that cannot be won, and takes the next', () => {
+    const { w, s } = start('world1941');
+    let state = changed(s, 'ussr', 'democratic');
+    for (let i = 0; i < 6; i++) for (const order of planPolitics(state, w, 'ussr')) state = give(state, w, 'ussr', order);
+    const courted = state.influence.filter(({ by }) => by === 'ussr').map(({ on }) => on);
+    // Hungary is an enemy.
+    expect(courted).not.toContain('hungary');
+    expect(courted).toContain('turkey');
+  });
+
   it('leaves those out of the war who were of its kind all along, as the neutrals were', () => {
     const { w, s } = start('world1939');
     const near = trusting(declareWar({ ...s, tick: 400, factions: { ...s.factions, uk: 'allies', france: 'allies' } }, w, 'germany', 'poland', []), 'netherlands', 'uk');

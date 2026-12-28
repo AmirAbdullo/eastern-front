@@ -359,7 +359,7 @@ export interface PoliticsRules {
   readonly kin: Readonly<Record<string, number>>;
   /** What governments of the same kind, and great powers of opposite kinds, think better or worse of each other in a month, and how far that goes. */
   readonly bond: { readonly same: number; readonly opposed: number; readonly most: number };
-  /** Trust in its leader with which a small country joins the faction of its own kind. */
+  /** Trust in one of its great powers with which a country can join the faction of its own kind. */
   readonly joinAt: number;
 }
 

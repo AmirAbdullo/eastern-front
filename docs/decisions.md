@@ -450,9 +450,9 @@ The rules are in `src/core/campaign/story.ts`, the decisions in `data/decisions/
 
 ## Trees with several ways, since December 2026
 
-Germany and the USSR have 67 focuses each. `node scripts/look/focuses.mjs <url> <folder>` shows the board. `node scripts/look/reach.mjs <url> <folder>` opens every board and tests with real mouse positions that each button can be hit. The other scripts press buttons by code and did not notice when the hidden part of the tree lay over them.
+Germany and the USSR have 73 focuses each, 6 of them in the lane for another government, which only the world campaigns show. `node scripts/look/focuses.mjs <url> <folder>` shows the board. `node scripts/look/reach.mjs <url> <folder>` opens every board and tests with real mouse positions that each button can be hit. The other scripts press buttons by code and did not notice when the hidden part of the tree lay over them.
 
-- **A lane is a part of the tree** with a heading (`inLane` in `data/focuses/effects.ts`, names under `focusLane`). Germany has three for its ways through the war, and one each for the economy and the army, which every way needs.
+- **A lane is a part of the tree** with a heading (`inLane` in `data/focuses/effects.ts`, names under `focusLane`). Germany has three for its ways through the war, one each for the economy and the army, which every way needs, and one for another government.
 - **Decisions open a way, focuses go down it.** `when: [chose('strategy', 'west')]` is all it takes. Once a decision speaks against a focus for good, it counts as "decided against", and nothing waits for it any more. No tree needs pairs of focuses that shut each other out.
 - **The USSR answers.** If Germany turns the treaty down, the focuses about Poland are gone, and an agreement with Britain and France and a stronger border take their place.
 - **History's steps come on their days.** A focus with a date (`ai`) goes first, and the computer starts nothing that would still be under way by then (`LATE` is how much of a delay it takes). The same rule works out what a side has behind it when a campaign starts later (`history` in `data/focuses/index.ts`).

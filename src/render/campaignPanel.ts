@@ -467,7 +467,7 @@ export function createCampaignPanel(
       : unrest > state.tick ? t('country.ideas.unrest', { date: dateOn(world, unrest) })
       : isStill(month) ? t('country.trend.steady') : t(month > 0 ? 'country.trend' : 'country.trend.less', { by: signed(Math.abs(month)).replace('+', '') });
     const box = element('section', 'ideas-box');
-    box.append(element('h3', 'kicker', t('country.ideas')), ideaBar(support), ideaNames(support, world.rules.politics.majority), element('p', (war || crisis) && !isFallen ? 'order alarm' : 'stats', line));
+    box.append(element('h3', 'kicker', t('country.ideas')), ideaBar(support), ideaNames(support), element('p', (war || crisis) && !isFallen ? 'order alarm' : 'stats', line));
     return [box];
   }
 

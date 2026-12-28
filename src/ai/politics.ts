@@ -61,7 +61,7 @@ function withinReach(state: CampaignState, world: World, side: string): readonly
   const { majors = [], sides } = world.scenario;
   if (!majors.includes(side)) return [];
   return sides.filter((on) => !majors.includes(on) && isThere(state, world, on) && ruleOf(state, on) !== ruleOf(state, side) && isNextTo(state, world, side, on))
-    .toSorted((a, b) => leverageOf(state, world, side, b) - leverageOf(state, world, side, a)).slice(0, world.rules.politics.campaign.most[0]);
+    .toSorted((a, b) => leverageOf(state, world, side, b) - leverageOf(state, world, side, a));
 }
 
 /** Campaigns and coups in the countries that this government is interested in. */
