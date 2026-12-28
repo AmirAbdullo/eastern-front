@@ -479,6 +479,25 @@ Germany and the USSR have 67 focuses each. `node scripts/look/focuses.mjs <url> 
 - **Decisions wait for what they are about.** Nobody is asked to move factories while the front stands in Poland: `lost(...)` in `data/decisions/ussr.ts` asks for a city that has fallen.
 - **What the regime did to its own people and to others** stands in the notes on what really happened: the prisoners shot in 1940, Order 270, Order 227, the occupations. It is never something to gain by.
 
+## Ideology, since December 2026
+
+[IDEOLOGY.md](../IDEOLOGY.md) has all of the math, the sources and a table for tuning. These are the reasons.
+
+- **Causes, never dice.** Support only moves for reasons that the Government board lists with their numbers. Whoever sees a bar move can find out why, and can do something about it.
+- **Only the world campaigns have it.** The three campaigns in Europe are about one war of a few years. Without `ideologies` in the scenario there is no support, no board and no lane for another government.
+- **Going back to the roots.** Without a pull toward what people are used to, every small drift would end at 100%. With it, each cause moves support to a new balance and not past it.
+- **A flip changes who a country may stand with.** It leaves a faction of the opposite kind and gives up its guarantees and plans. Great powers fight on unless the war has broken them; small ones make peace.
+- **History has its own days.** The coups of Greece, Brazil and Romania and the Spanish civil war come on their dates, but only against a government with too little support. A player can avert them.
+- **The computer bides its time.** It courts the countries that it courted in history, from the dates on. In a campaign that has left history's path it courts whoever is within reach.
+- **A changed government gives up the plans of the old one.** Focuses and options say with `ruled(...)` for whom they are. Every tree has something to do under every kind of government, and every decision an option; tests check both.
+- **What the regimes did is not a bonus.** No focus or adviser rewards persecution. Where the game names it, it says what it was.
+
+## Flags of governments that never were, since December 2026
+
+- **Real first.** A government that existed flies the flag that it flew. Another kind of government gets the real flag of a time when the country had one like it.
+- **Five plain signs for the rest,** put on the real flag by `scripts/art/flags.mjs`: a wreath for an elected government, a crown for a royal one, a golden edge for a military one, a star for a communist one, a black band at the pole for a fascist one. None of them is the sign of a party.
+- **They have to work at 16 pixels.** So each sign changes the outline or the colors, not only a detail.
+
 ## Limits for now, on purpose
 
 - There is one campaign at a time in the browser. More than one means saving to files.

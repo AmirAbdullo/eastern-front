@@ -43,6 +43,7 @@ All of them are in `src/styles/tokens.css`. No other file makes up a new gray or
 - Red words on a plate use `--red-text`. `--red-bright` has only 4.0 there.
 - **Yellow `--pencil` is only for what is picked on a map and for keyboard focus.** On paper the focus line is ink.
 - Color never says something alone. There is an icon, a number or a word as well.
+- Four colors stand for ideas: `--democratic`, `--fascist`, `--communist` and `--neutral`. They differ in lightness too, each has a weave of its own, and the word stands next to it. They are for marks and bars, never for text.
 
 ## Type
 

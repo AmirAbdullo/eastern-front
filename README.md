@@ -9,6 +9,7 @@ A real-time strategy game about the Second World War, for one player against the
 - Time runs in steps of six hours, at five speeds. Pause whenever you like and give orders meanwhile.
 - Lead armies: each holds its part of the front, and advances to a line or along an arrow that you draw on the map.
 - Pick national focuses that build industry, improve your troops or change who stands with whom. Join a faction, or declare war.
+- Every country leans toward democracy, fascism, communism or none of them, and governments fall when they lose the majority: by vote, by coup or by civil war. Appoint advisers, campaign abroad, and watch the flags change. [IDEOLOGY.md](IDEOLOGY.md) has the math.
 - Share your factories out between guns, artillery, tanks, planes and new factories, as far as steel, oil and rubber allow, or leave it to your staff.
 - Send units yourself where it matters, and keep supply lines open.
 - The map comes from real geography: coasts, rivers, mountains and the borders of each start date.
