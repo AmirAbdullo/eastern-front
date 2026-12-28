@@ -1,6 +1,11 @@
+import type { Ideology } from '../src/core/campaign/types';
+
 /**
  * The flags of the countries. Each is a drawing of our own in `data/flags/<id>.svg`, and a row here.
  * docs/flags.md says which flag each one is, when it flew, and what it was drawn after.
+ *
+ * The one with the plain name flew over the government that the country had in history. A flag for another kind of government is
+ * `<id>-<ideology>`, such as `germany-democratic`, and shows as soon as that one comes to power.
  *
  * To add or change one: put the drawing in the folder, and its width and height in the table. When it has details
  * that nobody can see at 16 pixels, add `<id>.small.svg`, a bolder version for small sizes, and `small: true`.
@@ -44,7 +49,7 @@ export const flags: Readonly<Record<string, Flag>> = {
   slovakia: { shape: [3, 2] },
   switzerland: { shape: [1, 1] },
   spain: { shape: [3, 2] },
-  'spain-republic': { shape: [5, 3] },
+  'spain-democratic': { shape: [5, 3] },
   portugal: { shape: [3, 2], small: true },
   turkey: { shape: [3, 2], small: true },
   persia: { shape: [3, 1], small: true },
@@ -61,25 +66,25 @@ export const flags: Readonly<Record<string, Flag>> = {
   india: { shape: [2, 1], small: true },
 };
 
-interface Other {
-  readonly flags: readonly string[];
-  /** Only in campaigns that start before this day. */
-  readonly until?: string;
-}
-
-/** Countries and sides that do not simply fly the flag with their own name. */
-const others: Readonly<Record<string, Other>> = {
+/** Countries and sides that do not simply fly the flags with their own name. */
+const others: Readonly<Record<string, readonly string[]>> = {
   // An alliance shows who leads it.
-  allies: { flags: ['uk', 'usa'] },
+  allies: ['uk', 'usa'],
   // The tricolor stayed the flag of the state in Vichy.
-  vichy: { flags: ['france'] },
-  // The republic lost the civil war on 1 April 1939.
-  spain: { flags: ['spain-republic'], until: '1939-04-01' },
+  vichy: ['france'],
 };
 
-/** The flags to show for a country or side in a campaign that starts on a day: one, more for an alliance, or none when nobody has drawn it yet. */
-export function flagsOf(id: string, day: string): readonly string[] {
-  const other = others[id];
-  if (other && (!other.until || day < other.until)) return other.flags;
-  return id in flags ? [id] : [];
+/** Every country with a flag, also those that belonged to an empire and had no government of their own to change. */
+export const countries: readonly string[] = Object.keys(flags).filter((id) => !id.includes('-'));
+
+/**
+ * The flags to show for a country or side: one, more for an alliance, or none when nobody has drawn it yet.
+ * A country flies `<id>-<ideology>` when there is one for whoever governs it, and otherwise the one with its plain name.
+ */
+export function flagsOf(id: string, ruleOf: (id: string) => Ideology | undefined): readonly string[] {
+  return (others[id] ?? [id]).flatMap((country) => {
+    const variant = `${country}-${ruleOf(country)}`;
+    if (variant in flags) return [variant];
+    return country in flags ? [country] : [];
+  });
 }

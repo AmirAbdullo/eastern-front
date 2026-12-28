@@ -1,4 +1,5 @@
 import { flags, flagsOf } from '../../data/flags';
+import type { Ideology } from '../core/campaign/types';
 import { pieces } from './named';
 
 /** Where the build puts the drawings. The page fetches those that show, and the service worker keeps all of them for playing offline. */
@@ -10,12 +11,12 @@ const FULL_FROM = 26;
 /** Flags longer than this for their height, such as Persia's, are drawn lower in texts, and lose their ends on the maps. */
 const LONGEST = 2.1;
 
-/** The day that decides between the flags of a country that had more than one. */
-let today = '';
+/** Who governs a country now. Its flag depends on that. */
+let rules: (id: string) => Ideology | undefined = () => undefined;
 
-/** Shows the flags that flew on a day, such as 1939-09-01. */
-export function useFlagsOf(day: string): void {
-  today = day;
+/** Shows the flags of a world. It is asked again for every flag, so that a change of government shows wherever something is drawn anew. */
+export function useFlagsOf(ruleOf: (id: string) => Ideology | undefined): void {
+  rules = ruleOf;
 }
 
 function fileOf(id: string, small: boolean): string {
@@ -26,7 +27,7 @@ function fileOf(id: string, small: boolean): string {
 
 /** The flag of a country, or the flags of those who lead an alliance. The name has to stand next to it, because readers of the screen skip it. */
 export function flagIcons(id: string, height = 14): HTMLElement[] {
-  return flagsOf(id, today).map((flag) => {
+  return flagsOf(id, rules).map((flag) => {
     const image = document.createElement('img');
     const [wide, high] = flags[flag]!.shape;
     image.className = 'flag';
@@ -110,7 +111,7 @@ function imageOf(flag: string): HTMLImageElement {
  * of the screen, or its stripes would blur. Draws nothing until the flag has arrived.
  */
 export function drawFlag(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, width: number, height: number): void {
-  const [flag] = flagsOf(id, today);
+  const [flag] = flagsOf(id, rules);
   if (flag === undefined) return;
   const image = imageOf(flag);
   if (!image.complete || image.naturalWidth === 0) return;

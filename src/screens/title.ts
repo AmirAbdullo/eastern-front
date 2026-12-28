@@ -99,7 +99,7 @@ pick(picked.scenario.id);
 
 function pick(id: string): void {
   picked = worldOf(id);
-  useFlagsOf(picked.scenario.startDate);
+  useFlagsOf((country) => picked.scenario.ideologies?.[country]);
   for (const choice of choices) choice.input.checked = choice.id === id;
   const { sides, playable = sides, factions = {}, surprised, aid = [] } = picked.scenario;
   part(screen, 'briefing-title').textContent = t(`campaign.${id}`);

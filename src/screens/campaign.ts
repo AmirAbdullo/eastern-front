@@ -1102,7 +1102,7 @@ const isGone = (): boolean => player !== null && !isThere(campaign, world, playe
 
 /** The title may have shown the flags of another year. */
 export function showCampaign(): void {
-  useFlagsOf(world.scenario.startDate);
+  useFlagsOf((id) => campaign.politics[id]?.rule);
 }
 
 /** The campaign being played, or null before the first one and after the end. */
@@ -1307,7 +1307,7 @@ function open(next: Pick<SavedCampaign, 'campaign'> & { readonly player: string 
   opened++;
   ({ campaign, player } = next);
   world = worldOf(campaign.scenarioId);
-  useFlagsOf(world.scenario.startDate);
+  useFlagsOf((id) => campaign.politics[id]?.rule);
   shapes = shapesOf(campaign.scenarioId);
   report = [];
   newsroom = player === null ? null : createNewsroom(world, player, campaign);

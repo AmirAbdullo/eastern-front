@@ -8,6 +8,8 @@ import texts from './textEnglish.json' with { type: 'json' };
 const drawings = import.meta.glob<string>('./flags/*.svg', { eager: true, query: '?raw', import: 'default' });
 const fileNames = Object.keys(drawings).map((path) => path.replace('./flags/', ''));
 
+const unknown = (): undefined => undefined;
+
 describe('flags', () => {
   it('are there for every country and side of every campaign', () => {
     for (const { scenario } of campaigns) {
@@ -16,14 +18,14 @@ describe('flags', () => {
         ...scenario.sides, ...units.map(({ nation }) => nation),
         ...Object.values(scenario.regions).flatMap(({ home, nation = home }) => [home, nation]),
       ]);
-      for (const id of seen) expect(flagsOf(id, scenario.startDate), id).not.toEqual([]);
+      for (const id of seen) expect(flagsOf(id, (who) => scenario.ideologies?.[who]), id).not.toEqual([]);
     }
   });
 
   it('are there for every country that has a name', () => {
     const named = Object.keys(texts).flatMap((key) => /^(?:nation|side)\.(\w+)$/.exec(key)?.[1] ?? []);
-    for (const id of named) for (const flag of flagsOf(id, '1941-06-22')) expect(flags).toHaveProperty([flag]);
-    expect(named.filter((id) => flagsOf(id, '1941-06-22').length === 0)).toEqual([]);
+    for (const id of named) for (const flag of flagsOf(id, unknown)) expect(flags).toHaveProperty([flag]);
+    expect(named.filter((id) => flagsOf(id, unknown).length === 0)).toEqual([]);
   });
 
   it('have the drawings that the table promises, and no others', () => {
@@ -49,10 +51,11 @@ describe('flags', () => {
     }
   });
 
-  it('follow the start of the campaign', () => {
-    expect(flagsOf('spain', '1936-01-01')).toEqual(['spain-republic']);
-    expect(flagsOf('spain', '1939-09-01')).toEqual(['spain']);
-    expect(flagsOf('allies', '1944-06-06')).toEqual(['uk', 'usa']);
-    expect(flagsOf('nowhere', '1941-06-22')).toEqual([]);
+  it('follow the government', () => {
+    expect(flagsOf('spain', () => 'democratic')).toEqual(['spain-democratic']);
+    expect(flagsOf('spain', () => 'neutral')).toEqual(['spain']);
+    expect(flagsOf('spain', unknown)).toEqual(['spain']);
+    expect(flagsOf('allies', () => 'democratic')).toEqual(['uk', 'usa']);
+    expect(flagsOf('nowhere', unknown)).toEqual([]);
   });
 });
